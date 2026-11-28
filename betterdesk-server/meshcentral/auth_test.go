@@ -49,6 +49,21 @@ func TestAgentCredentialsServerID(t *testing.T) {
 	if len(cred.ServerIDBin) != sha384Size {
 		t.Fatalf("server id bin len %d", len(cred.ServerIDBin))
 	}
+	want, err := meshRSAPublicKeyHash(&cred.PrivateKey.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(cred.ServerIDBin, want[:]) {
+		t.Fatal("ServerID must be SHA-384 of PKCS#1 RSAPublicKey (MeshCentral parity)")
+	}
+	spki, err := x509.MarshalPKIXPublicKey(&cred.PrivateKey.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	spkiHash := sha512.Sum384(spki)
+	if bytes.Equal(cred.ServerIDBin, spkiHash[:]) {
+		t.Fatal("ServerID must not use SPKI hash")
+	}
 }
 
 func TestSignServerAuthIncludesAgentNonce(t *testing.T) {
@@ -274,6 +289,73 @@ func TestVerifyAgentSignaturePKCS7(t *testing.T) {
 	if _, err := VerifyAgentSignature(certDER, signature, webHash, serverNonce, agentNonce); err == nil {
 		t.Fatal("tampered PKCS#7 signature accepted")
 	}
+}
+
+func TestVerifyAgentSignaturePKCS7WindowsDigestOID(t *testing.T) {
+	key, certDER, _ := generateAgentKeyAndCert(t)
+	webHash := bytes.Repeat([]byte{0x11}, sha384Size)
+	serverNonce := bytes.Repeat([]byte{0x22}, sha384Size)
+	agentNonce := bytes.Repeat([]byte{0x33}, sha384Size)
+	message := append(append(append([]byte{}, webHash...), serverNonce...), agentNonce...)
+	signature := buildDetachedPKCS7WindowsDigest(t, key, certDER, message)
+	if _, err := VerifyAgentSignature(certDER, signature, webHash, serverNonce, agentNonce); err != nil {
+		t.Fatalf("Windows sha384WithRSA digest OID rejected: %v", err)
+	}
+}
+
+func buildDetachedPKCS7WindowsDigest(t *testing.T, key *rsa.PrivateKey, certDER, message []byte) []byte {
+	t.Helper()
+	cert, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := sha512.Sum384(message)
+	rawSignature, err := rsa.SignPKCS1v15(rand.Reader, key, crypto.SHA384, digest[:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	issuerAndSerial, err := asn1.Marshal(struct {
+		Issuer       asn1.RawValue
+		SerialNumber *big.Int
+	}{
+		Issuer:       asn1.RawValue{FullBytes: cert.RawIssuer},
+		SerialNumber: cert.SerialNumber,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Match wincrypto_sign: digestAlgorithm = sha384WithRSAEncryption.
+	signer := cmsSignerInfo{
+		Version:          1,
+		SignerIdentifier: asn1.RawValue{FullBytes: issuerAndSerial},
+		DigestAlgorithm:  cmsAlgorithmIdentifier{Algorithm: oidSHA384WithRSA},
+		SignatureAlgorithm: cmsAlgorithmIdentifier{
+			Algorithm: oidRSAEncryption,
+		},
+		EncryptedDigest: rawSignature,
+	}
+	signedData, err := asn1.Marshal(cmsSignedData{
+		Version:          1,
+		DigestAlgorithms: []cmsAlgorithmIdentifier{{Algorithm: oidSHA384WithRSA}},
+		EncapContentInfo: cmsEncapsulatedContentInfo{ContentType: oidCMSData},
+		SignerInfos:      []cmsSignerInfo{signer},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	contentInfo, err := asn1.Marshal(cmsContentInfo{
+		ContentType: oidCMSSignedData,
+		Content: asn1.RawValue{
+			Class:      2,
+			Tag:        0,
+			IsCompound: true,
+			Bytes:      signedData,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return contentInfo
 }
 
 func TestBuildCoreModulePacket(t *testing.T) {

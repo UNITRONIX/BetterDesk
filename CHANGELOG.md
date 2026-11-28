@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### Fixed
+- **MeshAgent stock Windows follow-up (#530):** `.msh` `ServerID` and agent
+  node IDs now use MeshCentral’s PKCS#1 `RSAPublicKey` SHA-384 (not SPKI).
+  PKCS#7 AuthVerify accepts Windows `sha384WithRSAEncryption` digest OID.
+  BetterCore drops Node `path`, ships `pathJoin`, and prepends Apache-2.0
+  `win-terminal` via `addModule` like MeshCentral. `download.msh` keeps
+  non-443 ports and the panel passes `mesh_server=wss://{host}/agent.ashx`.
+  Re-download `.msh` after update. Ships via panel update (Go restart).
+
 ### Changed
 - _(none yet)_
 

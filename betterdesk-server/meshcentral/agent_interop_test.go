@@ -179,6 +179,8 @@ func TestAgentHandshakeInterop(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer conn.Close(websocket.StatusNormalClosure, "")
+	// BetterCore + win-terminal addModule preamble exceeds the default 32KiB read limit.
+	conn.SetReadLimit(16 * 1024 * 1024)
 
 	webHash := make([]byte, sha384Size)
 	agentNonce := random48()
@@ -312,6 +314,16 @@ func TestBetterCoreAssetEmbedded(t *testing.T) {
 	}
 	if !bytes.Equal(assets.CoreModuleHash, sha384Raw(assets.CoreModulePayload)) {
 		t.Fatal("core hash must cover the exact wire payload")
+	}
+	coreJS := string(assets.CoreModule)
+	if strings.Contains(coreJS, "require('path')") || strings.Contains(coreJS, `require("path")`) {
+		t.Fatal("bettercore must not require Node path (MeshAgent Duktape has no path module)")
+	}
+	if !strings.Contains(coreJS, `addModule("win-terminal"`) {
+		t.Fatal("core bundle must prepend addModule(\"win-terminal\") for stock Windows MeshAgent")
+	}
+	if !strings.Contains(coreJS, "function pathJoin") {
+		t.Fatal("bettercore must ship pathJoin helper")
 	}
 }
 

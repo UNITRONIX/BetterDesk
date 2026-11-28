@@ -18,7 +18,27 @@ var mesh = require('MeshAgent');
 var http = require('http');
 var childProcess = require('child_process');
 var fs = require('fs');
-var pathMod = require('path');
+
+// MeshAgent Duktape has no Node "path" module — keep a tiny join helper.
+function pathJoin(a, b) {
+    a = (a == null) ? '' : String(a);
+    b = (b == null) ? '' : String(b);
+    if (!a) return b;
+    if (!b) return a;
+    var win = (process.platform === 'win32') || (a.indexOf('\\') >= 0) || (/^[A-Za-z]:/.test(a));
+    var sep = win ? '\\' : '/';
+    if (win) {
+        a = a.replace(/\//g, '\\');
+        b = b.replace(/\//g, '\\');
+    }
+    while (a.length && (a.charAt(a.length - 1) === '/' || a.charAt(a.length - 1) === '\\')) {
+        a = a.substring(0, a.length - 1);
+    }
+    while (b.length && (b.charAt(0) === '/' || b.charAt(0) === '\\')) {
+        b = b.substring(1);
+    }
+    return a + sep + b;
+}
 
 var MESHRIGHT_REMOTECONTROL = 8;
 var MESHRIGHT_REMOTEVIEW = 256;
@@ -539,7 +559,7 @@ function getDirectoryInfo(dirPath) {
         var base = dirPath || (process.platform === 'win32' ? 'C:\\' : '/');
         var names = fs.readdirSync(base);
         for (var i = 0; i < names.length; i++) {
-            var full = pathMod.join(base, names[i]);
+            var full = pathJoin(base, names[i]);
             try {
                 var st = fs.statSync(full);
                 ret.dir.push({ n: names[i], s: st.size, dt: Math.floor(st.mtimeMs / 1000) });
@@ -571,7 +591,7 @@ function handleFilesCommand(ws, data) {
         case 'rm': {
             if (!cmd.delfiles) break;
             for (var j = 0; j < cmd.delfiles.length; j++) {
-                var target = pathMod.join(cmd.path, cmd.delfiles[j]);
+                var target = pathJoin(cmd.path, cmd.delfiles[j]);
                 try {
                     if (cmd.rec) deleteFolderRecursive(target);
                     else fs.unlinkSync(target);
@@ -606,7 +626,7 @@ function deleteFolderRecursive(p) {
     if (!fs.existsSync(p)) return;
     var entries = fs.readdirSync(p);
     for (var i = 0; i < entries.length; i++) {
-        var cur = pathMod.join(p, entries[i]);
+        var cur = pathJoin(p, entries[i]);
         if (fs.lstatSync(cur).isDirectory()) deleteFolderRecursive(cur);
         else fs.unlinkSync(cur);
     }

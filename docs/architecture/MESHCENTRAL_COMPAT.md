@@ -73,7 +73,7 @@ The layer is **not a fork** of MeshCentral. It reimplements the **wire protocol 
 
 ### Accepted constraint
 
-MeshAgent **cannot** provide remote desktop without **MeshCore** — JavaScript pushed by the server after the binary handshake. BetterDesk ships **BetterCore** (`bettercore.js`, embedded in `betterdesk-server`) and **BetterViewer** (`betterviewer.js`, panel static JS). No upstream MeshCentral JavaScript is vendored in the repository.
+MeshAgent **cannot** provide remote desktop without **MeshCore** — JavaScript pushed by the server after the binary handshake. BetterDesk ships **BetterCore** (`bettercore.js`, embedded in `betterdesk-server`) and **BetterViewer** (`betterviewer.js`, panel static JS). BetterCore itself is AGPL and clean-room. One Apache-2.0 MeshCentral module is vendored for stock-agent parity: `agents/modules_meshcore/win-terminal.js`, prepended with MeshCentral-style `addModule("win-terminal", …)` when the core is pushed (see `meshcentral/assets/NOTICE`).
 
 ---
 
@@ -196,11 +196,11 @@ Remote desktop, terminal, and file access execute inside **MeshCore** (Duktape J
 MeshName=Lab Computers
 MeshType=2
 MeshID=0xA1B2C3D4...                # 96 hex chars (SHA-384 group id); MeshAgent also accepts 64 hex
-ServerID=D99362D5ED8BA...          # SHA-384 of agent-server cert pubkey
-MeshServer=wss://betterdesk.example.com/agent.ashx
+ServerID=D99362D5ED8BA...          # SHA-384 of PKCS#1 RSAPublicKey DER (not SPKI)
+MeshServer=wss://betterdesk.example.com:5443/agent.ashx   # non-443 ports kept
 ```
 
-BetterDesk panel generates `.msh` with a stable per-group `MeshID` (96 hex) and correct `ServerID` from `GET /api/mesh/server-id`. MeshAgent rejects shorter placeholders (`bad size`).
+BetterDesk panel generates `.msh` with a stable per-group `MeshID` (96 hex) and correct `ServerID` from `GET /api/mesh/server-id`. `ServerID` / agent `nodeid` match MeshCentral `getPublicKeyFingerprint` (PKCS#1). MeshAgent rejects shorter placeholders (`bad size`). Windows agents sign AuthVerify with PKCS#7; digest OID may be NIST SHA-384 or `sha384WithRSAEncryption` — both are accepted.
 
 ### Relay session flow
 

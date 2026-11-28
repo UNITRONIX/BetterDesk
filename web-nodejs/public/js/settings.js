@@ -1120,6 +1120,8 @@
                 if (meshId) {
                     href += `&mesh_id=${encodeURIComponent(meshId)}`;
                 }
+                const meshServer = `wss://${window.location.host}/agent.ashx`;
+                href += `&mesh_server=${encodeURIComponent(meshServer)}`;
                 downloadBtn.href = href;
             });
         }

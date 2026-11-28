@@ -79,11 +79,12 @@ func credentialsFromKey(key *rsa.PrivateKey, savePath string) (*AgentCredentials
 	if err != nil {
 		return nil, fmt.Errorf("mesh: create cert: %w", err)
 	}
-	pubDER, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
+	// MeshCentral/MeshAgent ServerID is SHA-384 of PKCS#1 RSAPublicKey DER
+	// (forge getPublicKeyFingerprint / X509_pubkey_digest), not SPKI.
+	hash, err := meshRSAPublicKeyHash(&key.PublicKey)
 	if err != nil {
 		return nil, err
 	}
-	hash := sha512.Sum384(pubDER)
 	serverIDHex := strings.ToUpper(fmt.Sprintf("%x", hash))
 	cred := &AgentCredentials{
 		PrivateKey:  key,
@@ -211,14 +212,25 @@ func VerifyAgentSignature(certDER, signature, webHash, serverNonce, agentNonce [
 			return "", fmt.Errorf("mesh: bad signature: %w", err)
 		}
 	}
-	pubDER, err := x509.MarshalPKIXPublicKey(pub)
+	h, err := meshRSAPublicKeyHash(pub)
 	if err != nil {
 		return "", err
 	}
-	h := sha512.Sum384(pubDER)
-	// MeshCentral nodeid: base64 of hash with + -> @ and / -> $
+	// MeshCentral nodeid: base64 of PKCS#1 pubkey hash with + -> @ and / -> $
 	nodeID := base64NodeID(h[:])
 	return nodeID, nil
+}
+
+// meshRSAPublicKeyHash returns SHA-384 of the PKCS#1 RSAPublicKey DER.
+// Matches MeshCentral forge getPublicKeyFingerprint (default RSAPublicKey encoding)
+// and MeshAgent X509_pubkey_digest (BIT STRING contents).
+func meshRSAPublicKeyHash(pub *rsa.PublicKey) ([sha384Size]byte, error) {
+	var zero [sha384Size]byte
+	if pub == nil {
+		return zero, errors.New("mesh: nil public key")
+	}
+	pubDER := x509.MarshalPKCS1PublicKey(pub)
+	return sha512.Sum384(pubDER), nil
 }
 
 var (
@@ -291,7 +303,11 @@ func extractPKCS7Signature(signature []byte, cert *x509.Certificate) ([]byte, er
 	if len(signer.SignedAttrs.FullBytes) != 0 {
 		return nil, errors.New("signed attributes are not supported")
 	}
-	if !signer.DigestAlgorithm.Algorithm.Equal(oidSHA384) {
+	// Windows wincrypto_sign puts sha384WithRSAEncryption in digestAlgorithm;
+	// OpenSSL/raw paths use the NIST SHA-384 OID. MeshCentral does not reject
+	// either — it unwraps EncryptedDigest and verifies RSA-SHA384.
+	if !signer.DigestAlgorithm.Algorithm.Equal(oidSHA384) &&
+		!signer.DigestAlgorithm.Algorithm.Equal(oidSHA384WithRSA) {
 		return nil, errors.New("unexpected digest algorithm")
 	}
 	if !signer.SignatureAlgorithm.Algorithm.Equal(oidRSAEncryption) &&
@@ -359,10 +375,13 @@ func NodeIDFromCertDER(certDER []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	pubDER, err := x509.MarshalPKIXPublicKey(cert.PublicKey)
+	pub, ok := cert.PublicKey.(*rsa.PublicKey)
+	if !ok {
+		return "", errors.New("mesh: agent cert not rsa")
+	}
+	h, err := meshRSAPublicKeyHash(pub)
 	if err != nil {
 		return "", err
 	}
-	h := sha512.Sum384(pubDER)
 	return base64NodeID(h[:]), nil
 }
