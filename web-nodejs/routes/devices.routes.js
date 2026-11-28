@@ -874,7 +874,10 @@ router.get('/api/devices/:id', requireAuth, requirePermission('device.view'), as
  */
 router.get('/api/devices/:id/availability', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
-        const device = await serverBackend.getDeviceById(req.params.id);
+        let device = await serverBackend.getDeviceById(req.params.id);
+        if (!device) {
+            device = await serverBackend.getDeviceById(req.params.id, { includeDeleted: true });
+        }
         if (!device) {
             return res.status(404).json({ success: false, error: req.t('devices.not_found') });
         }
@@ -902,7 +905,10 @@ router.get('/api/devices/:id/availability', requireAuth, requirePermission('devi
  */
 router.get('/api/devices/:id/connection-sessions', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
-        const device = await serverBackend.getDeviceById(req.params.id);
+        let device = await serverBackend.getDeviceById(req.params.id);
+        if (!device) {
+            device = await serverBackend.getDeviceById(req.params.id, { includeDeleted: true });
+        }
         if (!device) {
             return res.status(404).json({ success: false, error: req.t('devices.not_found') });
         }

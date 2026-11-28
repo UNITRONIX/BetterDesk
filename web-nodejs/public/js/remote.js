@@ -264,6 +264,7 @@
             this.meshServerRecord = false;
             this.latency = 0;
             this.lastStats = null;
+            this.lastTransportError = '';
             this.audioMuted = false;
             this.viewerPrefs = cloneViewerPrefs();
             this.mediaRecorder = null;
@@ -797,12 +798,16 @@
 
         session.client.renderer.resize();
         session.client.connect().catch(err => {
-            setSessionStatus(session, 'error', err.message);
+            session.lastTransportError = err && err.message
+                ? err.message
+                : String(err || _('remote.error'));
+            setSessionStatus(session, 'error', session.lastTransportError);
             showSessionActions(session);
         });
     }
 
     function wireNewClient(session) {
+        session.lastTransportError = '';
         session.client = createTransportClient(session.canvas, buildClientOpts(session));
         if (typeof session.client.setBackgroundFps === 'function') {
             session.client.setBackgroundFps((session.viewerPrefs || globalViewerPrefs).backgroundFps || 1);
@@ -902,6 +907,7 @@
         session.passwordOverlay.style.display = 'none';
         session.overlayActions.style.display = 'none';
         if (session.cdapFallbackBtn) session.cdapFallbackBtn.style.display = 'none';
+        session.lastTransportError = '';
         if (typeof window.BillingReport !== 'undefined' && window.BillingReport.hideBillingPane) {
             window.BillingReport.hideBillingPane(session.panel);
         }
@@ -914,7 +920,10 @@
         wireNewClient(session);
         session.client.renderer.resize();
         session.client.connect().catch(err => {
-            setSessionStatus(session, 'error', err.message);
+            session.lastTransportError = err && err.message
+                ? err.message
+                : String(err || _('remote.error'));
+            setSessionStatus(session, 'error', session.lastTransportError);
             showSessionActions(session);
         });
     }
@@ -946,7 +955,8 @@
         });
 
         c.on('error', (msg, meta) => {
-            setSessionStatus(session, 'error', msg);
+            session.lastTransportError = msg || _('remote.error');
+            setSessionStatus(session, 'error', session.lastTransportError);
             showSessionActions(session);
             if (meta && meta.cdapFallback) showCdapFallback(session);
             if (isActive(session)) setToolbarChromeVisible(false);
@@ -1308,7 +1318,9 @@
             session.panel.classList.remove('streaming');
             session.connectionOverlay.style.display = 'flex';
             setSessionStatus(session, state === 'error' ? 'error' : 'info',
-                state === 'error' ? _('remote.error') : _('remote.disconnected'));
+                state === 'error'
+                    ? (session.lastTransportError || _('remote.error'))
+                    : _('remote.disconnected'));
             showSessionActions(session);
             if (isActive(session)) setToolbarChromeVisible(false);
             break;
@@ -2434,7 +2446,12 @@
                 : (_('mesh.recording_server_off') || 'Server recording disabled — reconnecting…'));
             try { session.client.disconnect(); } catch { /* ignore */ }
             wireNewClient(session);
-            session.client.connect().catch((err) => setSessionStatus(session, 'error', err.message));
+            session.client.connect().catch((err) => {
+                session.lastTransportError = err && err.message
+                    ? err.message
+                    : String(err || _('remote.error'));
+                setSessionStatus(session, 'error', session.lastTransportError);
+            });
         } else {
             try {
                 const stream = session.canvas.captureStream(30);

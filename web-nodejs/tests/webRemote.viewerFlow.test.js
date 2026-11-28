@@ -102,4 +102,12 @@ describe('Web Remote viewer flow (#514)', () => {
             /session\.passwordInput\?\.addEventListener\('input',[\s\S]{0,160}session\.loginError\.style\.display = 'none'/
         );
     });
+
+    it('keeps the transport error detail after the client enters the error state', () => {
+        assert.match(remoteCode, /session\.lastTransportError = msg \|\| _\('remote\.error'\)/);
+        assert.match(
+            remoteCode,
+            /state === 'error'\s*\n\s*\?\s*\(session\.lastTransportError \|\| _\('remote\.error'\)\)/
+        );
+    });
 });

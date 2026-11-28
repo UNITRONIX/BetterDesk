@@ -8,6 +8,14 @@ const { createTestApp } = require('./helpers');
 jest.mock('../services/betterdeskApi', () => ({
     getPeerTelemetry: jest.fn().mockResolvedValue({ success: false }),
     getConnectionMode: jest.fn().mockResolvedValue({ success: true, data: { controllable: false } }),
+    getPeerAvailability: jest.fn().mockResolvedValue({
+        success: true,
+        data: { enabled: true, events: [] }
+    }),
+    getPeerConnectionSessions: jest.fn().mockResolvedValue({
+        success: true,
+        data: { sessions: [] }
+    }),
     setConnectionMode: jest.fn(),
     getPanelLegacyAddressBook: jest.fn().mockResolvedValue({
         success: true,
@@ -276,6 +284,48 @@ describe('Devices Routes', () => {
 
             expect(res.status).toBe(200);
             expect(res.body.data.address_book_alias).toBe('Office PC');
+        });
+    });
+
+    describe('GET device metrics history', () => {
+        it('checks soft-deleted devices before returning availability history', async () => {
+            serverBackend.getDeviceById
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce({ id: '123456789', soft_deleted: true });
+
+            const res = await request(app)
+                .get('/api/devices/123456789/availability?day=2026-11-28&tz_offset=-60');
+
+            expect(res.status).toBe(200);
+            expect(serverBackend.getDeviceById).toHaveBeenNthCalledWith(
+                2,
+                '123456789',
+                { includeDeleted: true }
+            );
+            expect(betterdeskApi.getPeerAvailability).toHaveBeenCalledWith('123456789', {
+                day: '2026-11-28',
+                tzOffset: '-60'
+            });
+        });
+
+        it('checks soft-deleted devices before returning connection sessions', async () => {
+            serverBackend.getDeviceById
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce({ id: '123456789', soft_deleted: true });
+
+            const res = await request(app)
+                .get('/api/devices/123456789/connection-sessions?limit=50');
+
+            expect(res.status).toBe(200);
+            expect(serverBackend.getDeviceById).toHaveBeenNthCalledWith(
+                2,
+                '123456789',
+                { includeDeleted: true }
+            );
+            expect(betterdeskApi.getPeerConnectionSessions).toHaveBeenCalledWith(
+                '123456789',
+                { limit: 50 }
+            );
         });
     });
 
