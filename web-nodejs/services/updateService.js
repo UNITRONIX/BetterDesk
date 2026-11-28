@@ -1531,6 +1531,12 @@ function detectServerBinaryPath() {
     return null;
 }
 
+function formatServerBinaryDeployWarning(targetDir) {
+    return `Server binary directory is protected from panel writes: ${targetDir}`
+        + ' — this is expected for a root-owned server binary; build can continue, '
+        + 'but deployment requires the documented Go server deploy helper as root';
+}
+
 /**
  * Ensure full Go server source code is present locally.
  *
@@ -1698,7 +1704,7 @@ async function repairMissingConsoleFiles(remoteSHA, changedConsoleFiles = []) {
  *
  * @returns {Promise<{ success: boolean, binaryPath: string|null, error?: string, duration?: number }>}
  */
-async function buildGoServer(preferredGoBinPath = null) {
+async function buildGoServer(preferredGoBinPath = null, opts = {}) {
     const serverDir = resolveServerSourceRootForUpdate();
     if (!fs.existsSync(path.join(serverDir, 'go.mod'))) {
         return { success: false, binaryPath: null, error: 'go.mod not found — server source incomplete' };
@@ -1715,6 +1721,13 @@ async function buildGoServer(preferredGoBinPath = null) {
             success: false,
             binaryPath: null,
             error: `Go ${GO_MIN_VERSION}+ is required. Found ${goCheck.version || 'unknown Go version'}.`
+        };
+    }
+    if (!opts.healthChecked && !isGoToolchainReady(goCheck)) {
+        return {
+            success: false,
+            binaryPath: null,
+            error: 'Go toolchain stdlib verification failed; reinstall the bundled Go toolchain and retry.'
         };
     }
 
@@ -1843,6 +1856,25 @@ function goStdlibHealthy(binPath) {
         return false;
     } finally {
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* ok */ }
+    }
+}
+
+/**
+ * A successful `go version` is not enough to build the server. Incomplete
+ * archives can still contain the Go executable while missing stdlib packages
+ * such as errors, sync, or internal/reflectlite (#535).
+ *
+ * Keep this as a small injectable predicate so the update paths and tests use
+ * the same build-readiness rule.
+ */
+function isGoToolchainReady(goInfo, healthCheck = goStdlibHealthy) {
+    if (!goInfo?.available || !goInfo.meetsMinimum || !goInfo.binPath) {
+        return false;
+    }
+    try {
+        return healthCheck(goInfo.binPath) === true;
+    } catch (_) {
+        return false;
     }
 }
 
@@ -2754,7 +2786,7 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
         // The panel always builds the exact downloaded source locally. The
         // legacy strategy option is intentionally ignored.
         let goInfo = checkGoAvailable();
-        let goAvailable = goInfo.available && goInfo.meetsMinimum;
+        let goAvailable = isGoToolchainReady(goInfo);
         let serverBinaryPath = null;
         let buildUsed = null;
         let preferredGoBinPath = null;
@@ -2833,7 +2865,7 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             });
         } else {
             // ---- Strategy: Compile from source ----
-            const buildResult = await buildGoServer(preferredGoBinPath);
+            const buildResult = await buildGoServer(preferredGoBinPath, { healthChecked: goAvailable });
             results.serverBuild = {
                 success: buildResult.success,
                 duration: buildResult.duration || 0,
@@ -3388,7 +3420,7 @@ async function rebuildServerBinary(opts = {}) {
     // 2. Ensure a Go toolchain capable of building the server.
     let preferredGoBinPath = null;
     const goInfo = checkGoAvailable();
-    if (!goInfo.available || !goInfo.meetsMinimum) {
+    if (!isGoToolchainReady(goInfo)) {
         const tc = await installGoToolchain();
         result.steps.toolchain = { success: tc.success, version: tc.version || null, error: tc.error || null };
         if (!tc.success) {
@@ -3402,7 +3434,7 @@ async function rebuildServerBinary(opts = {}) {
     }
 
     // 3. Build with the updated dependencies.
-    const build = await buildGoServer(preferredGoBinPath);
+    const build = await buildGoServer(preferredGoBinPath, { healthChecked: true });
     result.steps.build = {
         success: build.success,
         duration: build.duration || 0,
@@ -3552,10 +3584,9 @@ async function runUpdatePreflight(opts = {}) {
     if (binaryPath) {
         const capability = assessServerBinaryDeployCapability(binaryPath, { consoleRoot: ROOT_DIR });
         if (!capability.ready) {
-            warnings.push(
-                `Server binary directory is not writable: ${capability.targetDir || path.dirname(binaryPath)}`
-                + ' — run the documented Go server deploy helper as root; the panel will not sudo repository code'
-            );
+            warnings.push(formatServerBinaryDeployWarning(
+                capability.targetDir || path.dirname(binaryPath)
+            ));
         }
     } else {
         warnings.push('Go server binary path could not be detected — deploy step may require manual repair');
@@ -3565,8 +3596,8 @@ async function runUpdatePreflight(opts = {}) {
     // jest.spyOn(updateService, ...) actually take effect. A direct module-local
     // call bypassed the mock and made the result depend on the host's Go build.
     const goInfo = (module.exports.checkGoAvailable || checkGoAvailable)();
-    const hasCompatibleGo = !!(goInfo.available && goInfo.meetsMinimum);
-    // applyUpdate can bootstrap a vendored Go toolchain when system Go is missing or too old.
+    const hasCompatibleGo = (module.exports.isGoToolchainReady || isGoToolchainReady)(goInfo);
+    // applyUpdate can bootstrap or repair a vendored Go toolchain.
     const canBootstrapGoToolchain = true;
     const canBuildServer = hasCompatibleGo || canBootstrapGoToolchain;
 
@@ -3578,7 +3609,9 @@ async function runUpdatePreflight(opts = {}) {
             warnings.push(`${msg} — server compile may fail (auto-rebuild will retry)`);
         }
     } else if (serverUpdateRequired && !hasCompatibleGo) {
-        if (goInfo.available && goInfo.needsUpgrade) {
+        if (goInfo.available && goInfo.meetsMinimum && !hasCompatibleGo) {
+            warnings.push('The installed Go toolchain stdlib is incomplete; it will be reinstalled automatically during the update');
+        } else if (goInfo.available && goInfo.needsUpgrade) {
             warnings.push(
                 `System Go (${goInfo.version || 'unknown'}) is below ${GO_MIN_VERSION}; `
                 + 'a compatible toolchain will be installed automatically during the update'
@@ -3637,6 +3670,8 @@ module.exports = {
     getServerUpdateInfo,
     installGoToolchain,
     checkGoAvailable,
+    isGoToolchainReady,
+    formatServerBinaryDeployWarning,
     getServerBinaryStatus,
     rebuildServerBinary,
     mergeConsoleEnvAfterUpdate,

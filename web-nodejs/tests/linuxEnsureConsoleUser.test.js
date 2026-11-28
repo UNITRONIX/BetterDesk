@@ -9,6 +9,7 @@ const {
     getSharedGoDataDirPermissionSteps,
     listSharedGoDataFiles,
     applySharedGoFilePermissions,
+    verifyConsoleUserAccess,
     readEnvFileValue,
     isTruthyEnvValue,
     resolveLetsEncryptLiveDir,
@@ -72,10 +73,13 @@ describe('linux-ensure-console-user helpers', () => {
     test('listSharedGoDataFiles includes sqlite db and wal/shm sidecars', () => {
         const base = '/opt/betterdesk';
         const files = listSharedGoDataFiles(base);
+        expect(files).toContain(path.join(base, '.env'));
         expect(files).toContain(path.join(base, 'db_v2.sqlite3'));
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-wal'));
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-shm'));
         expect(files).toContain(path.join(base, '.api_key'));
+        expect(files).toContain(path.join(base, 'blocklist.txt'));
+        expect(files).toContain(path.join(base, 'audit.jsonl'));
     });
 
     test('applySharedGoFilePermissions sets group rw on db files', () => {
@@ -92,6 +96,73 @@ describe('linux-ensure-console-user helpers', () => {
             ]);
         } finally {
             fs.unlinkSync(tmpDb);
+        }
+    });
+
+    test('verifies hardened Go data directory as readable and shared files as writable (#535)', () => {
+        const accesses = [];
+        const result = verifyConsoleUserAccess({
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [
+                '/opt/rustdesk/blocklist.txt',
+                path.join('/opt/rustdesk', 'ssl', 'betterdesk.key'),
+            ],
+            fileExists: () => true,
+            verifyAccess: (targetPath, mode, label, verb) => {
+                accesses.push({ targetPath, mode, label, verb });
+                return { ok: true };
+            },
+        });
+
+        expect(result).toEqual({ ok: true });
+        expect(accesses).toEqual([
+            {
+                targetPath: path.join('/opt/BetterDeskConsole', 'data'),
+                mode: fs.constants.W_OK,
+                label: 'console data',
+                verb: 'write',
+            },
+            {
+                targetPath: '/opt/rustdesk',
+                mode: fs.constants.R_OK | fs.constants.X_OK,
+                label: 'Go server data',
+                verb: 'access',
+            },
+            {
+                targetPath: '/opt/rustdesk/blocklist.txt',
+                mode: fs.constants.W_OK,
+                label: 'Go server shared file',
+                verb: 'write',
+            },
+            {
+                targetPath: path.join('/opt/rustdesk', 'ssl', 'betterdesk.key'),
+                mode: fs.constants.R_OK,
+                label: 'Go TLS material',
+                verb: 'read',
+            },
+        ]);
+    });
+
+    test('applies group write to console-managed Go files (#535)', () => {
+        const tmpFiles = ['.env', 'blocklist.txt', 'audit.jsonl'].map((name) => {
+            const filePath = path.join(os.tmpdir(), `bd-${Date.now()}-${name}`);
+            fs.writeFileSync(filePath, '');
+            return filePath;
+        });
+        try {
+            const calls = [];
+            for (const filePath of tmpFiles) {
+                applySharedGoFilePermissions(filePath, SVC_USER, (bin, args) => {
+                    calls.push([bin, ...args]);
+                });
+            }
+            expect(calls.filter(call => call[0] === 'chmod' && call[1] === 'g+rw')).toHaveLength(3);
+        } finally {
+            for (const filePath of tmpFiles) {
+                try { fs.unlinkSync(filePath); } catch (_) { /* already removed */ }
+            }
         }
     });
 
