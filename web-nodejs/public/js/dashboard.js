@@ -12,8 +12,6 @@
     let refreshInterval = null;
     let activityInterval = null;
     let refreshHandler = null;
-    let statusButton = null;
-    let statusButtonHandler = null;
     let tipDismissButton = null;
     let tipDismissHandler = null;
     let copyAllConfigButton = null;
@@ -103,11 +101,6 @@
         };
         window.addEventListener('app:refresh', refreshHandler);
         
-        // Refresh status button
-        statusButton = findById('refresh-status-btn');
-        statusButtonHandler = () => loadServerStatus();
-        statusButton?.addEventListener('click', statusButtonHandler);
-        
         // Tip dismiss
         tipDismissButton = findById('tip-dismiss');
         tipDismissHandler = () => {
@@ -168,7 +161,6 @@
         if (refreshInterval) clearInterval(refreshInterval);
         if (activityInterval) clearInterval(activityInterval);
         if (refreshHandler) window.removeEventListener('app:refresh', refreshHandler);
-        if (statusButton && statusButtonHandler) statusButton.removeEventListener('click', statusButtonHandler);
         if (tipDismissButton && tipDismissHandler) tipDismissButton.removeEventListener('click', tipDismissHandler);
         if (copyAllConfigButton && copyAllConfigHandler) copyAllConfigButton.removeEventListener('click', copyAllConfigHandler);
         if (copyDeployStringButton && copyDeployStringHandler) copyDeployStringButton.removeEventListener('click', copyDeployStringHandler);
@@ -196,8 +188,6 @@
         refreshInterval = null;
         activityInterval = null;
         refreshHandler = null;
-        statusButton = null;
-        statusButtonHandler = null;
         tipDismissButton = null;
         tipDismissHandler = null;
         copyAllConfigButton = null;
@@ -455,6 +445,7 @@
 
     function renderLockedClientConfigPlaceholders() {
         if (clientConfigHostInput) clientConfigHostInput.value = FAKE_CLIENT_CONFIG.host;
+        setText('betterdesk-server-url', FAKE_CLIENT_CONFIG.host);
         setText('client-config-server-id', FAKE_CLIENT_CONFIG.server_id);
         setText('client-config-relay-server', FAKE_CLIENT_CONFIG.relay_server);
         setText('client-config-api-url', FAKE_CLIENT_CONFIG.api_url);
@@ -496,6 +487,7 @@
                 setStoredClientHost(hostOverride);
             }
 
+            setText('betterdesk-server-url', resolveBetterDeskServerAddress(clientConfig));
             setText('client-config-server-id', clientConfig.server_id || '-');
             setText('client-config-relay-server', clientConfig.relay_server || '-');
             setText('client-config-api-url', clientConfig.api_url || '-');
@@ -509,6 +501,17 @@
             clientConfig = null;
             renderLockedClientConfigPlaceholders();
         }
+    }
+
+    /**
+     * Address typed into Connect BetterDesk Support / pairing (host or HTTPS URL).
+     * Prefer the operator-facing host — RustDesk api_url often points at :21121.
+     */
+    function resolveBetterDeskServerAddress(config) {
+        const fromInput = clientConfigHostInput?.value?.trim();
+        const host = fromInput
+            || String(config?.client_server_host || config?.server_id || '').trim();
+        return host || '-';
     }
 
     function getPublicKeyRaw() {
@@ -639,6 +642,7 @@
         }
 
         const lines = [
+            `${_('dashboard.betterdesk_server_url_label')}: ${resolveBetterDeskServerAddress(clientConfig)}`,
             `${_('dashboard.config_server_id')}: ${clientConfig.server_id || '-'}`,
             `${_('dashboard.config_relay_server')}: ${clientConfig.relay_server || '-'}`,
             `${_('dashboard.config_api_server')}: ${clientConfig.api_url || '-'}`,
@@ -754,6 +758,89 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
         setTimeout(() => button.classList.remove('copied'), 1600);
     }
     
+    function formatActivityConnMode(mode) {
+        const raw = String(mode || '').trim();
+        if (!raw) return '';
+        if (raw === 'incoming-only') return _('device_detail.connection_mode_incoming_only');
+        if (raw === 'normal') return _('device_detail.connection_mode_normal');
+        return raw;
+    }
+
+    function activityDeviceLabel(ev) {
+        const name = String(ev.device_name || '').trim();
+        const id = String(ev.device_id || '').trim();
+        if (name && id && name !== id) return name;
+        if (name) return name;
+        if (id) return _('dashboard.activity_unknown_device', { id });
+        return '';
+    }
+
+    function renderActivityItem(ev) {
+        const iconMap = {
+            conn_start: { icon: 'link', cls: 'connect' },
+            conn_end: { icon: 'link_off', cls: 'disconnect' },
+            login: { icon: 'login', cls: 'login' },
+            login_failed: { icon: 'error', cls: 'ban' },
+            ban: { icon: 'block', cls: 'ban' },
+            device_banned: { icon: 'block', cls: 'ban' },
+            device_ban: { icon: 'block', cls: 'ban' },
+            unban: { icon: 'check_circle', cls: 'unban' },
+            device_unbanned: { icon: 'check_circle', cls: 'unban' },
+            device_unban: { icon: 'check_circle', cls: 'unban' },
+            file_transfer: { icon: 'upload_file', cls: 'file' },
+            alarm: { icon: 'warning', cls: 'alert' },
+            branding_update: { icon: 'palette', cls: 'connect' },
+            theme_toggle: { icon: 'dark_mode', cls: 'connect' },
+            device_connection_mode: { icon: 'swap_horiz', cls: 'mode' },
+            device_updated: { icon: 'edit', cls: 'connect' },
+            device_restored: { icon: 'restore', cls: 'unban' }
+        };
+        const info = iconMap[ev.action] || iconMap[ev.kind] || { icon: 'info', cls: 'connect' };
+        const timeAgo = formatTimeAgo(ev.timestamp || ev.created_at);
+        const actionLabel = (window.Utils && Utils.formatAuditAction)
+            ? Utils.formatAuditAction(ev.action, ev.action_label || ev.action)
+            : (ev.action_label || ev.action || '');
+        const device = activityDeviceLabel(ev);
+        const user = String(ev.username || '').trim();
+
+        let summaryHtml = '';
+        if (ev.kind === 'connection_mode' || ev.action === 'device_connection_mode') {
+            const from = formatActivityConnMode(ev.from_mode);
+            const to = formatActivityConnMode(ev.to_mode);
+            if (device && from && to) {
+                summaryHtml = `<strong>${escapeHtml(device)}</strong> · ${escapeHtml(from)} → ${escapeHtml(to)}`;
+            } else if (from && to) {
+                summaryHtml = escapeHtml(_('dashboard.activity_conn_mode_summary', { from, to }));
+            } else if (device) {
+                summaryHtml = `<strong>${escapeHtml(device)}</strong>`;
+            }
+        } else if (device) {
+            summaryHtml = `<strong>${escapeHtml(device)}</strong>`;
+        } else if (ev.details && !String(ev.details).includes('revision:') && !String(ev.details).includes('command:')) {
+            // Avoid dumping technical audit payloads; show only short leftovers.
+            const raw = String(ev.details).trim();
+            if (raw && raw.length < 120 && !/^Device\s+\S+\s+connection mode/i.test(raw)) {
+                summaryHtml = escapeHtml(raw);
+            }
+        }
+
+        const metaParts = [];
+        if (user) metaParts.push(_('dashboard.activity_by', { user }));
+        if (ev.reason) metaParts.push(_('dashboard.activity_reason', { reason: ev.reason }));
+
+        return `<div class="activity-item stagger-item">
+            <div class="activity-icon ${info.cls}">
+                <span class="material-icons" aria-hidden="true">${info.icon}</span>
+            </div>
+            <div class="activity-content">
+                <div class="activity-title">${escapeHtml(actionLabel)}</div>
+                ${summaryHtml ? `<div class="activity-summary">${summaryHtml}</div>` : ''}
+                ${metaParts.length ? `<div class="activity-meta">${metaParts.map(escapeHtml).join(' · ')}</div>` : ''}
+                <div class="activity-time">${timeAgo}</div>
+            </div>
+        </div>`;
+    }
+
     /**
      * Load activity feed from audit log
      */
@@ -773,36 +860,7 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
                 return;
             }
             
-            container.innerHTML = events.slice(0, 10).map(ev => {
-                const iconMap = {
-                    'conn_start': { icon: 'link', cls: 'connect' },
-                    'conn_end': { icon: 'link_off', cls: 'disconnect' },
-                    'login': { icon: 'login', cls: 'login' },
-                    'login_failed': { icon: 'error', cls: 'ban' },
-                    'ban': { icon: 'block', cls: 'ban' },
-                    'unban': { icon: 'check_circle', cls: 'unban' },
-                    'file_transfer': { icon: 'upload_file', cls: 'file' },
-                    'alarm': { icon: 'warning', cls: 'alert' },
-                    'branding_update': { icon: 'palette', cls: 'connect' },
-                    'theme_toggle': { icon: 'dark_mode', cls: 'connect' }
-                };
-                const info = iconMap[ev.action] || { icon: 'info', cls: 'connect' };
-                const timeAgo = formatTimeAgo(ev.timestamp || ev.created_at);
-                const detail = ev.device_id || ev.peer_id || ev.details || '';
-                const actionLabel = (window.Utils && Utils.formatAuditAction)
-                    ? Utils.formatAuditAction(ev.action, ev.action_label || ev.action)
-                    : (ev.action_label || ev.action || '');
-                
-                return `<div class="activity-item stagger-item">
-                    <div class="activity-icon ${info.cls}">
-                        <span class="material-icons" aria-hidden="true">${info.icon}</span>
-                    </div>
-                    <div class="activity-content">
-                        <div class="activity-text">${escapeHtml(actionLabel)}${detail ? ' — <strong>' + escapeHtml(String(detail)) + '</strong>' : ''}</div>
-                        <div class="activity-time">${timeAgo}</div>
-                    </div>
-                </div>`;
-            }).join('');
+            container.innerHTML = events.slice(0, 10).map(renderActivityItem).join('');
         } catch (err) {
             console.error('Activity feed error:', err);
             container.innerHTML = `<div class="activity-empty">

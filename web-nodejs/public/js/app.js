@@ -13,7 +13,6 @@
         initNavbar();
         initLanguageSelector();
         initUserMenu();
-        initRefreshButton();
         initRegistrationBadge();
         initPanelEvents();
     }
@@ -162,38 +161,6 @@
         });
     }
     
-    /**
-     * Refresh button
-     */
-    function initRefreshButton() {
-        const refreshBtn = document.getElementById('refresh-btn');
-        if (!refreshBtn) return;
-        
-        refreshBtn.addEventListener('click', () => {
-            // Dispatch custom event for page-specific refresh handlers
-            window.dispatchEvent(new CustomEvent('app:refresh'));
-            
-            // Visual feedback
-            const icon = refreshBtn.querySelector('.material-icons');
-            if (icon) {
-                icon.style.animation = 'spin 0.5s linear';
-                setTimeout(() => {
-                    icon.style.animation = '';
-                }, 500);
-            }
-        });
-    }
-    
-    // Add spin animation
-    const style = document.createElement('style');
-    style.textContent = `
-        @keyframes spin {
-            from { transform: rotate(0deg); }
-            to { transform: rotate(360deg); }
-        }
-    `;
-    document.head.appendChild(style);
-
     /**
      * Periodically fetch pending registration count for sidebar badge.
      */

@@ -567,8 +567,17 @@
     z-index: 0;
     min-width: 0;
     border: 0;
+    border-radius: 0;
     background: none;
     overflow: visible;
+}
+
+.ux36-page .devices-page .devices-pagination {
+    border-radius: 0;
+}
+
+.ux36-page .devices-page .devices-hscroll-float {
+    border-radius: 0;
 }
 
 .ux36-page .devices-page .devices-table {

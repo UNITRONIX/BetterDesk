@@ -45,11 +45,14 @@ func TestClassifyBetterDeskSupportSKU(t *testing.T) {
 	if got := classifyBetterDeskDevice("betterdesk-support", "normal"); got != "betterdesk-support" {
 		t.Fatalf("support SKU classified as %q", got)
 	}
-	if got := classifyBetterDeskDevice("", "incoming-only"); got != "betterdesk-support" {
-		t.Fatalf("incoming-only mode classified as %q", got)
+	if got := classifyBetterDeskDevice("", "incoming-only"); got != "" {
+		t.Fatalf("incoming-only without SKU classified as %q, want empty", got)
 	}
 	if got := classifyBetterDeskDevice("betterdesk-desktop", "normal"); got != "betterdesk" {
 		t.Fatalf("full client classified as %q", got)
+	}
+	if got := classifyBetterDeskDevice("spoofed", "normal"); got != "" {
+		t.Fatalf("arbitrary SKU classified as %q, want empty", got)
 	}
 }
 

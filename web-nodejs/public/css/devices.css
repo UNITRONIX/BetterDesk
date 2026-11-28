@@ -681,7 +681,8 @@
 .devices-table-container {
     background: var(--bg-secondary);
     border: 1px solid var(--border-primary);
-    border-radius: var(--radius-lg, 12px);
+    /* Square bottom so the floating h-scroll docks flush under pagination */
+    border-radius: var(--radius-lg, 12px) var(--radius-lg, 12px) 0 0;
     overflow: hidden;
     position: relative;
 }
@@ -708,7 +709,9 @@
     overflow-y: hidden;
     background: var(--bg-tertiary);
     border-top: 1px solid var(--border-primary);
-    box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.25);
+    border-radius: 0 0 var(--radius-lg, 12px) var(--radius-lg, 12px);
+    /* No lift-shadow — that left a dark slit under the square pagination edge */
+    box-shadow: none;
     display: none;
     pointer-events: auto;
 }
@@ -1254,6 +1257,7 @@ td.column-hidden {
     gap: var(--space-sm);
     padding: 8px 12px;
     border-top: 1px solid var(--border-primary);
+    border-radius: 0;
     background: var(--bg-tertiary);
     font-size: var(--font-size-xs);
 }

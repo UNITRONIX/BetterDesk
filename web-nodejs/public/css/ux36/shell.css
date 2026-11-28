@@ -70,10 +70,6 @@
     --topbar-accent: var(--accent-yellow, var(--warning));
 }
 
-#refresh-btn {
-    --topbar-accent: var(--accent-green, var(--success));
-}
-
 #ux36-shell-toggle {
     --topbar-accent: var(--accent-purple, var(--info));
 }

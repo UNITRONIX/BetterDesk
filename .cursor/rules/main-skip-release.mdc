@@ -23,7 +23,7 @@ Never treat a sponsors/docs-only merge as a stable release. That is what minted 
 Use **at least one** of these on the PR into `main`:
 
 1. Title starts with `docs(` or `docs:`  
-   - Example: `docs(sponsors): add betterde.sk as Bronze Sponsor`
+   - Example: `docs(sponsors): add NeoDesk as Bronze Sponsor`
 2. Title contains `[skip-release]`  
    - Example: `chore(meta): tweak FUNDING.yml [skip-release]`
 3. Label **`skip-release`** or **`docs`**

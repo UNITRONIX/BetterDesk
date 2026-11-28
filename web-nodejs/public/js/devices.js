@@ -772,9 +772,16 @@
         }
 
         const barHeight = hScrollFloatEl.offsetHeight || 22;
+        const maxBottom = viewportRect.bottom - reservedBottom;
+        // Dock flush under the table/pagination when the card bottom is in view;
+        // otherwise stick to the viewport bottom (classic sticky h-scroll).
+        const dockTop = containerRect.bottom + barHeight <= maxBottom
+            ? containerRect.bottom
+            : maxBottom - barHeight;
+
         hScrollFloatEl.style.left = containerRect.left + 'px';
         hScrollFloatEl.style.width = containerRect.width + 'px';
-        hScrollFloatEl.style.top = (viewportRect.bottom - barHeight - reservedBottom) + 'px';
+        hScrollFloatEl.style.top = dockTop + 'px';
         hScrollFloatEl.style.bottom = 'auto';
         hScrollFloatEl.classList.add('visible');
     }
@@ -2912,7 +2919,7 @@
         // Update info
         const start = Math.min((currentPage - 1) * perPage + 1, filteredDevices.length);
         const end = Math.min(currentPage * perPage, filteredDevices.length);
-        paginationInfo.textContent = `${_('devices.showing')} ${start}-${end} ${_('devices.of')} ${filteredDevices.length}`;
+        paginationInfo.textContent = `${start}-${end} ${_('devices.of')} ${filteredDevices.length}`;
         
         // Generate controls
         let html = '';

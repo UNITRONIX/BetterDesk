@@ -1532,8 +1532,16 @@ func (s *Server) createPeerFromEnrollment(req *EnrollmentRequest, clientIP strin
 	}
 
 	devType := strings.TrimSpace(req.DeviceType)
-	if devType == "" {
-		devType = "betterdesk"
+	switch strings.ToLower(devType) {
+	case "":
+		// Do not default to BetterDesk: stock RustDesk can hit enrollment without a
+		// product claim. Verified heartbeat envelope promotes device_type later.
+		devType = "rustdesk"
+	case "betterdesk", "betterdesk-desktop", "betterdesk_desktop",
+		"betterdesk-support", "betterdesk_support":
+		// Self-reported BetterDesk labels are not durable until a verified envelope.
+		// os_agent / mesh_agent / support-agent stay as separate control planes.
+		devType = "rustdesk"
 	}
 	tags := normalizeEnrollmentTags(req.Tags)
 

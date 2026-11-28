@@ -232,7 +232,7 @@ describe('UX 3.6 beta shell contract', () => {
                 uiShellBeta: false,
             }, { filename: path.join(root, 'views', 'partials', 'ux35-topbar.ejs') });
             assert.doesNotMatch(html, /science|BETA|ui-shell-toggle/);
-            assert.match(html, /id="refresh-btn"/);
+            assert.doesNotMatch(html, /id="refresh-btn"/);
         });
 
         it('keeps the preference API CSRF-protected and UX 3.5-only', () => {

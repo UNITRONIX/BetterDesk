@@ -17,6 +17,17 @@
 .ux35-page .pairing-active.card {
     border: none;
     box-shadow: none;
+    /* No lift/shadow hover — these are static readouts, not interactive tiles */
+    transition: none;
+    transform: none;
+}
+
+.pairing-hero.card:hover,
+.ux35-page .pairing-hero.card:hover,
+.pairing-active.card:hover,
+.ux35-page .pairing-active.card:hover {
+    transform: none;
+    box-shadow: none;
 }
 
 .pairing-active {
@@ -130,6 +141,16 @@
     border: none;
     border-radius: var(--radius);
     background: var(--bg);
+    box-shadow: none;
+    transition: none;
+    transform: none;
+}
+
+.ux36-page .pairing-hero:hover,
+.ux36-page .pairing-hero.card:hover,
+.ux36-page .pairing-active:hover,
+.ux36-page .pairing-active.card:hover {
+    transform: none;
     box-shadow: none;
 }
 
