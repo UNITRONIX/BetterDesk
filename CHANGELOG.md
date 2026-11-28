@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.293] — 2026-11-28
+
 ### Fixed
 - **MeshAgent stock Windows follow-up (#530):** `.msh` `ServerID` and agent
   node IDs now use MeshCentral’s PKCS#1 `RSAPublicKey` SHA-384 (not SPKI).
@@ -5643,3 +5650,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.290]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.289...v3.5.290
 [3.5.291]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.290...v3.5.291
 [3.5.292]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.291...v3.5.292
+[3.5.293]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.292...v3.5.293
