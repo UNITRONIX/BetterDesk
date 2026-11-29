@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Không thể đổi chế độ kết nối",
     "connection_mode_support_locked": "Support Agent luôn chỉ nhận kết nối đến và không thể chuyển thành máy khách đầy đủ.",
     "connection_mode_unavailable": "Máy khách này không chấp nhận đổi chế độ kết nối từ xa.",
+    "connection_mode_awaiting_verified": "Đang chờ heartbeat BetterDesk đã ký. RustDesk thông thường (kể cả Pro) không thể chuyển hoặc gắn nhãn thành BetterDesk.",
     "connection_mode_normal": "Bình thường",
     "connection_mode_incoming_only": "Chỉ kết nối đến",
     "connection_mode_status_queued": "Trong hàng đợi",

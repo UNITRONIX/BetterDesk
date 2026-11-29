@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "Verbindungsmodus konnte nicht geändert werden",
     "connection_mode_support_locked": "Der Support Agent bleibt nur eingehend und kann nicht zum vollständigen Client werden.",
     "connection_mode_unavailable": "Dieser Client akzeptiert keine ferngesteuerte Änderung des Verbindungsmodus.",
+    "connection_mode_awaiting_verified": "Warte auf einen signierten BetterDesk-Heartbeat. Stock-RustDesk (einschließlich Pro) kann nicht als BetterDesk umgeschaltet oder gekennzeichnet werden.",
     "connection_mode_normal": "Normal",
     "connection_mode_incoming_only": "Nur eingehend",
     "connection_mode_status_queued": "In Warteschlange",

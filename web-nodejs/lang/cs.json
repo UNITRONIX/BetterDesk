@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "Režim připojení se nepodařilo změnit",
     "connection_mode_support_locked": "Support Agent zůstává jen pro příchozí spojení a nemůže se stát plným klientem.",
     "connection_mode_unavailable": "Tento klient nepřijímá vzdálenou změnu režimu připojení.",
+    "connection_mode_awaiting_verified": "Čekání na podepsaný heartbeat BetterDesk. Běžný RustDesk (včetně Pro) nelze přepnout ani označit jako BetterDesk.",
     "connection_mode_normal": "Normální",
     "connection_mode_incoming_only": "Jen příchozí",
     "connection_mode_status_queued": "Ve frontě",

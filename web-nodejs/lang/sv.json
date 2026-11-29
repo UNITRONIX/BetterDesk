@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Anslutningsläget kunde inte ändras",
     "connection_mode_support_locked": "Support Agent förblir endast inkommande och kan inte bli en fullständig klient.",
     "connection_mode_unavailable": "Den här klienten tar inte emot fjärrändring av anslutningsläge.",
+    "connection_mode_awaiting_verified": "Väntar på ett signerat BetterDesk-heartbeat. Vanlig RustDesk (inkl. Pro) kan inte växlas eller märkas som BetterDesk.",
     "connection_mode_normal": "Normalt",
     "connection_mode_incoming_only": "Endast inkommande",
     "connection_mode_status_queued": "I kö",

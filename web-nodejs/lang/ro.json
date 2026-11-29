@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Modul de conectare nu a putut fi schimbat",
     "connection_mode_support_locked": "Support Agent rămâne doar pentru conexiuni primite și nu poate deveni client complet.",
     "connection_mode_unavailable": "Acest client nu acceptă schimbarea de la distanță a modului de conectare.",
+    "connection_mode_awaiting_verified": "Se așteaptă un heartbeat BetterDesk semnat. RustDesk standard (inclusiv Pro) nu poate fi comutat sau etichetat ca BetterDesk.",
     "connection_mode_normal": "Normal",
     "connection_mode_incoming_only": "Doar primite",
     "connection_mode_status_queued": "În coadă",

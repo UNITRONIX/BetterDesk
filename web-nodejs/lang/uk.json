@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Не вдалося змінити режим з’єднання",
     "connection_mode_support_locked": "Support Agent лишається лише вхідним і не може стати повним клієнтом.",
     "connection_mode_unavailable": "Цей клієнт не приймає віддалену зміну режиму з’єднання.",
+    "connection_mode_awaiting_verified": "Очікування підписаного heartbeat BetterDesk. Звичайний RustDesk (включно з Pro) не можна перемкнути чи позначити як BetterDesk.",
     "connection_mode_normal": "Звичайний",
     "connection_mode_incoming_only": "Лише вхідні",
     "connection_mode_status_queued": "У черзі",

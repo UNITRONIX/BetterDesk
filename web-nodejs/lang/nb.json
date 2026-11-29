@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Kunne ikke endre tilkoblingsmodus",
     "connection_mode_support_locked": "Support Agent forblir bare innkommende og kan ikke bli en full klient.",
     "connection_mode_unavailable": "Denne klienten godtar ikke fjernendring av tilkoblingsmodus.",
+    "connection_mode_awaiting_verified": "Venter på et signert BetterDesk-heartbeat. Vanlig RustDesk (inkl. Pro) kan ikke byttes eller merkes som BetterDesk.",
     "connection_mode_normal": "Normal",
     "connection_mode_incoming_only": "Bare innkommende",
     "connection_mode_status_queued": "I kø",

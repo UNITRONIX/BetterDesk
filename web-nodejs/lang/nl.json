@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "Verbindingsmodus kon niet worden gewijzigd",
     "connection_mode_support_locked": "De Support Agent blijft alleen inkomend en kan geen volledige client worden.",
     "connection_mode_unavailable": "Deze client accepteert geen externe wijziging van de verbindingsmodus.",
+    "connection_mode_awaiting_verified": "Wachten op een ondertekende BetterDesk-heartbeat. Standaard RustDesk (inclusief Pro) kan niet worden omgeschakeld of gelabeld als BetterDesk.",
     "connection_mode_normal": "Normaal",
     "connection_mode_incoming_only": "Alleen inkomend",
     "connection_mode_status_queued": "In wachtrij",

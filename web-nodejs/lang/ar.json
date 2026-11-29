@@ -1924,6 +1924,7 @@
     "connection_mode_failed": "تعذر تغيير وضع الاتصال",
     "connection_mode_support_locked": "يبقى وكيل الدعم للاتصالات الواردة فقط ولا يمكن تحويله إلى عميل كامل.",
     "connection_mode_unavailable": "هذا العميل لا يقبل تغيير وضع الاتصال عن بُعد.",
+    "connection_mode_awaiting_verified": "في انتظار نبضة BetterDesk موقعة. لا يمكن تحويل أو تسمية RustDesk العادي (بما فيه Pro) كـ BetterDesk.",
     "connection_mode_normal": "عادي",
     "connection_mode_incoming_only": "وارد فقط",
     "connection_mode_status_queued": "في الانتظار",

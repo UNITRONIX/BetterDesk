@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Yhteystilaa ei voitu vaihtaa",
     "connection_mode_support_locked": "Support Agent pysyy vain saapuvana eikä sitä voi vaihtaa täydeksi asiakkaaksi.",
     "connection_mode_unavailable": "Tämä asiakas ei hyväksy yhteystilan etävaihtoa.",
+    "connection_mode_awaiting_verified": "Odotetaan allekirjoitettua BetterDesk-sydämenlyöntiä. Tavallista RustDeskiä (myös Pro) ei voi vaihtaa eikä merkitä BetterDeskiksi.",
     "connection_mode_normal": "Normaali",
     "connection_mode_incoming_only": "Vain saapuva",
     "connection_mode_status_queued": "Jonossa",

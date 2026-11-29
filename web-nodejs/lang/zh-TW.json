@@ -1930,6 +1930,7 @@
     "connection_mode_failed": "無法變更連線模式",
     "connection_mode_support_locked": "Support Agent 一律僅接受傳入連線，不能切換為完整用戶端。",
     "connection_mode_unavailable": "此用戶端不接受遠端變更連線模式。",
+    "connection_mode_awaiting_verified": "正在等待已簽署的 BetterDesk 心跳。一般 RustDesk（含 Pro）無法切換或標記為 BetterDesk。",
     "connection_mode_normal": "一般",
     "connection_mode_incoming_only": "僅傳入",
     "connection_mode_status_queued": "排隊中",

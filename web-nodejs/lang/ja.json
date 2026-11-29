@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "接続モードを変更できませんでした",
     "connection_mode_support_locked": "Support Agent は着信専用のままで、フルクライアントには切り替えられません。",
     "connection_mode_unavailable": "このクライアントは接続モードの遠隔変更を受け付けません。",
+    "connection_mode_awaiting_verified": "署名付き BetterDesk ハートビートを待機中です。通常の RustDesk（Pro 含む）は BetterDesk に切り替えたりラベル付けしたりできません。",
     "connection_mode_normal": "通常",
     "connection_mode_incoming_only": "着信のみ",
     "connection_mode_status_queued": "キュー待ち",

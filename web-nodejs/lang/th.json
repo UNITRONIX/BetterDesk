@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "เปลี่ยนโหมดการเชื่อมต่อไม่ได้",
     "connection_mode_support_locked": "Support Agent ยังเป็นแบบรับสายเข้าเท่านั้น และเปลี่ยนเป็นไคลเอนต์เต็มรูปแบบไม่ได้",
     "connection_mode_unavailable": "ไคลเอนต์นี้ไม่รับการเปลี่ยนโหมดการเชื่อมต่อจากระยะไกล",
+    "connection_mode_awaiting_verified": "รอ heartbeat BetterDesk ที่ลงนามแล้ว RustDesk ทั่วไป (รวม Pro) ไม่สามารถสลับหรือติดป้ายเป็น BetterDesk ได้",
     "connection_mode_normal": "ปกติ",
     "connection_mode_incoming_only": "รับสายเข้าเท่านั้น",
     "connection_mode_status_queued": "อยู่ในคิว",

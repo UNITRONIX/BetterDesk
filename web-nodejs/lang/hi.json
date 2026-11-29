@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "कनेक्शन मोड बदला नहीं जा सका",
     "connection_mode_support_locked": "Support Agent केवल इनकमिंग रहता है और पूर्ण क्लाइंट नहीं बन सकता।",
     "connection_mode_unavailable": "यह क्लाइंट कनेक्शन मोड का दूरस्थ परिवर्तन स्वीकार नहीं करता।",
+    "connection_mode_awaiting_verified": "हस्ताक्षरित BetterDesk हार्टबीट की प्रतीक्षा। सामान्य RustDesk (Pro सहित) को BetterDesk के रूप में बदला या लेबल नहीं किया जा सकता।",
     "connection_mode_normal": "सामान्य",
     "connection_mode_incoming_only": "केवल इनकमिंग",
     "connection_mode_status_queued": "कतार में",

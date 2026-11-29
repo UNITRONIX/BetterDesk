@@ -1923,6 +1923,7 @@
     "connection_mode_failed": "Bağlantı modu değiştirilemedi",
     "connection_mode_support_locked": "Support Agent yalnızca gelen modda kalır ve tam istemciye geçirilemez.",
     "connection_mode_unavailable": "Bu istemci bağlantı modunun uzaktan değiştirilmesini kabul etmez.",
+    "connection_mode_awaiting_verified": "İmzalı BetterDesk heartbeat bekleniyor. Standart RustDesk (Pro dahil) BetterDesk olarak değiştirilemez veya etiketlenemez.",
     "connection_mode_normal": "Normal",
     "connection_mode_incoming_only": "Yalnızca gelen",
     "connection_mode_status_queued": "Kuyrukta",

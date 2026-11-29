@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "无法更改连接模式",
     "connection_mode_support_locked": "Support Agent 始终仅为传入连接，不能切换为完整客户端。",
     "connection_mode_unavailable": "此客户端不接受远程更改连接模式。",
+    "connection_mode_awaiting_verified": "正在等待已签名的 BetterDesk 心跳。普通 RustDesk（含 Pro）无法切换或标记为 BetterDesk。",
     "connection_mode_normal": "正常",
     "connection_mode_incoming_only": "仅传入",
     "connection_mode_status_queued": "排队中",

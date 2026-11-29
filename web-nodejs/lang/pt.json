@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "Não foi possível mudar o modo de ligação",
     "connection_mode_support_locked": "O Support Agent permanece só de entrada e não pode tornar-se um cliente completo.",
     "connection_mode_unavailable": "Este cliente não aceita a mudança remota do modo de ligação.",
+    "connection_mode_awaiting_verified": "Aguardando um heartbeat BetterDesk assinado. O RustDesk padrão (incluindo Pro) não pode ser alternado nem rotulado como BetterDesk.",
     "connection_mode_normal": "Normal",
     "connection_mode_incoming_only": "Só entrada",
     "connection_mode_status_queued": "Em fila",

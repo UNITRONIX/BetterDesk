@@ -1917,6 +1917,7 @@
     "connection_mode_failed": "연결 모드를 변경하지 못했습니다",
     "connection_mode_support_locked": "Support Agent는 수신 전용으로 유지되며 전체 클라이언트로 전환할 수 없습니다.",
     "connection_mode_unavailable": "이 클라이언트는 연결 모드의 원격 변경을 받아들이지 않습니다.",
+    "connection_mode_awaiting_verified": "서명된 BetterDesk 하트비트를 기다리는 중입니다. 일반 RustDesk(Pro 포함)는 BetterDesk로 전환하거나 표시할 수 없습니다.",
     "connection_mode_normal": "일반",
     "connection_mode_incoming_only": "수신 전용",
     "connection_mode_status_queued": "대기 중",
