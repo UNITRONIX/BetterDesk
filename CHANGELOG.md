@@ -5,21 +5,7 @@
 
 ---
 
-## [3.5.298] — 2026-11-29
-
-### Changed
-- _(none yet)_
-
----
-
-## [3.5.297] — 2026-11-29
-
-### Changed
-- _(none yet)_
-
----
-
-## [3.5.296] — 2026-11-29
+## [3.6.0] — 2026-11-29
 
 Stable train vs last public **main** release (**3.5.262**). Operators on stable
 who update via Settings → Updates (or a fresh install of this tag) get everything
@@ -92,6 +78,30 @@ below; Development-channel hosts already saw many of these as 3.5.263–3.5.295.
 - **Devices horizontal scrollbar** sticky position matches the intended viewport math.
 
 ---
+
+---
+
+## [3.5.298] — 2026-11-29
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.297] — 2026-11-29
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.296] — 2026-11-29
+
+### Changed
+- Release notes for the stable train are under **[3.6.0]** (dev bump captured the draft early).
+
+---
+
 
 ## [3.5.295] — 2026-11-29
 
@@ -5827,3 +5837,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.296]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.295...v3.5.296
 [3.5.297]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.296...v3.5.297
 [3.5.298]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.297...v3.5.298
+[3.6.0]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.298...v3.6.0
