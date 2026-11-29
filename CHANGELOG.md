@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.2] — 2026-11-29
+
 ### Fixed
 - **Panel update no longer dead-ends on a root-owned Go server binary (#535).** When
   the console account cannot write the service binary directory, the panel now
@@ -5861,3 +5868,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.298]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.297...v3.5.298
 [3.6.0]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.298...v3.6.0
 [3.6.1]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.0...v3.6.1
+[3.6.2]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.1...v3.6.2
