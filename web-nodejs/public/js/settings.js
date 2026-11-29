@@ -3796,6 +3796,17 @@
             || /below\s+[\d.]+\s*;/i.test(text)) {
             return updateI18n('updates.toolchain_will_install', 'Go toolchain will be installed or updated automatically during the update');
         }
+        // Backend preflight still emits English prose — map known deploy warnings for locale UI.
+        const binaryDirMatch = text.match(
+            /Server binary directory is (?:protected from panel writes|not writable):\s*([^\s—-]+)/i
+        );
+        if (binaryDirMatch || /deploy helper as root/i.test(text)) {
+            const dir = (binaryDirMatch && binaryDirMatch[1]) || '';
+            return updateI18n(
+                'updates.preflight_server_binary_protected',
+                'Server binary directory is protected from panel writes: {dir} — this is expected for a root-owned server binary; build can continue, but deployment requires the documented Go server deploy helper as root'
+            ).replace('{dir}', dir || '…');
+        }
         return text;
     }
 
@@ -4224,13 +4235,13 @@
         return `
             <div class="update-wizard" data-state="running">
                 <div class="update-wizard-header">
-                    <div class="update-wizard-bar">
-                        <div class="update-wizard-bar-fill" id="update-modal-bar" style="width:0%"></div>
-                    </div>
                     <div class="update-wizard-meta">
                         <span class="update-wizard-step" id="update-modal-step">${Utils.escapeHtml(stepLabel)}</span>
                         <span class="update-wizard-detail" id="update-modal-detail">${Utils.escapeHtml(_('updates.preparing'))}</span>
-                    <span class="update-wizard-percent" id="update-modal-percent">0%</span>
+                        <span class="update-wizard-percent" id="update-modal-percent">0%</span>
+                    </div>
+                    <div class="update-wizard-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="update-modal-bar-track">
+                        <div class="update-wizard-bar-fill" id="update-modal-bar" style="width:0%"></div>
                     </div>
                 </div>
                 <div class="update-wizard-phases update-phases">${items}</div>
@@ -4311,8 +4322,10 @@
         }, 0);
         const percent = Math.round((completed / UPDATE_PHASES.length) * 100);
         const bar = document.getElementById('update-modal-bar');
+        const track = document.getElementById('update-modal-bar-track');
         const label = document.getElementById('update-modal-percent');
         if (bar) bar.style.width = `${percent}%`;
+        if (track) track.setAttribute('aria-valuenow', String(percent));
         if (label) label.textContent = `${percent}%`;
     }
 
@@ -4428,6 +4441,11 @@
             const errMsg = result.serverDeploy.error || '';
             lines.push(`<p class="update-wizard-error-list"><strong>${Utils.escapeHtml(_('updates.server_deploy_failed'))}</strong></p>`);
             if (errMsg) lines.push(`<pre style="font-size:11px;white-space:pre-wrap;margin:4px 0 0;">${Utils.escapeHtml(errMsg)}</pre>`);
+            const manualCommand = result.serverDeploy.manualCommand;
+            if (manualCommand) {
+                lines.push(`<p>${Utils.escapeHtml(_('updates.server_deploy_manual_hint'))}</p>`);
+                lines.push(`<pre style="font-size:11px;white-space:pre-wrap;margin:4px 0 0;">${Utils.escapeHtml(manualCommand)}</pre>`);
+            }
         } else if (result?.serverBuild?.success) {
             lines.push(`<p>${Utils.escapeHtml(_('updates.server_built'))}</p>`);
         }
@@ -4595,7 +4613,7 @@
             const scopeItems = getUpdateScopeLabels();
             const strategyNote = hasServerUpdate ? _('updates.auto_strategy_hint') : '';
             const warnHtml = preflightWarnings.length
-                ? `<p class="text-muted" style="font-size:12px;margin-top:8px;">${preflightWarnings.map(w => Utils.escapeHtml(w)).join('<br>')}</p>`
+                ? `<p class="text-muted" style="font-size:12px;margin-top:8px;">${preflightWarnings.map(w => Utils.escapeHtml(formatPreflightWarning(w))).join('<br>')}</p>`
                 : '';
             const confirmHtml = `
                 <p>${Utils.escapeHtml(_('updates.install_confirm'))}</p>

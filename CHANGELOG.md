@@ -5,6 +5,35 @@
 
 ---
 
+## [3.6.2] — 2026-11-29
+
+### Fixed
+- **Panel update no longer dead-ends on a root-owned Go server binary (#535).** When
+  the console account cannot write the service binary directory, the panel now
+  deploys through the fixed root broker instead of stopping with "run the release
+  deploy helper once as root". The broker's new `deploy_server_binary` action
+  fails closed unless the Go server runs as the **same non-root account as the
+  console** (the layout where replacing the binary grants no extra privilege);
+  a Go server running as root, or as another account, still gets the manual root
+  step — now returned as a copy-pasteable command in the update modal.
+  The deployed binary stays `root:root 0755` with a timestamped backup.
+- **Broker protocol version 3.** Hosts that update only through the panel must run
+  `sudo node web-nodejs/scripts/linux-ensure-console-user.js` once to replace the
+  v2 broker; until then the panel reports the broker as stale instead of failing
+  the deploy silently.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.1] — 2026-11-29
+
+### Changed
+- _(none yet)_
+
+---
+
 ## [3.6.0] — 2026-11-29
 
 Stable train vs last public **main** release (**3.5.262**). Operators on stable
@@ -5838,3 +5867,5 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.297]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.296...v3.5.297
 [3.5.298]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.297...v3.5.298
 [3.6.0]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.298...v3.6.0
+[3.6.1]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.0...v3.6.1
+[3.6.2]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.1...v3.6.2

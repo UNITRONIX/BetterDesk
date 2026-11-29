@@ -2320,7 +2320,7 @@
 
 .update-progress-fill {
     height: 100%;
-    background: var(--primary);
+    background: var(--accent-blue, #58a6ff);
     border-radius: 3px;
     transition: width 0.4s ease;
     width: 0%;
@@ -2352,11 +2352,11 @@
 }
 .update-wizard-bar-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--primary), var(--accent, var(--primary)));
+    background: linear-gradient(90deg, var(--accent-blue, #58a6ff), var(--accent-blue-hover, #79c0ff));
     border-radius: 3px;
     transition: width 0.45s ease;
     width: 0%;
-    box-shadow: 0 0 8px color-mix(in srgb, var(--primary) 40%, transparent);
+    box-shadow: 0 0 8px var(--accent-blue-muted, rgba(88, 166, 255, 0.4));
 }
 .update-wizard-meta {
     display: flex;
@@ -2409,7 +2409,7 @@
 }
 .update-phase.is-active {
     background: var(--bg-tertiary, rgba(255,255,255,0.04));
-    border-left-color: var(--primary);
+    border-left-color: var(--accent-blue, #58a6ff);
 }
 .update-phase.is-done .update-phase-label {
     color: var(--text-secondary);
@@ -2419,7 +2419,7 @@
     color: var(--text-tertiary, var(--text-secondary));
 }
 .update-phase.is-active .update-phase-icon {
-    color: var(--primary);
+    color: var(--accent-blue, #58a6ff);
 }
 .update-phase-label {
     color: var(--text-primary);
@@ -2429,16 +2429,16 @@
     color: var(--text-tertiary, var(--text-secondary));
 }
 .update-phase-state[data-state="active"] .material-icons {
-    color: var(--primary);
+    color: var(--accent-blue, #58a6ff);
 }
 .update-phase-state[data-state="done"] .material-icons {
-    color: var(--success, #22c55e);
+    color: var(--accent-green, #22c55e);
 }
 .update-phase-state[data-state="warning"] .material-icons {
-    color: var(--warning, #f59e0b);
+    color: var(--accent-yellow, #f59e0b);
 }
 .update-phase-state[data-state="error"] .material-icons {
-    color: var(--danger, #ef4444);
+    color: var(--accent-red, #ef4444);
 }
 .update-phase-state[data-state="skipped"] .material-icons {
     color: var(--text-tertiary, rgba(255,255,255,0.35));
@@ -2756,7 +2756,7 @@
     padding: 1px 6px;
     background: var(--bg-tertiary, rgba(255,255,255,0.06));
     border-radius: 4px;
-    color: var(--primary);
+    color: var(--accent-blue, #58a6ff);
     font-family: var(--font-mono, 'Fira Code', monospace);
 }
 

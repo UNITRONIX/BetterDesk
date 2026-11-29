@@ -33,6 +33,10 @@ const {
 const {
     canUsePrivilegedUpdate,
     daemonReload: privilegedDaemonReload,
+    deployServerBinaryViaBroker,
+    getBrokerVersion,
+    inspectServerBinaryDeployViaBroker,
+    isRoot: brokerIsRoot,
     restartService: privilegedRestartService,
 } = require('../lib/privilegedUpdateHelper');
 const { readProductVersion, readEmbeddedServerVersion } = require('../lib/productVersion');
@@ -2070,16 +2074,73 @@ function syncLinuxPanelUpdatePrivileges() {
     }
 }
 
+/**
+ * Manual root step an operator must run when the panel may not deploy the
+ * Go server binary itself (root-owned target / different service account).
+ */
+function buildManualServerDeployCommand(builtBinaryPath, targetPath) {
+    const source = builtBinaryPath || path.join(resolveServerSourceRootForUpdate(), 'betterdesk-server');
+    const target = targetPath || '/opt/rustdesk/betterdesk-server';
+    const payload = JSON.stringify({
+        source,
+        target,
+        consoleRoot: ROOT_DIR,
+        projectRoot: PROJECT_ROOT,
+        serverSourceRoot: resolveServerSourceRootForUpdate(),
+    });
+    return `sudo node ${path.join(ROOT_DIR, 'scripts', 'linux-deploy-server-binary.js')} <<'JSON'\n${payload}\nJSON`;
+}
+
 function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
     const scriptPath = resolveDeployScriptPath(ROOT_DIR);
-    if (!fs.existsSync(scriptPath)) {
-        return { success: false, error: 'Privileged deploy helper not installed' };
-    }
+
+    // Non-root console: the fixed root broker is the only privileged boundary.
+    // It fails closed unless the Go server runs as the same non-root account as
+    // the panel, so a rejected deploy keeps the documented manual root step.
     if (!IS_WINDOWS && typeof process.getuid === 'function' && process.getuid() !== 0) {
+        const manualCommand = buildManualServerDeployCommand(builtBinaryPath, targetPath);
+        const broker = getBrokerVersion();
+        if (!broker.available) {
+            return {
+                success: false,
+                error: 'The fixed root update broker is not installed. Run once as root: '
+                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                manualCommand,
+            };
+        }
+        if (broker.stale) {
+            return {
+                success: false,
+                error: 'The installed root update broker is older than this panel and cannot deploy '
+                    + 'the server binary. Run once as root: '
+                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                manualCommand,
+            };
+        }
+        try {
+            const deployed = deployServerBinaryViaBroker({ source: builtBinaryPath });
+            // The broker always deploys to the unit's ExecStart path.
+            return {
+                success: true,
+                backupPath: deployed.backupPath || null,
+                method: 'broker',
+                targetPath: deployed.targetPath || targetPath,
+            };
+        } catch (err) {
+            const detail = err && err.message ? err.message : String(err);
+            return {
+                success: false,
+                error: `${detail} Manual root step: ${manualCommand}`,
+                manualCommand,
+            };
+        }
+    }
+
+    if (!fs.existsSync(scriptPath)) {
         return {
             success: false,
-            error: 'Go server binary is root-owned. Run the release deploy helper once as root; '
-                + 'the panel will not execute repository code through sudo.',
+            error: 'Privileged deploy helper not installed',
+            manualCommand: buildManualServerDeployCommand(builtBinaryPath, targetPath),
         };
     }
 
@@ -2890,7 +2951,8 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
                 backupPath: deployResult.backupPath || null,
                 error: deployResult.error || null,
                 method: buildUsed,
-                targetPath
+                targetPath,
+                manualCommand: deployResult.manualCommand || null,
             };
 
             if (deployResult.success) {
@@ -3579,14 +3641,29 @@ async function runUpdatePreflight(opts = {}) {
             );
         }
     }
-
     const binaryPath = detectServerBinaryPath();
     if (binaryPath) {
         const capability = assessServerBinaryDeployCapability(binaryPath, { consoleRoot: ROOT_DIR });
         if (!capability.ready) {
-            warnings.push(formatServerBinaryDeployWarning(
-                capability.targetDir || path.dirname(binaryPath)
-            ));
+            // Direct write is blocked (root-owned target). Report whether the
+            // fixed broker can still perform the deploy, so preflight does not
+            // claim a failure the panel can actually handle.
+            const brokerDeploy = process.platform === 'linux' && !brokerIsRoot()
+                ? inspectServerBinaryDeployViaBroker()
+                : { allowed: false, reason: null };
+            if (brokerDeploy.allowed) {
+                warnings.push(
+                    'Server binary is root-owned; the panel will deploy it through the fixed root broker'
+                );
+            } else if (brokerDeploy.reason) {
+                warnings.push(formatServerBinaryDeployWarning(
+                    capability.targetDir || path.dirname(binaryPath)
+                ) + ` (${brokerDeploy.reason})`);
+            } else {
+                warnings.push(formatServerBinaryDeployWarning(
+                    capability.targetDir || path.dirname(binaryPath)
+                ));
+            }
         }
     } else {
         warnings.push('Go server binary path could not be detected — deploy step may require manual repair');
@@ -3672,6 +3749,8 @@ module.exports = {
     checkGoAvailable,
     isGoToolchainReady,
     formatServerBinaryDeployWarning,
+    buildManualServerDeployCommand,
+    deployServerBinary,
     getServerBinaryStatus,
     rebuildServerBinary,
     mergeConsoleEnvAfterUpdate,

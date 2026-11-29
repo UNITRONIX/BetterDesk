@@ -95,9 +95,12 @@ Use this checklist before every tagged release to ensure quality and stability.
   `/usr/local/libexec/betterdesk/betterdesk-privileged-update.js` broker and
   no `ExecStartPre=+...linux-ensure-console-user.js` remains in the console
   unit.
-- [ ] **Linux protected binary**: if the Go server is root-owned, deploy the
-  reviewed binary with the documented root-only helper; confirm the panel
-  reports a manual step instead of using `sudo` on repository scripts.
+- [ ] **Linux protected binary**: if the Go server is root-owned, confirm the
+  panel deploys it through the broker when the service runs as the console
+  account, and otherwise reports a copy-pasteable root deploy command instead
+  of using `sudo` on repository scripts. Re-run
+  `sudo node web-nodejs/scripts/linux-ensure-console-user.js` so the broker is
+  protocol **v3** (`node ... --check` must report `"version":3`).
 - [ ] **Windows fresh**: `.\betterdesk.ps1 -Auto` on clean Windows Server
 - [ ] **Windows update**: `.\betterdesk.ps1` option 2 preserves DB + config
 - [ ] **Docker script**: `./betterdesk-docker.sh` option 1 installs successfully
