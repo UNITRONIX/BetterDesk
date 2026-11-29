@@ -1,5 +1,13 @@
 ## [Unreleased]
 
+### Fixed
+- **Panel update phantom `*.json.js` repair (#540).** A stale console-deploy
+  graph used to append `.js` onto `require('…/theme-palettes.json')`, then
+  treat the 404 for `theme-palettes.json.js` as a critical failure and still
+  `process.exit` the console. Repair 404s for explicit asset extensions when
+  the sibling file exists are now non-critical, and the console is not
+  restarted after remaining critical failures.
+
 ### Changed
 - _(none yet)_
 

@@ -674,7 +674,11 @@ function bootstrapDockerImageDeployment() {
     clearServerBinaryStale();
     const imageSha = getImageEmbeddedSHA();
     if (!imageSha) {
-        console.warn('[UPDATE] Docker image mode: no embedded build SHA — pull a current GHCR image for accurate version checks');
+        // Jest inside Docker often looks like image mode (no go.mod in the test tree).
+        // Keep the operator warning for real GHCR boots only.
+        if (!process.env.JEST_WORKER_ID) {
+            console.warn('[UPDATE] Docker image mode: no embedded build SHA — pull a current GHCR image for accurate version checks');
+        }
         return;
     }
     let volumeSha = null;
@@ -1670,8 +1674,11 @@ async function ensureConsoleSource(remoteSHA, opts = {}) {
     return { strategy: 'full-tree', filesDownloaded: downloaded, filesSkipped: skipped, failed };
 }
 
-async function repairMissingConsoleFiles(remoteSHA, changedConsoleFiles = []) {
+async function repairMissingConsoleFiles(remoteSHA, changedConsoleFiles = [], opts = {}) {
     const graph = getConsoleDeployGraph();
+    const download = typeof opts.downloadConsoleFile === 'function'
+        ? opts.downloadConsoleFile
+        : downloadConsoleFile;
     const required = graph.collectConsoleRequiredFiles(changedConsoleFiles);
     const removedPaths = new Set(
         (changedConsoleFiles || [])
@@ -1687,7 +1694,7 @@ async function repairMissingConsoleFiles(remoteSHA, changedConsoleFiles = []) {
         const dest = resolveConsoleLocalPath(localPath);
         if (fs.existsSync(dest)) continue;
         try {
-            await downloadConsoleFile(remoteSHA, localPath);
+            await download(remoteSHA, localPath);
             repaired.push(localPath);
         } catch (err) {
             const repoPath = `web-nodejs/${localPath}`;
@@ -3793,4 +3800,9 @@ module.exports = {
     checkUpdateDiskSpace,
 };
 
-bootstrapDockerImageDeployment();
+if (
+    !process.env.JEST_WORKER_ID
+    || (process.env.BETTERDESK_UPDATE_MODE || '').trim().toLowerCase() === 'image'
+) {
+    bootstrapDockerImageDeployment();
+}
