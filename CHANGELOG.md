@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.295] — 2026-11-29
+
 ### Added
 - **Managed HTTPS for Docker (Traefik + Let's Encrypt):** every shipped compose
   file (`docker-compose.quick.single.yml`, `docker-compose.quick.yml`,
@@ -5728,3 +5735,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.292]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.291...v3.5.292
 [3.5.293]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.292...v3.5.293
 [3.5.294]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.293...v3.5.294
+[3.5.295]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.294...v3.5.295
