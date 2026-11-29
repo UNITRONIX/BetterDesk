@@ -5,6 +5,13 @@
 
 ---
 
+## [3.5.297] — 2026-11-29
+
+### Changed
+- _(none yet)_
+
+---
+
 ## [3.5.296] — 2026-11-29
 
 Stable train vs last public **main** release (**3.5.262**). Operators on stable
@@ -5811,3 +5818,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.294]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.293...v3.5.294
 [3.5.295]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.294...v3.5.295
 [3.5.296]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.295...v3.5.296
+[3.5.297]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.296...v3.5.297
