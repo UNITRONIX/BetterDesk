@@ -27,15 +27,18 @@ function loadUpdateService({ dataDir, imageSha, dockerLayout }) {
 describe('updateService docker image deployment', () => {
     let tmpRoot;
     let dataDir;
+    let logSpy;
 
     beforeEach(() => {
         tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-docker-update-'));
         dataDir = path.join(tmpRoot, 'data');
         fs.mkdirSync(dataDir, { recursive: true });
         delete process.env.BETTERDESK_IMAGE_SHA;
+        logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
     });
 
     afterEach(() => {
+        logSpy.mockRestore();
         jest.resetModules();
         jest.dontMock('../config/config');
         delete process.env.BETTERDESK_DOCKER_LAYOUT;

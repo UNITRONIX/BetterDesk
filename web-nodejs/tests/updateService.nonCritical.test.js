@@ -39,12 +39,18 @@ describe('updateService non-critical failures', () => {
         const legacyRoot = '/opt/betterdesk-server';
         const consoleRoot = path.join('/opt', 'BetterDeskConsole', 'betterdesk-server');
 
-        const selected = resolveServerSourceRootForUpdate(legacyRoot, {
-            fallbackRoot: consoleRoot,
-            canWriteDir: (candidate) => candidate === consoleRoot,
-        });
+        const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+        try {
+            const selected = resolveServerSourceRootForUpdate(legacyRoot, {
+                fallbackRoot: consoleRoot,
+                canWriteDir: (candidate) => candidate === consoleRoot,
+            });
 
-        expect(selected).toBe(consoleRoot);
+            expect(selected).toBe(consoleRoot);
+            expect(warn).toHaveBeenCalled();
+        } finally {
+            warn.mockRestore();
+        }
     });
 
     test('keeps legacy server-source failures non-critical while console file failures stay critical', () => {

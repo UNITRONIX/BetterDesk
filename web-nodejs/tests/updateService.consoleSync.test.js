@@ -13,6 +13,7 @@ const {
     ensureGoServerSignalRelayPorts,
     restoreServerBinaryBackup,
     restoreFromBackup,
+    repairMissingConsoleFiles,
 } = require('../services/updateService');
 
 describe('updateService console sync helpers', () => {
@@ -27,8 +28,9 @@ describe('updateService console sync helpers', () => {
         const graph = createConsoleDeployGraph(require('path').join(__dirname, '..'));
         expect(graph.resolveConsoleRequire('routes/auth.routes.js', '../services/serverAttestation'))
             .toBe('services/serverAttestation.js');
-        expect(graph.resolveConsoleRequire('services/brandingService.js', '../config/theme-palettes.json'))
-            .toBe('config/theme-palettes.json');
+        const palettes = graph.resolveConsoleRequire('services/brandingService.js', '../config/theme-palettes.json');
+        expect(palettes).toBe('config/theme-palettes.json');
+        expect(palettes.endsWith('.json.js')).toBe(false);
         expect(graph.resolveConsoleRequire('routes/index.js', './devices.routes'))
             .toBe('routes/devices.routes.js');
         expect(graph.resolveConsoleRequire('server.js', './routes'))
@@ -191,5 +193,70 @@ describe('updateService console sync helpers', () => {
             fs.rmSync(backupPath, { recursive: true, force: true });
             fs.rmSync(keysRoot, { recursive: true, force: true });
         }
+    });
+});
+
+describe('issue #540 theme-palettes.json repair', () => {
+    test('preserves explicit json and yaml extensions on a fixture tree', () => {
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-540-graph-'));
+        try {
+            fs.mkdirSync(path.join(tmp, 'services'), { recursive: true });
+            fs.mkdirSync(path.join(tmp, 'config'), { recursive: true });
+            fs.writeFileSync(path.join(tmp, 'config', 'theme-palettes.json'), '{"ok":true}\n');
+            fs.writeFileSync(path.join(tmp, 'config', 'extra.yaml'), 'k: v\n');
+            fs.writeFileSync(
+                path.join(tmp, 'services', 'brandingService.js'),
+                "const THEME_PALETTES = require('../config/theme-palettes.json');\n"
+                + "require('../config/extra.yaml');\n"
+            );
+            const graph = createConsoleDeployGraph(tmp);
+            const jsonPath = graph.resolveConsoleRequire(
+                'services/brandingService.js',
+                '../config/theme-palettes.json'
+            );
+            const yamlPath = graph.resolveConsoleRequire(
+                'services/brandingService.js',
+                '../config/extra.yaml'
+            );
+            expect(jsonPath).toBe('config/theme-palettes.json');
+            expect(jsonPath.endsWith('.json.js')).toBe(false);
+            expect(yamlPath).toBe('config/extra.yaml');
+            expect(yamlPath.endsWith('.yaml.js')).toBe(false);
+
+            const required = graph.collectConsoleRequiredFiles([
+                { localPath: 'services/brandingService.js' },
+            ]);
+            expect(required.has('config/theme-palettes.json')).toBe(true);
+            expect(required.has('config/theme-palettes.json.js')).toBe(false);
+            expect(required.has('config/extra.yaml')).toBe(true);
+            expect(required.has('config/extra.yaml.js')).toBe(false);
+        } finally {
+            fs.rmSync(tmp, { recursive: true, force: true });
+        }
+    });
+
+    test('live brandingService graph never asks for theme-palettes.json.js', () => {
+        const graph = createConsoleDeployGraph(path.join(__dirname, '..'));
+        const required = graph.collectConsoleRequiredFiles([
+            { localPath: 'services/brandingService.js' },
+        ]);
+        expect(required.has('config/theme-palettes.json')).toBe(true);
+        expect(required.has('config/theme-palettes.json.js')).toBe(false);
+    });
+
+    test('repairMissingConsoleFiles does not download theme-palettes.json.js', async () => {
+        const downloaded = [];
+        const result = await repairMissingConsoleFiles(
+            'deadbeef',
+            [{ localPath: 'services/brandingService.js' }],
+            {
+                downloadConsoleFile: async (_sha, localPath) => {
+                    downloaded.push(localPath);
+                },
+            }
+        );
+        expect(downloaded.some((p) => p.endsWith('.json.js'))).toBe(false);
+        expect(downloaded).not.toContain('config/theme-palettes.json.js');
+        expect((result.failed || []).every((f) => !String(f.path || '').endsWith('.json.js'))).toBe(true);
     });
 });

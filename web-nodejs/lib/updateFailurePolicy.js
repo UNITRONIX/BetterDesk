@@ -36,14 +36,25 @@ function localPathFromFailureFile(fileKey) {
     return fileKey.startsWith('web-nodejs/') ? fileKey.slice('web-nodejs/'.length) : fileKey;
 }
 
-/** Repair step asked for a path Node never loads (routes.js, duplicated scripts/). */
+const EXPLICIT_ASSET_THEN_JS = /\.(?:json|ya?ml|css|html?|txt|svg|xml|toml|ini)\.js$/i;
+
+function posixLocalPath(fileKey) {
+    return localPathFromFailureFile(fileKey).replace(/\\/g, '/');
+}
+
+/** Repair step asked for a path Node never loads (routes.js, duplicated scripts/, *.json.js). */
 function isPhantomRepairFailure(fileKey, rootDir) {
-    const localPath = localPathFromFailureFile(fileKey);
+    const localPath = posixLocalPath(fileKey);
     if (!localPath || !rootDir) return false;
     if (localPath === 'routes.js') {
         return fs.existsSync(path.join(rootDir, 'routes', 'index.js'));
     }
     if (/^scripts\/scripts\//.test(localPath)) return true;
+    // Old resolver appended .js to require('…/theme-palettes.json') → theme-palettes.json.js (#540).
+    if (EXPLICIT_ASSET_THEN_JS.test(localPath)) {
+        const sibling = localPath.slice(0, -3);
+        return fs.existsSync(path.join(rootDir, sibling));
+    }
     if (localPath.endsWith('.js')) {
         const indexPath = path.join(rootDir, `${localPath.slice(0, -3)}`, 'index.js');
         if (fs.existsSync(indexPath)) return true;
@@ -73,6 +84,15 @@ function splitUpdateFailures(failed, rootDir) {
 function canScheduleConsoleRestart(result, dataDir) {
     if (!result?.needsConsoleRestart) {
         return { allowed: false };
+    }
+    const critical = Array.isArray(result.criticalFailures)
+        ? result.criticalFailures
+        : splitUpdateFailures(result.failed || [], null).critical;
+    if (critical.length > 0) {
+        return {
+            allowed: false,
+            blockedReason: 'Critical update steps failed; console restart skipped to keep the current process running',
+        };
     }
     const patch = result.servicePatch || {};
     if (patch.consolePermissionsOk !== false) {
