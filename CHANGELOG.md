@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.3] — 2026-11-29
+
 ### Fixed
 - **Panel update phantom `*.json.js` repair (#540).** A stale console-deploy
   graph used to append `.js` onto `require('…/theme-palettes.json')`, then
