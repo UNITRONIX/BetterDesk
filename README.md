@@ -71,10 +71,9 @@ More detail: [Web Console](https://github.com/UNITRONIX/BetterDesk/wiki/Web-Cons
 
 [INSOLVE](https://insolve.pl) — see [SPONSORS.md](SPONSORS.md) for everyone who backs the project.
 
-### Bronze Sponsors
+### Bronze Sponsor
 
-[NeoDesk](https://neode.sk) ([@neodeskapp](https://github.com/neodeskapp)) ·
-[betterde.sk](https://betterde.sk) ([@trybetterdesk](https://github.com/trybetterdesk))
+[NeoDesk](https://neode.sk) ([@neodeskapp](https://github.com/neodeskapp))
 
 </div>
 
