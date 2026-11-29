@@ -7,6 +7,8 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "jest --detectOpenHandles --forceExit",
+    "test:node": "node scripts/run-node-tests.js",
+    "test:all": "npm run test && npm run test:node",
     "test:ci": "jest --detectOpenHandles --forceExit --ci",
     "test:security": "jest --detectOpenHandles --forceExit --runInBand tests/security/",
     "test:security:full": "node ../scripts/run-security-suite-node-entry.js",

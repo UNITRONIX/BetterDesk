@@ -57,6 +57,18 @@
   No new collection is involved — only the existing `metrics_history` payload
   is rendered.
 
+### Fixed
+- **Console test run is green again.** Two suites (`alertNotifications`,
+  `alertRuleScope`) are written against `node:test` and were being collected by
+  Jest, which reported "Your test suite must contain at least one test" for
+  each. They now run through `scripts/run-node-tests.js`
+  (`npm run test:node`, or `npm run test:all` for both runners) and
+  `jest.config.js` excludes them explicitly.
+- **Devices horizontal scrollbar placement.** The floating bar's sticky
+  position is now an explicit
+  `viewportRect.bottom - barHeight - reservedBottom` expression, so the
+  behaviour and the intent in the UX 3.6 scroll test agree; no visual change.
+
 ### Changed
 - _(none yet)_
 

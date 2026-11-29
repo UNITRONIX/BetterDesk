@@ -772,12 +772,17 @@
         }
 
         const barHeight = hScrollFloatEl.offsetHeight || 22;
+        // Two anchored positions, kept as explicit expressions so the intent is
+        // readable: `stickyTop` docks the bar to the bottom of the scroll viewport,
+        // `maxBottom` is the lowest point it may occupy once the docked mobile
+        // navigation is taken into account.
         const maxBottom = viewportRect.bottom - reservedBottom;
+        const stickyTop = viewportRect.bottom - barHeight - reservedBottom;
         // Dock flush under the table/pagination when the card bottom is in view;
         // otherwise stick to the viewport bottom (classic sticky h-scroll).
         const dockTop = containerRect.bottom + barHeight <= maxBottom
             ? containerRect.bottom
-            : maxBottom - barHeight;
+            : stickyTop;
 
         hScrollFloatEl.style.left = containerRect.left + 'px';
         hScrollFloatEl.style.width = containerRect.width + 'px';
