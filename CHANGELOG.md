@@ -1,7 +1,74 @@
 ## [Unreleased]
 
+Stable train vs last public **main** release (**3.5.262**). Operators on stable
+who update via Settings → Updates (or a fresh install of this tag) get everything
+below; Development-channel hosts already saw many of these as 3.5.263–3.5.295.
+
+### Added
+- **Managed HTTPS for Docker (Traefik + Let's Encrypt):** shipped compose files
+  carry a `traefik` service behind the `https` profile (HTTP-01 cert for one host
+  name in front of the console). One-shot:
+  `install.sh --domain desk.example.com --acme-email admin@example.com`
+  (optional `--acme-staging`), or `docker compose --profile https` with
+  `BETTERDESK_DOMAIN` / `BETTERDESK_ACME_EMAIL`. Existing installs:
+  `betterdesk-docker.sh` → **C. Configure SSL/TLS** → **Let's Encrypt**.
+  Docs: [DOCKER_QUICKSTART.md](docs/docker/DOCKER_QUICKSTART.md#ssltls).
+
+- **E-mail sign-in and account invites:** forgot-password + `/login/reset`
+  (24 h one-time link, no account oracle); new-user **invite instead of a
+  password** (7-day link); optional **e-mail sign-in code** after password
+  (Settings → Email; stacks with TOTP). Needs SMTP and `users.email`.
+  Verify: configure SMTP, enable the switch, sign out/in; audit
+  `login_email_code_sent`, `password_reset_requested`, `user_invited`.
+
+- **Approve a new device key after reinstall:** instead of a hard
+  `public_key does not match`, the server parks the request
+  (`key_approval_required`); device page **Approve new key** / **Reject**.
+  Nothing from the new key is trusted until approval. Verify: reinstall a
+  client, open its device page, approve, watch it come online.
+
+- **Device metric history:** Metrics tab plots stored CPU / memory / disk
+  samples (`peer_metrics`) with current / average / peak and time range.
+
+- **Automation:** multi-select device scope (searchable modal) and panel alert
+  delivery (Alert History, toast + navbar bell, optional e-mail).
+
+- **RdClient web — multi-monitor overview:** centered live thumbnail grid,
+  multi-select + **Combine selected** mosaic, virtual-display tile (WebCodecs /
+  HTTPS). Mosaic no longer flickers or leaves an empty band between non-adjacent
+  monitors.
+
+- **Per-user address book aliases** on Devices (with a clear empty state when
+  aliases are unavailable).
+
 ### Changed
-- _(none yet)_
+- **Console UX 3.6 beta retired:** the panel always renders UX 3.5; Devices gets
+  a sticky folders/groups rail, denser chrome, tag count badge, and humanized
+  dashboard activity. Stale `bd_ui_shell=ux36` / `?ui=ux36` resolve to UX 3.5.
+- **Public relay in Settings:** saving `host:port` keeps the port (ID server
+  remains hostname-only); bare hosts still advertise as `host:21117`.
+- **Client config lock:** Settings switches restored; client endpoint config
+  stays locked until endpoints are set.
+- **CI / branching:** merges into `main` marked `docs(` / `[skip-release]` /
+  label `docs`|`skip-release` no longer mint a stable minor; `hotfix` stays
+  on the current minor (+0.0.1).
+
+### Fixed
+- **MeshAgent stock Windows interop (#530):** PKCS#1 ServerID / node IDs,
+  Windows AuthVerify digest OID, BetterCore `pathJoin` + `win-terminal`,
+  `download.msh` non-443 ports. Re-download `.msh` after update (Go restart).
+- **Updates generate a missing `PANEL_TRUST_SECRET`** on install/update instead
+  of leaving the panel↔Go bridge unsigned.
+- **Update path:** Go toolchain repair, hardened data permissions, reconcile
+  manually deployed server binaries.
+- **Signal:** recognise the client relay style instead of guessing.
+- **Web Remote / panel:** better remote error diagnostics; rate-limit MeshCentral
+  device actions; repair user group policies and the Web Remote viewer; 403/404/500
+  render without broken i18n locals; trust fallback closed; agent recovery improved.
+- **Generator:** agent release import is idempotent.
+- **SQLite auth migration (`-migrate-sqlite-auth`)** works on real installs.
+- **Console test run is green again** (node:test suites no longer collected by Jest).
+- **Devices horizontal scrollbar** sticky position matches the intended viewport math.
 
 ---
 

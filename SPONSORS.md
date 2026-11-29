@@ -43,6 +43,19 @@ remote-management software.
 
 Thank you, NeoDesk! 🙏
 
+### betterde.sk ([@trybetterdesk](https://github.com/trybetterdesk))
+
+**[betterde.sk](https://betterde.sk)** is a **Bronze Sponsor** of BetterDesk via
+[GitHub Sponsors](https://github.com/sponsors/UNITRONIX) ($50 / month). We are
+grateful for the ongoing support and for believing in open, self-hostable
+remote-management software.
+
+- **Website:** [betterde.sk](https://betterde.sk)
+- **GitHub:** [@trybetterdesk](https://github.com/trybetterdesk)
+- **Tier:** Bronze Sponsor (Backer)
+
+Thank you, betterde.sk! 🙏
+
 ---
 
 ## ☕ Individual Backers
@@ -225,4 +238,4 @@ belongs to the creator.
 
 ---
 
-*Last updated: 2026-11-28*
+*Last updated: 2026-11-29*
