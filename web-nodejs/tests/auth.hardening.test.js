@@ -51,6 +51,8 @@ jest.mock('../services/userSync', () => ({
 jest.mock('../middleware/rateLimiter', () => ({
     loginLimiter: (_req, _res, next) => next(),
     passwordChangeLimiter: (_req, _res, next) => next(),
+    emailAuthLimiter: (_req, _res, next) => next(),
+    emailVerifyLimiter: (_req, _res, next) => next(),
     apiLimiter: (_req, _res, next) => next(),
 }));
 

@@ -1272,6 +1272,64 @@ router.post('/api/devices/:id/unban', requireAuth, requirePermission('device.ban
 });
 
 /**
+ * GET /api/devices/:id/pending-key - Is a new key waiting for approval?
+ *
+ * The device page asks this when it opens so the operator sees a reinstall's
+ * key rotation request without hunting through enrollment screens.
+ */
+router.get('/api/devices/:id/pending-key', requireAuth, requirePermission('device.view'), async (req, res) => {
+    try {
+        const result = await serverBackend.getPendingDeviceKey(req.params.id);
+        res.json(result);
+    } catch (err) {
+        console.error('Pending device key read error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/devices/:id/approve-key - Bind the new key presented after a reinstall
+ */
+router.post('/api/devices/:id/approve-key', requireAuth, requirePermission('device.edit'), async (req, res) => {
+    try {
+        const id = req.params.id;
+        const result = await serverBackend.approveDeviceKey(id);
+        if (!result || result.success === false) {
+            return res.status(400).json({
+                success: false,
+                error: (result && result.error) || req.t('devices.key_approve_failed'),
+            });
+        }
+        await db.logAction(req.session.userId, 'device_key_approved', `Approved new key for device ${id}`, req.ip);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Approve device key error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/devices/:id/reject-key - Keep the old key bound
+ */
+router.post('/api/devices/:id/reject-key', requireAuth, requirePermission('device.edit'), async (req, res) => {
+    try {
+        const id = req.params.id;
+        const result = await serverBackend.rejectDeviceKey(id);
+        if (!result || result.success === false) {
+            return res.status(400).json({
+                success: false,
+                error: (result && result.error) || req.t('devices.key_reject_failed'),
+            });
+        }
+        await db.logAction(req.session.userId, 'device_key_rejected', `Rejected new key for device ${id}`, req.ip);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Reject device key error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
  * POST /api/devices/:id/change-id - Change device ID
  */
 router.post('/api/devices/:id/change-id', requireAuth, requirePermission('device.change_id'), async (req, res) => {

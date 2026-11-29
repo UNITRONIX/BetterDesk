@@ -99,6 +99,16 @@ const facade = {
         ? adapter.renameUser(id, newUsername)
         : Promise.resolve({ ok: false, code: 'invalid' })),
     updateUserProfile: (id, fields) => adapter.updateUserProfile(id, fields),
+    getUserByEmail: (email) => (adapter.getUserByEmail
+        ? adapter.getUserByEmail(email)
+        : Promise.resolve(null)),
+    // ---- E-mail auth tokens (invites, password resets, sign-in codes) ----
+    createEmailAuthToken: (payload) => adapter.createEmailAuthToken(payload),
+    getEmailAuthTokenByHash: (kind, tokenHash) => adapter.getEmailAuthTokenByHash(kind, tokenHash),
+    consumeEmailAuthToken: (id) => adapter.consumeEmailAuthToken(id),
+    incrementEmailAuthTokenAttempts: (id) => adapter.incrementEmailAuthTokenAttempts(id),
+    deleteEmailAuthTokensForUser: (userId, kind) => adapter.deleteEmailAuthTokensForUser(userId, kind),
+    purgeExpiredEmailAuthTokens: () => adapter.purgeExpiredEmailAuthTokens(),
     getUsersEmailsByUsernames: (usernames) => adapter.getUsersEmailsByUsernames(usernames),
     getUsernamesByUserGroupGuid: (guid) => adapter.getUsernamesByUserGroupGuid(guid),
     hasEmailNotificationSent: (eventType, eventId, recipient) =>

@@ -355,7 +355,6 @@ func (s *Server) Start(ctx context.Context) error {
 	// Tags
 	mux.HandleFunc("PUT /api/peers/{id}/tags", s.requirePermission(auth.PermDeviceEdit, s.handleSetPeerTags))
 	mux.HandleFunc("GET /api/tags/{tag}/peers", s.requirePermission(auth.PermDeviceView, s.handlePeersByTag))
-
 	// Chat (requires chat.access permission)
 	mux.HandleFunc("GET /api/chat/history/", s.requirePermission(auth.PermChatAccess, s.handleChatHistory))
 	mux.HandleFunc("POST /api/chat/messages", s.requirePermission(auth.PermChatAccess, s.handleChatSendMessage))
@@ -579,6 +578,13 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/enrollment/history", s.requireRole(auth.RoleOperator, s.handleListEnrollmentHistory))
 	mux.HandleFunc("POST /api/enrollment/approve/{id}", s.requireRole(auth.RoleOperator, s.handleApproveDevice))
 	mux.HandleFunc("POST /api/enrollment/reject/{id}", s.requireRole(auth.RoleOperator, s.handleRejectDevice))
+	// Key rotation for a reinstalled/reset device that kept its ID. Approving a
+	// new identity is a privileged decision, so it shares the enrollment
+	// approval boundary rather than plain device edit.
+	mux.HandleFunc("GET /api/enrollment/pending-keys", s.requirePermission(auth.PermDeviceView, s.handleListPendingDeviceKeys))
+	mux.HandleFunc("GET /api/enrollment/pending-keys/{id}", s.requirePermission(auth.PermDeviceView, s.handleGetPendingDeviceKey))
+	mux.HandleFunc("POST /api/enrollment/pending-keys/{id}/approve", s.requireRole(auth.RoleOperator, s.handleApproveDeviceKey))
+	mux.HandleFunc("POST /api/enrollment/pending-keys/{id}/reject", s.requireRole(auth.RoleOperator, s.handleRejectDeviceKey))
 	mux.HandleFunc("POST /api/enrollment/clear-rejection/{id}", s.requireRole(auth.RoleOperator, s.handleClearEnrollmentRejection))
 
 	// LDAP configuration (server.config permission)

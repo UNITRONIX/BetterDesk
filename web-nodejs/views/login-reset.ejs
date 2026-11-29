@@ -1,0 +1,140 @@
+<%# Password reset / account invite landing page.
+    Rendered for both flows; `kind` only changes the wording. %>
+<% var bdJson = (typeof safeJsonScript === 'function') ? safeJsonScript : function (v) {
+    return JSON.stringify(v === undefined ? null : v)
+        .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}; %>
+<!DOCTYPE html>
+<html lang="<%= lang || 'en' %>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title><%= title %> - <%= appName %></title>
+    <link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+    <link rel="stylesheet" href="/css/main.css?v=<%= cacheVersion %>">
+    <link rel="stylesheet" href="/css/theme.css?v=<%= cacheVersion %>">
+    <link rel="stylesheet" href="/css/branding.css?v=<%= typeof brandingRevision !== 'undefined' ? brandingRevision : cacheVersion %>">
+    <link rel="stylesheet" href="/css/login.css?v=<%= cacheVersion %>">
+</head>
+<body class="login-page login-layout-single">
+    <div class="login-main">
+        <div class="login-container">
+            <div class="login-card">
+                <div class="login-header">
+                    <div class="login-logo">
+                        <% if (branding.logoType === 'text' && branding.logoText) { %>
+                        <span class="brand-text-logo brand-text-logo-lg"><%= branding.logoText %><% if (branding.logoTextAccent) { %><span class="brand-text-accent"><%= branding.logoTextAccent %></span><% } %></span>
+                        <% } else if (branding.logoType === 'svg' && branding.logoSvg) { %>
+                        <span class="login-logo-svg"><%- branding.logoSvg %></span>
+                        <% } else if (branding.logoType === 'image' && branding.logoUrl) { %>
+                        <img src="<%= branding.logoUrl %>" alt="<%= appName %>" class="login-logo-img">
+                        <% } else { %>
+                        <span class="material-icons">dns</span>
+                        <span class="login-logo-text"><%= appName %></span>
+                        <% } %>
+                    </div>
+                    <h1 class="login-title"><%= _('auth.reset_title') %></h1>
+                    <p class="login-subtitle">
+                        <%= kind === 'invite' ? _('auth.invite_subtitle') : _('auth.reset_subtitle') %>
+                    </p>
+                </div>
+
+                <div class="login-error hidden" id="reset-error">
+                    <span class="material-icons">error</span>
+                    <span id="reset-error-message"></span>
+                </div>
+
+                <% if (invalid) { %>
+                <div class="login-error" id="reset-invalid">
+                    <span class="material-icons">error</span>
+                    <span><%= errorMessage %></span>
+                </div>
+                <div class="totp-back-link">
+                    <a href="/login">
+                        <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                        <%= _('auth.totp_back_to_login') %>
+                    </a>
+                </div>
+                <% } else { %>
+                <form class="login-form" id="reset-form">
+                    <div class="form-group">
+                        <label class="form-label" for="reset-username">
+                            <span class="material-icons" style="font-size: 16px;">person</span>
+                            <%= _('auth.username') %>
+                        </label>
+                        <input type="text" id="reset-username" class="form-input" value="<%= username %>" readonly>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="reset-password">
+                            <span class="material-icons" style="font-size: 16px;">lock</span>
+                            <%= _('auth.new_password') %>
+                        </label>
+                        <div class="password-wrapper">
+                            <input
+                                type="password"
+                                id="reset-password"
+                                class="form-input"
+                                autocomplete="new-password"
+                                minlength="8"
+                                maxlength="128"
+                                required
+                                autofocus
+                            >
+                            <button type="button" class="password-toggle" id="reset-password-toggle">
+                                <span class="material-icons">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="reset-password-confirm">
+                            <span class="material-icons" style="font-size: 16px;">lock</span>
+                            <%= _('auth.confirm_password') %>
+                        </label>
+                        <input
+                            type="password"
+                            id="reset-password-confirm"
+                            class="form-input"
+                            autocomplete="new-password"
+                            minlength="8"
+                            maxlength="128"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary login-btn" id="reset-btn">
+                        <span class="material-icons">save</span>
+                        <%= kind === 'invite' ? _('auth.invite_accept') : _('auth.reset_submit') %>
+                    </button>
+                </form>
+                <% } %>
+
+                <div class="login-footer">
+                    <% if (branding.showPoweredBy !== 'false') { %>
+                    <p><%= appName %> v<%= appVersion %></p>
+                    <% } %>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script nonce="<%= cspNonce %>">
+        window.BetterDesk = {
+            csrfToken: '<%= csrfToken || "" %>',
+            lang: '<%= lang || "en" %>',
+            translations: <%- bdJson(translations || {}) %>,
+            branding: <%- bdJson(branding || {}) %>
+        };
+        window.BetterDeskReset = {
+            token: <%- bdJson(token || '') %>,
+            kind: <%- bdJson(kind) %>
+        };
+    </script>
+    <script src="/js/utils.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/notifications.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/i18n-client.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/login-reset.js?v=<%= cacheVersion %>"></script>
+</body>
+</html>

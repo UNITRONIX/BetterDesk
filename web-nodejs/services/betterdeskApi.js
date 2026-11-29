@@ -387,6 +387,59 @@ async function removeBlocklistEntry(entry) {
     }
 }
 
+/**
+ * GET /api/enrollment/pending-keys
+ * Devices whose reinstall produced a new key and wait for approval.
+ */
+async function listPendingDeviceKeys() {
+    try {
+        const { data } = await apiClient.get('/enrollment/pending-keys');
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * GET /api/enrollment/pending-keys/:id
+ */
+async function getPendingDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.get(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}`);
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * POST /api/enrollment/pending-keys/:id/approve
+ */
+async function approveDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.post(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}/approve`, {});
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * POST /api/enrollment/pending-keys/:id/reject
+ */
+async function rejectDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.post(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}/reject`, {});
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
 // ========================== Tags =============================================
 
 /**
@@ -1968,6 +2021,11 @@ module.exports = {
     listHelpRequests,
     acknowledgeHelpRequest,
     resolveHelpRequest,
+    // Device key rotation (reinstall / factory reset keeps the device ID)
+    listPendingDeviceKeys,
+    getPendingDeviceKey,
+    approveDeviceKey,
+    rejectDeviceKey,
     // Panel catalog and grouping (strangler P2/P3)
     getPanelLegacyAddressBook,
     updatePanelLegacyAddressBookAlias,
@@ -1987,7 +2045,6 @@ module.exports = {
     listPanelUserGrants,
     setPanelUserGrants,
     // Helpers
-    normalisePeer,
-    // Raw axios client (for services that need direct API access)
+    normalisePeer,    // Raw axios client (for services that need direct API access)
     apiClient,
 };

@@ -2472,6 +2472,39 @@
                     </form>
                 </div>
             </div>
+
+            <div class="settings-panel">
+                <div class="settings-panel-header">
+                    <h2 class="settings-panel-title">
+                        <span class="material-icons" aria-hidden="true">mark_email_read</span>
+                        ${_('settings.email.sign_in_title')}
+                    </h2>
+                    <p class="settings-panel-desc">${_('settings.email.sign_in_desc')}</p>
+                </div>
+                <div class="settings-panel-body">
+                    <div class="settings-hint" id="email-sign-in-unavailable" hidden>
+                        ${_('settings.email.sign_in_requires_smtp')}
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="email-sign-in-enabled">
+                            <input type="checkbox" id="email-sign-in-enabled">
+                            ${_('settings.email.sign_in_enabled')}
+                        </label>
+                        <span class="form-hint">${_('settings.email.sign_in_enabled_hint')}</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="email-sign-in-required">
+                            <input type="checkbox" id="email-sign-in-required">
+                            ${_('settings.email.sign_in_required')}
+                        </label>
+                        <span class="form-hint">${_('settings.email.sign_in_required_hint')}</span>
+                    </div>
+                    <div class="settings-hint" id="email-sign-in-coverage"></div>
+                    <div class="form-actions">
+                        <button type="button" class="btn btn-primary" id="email-sign-in-save-btn">${_('settings.email.sign_in_save')}</button>
+                    </div>
+                </div>
+            </div>
         </div>
         </div>
 

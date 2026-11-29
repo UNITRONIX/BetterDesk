@@ -212,6 +212,47 @@ volumes:
 
 By default the web panel is **HTTP on port 5000**. Do not open `https://…:5000` unless you have enabled panel HTTPS or put a reverse proxy in front — otherwise browsers report `SSL_ERROR_RX_RECORD_TOO_LONG` / `ERR_SSL_PROTOCOL_ERROR` ([troubleshooting](DOCKER_TROUBLESHOOTING.md#problem-browser-shows-ssl_error_rx_record_too_long-or-chrome-err_ssl_protocol_error)).
 
+#### Managed HTTPS with Let's Encrypt (one command)
+
+Every shipped compose file carries a `traefik` service behind the `https`
+profile. It obtains and renews a certificate for one host name and terminates
+TLS in front of the console, so no external proxy is required.
+
+```bash
+# .env next to the compose file
+BETTERDESK_DOMAIN=desk.example.com
+BETTERDESK_ACME_EMAIL=admin@example.com
+TRUST_PROXY=1
+
+docker compose --profile https up -d
+```
+
+The installer does the same in one step:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/install.sh \
+  | sudo bash -s -- --domain desk.example.com --acme-email admin@example.com
+```
+
+Requirements and notes:
+
+- DNS for the host name must already point at the server, and ports **80** and
+  **443** must be reachable from the Internet — Let's Encrypt validates over
+  HTTP-01 on port 80.
+- Add `--acme-staging` (or `BETTERDESK_ACME_CA_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory`)
+  while testing: staging certificates are untrusted by browsers but do not
+  consume the production rate limit.
+- Change the published ports with `BETTERDESK_HTTP_PORT` / `BETTERDESK_HTTPS_PORT`
+  when something else already owns 80/443.
+- Certificates live in the `traefik-acme` volume; deleting it requests a new
+  certificate (mind the Let's Encrypt limits).
+- On an existing install, `sudo bash betterdesk-docker.sh` → menu
+  **C. Configure SSL/TLS** → **Let's Encrypt** sets the same thing up
+  interactively and keeps the choice in `<data dir>/https.env`.
+- With the HTTPS edge active, keep the console reachable only through Traefik.
+  The RustDesk client API (21114/21121) stays on its own port and is not routed
+  by this profile.
+
 See [HTTPS_SETUP.md](../setup/HTTPS_SETUP.md) for full instructions.
 
 Quick self-signed cert:

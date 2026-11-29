@@ -626,6 +626,22 @@ function createSqliteAdapter(config) {
                 UNIQUE(event_type, event_id, recipient)
             );
             CREATE INDEX IF NOT EXISTS idx_email_notification_log_event ON email_notification_log (event_type, event_id);
+            -- One-time secrets for e-mail based sign-in flows (invites, password
+            -- resets, sign-in codes). Only the SHA-256 hash is stored.
+            CREATE TABLE IF NOT EXISTS email_auth_tokens (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                user_id INTEGER NOT NULL,
+                token_hash TEXT NOT NULL,
+                email TEXT DEFAULT '',
+                created_by INTEGER,
+                attempts INTEGER DEFAULT 0,
+                created_at TEXT DEFAULT (datetime('now')),
+                expires_at TEXT NOT NULL,
+                used_at TEXT,
+                UNIQUE(kind, token_hash)
+            );
+            CREATE INDEX IF NOT EXISTS idx_email_auth_tokens_user ON email_auth_tokens (user_id, kind);
         `);
 
         // Migration: Add missing columns to existing users table (for upgrades from older versions)
@@ -1755,10 +1771,51 @@ function createSqliteAdapter(config) {
             values.push(id);
             openAuth().prepare(`UPDATE users SET ${sets.join(', ')} WHERE id = ?`).run(...values);
         },
+        // ---- E-mail auth tokens (invites, password resets, sign-in codes) ----
+        async createEmailAuthToken({ kind, userId, tokenHash, email = '', expiresAt, createdBy = null }) {
+            const info = openAuth().prepare(
+                `INSERT INTO email_auth_tokens (kind, user_id, token_hash, email, created_by, expires_at)
+                 VALUES (?, ?, ?, ?, ?, ?)`
+            ).run(kind, userId, tokenHash, String(email || ''), createdBy, new Date(expiresAt).toISOString());
+            return { id: Number(info.lastInsertRowid) };
+        },
+        async getEmailAuthTokenByHash(kind, tokenHash) {
+            return openAuth().prepare(
+                'SELECT * FROM email_auth_tokens WHERE kind = ? AND token_hash = ?'
+            ).get(kind, tokenHash) || null;
+        },
+        async consumeEmailAuthToken(id) {
+            const info = openAuth().prepare(
+                "UPDATE email_auth_tokens SET used_at = datetime('now') WHERE id = ? AND used_at IS NULL"
+            ).run(id);
+            return info.changes > 0;
+        },
+        async incrementEmailAuthTokenAttempts(id) {
+            openAuth().prepare('UPDATE email_auth_tokens SET attempts = attempts + 1 WHERE id = ?').run(id);
+        },
+        async deleteEmailAuthTokensForUser(userId, kind = null) {
+            if (kind) {
+                openAuth().prepare('DELETE FROM email_auth_tokens WHERE user_id = ? AND kind = ?').run(userId, kind);
+            } else {
+                openAuth().prepare('DELETE FROM email_auth_tokens WHERE user_id = ?').run(userId);
+            }
+        },
+        async purgeExpiredEmailAuthTokens() {
+            const info = openAuth().prepare(
+                "DELETE FROM email_auth_tokens WHERE expires_at < datetime('now')"
+            ).run();
+            return info.changes;
+        },
+        async getUserByEmail(email) {
+            const value = String(email || '').trim();
+            if (!value) return null;
+            return openAuth().prepare(
+                'SELECT * FROM users WHERE lower(email) = lower(?) LIMIT 1'
+            ).get(value) || null;
+        },
         async deleteUser(id) {
             const db = openAuth();
-            db.prepare('DELETE FROM user_group_members WHERE user_id = ?').run(id);
-            db.prepare('DELETE FROM device_group_user_access WHERE user_id = ?').run(id);
+            db.prepare('DELETE FROM user_group_members WHERE user_id = ?').run(id);            db.prepare('DELETE FROM device_group_user_access WHERE user_id = ?').run(id);
             db.prepare('DELETE FROM users WHERE id = ?').run(id);
         },
         async countAdmins() {
@@ -4277,6 +4334,24 @@ function createPostgresAdapter() {
         `);
         await q('CREATE INDEX IF NOT EXISTS idx_email_notification_log_event ON email_notification_log (event_type, event_id)');
 
+        // One-time secrets for e-mail based sign-in flows (see emailAuthService).
+        await q(`
+            CREATE TABLE IF NOT EXISTS email_auth_tokens (
+                id SERIAL PRIMARY KEY,
+                kind TEXT NOT NULL,
+                user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                token_hash TEXT NOT NULL,
+                email TEXT DEFAULT '',
+                created_by INTEGER,
+                attempts INTEGER DEFAULT 0,
+                created_at TIMESTAMPTZ DEFAULT NOW(),
+                expires_at TIMESTAMPTZ NOT NULL,
+                used_at TIMESTAMPTZ,
+                UNIQUE(kind, token_hash)
+            )
+        `);
+        await q('CREATE INDEX IF NOT EXISTS idx_email_auth_tokens_user ON email_auth_tokens (user_id, kind)');
+
         await q(`
             CREATE TABLE IF NOT EXISTS settings (
                 key TEXT PRIMARY KEY,
@@ -5548,6 +5623,44 @@ function createPostgresAdapter() {
             if (!sets.length) return;
             values.push(id);
             await q(`UPDATE users SET ${sets.join(', ')} WHERE id = $${idx}`, values);
+        },
+        // ---- E-mail auth tokens (invites, password resets, sign-in codes) ----
+        async createEmailAuthToken({ kind, userId, tokenHash, email = '', expiresAt, createdBy = null }) {
+            const row = await one(
+                `INSERT INTO email_auth_tokens (kind, user_id, token_hash, email, created_by, expires_at)
+                 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+                [kind, userId, tokenHash, String(email || ''), createdBy, new Date(expiresAt)]
+            );
+            return { id: row.id };
+        },
+        async getEmailAuthTokenByHash(kind, tokenHash) {
+            return one('SELECT * FROM email_auth_tokens WHERE kind = $1 AND token_hash = $2', [kind, tokenHash]);
+        },
+        async consumeEmailAuthToken(id) {
+            const r = await q(
+                'UPDATE email_auth_tokens SET used_at = NOW() WHERE id = $1 AND used_at IS NULL',
+                [id]
+            );
+            return r.rowCount > 0;
+        },
+        async incrementEmailAuthTokenAttempts(id) {
+            await q('UPDATE email_auth_tokens SET attempts = attempts + 1 WHERE id = $1', [id]);
+        },
+        async deleteEmailAuthTokensForUser(userId, kind = null) {
+            if (kind) {
+                await q('DELETE FROM email_auth_tokens WHERE user_id = $1 AND kind = $2', [userId, kind]);
+            } else {
+                await q('DELETE FROM email_auth_tokens WHERE user_id = $1', [userId]);
+            }
+        },
+        async purgeExpiredEmailAuthTokens() {
+            const r = await q('DELETE FROM email_auth_tokens WHERE expires_at < NOW()');
+            return r.rowCount;
+        },
+        async getUserByEmail(email) {
+            const value = String(email || '').trim();
+            if (!value) return null;
+            return one('SELECT * FROM users WHERE lower(email) = lower($1) LIMIT 1', [value]);
         },
         async deleteUser(id) {
             await q('DELETE FROM user_group_members WHERE user_id = $1', [id]);

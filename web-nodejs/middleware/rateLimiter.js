@@ -327,6 +327,39 @@ const registerLimiter = rateLimit({
     keyGenerator: defaultKeyGenerator
 });
 
+/**
+ * Rate limiter for e-mail delivery triggered by anonymous visitors
+ * (sign-in codes, "forgot password"). Tight enough that the console cannot be
+ * used as a mail relay, generous enough for a user who mistyped an address.
+ */
+const emailAuthLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.EMAIL_AUTH_RATE_LIMIT_MAX, 10) || 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many e-mail requests. Please try again later.'
+    },
+    keyGenerator: defaultKeyGenerator
+});
+
+/**
+ * Rate limiter for code/link redemption. Keyed to the account when known so a
+ * locked-out user cannot be hammered from another address, otherwise per IP.
+ */
+const emailVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.EMAIL_VERIFY_RATE_LIMIT_MAX, 10) || 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many verification attempts. Please try again later.'
+    },
+    keyGenerator: defaultKeyGenerator
+});
+
 module.exports = {
     apiLimiter,
     widgetLimiter,
@@ -339,6 +372,8 @@ module.exports = {
     uploadLimiter,
     fileAccessLimiter,
     registerLimiter,
+    emailAuthLimiter,
+    emailVerifyLimiter,
     isPanelPollRequest,
     isPanelReadRequest,
     isPanelPreferenceWrite,

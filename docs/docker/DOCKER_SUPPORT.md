@@ -522,7 +522,9 @@ docker-compose up -d
 
 ### Production Recommendations
 
-1. **Use HTTPS** - Put a reverse proxy (nginx/traefik) in front
+1. **Use HTTPS** - Run the bundled `https` profile (Traefik + Let's Encrypt,
+   one command) or put a reverse proxy (nginx/traefik) in front. See
+   [DOCKER_QUICKSTART.md](DOCKER_QUICKSTART.md#ssltls).
 2. **Limit Network Access** - Use firewall rules
 3. **Change Default Password** - Immediately after first login
 4. **Regular Backups** - Backup the data volume

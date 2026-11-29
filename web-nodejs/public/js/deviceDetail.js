@@ -74,6 +74,9 @@ const DeviceDetail = (function () {
     let overlayEl = null;
     let device = null;
     let activeTab = 'overview';
+    // Set when the device presents a new key after a reinstall/reset. Rendered
+    // as an alert above the overview with approve/reject actions.
+    let pendingKey = null;
     let refreshTimer = null;
     let availableTags = [];
     let availableTagsLoaded = false;
@@ -104,6 +107,20 @@ const DeviceDetail = (function () {
         const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
         d.setDate(d.getDate() + delta);
         return _localDayString(d);
+    }
+
+    /**
+     * Ask whether this device presented a new key that waits for approval.
+     * Failures are silent: the alert is informational and must never block
+     * opening the device panel.
+     */
+    async function _loadPendingKey(deviceId) {
+        try {
+            const result = await Utils.api('/api/devices/' + encodeURIComponent(deviceId) + '/pending-key');
+            pendingKey = result && result.pending ? result : null;
+        } catch (_) {
+            pendingKey = null;
+        }
     }
 
     async function _loadAvailability(dayStr) {
@@ -141,9 +158,9 @@ const DeviceDetail = (function () {
         }
     }
 
-    async function open(deviceId) {
-        if (!deviceId) return;
+    async function open(deviceId) {        if (!deviceId) return;
         activeTab = 'overview';
+        pendingKey = null;
         availabilityDay = _localDayString();
         availabilityData = null;
         connectionSessionsData = null;
@@ -156,7 +173,8 @@ const DeviceDetail = (function () {
             device = await Utils.api('/api/devices/' + encodeURIComponent(deviceId));
             await Promise.all([
                 _loadAvailability(availabilityDay),
-                _loadConnectionSessions()
+                _loadConnectionSessions(),
+                _loadPendingKey(deviceId)
             ]);
             _render();
         } catch (err) {
@@ -188,6 +206,7 @@ const DeviceDetail = (function () {
             }, 300);
         }
         device = null;
+        pendingKey = null;
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -494,6 +513,26 @@ const DeviceDetail = (function () {
                 <div class="device-panel-ban-alert-text">
                     <div class="device-panel-ban-alert-title">${_('device_detail.device_banned')}</div>
                     <div class="device-panel-ban-alert-reason">${d.ban_reason ? Utils.escapeHtml(d.ban_reason) : _('device_detail.no_reason')}</div>
+                </div>
+            </div>`;
+        }
+
+        // Key rotation request: the computer was reinstalled or reset and now
+        // presents a new key for the same ID. It stays offline until someone
+        // accepts the new identity here.
+        if (pendingKey && pendingKey.pending) {
+            const request = pendingKey.request || {};
+            html += `
+            <div class="device-panel-key-alert" data-pending-key="${Utils.escapeHtml(request.device_id || d.id || '')}">
+                <span class="material-icons">key</span>
+                <div class="device-panel-key-alert-text">
+                    <div class="device-panel-key-alert-title">${_('device_detail.key_rotation_title')}</div>
+                    <div class="device-panel-key-alert-body">${_('device_detail.key_rotation_body')}</div>
+                    ${request.requested_at ? `<div class="device-panel-key-alert-meta">${_('device_detail.key_rotation_requested')} ${Utils.formatRelativeTime(request.requested_at)}</div>` : ''}
+                </div>
+                <div class="device-panel-key-alert-actions">
+                    <button type="button" class="btn btn-primary btn-sm" data-key-action="approve">${_('device_detail.key_rotation_approve')}</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-key-action="reject">${_('device_detail.key_rotation_reject')}</button>
                 </div>
             </div>`;
         }
@@ -902,10 +941,74 @@ const DeviceDetail = (function () {
     function _metricsPane() {
         let html = `<div class="device-panel-tab-pane" data-pane="metrics">`;
         html += _metricsSummarySection();
+        html += _metricsHistorySection();
         html += _availabilitySection();
         html += _connectionSessionsSection();
         html += `</div>`;
         return html;
+    }
+
+    /**
+     * Recent CPU / memory / disk samples collected by heartbeats.
+     *
+     * The Go server already stores `peer_metrics` and the device payload ships
+     * `metrics_history` (oldest last). This renders that history with the same
+     * compact bars the overview uses, so an operator can see whether a device
+     * is climbing before opening a session.
+     */
+    function _metricsHistorySection() {
+        const history = Array.isArray(device?.metrics_history) ? device.metrics_history : [];
+        if (!history.length) {
+            return `
+        <div class="device-panel-section">
+            <div class="device-panel-section-title">
+                <span class="material-icons">show_chart</span> ${_('device_detail.section_metrics_history')}
+            </div>
+            <div class="device-panel-empty-hint">${_('device_detail.metrics_history_empty')}</div>
+        </div>`;
+        }
+
+        const series = [
+            { key: 'cpu', label: _('device_detail.metric_cpu'), icon: 'speed' },
+            { key: 'memory', label: _('device_detail.metric_memory'), icon: 'memory' },
+            { key: 'disk', label: _('device_detail.metric_disk'), icon: 'storage' },
+        ];
+        const rows = series.map(({ key, label, icon }) => {
+            const values = history
+                .map(point => Number(point[key]))
+                .filter(value => Number.isFinite(value));
+            if (!values.length) return '';
+            const latest = Math.round(values[0]);
+            const peak = Math.round(Math.max(...values));
+            const average = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+            return `
+                <div class="device-panel-history-row">
+                    <div class="device-panel-history-label">
+                        <span class="material-icons">${icon}</span>${label}
+                    </div>
+                    <div class="device-panel-history-chart">${_miniBarChart(values.slice(0, 20))}</div>
+                    <div class="device-panel-history-values">
+                        <span>${_('device_detail.metrics_now')} ${latest}%</span>
+                        <span>${_('device_detail.metrics_avg')} ${average}%</span>
+                        <span>${_('device_detail.metrics_peak')} ${peak}%</span>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const firstTime = history[history.length - 1]?.time;
+        const lastTime = history[0]?.time;
+        const range = firstTime && lastTime
+            ? `${Utils.formatRelativeTime(firstTime)} — ${Utils.formatRelativeTime(lastTime)}`
+            : '';
+
+        return `
+        <div class="device-panel-section">
+            <div class="device-panel-section-title">
+                <span class="material-icons">show_chart</span> ${_('device_detail.section_metrics_history')}
+            </div>
+            <div class="device-panel-history-list">${rows}</div>
+            ${range ? `<div class="device-panel-metrics-updated">${range} · ${_('device_detail.metrics_samples')} ${history.length}</div>` : ''}
+        </div>`;
     }
 
     // ── Tags & Notes tab ──
@@ -1370,6 +1473,45 @@ const DeviceDetail = (function () {
 
         // Tag events
         _attachTagEvents(panel);
+
+        // Key rotation (reinstall with the same device ID)
+        panel.querySelectorAll('[data-key-action]').forEach(function (btn) {
+            btn.addEventListener('click', async function (e) {
+                e.preventDefault();
+                const action = btn.dataset.keyAction;
+                const deviceId = device?.id;
+                if (!deviceId || !action) return;
+
+                if (action === 'reject') {
+                    const confirmed = await Modal.confirm({
+                        title: _('device_detail.key_rotation_reject_title'),
+                        message: _('device_detail.key_rotation_reject_confirm'),
+                        confirmLabel: _('device_detail.key_rotation_reject'),
+                        icon: 'key_off'
+                    });
+                    if (!confirmed) return;
+                }
+
+                btn.disabled = true;
+                try {
+                    await Utils.api(
+                        `/api/devices/${encodeURIComponent(deviceId)}/${action === 'approve' ? 'approve' : 'reject'}-key`,
+                        { method: 'POST' }
+                    );
+                    Notifications.success(
+                        action === 'approve'
+                            ? _('device_detail.key_rotation_approved')
+                            : _('device_detail.key_rotation_rejected')
+                    );
+                    pendingKey = null;
+                    _render();
+                } catch (err) {
+                    Notifications.error(err.message || _('errors.server_error'));
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
 
         panel.querySelector('[data-refresh-hardware]')?.addEventListener('click', async function (event) {
             event.preventDefault();

@@ -206,8 +206,41 @@ async function getAlertEmail() {
     return (cfg && cfg.alert_email) ? String(cfg.alert_email).trim() : '';
 }
 
-function getPanelBaseUrl() {
-    const explicit = process.env.PANEL_PUBLIC_URL || process.env.PUBLIC_URL || '';
+/**
+ * Branding for outgoing mail.
+ *
+ * Mails are read outside the console, so they need the product name, colour
+ * and logo without depending on the panel's CSS. Falls back to plain
+ * BetterDesk values when branding is unavailable (early boot, bad DB).
+ */
+function getMailBranding() {
+    const fallback = {
+        appName: 'BetterDesk',
+        accentColor: '#2563eb',
+        logoUrl: '',
+        footerText: '',
+    };
+    try {
+        const brandingService = require('./brandingService');
+        const branding = brandingService.getBranding() || {};
+        const colors = branding.colors || {};
+        const candidate = colors.primary || colors.accent || '';
+        const accentColor = /^#[0-9a-fA-F]{3,8}$/.test(String(candidate)) ? String(candidate) : fallback.accentColor;
+        let logoUrl = branding.logoType === 'image' ? String(branding.logoUrl || '') : '';
+        // Only absolute URLs survive outside the console.
+        if (logoUrl && !/^https?:\/\//i.test(logoUrl)) logoUrl = `${getPanelBaseUrl()}${logoUrl.startsWith('/') ? '' : '/'}${logoUrl}`;
+        return {
+            appName: String(branding.appName || fallback.appName).slice(0, 80),
+            accentColor,
+            logoUrl,
+            footerText: String(branding.footerText || '').slice(0, 200),
+        };
+    } catch (_) {
+        return fallback;
+    }
+}
+
+function getPanelBaseUrl() {    const explicit = process.env.PANEL_PUBLIC_URL || process.env.PUBLIC_URL || '';
     if (explicit) return explicit.replace(/\/$/, '');
     const host = appConfig.host === '0.0.0.0' ? '127.0.0.1' : appConfig.host;
     const protocol = appConfig.httpRedirect ? 'https' : 'http';
@@ -256,11 +289,11 @@ async function sendHelpRequestEmail({ to, helpRequest, folderName }) {
 
 module.exports = {
     sendEmail,
-    sendAlertEmail,
-    sendHelpRequestEmail,
+    sendAlertEmail,    sendHelpRequestEmail,
     testConnection,
     resetTransporter,
     loadSmtpConfig,
     getAlertEmail,
+    getMailBranding,
     getPanelBaseUrl,
 };

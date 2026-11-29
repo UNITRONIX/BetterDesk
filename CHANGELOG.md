@@ -1,5 +1,62 @@
 ## [Unreleased]
 
+### Added
+- **Managed HTTPS for Docker (Traefik + Let's Encrypt):** every shipped compose
+  file (`docker-compose.quick.single.yml`, `docker-compose.quick.yml`,
+  `docker-compose.single.yml`, `docker-compose.yml`) now carries a `traefik`
+  service behind the `https` profile. It obtains and renews a certificate for
+  one host name over HTTP-01 and terminates TLS in front of the console, so
+  operators no longer need to bring their own reverse proxy.
+  - One command: `install.sh --domain desk.example.com --acme-email admin@example.com`
+    (add `--acme-staging` while testing), or `docker compose --profile https up -d`
+    with `BETTERDESK_DOMAIN` / `BETTERDESK_ACME_EMAIL` in `.env`.
+  - Existing installs: `betterdesk-docker.sh` → **C. Configure SSL/TLS** →
+    **Let's Encrypt** stores the choice in `<data dir>/https.env`; rebuilding the
+    compose file keeps the edge.
+  - Ports 80/443 open automatically in the installer's firewall step; the RustDesk
+    client API ports are unchanged. Docs: [DOCKER_QUICKSTART.md](docs/docker/DOCKER_QUICKSTART.md#ssltls).
+
+- **E-mail sign-in and account invites (console):** the panel can now prove a
+  mailbox at sign-in and hand out account links by mail.
+  - `POST /api/auth/forgot-password` + `/login/reset` page: a one-time link
+    (24 h) lets a person set a new password. The endpoint answers identically
+    for known and unknown addresses, so it is not an account oracle.
+  - New user sheet: **Send an invite instead of setting a password**. The
+    person receives a 7-day link, chooses the password themselves, and no
+    password ever travels by mail. `POST /api/users/:id/invite` resends it and
+    `POST /api/users/:id/reset-link` mails a reset link for an existing account.
+  - **Optional e-mail sign-in code:** Settings → Email → *E-mail sign-in code*
+    asks for a six-digit code after the password. Both switches are disabled
+    until a mail server is configured, the code step only runs for accounts
+    that have an address, and it stacks with TOTP (mailbox first, then the
+    authenticator). Codes are single-use, expire in 10 minutes, are stored as
+    SHA-256 hashes, and stop working after five wrong attempts.
+  - New table `email_auth_tokens` (SQLite + PostgreSQL), 26 locales, and a
+    `users.email` column requirement surfaced in the settings panel.
+  - Verify: set SMTP under Settings → Email, add an address to a test account,
+    enable the switch, then sign out and in. Audit log records
+    `login_email_code_sent`, `password_reset_requested`, `user_invited`.
+
+- **Approve a new device key after a reinstall:** a reinstalled or
+  factory-reset computer keeps its device ID but generates a new key pair.
+  Instead of a hard `public_key does not match` error, the Go server parks the
+  request (`GET /api/enrollment/pending-keys`) and answers the device with
+  `key_approval_required`; the device stays offline. The device page shows a
+  notice with **Approve new key** / **Reject**, which binds or discards the new
+  key (`POST /api/enrollment/pending-keys/{id}/approve|reject`, operator role).
+  Nothing from the new key is trusted until approval, and no device token is
+  issued by this flow. Audit log records `device_key_rotation_requested`,
+  `device_key_rotated`, `device_key_rotation_rejected`.
+  Verify: reinstall a connected test client, open its device page, approve, and
+  watch it come back online.
+
+- **Device metric history in the console:** the Metrics tab now plots the CPU,
+  memory and disk samples the server already stores (`peer_metrics`), with
+  current / average / peak values and the covered time range. A device that has
+  not reported yet gets an explanatory empty state instead of a blank section.
+  No new collection is involved — only the existing `metrics_history` payload
+  is rendered.
+
 ### Changed
 - _(none yet)_
 

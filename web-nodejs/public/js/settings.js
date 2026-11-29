@@ -8,6 +8,7 @@
     let _ldapWasEnabled = false;
     let _oidcWasEnabled = false;
     let _smtpWasConfigured = false;
+    let _emailSignInPolicy = null;
     let _restartPending = null;
     let _restartPollTimer = null;
     let _restartPollAttempts = 0;
@@ -6062,16 +6063,90 @@
             const config = await Utils.api('/api/settings/email/smtp');
             if (!config.configured) {
                 _smtpWasConfigured = false;
-                return;
+            } else {
+                _smtpWasConfigured = true;
+                document.getElementById('email-smtp-host').value = config.host || '';
+                document.getElementById('email-smtp-port').value = config.port || 587;
+                document.getElementById('email-smtp-secure').checked = !!config.secure;
+                document.getElementById('email-smtp-user').value = config.user || '';
+                document.getElementById('email-smtp-from').value = config.from || '';
+                document.getElementById('email-smtp-alert').value = config.alert_email || '';
             }
-            _smtpWasConfigured = true;
-            document.getElementById('email-smtp-host').value = config.host || '';
-            document.getElementById('email-smtp-port').value = config.port || 587;
-            document.getElementById('email-smtp-secure').checked = !!config.secure;
-            document.getElementById('email-smtp-user').value = config.user || '';
-            document.getElementById('email-smtp-from').value = config.from || '';
-            document.getElementById('email-smtp-alert').value = config.alert_email || '';
-        } catch (_) { /* not configured yet */ }
+            // The sign-in code switches depend on SMTP being configured.
+            await loadEmailSignInPolicy();
+        } catch (_) {
+            await loadEmailSignInPolicy();
+        }
     }
-    
+
+    // ---------- E-mail sign-in code policy ----------
+
+    async function loadEmailSignInPolicy() {
+        const enabledBox = document.getElementById('email-sign-in-enabled');
+        const requiredBox = document.getElementById('email-sign-in-required');
+        const saveBtn = document.getElementById('email-sign-in-save-btn');
+        const notice = document.getElementById('email-sign-in-unavailable');
+        const coverage = document.getElementById('email-sign-in-coverage');
+        if (!enabledBox || !requiredBox || !saveBtn) return;
+
+        const applyPolicy = (policy) => {
+            _emailSignInPolicy = policy || {};
+            const smtp = !!_emailSignInPolicy.smtpConfigured;
+            enabledBox.checked = !!_emailSignInPolicy.emailLoginEnabled;
+            requiredBox.checked = !!_emailSignInPolicy.emailLoginRequired;
+            enabledBox.disabled = !smtp;
+            requiredBox.disabled = !smtp || !enabledBox.checked;
+            saveBtn.disabled = !smtp;
+            if (notice) notice.hidden = smtp;
+        };
+
+        try {
+            const data = await Utils.api('/api/settings/email/sign-in');
+            applyPolicy(data && data.data);
+        } catch (_) {
+            applyPolicy(null);
+        }
+
+        enabledBox.addEventListener('change', () => {
+            requiredBox.disabled = !enabledBox.checked;
+            if (!enabledBox.checked) requiredBox.checked = false;
+        });
+
+        if (saveBtn.dataset.bound === '1') return;
+        saveBtn.dataset.bound = '1';
+        const onSave = async () => {
+            try {
+                const data = await Utils.api('/api/settings/email/sign-in', {
+                    method: 'PUT',
+                    body: {
+                        enabled: !!enabledBox.checked,
+                        required: !!requiredBox.checked,
+                    },
+                });
+                applyPolicy(data && data.data);
+                Notifications.success(_('settings.email.sign_in_saved'));
+                await refreshEmailSignInCoverage();
+            } catch (err) {
+                Notifications.error(err.message || _('errors.server_error'));
+            }
+        };
+        saveBtn.addEventListener('click', onSave);
+        await refreshEmailSignInCoverage();
+
+        async function refreshEmailSignInCoverage() {
+            if (!coverage) return;
+            try {
+                const data = await Utils.api('/api/users');
+                const users = (data && (data.data || data.users)) || [];
+                const list = Array.isArray(users) ? users : [];
+                const missing = list.filter((u) => !String(u.email || '').trim()).length;
+                coverage.textContent = missing
+                    ? (_('settings.email.sign_in_coverage_missing') || '').replace('{count}', String(missing))
+                    : (_('settings.email.sign_in_coverage_ok') || '');
+            } catch (_) {
+                coverage.textContent = '';
+            }
+        }
+    }
+
 })();
