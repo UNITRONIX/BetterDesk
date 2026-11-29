@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Fixed
+- **Panel update no longer dead-ends on a root-owned Go server binary (#535).** When
+  the console account cannot write the service binary directory, the panel now
+  deploys through the fixed root broker instead of stopping with "run the release
+  deploy helper once as root". The broker's new `deploy_server_binary` action
+  fails closed unless the Go server runs as the **same non-root account as the
+  console** (the layout where replacing the binary grants no extra privilege);
+  a Go server running as root, or as another account, still gets the manual root
+  step — now returned as a copy-pasteable command in the update modal.
+  The deployed binary stays `root:root 0755` with a timestamped backup.
+- **Broker protocol version 3.** Hosts that update only through the panel must run
+  `sudo node web-nodejs/scripts/linux-ensure-console-user.js` once to replace the
+  v2 broker; until then the panel reports the broker as stale instead of failing
+  the deploy silently.
+
 ### Changed
 - _(none yet)_
 

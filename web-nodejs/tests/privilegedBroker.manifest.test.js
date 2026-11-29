@@ -73,6 +73,20 @@ describe('privileged broker protocol', () => {
         expect(declared).toBeGreaterThanOrEqual(2);
     });
 
+    it('keeps the panel and the broker protocol versions in lockstep', () => {
+        const helperPath = path.join(__dirname, '..', 'lib', 'privilegedUpdateHelper.js');
+        const helperSource = fs.readFileSync(helperPath, 'utf8');
+        const brokerVersion = Number(
+            fs.readFileSync(BROKER_PATH, 'utf8').match(/const BROKER_VERSION = (\d+);/)[1]
+        );
+        const panelVersion = Number(
+            helperSource.match(/const BROKER_PROTOCOL_VERSION = (\d+);/)[1]
+        );
+        // A mismatch makes the panel treat a freshly installed broker as stale
+        // (or trust an old one), so the two constants must move together.
+        expect(panelVersion).toBe(brokerVersion);
+    });
+
     it('reports the version from --check', () => {
         const source = fs.readFileSync(BROKER_PATH, 'utf8');
         expect(source).toMatch(/case 'check':\s*\n\s*return \{[^}]*version: BROKER_VERSION/);

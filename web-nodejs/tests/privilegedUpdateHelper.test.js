@@ -22,6 +22,29 @@ describe('privileged update broker client', () => {
         expect(() => restartService('sshd')).toThrow(/Service is not allowlisted/);
     });
 
+    test('surfaces the broker refusal reason instead of a generic exec failure', () => {
+        const helperPath = require.resolve('../lib/privilegedUpdateHelper');
+        jest.resetModules();
+        jest.doMock('child_process', () => ({
+            execFileSync: () => {
+                const err = new Error('Command failed: sudo -n node broker');
+                err.stdout = JSON.stringify({
+                    success: false,
+                    error: 'Go server runs as root, so the panel must not deploy its binary.',
+                });
+                throw err;
+            },
+        }));
+        try {
+            const helper = require(helperPath);
+            expect(() => helper.deployServerBinaryViaBroker({ source: '/tmp/betterdesk-server' }))
+                .toThrow(/runs as root/i);
+        } finally {
+            jest.dontMock('child_process');
+            jest.resetModules();
+        }
+    });
+
     test('broker source documents write_connection_env for panel settings', () => {
         const fs = require('fs');
         const path = require('path');

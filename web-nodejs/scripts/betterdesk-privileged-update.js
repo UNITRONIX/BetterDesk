@@ -18,6 +18,25 @@ const ALLOWED_SERVICES = new Set(['betterdesk-console', 'betterdesk-server']);
 const SYSTEMCTL_PATHS = ['/usr/bin/systemctl', '/bin/systemctl'];
 const MAX_PAYLOAD_BYTES = 16 * 1024;
 
+/**
+ * Go server binary deploy (gated).
+ *
+ * The panel never executes repository code as root, so the only way it can
+ * replace a binary in a root-owned directory is through this fixed broker.
+ * That would normally be a privilege boundary: on the default layout the Go
+ * server runs as root, so letting a panel session rewrite its executable means
+ * rewriting root's next command line.
+ *
+ * The deploy action is therefore allowed only when the Go server unit does NOT
+ * run as root and runs as the same account that invoked the broker. In that
+ * layout the service account can already execute arbitrary code (it is the
+ * Node.js console account), so replacing the server binary adds no privilege.
+ * Every other layout fails closed and keeps the documented manual root step.
+ */
+const SERVER_SERVICE_UNIT = 'betterdesk-server';
+const SERVER_BINARY_NAME = 'betterdesk-server';
+const MIN_SERVER_BINARY_BYTES = 512 * 1024;
+
 /** Connection-mode drop-in written by write_connection_env (panel Settings). */
 const CONNECTION_DROPIN_DIR = '/etc/systemd/system/betterdesk-server.service.d';
 const CONNECTION_DROPIN_PATH = path.join(CONNECTION_DROPIN_DIR, '50-betterdesk-connection.conf');
@@ -224,6 +243,170 @@ function restoreManagedEnv(payload) {
     return { path: envPath, restoredFrom: backupPath };
 }
 
+function readSystemctlProperty(unit, property) {
+    const raw = runSystemctl(['show', unit, `--property=${property}`, '--value']);
+    return String(raw || '').trim();
+}
+
+function resolveAccountIds(name) {
+    if (!name) return null;
+    const raw = String(name).trim();
+    if (!raw) return null;
+    if (/^\d+$/.test(raw)) return { uid: Number(raw), gid: Number(raw) };
+    try {
+        const out = String(execFileSync('id', ['-u', raw], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 5000,
+            env: { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C' },
+        })).trim();
+        if (!/^\d+$/.test(out)) return null;
+        return { uid: Number(out), gid: null };
+    } catch (_) {
+        return null;
+    }
+}
+
+/**
+ * Confirm the running Go server does not hold more privilege than the caller.
+ *
+ * Returns the validated deploy context or throws. Anything other than
+ * "same non-root account as the broker caller" fails closed.
+ */
+function assertDeployPreconditions() {
+    if (!isRoot()) {
+        throw new Error('Privileged update broker must run as root');
+    }
+    const requestedUser = String(process.env.SUDO_UID || '').trim();
+    if (!/^\d+$/.test(requestedUser)) {
+        throw new Error('Server binary deploy requires a sudo invocation from the console account');
+    }
+    const callerUid = Number(requestedUser);
+    if (callerUid === 0) {
+        throw new Error('Server binary deploy must be requested by the console service account');
+    }
+
+    const serviceUser = readSystemctlProperty(SERVER_SERVICE_UNIT, 'User');
+    if (!serviceUser) {
+        throw new Error(
+            'Go server unit has no User= directive — it runs as root, so the panel must not deploy its binary. '
+            + 'Run the release deploy helper once as root instead.',
+        );
+    }
+    const serviceIds = resolveAccountIds(serviceUser);
+    if (!serviceIds) {
+        throw new Error(`Go server service account cannot be resolved: ${serviceUser}`);
+    }
+    if (serviceIds.uid === 0) {
+        throw new Error(
+            'Go server runs as root, so the panel must not deploy its binary. '
+            + 'Run the release deploy helper once as root instead.',
+        );
+    }
+    if (serviceIds.uid !== callerUid) {
+        throw new Error(
+            'Go server runs as a different account than the console; '
+            + 'the panel must not deploy its binary. Run the release deploy helper once as root instead.',
+        );
+    }
+
+    const execStart = readSystemctlProperty(SERVER_SERVICE_UNIT, 'ExecStart');
+    const match = /\bpath=([^ ;]+)/.exec(execStart);
+    const targetPath = match ? path.resolve(match[1]) : null;
+    if (!targetPath) {
+        throw new Error('Go server ExecStart path could not be resolved');
+    }
+    if (path.basename(targetPath) !== SERVER_BINARY_NAME) {
+        throw new Error(`Go server ExecStart does not point at ${SERVER_BINARY_NAME}`);
+    }
+    if (!path.isAbsolute(targetPath)) {
+        throw new Error('Go server binary path must be absolute');
+    }
+    // A symlinked ExecStart would let the deploy write outside the service path.
+    // The rename below replaces the link itself, not its destination, so refuse
+    // anything that is already a link (or a directory) instead of guessing.
+    try {
+        const targetStat = fs.lstatSync(targetPath);
+        if (targetStat.isSymbolicLink()) {
+            throw new Error(
+                `Go server binary path is a symbolic link (${fs.readlinkSync(targetPath)}); `
+                + 'replace it with a regular root-owned file before using the panel deploy.',
+            );
+        }
+        if (!targetStat.isFile()) {
+            throw new Error('Go server binary path is not a regular file');
+        }
+    } catch (err) {
+        if (err && err.code !== 'ENOENT') throw err;
+    }
+    return { targetPath, uid: callerUid, serviceUser };
+}
+
+/**
+ * Report whether the gated deploy is available without touching the binary.
+ * @returns {{ allowed: boolean, reason?: string, targetPath?: string }}
+ */
+function inspectDeployCapability() {
+    try {
+        const context = assertDeployPreconditions();
+        return { allowed: true, targetPath: context.targetPath };
+    } catch (err) {
+        return { allowed: false, reason: err.message || String(err) };
+    }
+}
+
+function deployServerBinary(payload) {
+    const { targetPath } = assertDeployPreconditions();
+
+    const sourcePath = path.resolve(String(payload.source || ''));
+    if (!path.isAbsolute(String(payload.source || ''))) {
+        throw new Error('Server binary source must be an absolute path');
+    }
+    if (!fs.existsSync(sourcePath)) {
+        throw new Error('Compiled server binary not found');
+    }
+    const sourceReal = fs.realpathSync(sourcePath);
+    if (!fs.statSync(sourceReal).isFile()) {
+        throw new Error('Compiled server binary is not a regular file');
+    }
+    if (fs.statSync(sourceReal).size < MIN_SERVER_BINARY_BYTES) {
+        throw new Error('Compiled server binary is unexpectedly small');
+    }
+    if (path.basename(sourceReal) !== SERVER_BINARY_NAME) {
+        throw new Error(`Compiled source must be named ${SERVER_BINARY_NAME}`);
+    }
+
+    const targetDir = path.dirname(targetPath);
+    const stamp = Date.now();
+    let backupPath = null;
+    if (fs.existsSync(targetPath)) {
+        backupPath = `${targetPath}.bak.${stamp}`;
+        try {
+            fs.copyFileSync(targetPath, backupPath);
+        } catch (err) {
+            throw new Error(`Backup failed: ${err.message}`);
+        }
+    }
+
+    const stagingPath = path.join(targetDir, `.${SERVER_BINARY_NAME}.new.${process.pid}.${stamp}`);
+    try {
+        fs.copyFileSync(sourceReal, stagingPath);
+        fs.chmodSync(stagingPath, 0o755);
+        // The service binary stays root-owned (audit C3): the service only needs
+        // read+execute, and a console-owned executable would run as root if the
+        // unit is ever switched back to User=root.
+        try { fs.chownSync(stagingPath, 0, 0); } catch (_) { /* non-fatal */ }
+        fs.renameSync(stagingPath, targetPath);
+        fs.chmodSync(targetPath, 0o755);
+        try { fs.chownSync(targetPath, 0, 0); } catch (_) { /* non-fatal */ }
+    } catch (err) {
+        try { if (fs.existsSync(stagingPath)) fs.unlinkSync(stagingPath); } catch (_) { /* ok */ }
+        throw new Error(`Deploy failed: ${err.message}`);
+    }
+
+    return { targetPath, backupPath, sourceReal };
+}
+
 /**
  * Broker protocol version.
  *
@@ -232,8 +415,10 @@ function restoreManagedEnv(payload) {
  * (for example one still installed from an older release, before secrets were
  * removed from the managed-key manifest) fail closed instead of silently
  * accepting actions the panel no longer trusts.
+ *
+ * 3 — adds the gated `deploy_server_binary` action.
  */
-const BROKER_VERSION = 2;
+const BROKER_VERSION = 3;
 
 function handle(payload) {
     if (!isRoot()) {
@@ -264,6 +449,12 @@ function handle(payload) {
             const restored = restoreManagedEnv(payload);
             return { success: true, action: payload.action, version: BROKER_VERSION, ...restored };
         }
+        case 'deploy_server_binary': {
+            const deployed = deployServerBinary(payload);
+            return { success: true, action: payload.action, version: BROKER_VERSION, ...deployed };
+        }
+        case 'deploy_server_binary_check':
+            return { success: true, action: payload.action, version: BROKER_VERSION, ...inspectDeployCapability() };
         default:
             throw new Error('Privileged update action is not allowlisted');
     }
