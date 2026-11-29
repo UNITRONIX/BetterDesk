@@ -32,6 +32,13 @@ describe('updateService local server build', () => {
         expect(updateService.getServerUpdateInfo().buildMethod).toBe('local');
     });
 
+    it('explains that a protected binary directory is expected after hardening (#535)', () => {
+        const warning = updateService.formatServerBinaryDeployWarning('/usr/local/bin');
+        expect(warning).toMatch(/protected from panel writes/i);
+        expect(warning).toMatch(/expected for a root-owned server binary/i);
+        expect(warning).toMatch(/deploy helper as root/i);
+    });
+
     it('accepts only HTTPS GitHub API/raw hosts for update requests', () => {
         expect(updateService.parseAllowedGithubUrl(
             '/repos/UNITRONIX/BetterDesk/commits/main',

@@ -1,12 +1,14 @@
 {
   "name": "betterdesk-console",
-  "version": "3.5.262",
+  "version": "3.5.298",
   "description": "BetterDesk Console - Professional Web Management Panel for BetterDesk Server",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
     "test": "jest --detectOpenHandles --forceExit",
+    "test:node": "node scripts/run-node-tests.js",
+    "test:all": "npm run test && npm run test:node",
     "test:ci": "jest --detectOpenHandles --forceExit --ci",
     "test:security": "jest --detectOpenHandles --forceExit --runInBand tests/security/",
     "test:security:full": "node ../scripts/run-security-suite-node-entry.js",

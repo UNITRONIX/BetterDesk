@@ -266,8 +266,11 @@ function getSharedGoDataDirPermissionSteps(rustdeskPath, svcUser = SVC_USER) {
 
 function listSharedGoDataFiles(rustdeskPath) {
     const files = [
+        path.join(rustdeskPath, '.env'),
         path.join(rustdeskPath, '.api_key'),
         path.join(rustdeskPath, 'id_ed25519.pub'),
+        path.join(rustdeskPath, 'blocklist.txt'),
+        path.join(rustdeskPath, 'audit.jsonl'),
         path.join(rustdeskPath, 'ssl', 'betterdesk.crt'),
         path.join(rustdeskPath, 'ssl', 'betterdesk.key'),
     ];
@@ -283,7 +286,12 @@ function applySharedGoFilePermissions(filePath, svcUser, runFn = runPrivilegedAr
     if (!fs.existsSync(filePath)) return;
     runFn('chown', [`root:${svcUser}`, filePath]);
     runFn('chmod', ['g+r', filePath]);
-    if (filePath.includes('db_v2') || filePath.endsWith('.api_key') || filePath.includes(`${path.sep}ssl${path.sep}`)) {
+    if (filePath.includes('db_v2')
+        || filePath.endsWith('.api_key')
+        || filePath.endsWith('.env')
+        || filePath.endsWith('blocklist.txt')
+        || filePath.endsWith('audit.jsonl')
+        || filePath.includes(`${path.sep}ssl${path.sep}`)) {
         runFn('chmod', ['g+rw', filePath]);
     } else {
         runFn('chmod', ['640', filePath]);
@@ -601,13 +609,19 @@ function fixSharedPermissions() {
 }
 
 /** @returns {{ ok: boolean, error?: string }} */
-function verifyDirWritableByUser(dirPath, label = 'directory') {
+function verifyPathAccessByUser(targetPath, mode, label = 'path', verb = 'access') {
     try {
         if (typeof process.getuid === 'function' && process.getuid() === 0) {
-            execFileSync('runuser', ['-u', SVC_USER, '--', 'test', '-w', dirPath], {
-                stdio: 'pipe',
-                timeout: 5000,
-            });
+            const checks = [];
+            if (mode & fs.constants.R_OK) checks.push('-r');
+            if (mode & fs.constants.W_OK) checks.push('-w');
+            if (mode & fs.constants.X_OK) checks.push('-x');
+            for (const check of checks) {
+                execFileSync('runuser', ['-u', SVC_USER, '--', 'test', check, targetPath], {
+                    stdio: 'pipe',
+                    timeout: 5000,
+                });
+            }
         } else if (typeof process.getuid === 'function') {
             const uid = execFileSync('id', ['-u', SVC_USER], {
                 encoding: 'utf8',
@@ -615,28 +629,69 @@ function verifyDirWritableByUser(dirPath, label = 'directory') {
                 timeout: 5000,
             }).trim();
             if (String(process.getuid()) === uid) {
-                fs.accessSync(dirPath, fs.constants.W_OK);
+                fs.accessSync(targetPath, mode);
             } else {
                 return { ok: false, error: `cannot verify ${SVC_USER} access to ${label} from uid ${process.getuid()}` };
             }
         } else {
-            fs.accessSync(dirPath, fs.constants.W_OK);
+            fs.accessSync(targetPath, mode);
         }
         return { ok: true };
     } catch (_) {
-        return { ok: false, error: `${SVC_USER} cannot write ${label} (${dirPath})` };
+        return { ok: false, error: `${SVC_USER} cannot ${verb} ${label} (${targetPath})` };
     }
 }
 
-/** Verify the console service user can write console data and Go server data dirs. */
-function verifyConsoleUserAccess() {
-    if (!userExists(SVC_USER)) {
+/** @returns {{ ok: boolean, error?: string }} */
+function verifyDirWritableByUser(dirPath, label = 'directory') {
+    return verifyPathAccessByUser(dirPath, fs.constants.W_OK, label, 'write');
+}
+
+/**
+ * Verify the console service user against the hardened shared-data layout.
+ * The Go data directory is deliberately not writable by the console user
+ * (mode 2750); only selected files inside it remain group-writable.
+ */
+function verifyConsoleUserAccess(options = {}) {
+    const svcUser = options.svcUser || SVC_USER;
+    const userExistsCheck = options.userExistsCheck || (() => userExists(svcUser));
+    const verifyAccess = options.verifyAccess || ((targetPath, mode, label, verb) =>
+        verifyPathAccessByUser(targetPath, mode, label, verb));
+    const fileExists = options.fileExists || ((targetPath) => fs.existsSync(targetPath));
+    const consolePath = options.consolePath || CONSOLE_PATH;
+    const rustdeskPath = options.rustdeskPath || RUSTDESK_PATH;
+    const sharedFiles = options.sharedFiles || listSharedGoDataFiles(rustdeskPath);
+
+    if (!userExistsCheck()) {
         return { ok: false, error: `system user ${SVC_USER} does not exist` };
     }
-    const dataDir = path.join(CONSOLE_PATH, 'data');
-    const dataCheck = verifyDirWritableByUser(dataDir, 'console data');
+    const dataDir = path.join(consolePath, 'data');
+    const dataCheck = verifyAccess(dataDir, fs.constants.W_OK, 'console data', 'write');
     if (!dataCheck.ok) return dataCheck;
-    return verifyDirWritableByUser(RUSTDESK_PATH, 'Go server data');
+
+    const dataDirCheck = verifyAccess(
+        rustdeskPath,
+        fs.constants.R_OK | fs.constants.X_OK,
+        'Go server data',
+        'access'
+    );
+    if (!dataDirCheck.ok) return dataDirCheck;
+
+    for (const filePath of sharedFiles) {
+        if (!fileExists(filePath)) continue;
+        const isReadOnlySharedFile = filePath.includes(`${path.sep}ssl${path.sep}`)
+            || filePath.endsWith('id_ed25519.pub');
+        const fileCheck = verifyAccess(
+            filePath,
+            isReadOnlySharedFile ? fs.constants.R_OK : fs.constants.W_OK,
+            isReadOnlySharedFile && filePath.includes(`${path.sep}ssl${path.sep}`)
+                ? 'Go TLS material'
+                : 'Go server shared file',
+            isReadOnlySharedFile ? 'read' : 'write'
+        );
+        if (!fileCheck.ok) return fileCheck;
+    }
+    return { ok: true };
 }
 
 const VALID_CONSOLE_SERVICE_USERS = new Set(['root', SVC_USER]);
@@ -764,7 +819,7 @@ function ensureLinuxConsoleServiceUser() {
             const access = verifyConsoleUserAccess();
             result.permissionsOk = access.ok;
             if (access.ok) {
-                result.changes.push(`${SVC_USER} user present; data dir writable`);
+                result.changes.push(`${SVC_USER} user present; required directories and shared files accessible`);
             } else {
                 result.changes.push(`${SVC_USER} user present; permission sync skipped (no sudo)`);
                 result.fatal = true;
@@ -779,8 +834,11 @@ function ensureLinuxConsoleServiceUser() {
         if (access.ok) {
             result.permissionsOk = true;
         } else if (!result.fatal) {
+            result.permissionsOk = false;
             result.fatal = true;
             result.error = access.error || `console user ${SVC_USER} cannot access required directories`;
+        } else {
+            result.permissionsOk = false;
         }
 
         // Repair User= / root→betterdesk when permissions are verified.

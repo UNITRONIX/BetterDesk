@@ -5,7 +5,7 @@
 # Go server + Node.js console in one container (recommended for all deployments).
 #
 # Image tag (aligned with CHANGELOG / git tag):
-#   Default: 3.5.262  |  Rolling: BETTERDESK_IMAGE_TAG=latest
+#   Default: 3.5.298  |  Rolling: BETTERDESK_IMAGE_TAG=latest
 #
 # Usage (automated — recommended):
 #   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/install.sh | sudo bash
@@ -15,7 +15,7 @@
 #   docker compose pull && docker compose up -d
 #
 # Pin a specific release:
-#   BETTERDESK_IMAGE_TAG=3.5.262 docker compose up -d
+#   BETTERDESK_IMAGE_TAG=3.5.298 docker compose up -d
 #
 # Web Console: http://localhost:5000
 # RustDesk client API: http://localhost:21121 (Go server — all-in-one default port)
@@ -35,7 +35,7 @@
 
 services:
   betterdesk:
-    image: ghcr.io/unitronix/betterdesk:${BETTERDESK_IMAGE_TAG:-3.5.262}
+    image: ghcr.io/unitronix/betterdesk:${BETTERDESK_IMAGE_TAG:-3.5.298}
     container_name: betterdesk
     hostname: betterdesk
     ports:
@@ -93,7 +93,7 @@ services:
       - PGID=${PGID:-10001}
       - BETTERDESK_UPDATE_MODE=image
       - BETTERDESK_DOCKER_LAYOUT=single
-      - BETTERDESK_IMAGE_TAG=${BETTERDESK_IMAGE_TAG:-3.5.262}
+      - BETTERDESK_IMAGE_TAG=${BETTERDESK_IMAGE_TAG:-3.5.298}
       - DB_TYPE=${DB_TYPE:-sqlite}
       - DATABASE_URL=${DATABASE_URL:-}
       - DB_URL=${DATABASE_URL:-}
@@ -125,6 +125,17 @@ services:
       - TZ=${TZ:-UTC}
     networks:
       - betterdesk-net
+    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console.entrypoints=web"
+      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+      - "traefik.http.routers.bd-console-secure.tls=true"
+      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
+      - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     security_opt:
       - no-new-privileges:true
@@ -142,6 +153,48 @@ services:
       retries: 3
       start_period: 45s
 
+  # ---------------------------------------------------------------------------
+  # HTTPS edge with automatic Let's Encrypt certificates (optional).
+  #
+  #   BETTERDESK_DOMAIN=desk.example.com
+  #   BETTERDESK_ACME_EMAIL=admin@example.com
+  #   docker compose --profile https up -d
+  #
+  # DNS for BETTERDESK_DOMAIN has to point at this host and port 80 has to be
+  # reachable: Let's Encrypt validates over HTTP-01. Use
+  # BETTERDESK_ACME_CA_SERVER=https://acme-staging-v02.api.letsencrypt.org/directory
+  # while testing so you do not burn the production rate limit.
+  # Set TRUST_PROXY=1 on the console when this profile is active.
+  # ---------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3.1
+    container_name: betterdesk-traefik
+    restart: unless-stopped
+    profiles:
+      - https
+    ports:
+      - "${BETTERDESK_HTTP_PORT:-80}:80"
+      - "${BETTERDESK_HTTPS_PORT:-443}:443"
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=betterdesk-net
+      - --certificatesresolvers.letsencrypt.acme.email=${BETTERDESK_ACME_EMAIL:-}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.letsencrypt.acme.caserver=${BETTERDESK_ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --log.level=INFO
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-acme:/acme
+    networks:
+      - betterdesk-net
+    security_opt:
+      - no-new-privileges:true
+
 networks:
   betterdesk-net:
     driver: bridge
@@ -151,3 +204,4 @@ volumes:
     name: betterdesk-data
   console-data:
     name: betterdesk-console-data
+  traefik-acme:

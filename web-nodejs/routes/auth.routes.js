@@ -24,8 +24,9 @@ try {
 }
 const { guestOnly, requireAuth } = require('../middleware/auth');
 const { clearGuestCookie } = require('../middleware/guestAccess');
-const { loginLimiter, passwordChangeLimiter } = require('../middleware/rateLimiter');
+const { loginLimiter, passwordChangeLimiter, emailAuthLimiter, emailVerifyLimiter } = require('../middleware/rateLimiter');
 const panelSessionService = require('../services/panelSessionService');
+const emailAuthService = require('../services/emailAuthService');
 const { END_REASONS } = require('../lib/sessionPolicy');
 
 /**
@@ -64,6 +65,20 @@ async function bestEffortUserSync(action, label) {
     } catch (err) {
         console.warn(`[auth] ${label} sync failed:`, err.message);
     }
+}
+
+/**
+ * Show just enough of an address to confirm which mailbox received the code,
+ * without printing it on a shared screen: `a•••@example.com`.
+ */
+function maskEmail(email) {
+    const value = String(email || '').trim();
+    const at = value.indexOf('@');
+    if (at < 1) return '';
+    const local = value.slice(0, at);
+    const domain = value.slice(at + 1);
+    const head = local.slice(0, Math.min(2, local.length));
+    return `${head}${'•'.repeat(Math.max(3, local.length - head.length))}@${domain}`;
 }
 
 /**
@@ -230,6 +245,81 @@ router.post('/api/auth/login', loginLimiter, async (req, res) => {
             return res.status(403).json({
                 success: false,
                 error: req.t('auth.pro_only_account')
+            });
+        }
+
+        // Optional e-mail verification step. Runs before TOTP and never
+        // replaces it: an account with both enabled proves the mailbox first,
+        // then the authenticator.
+        const emailPolicy = await emailAuthService.availability();
+        let requiresEmailCode = false;
+        if (emailPolicy.emailLoginEnabled) {
+            const mailbox = emailAuthService.normalizeEmail(user.email);
+            if (mailbox) {
+                requiresEmailCode = true;
+            } else if (emailPolicy.emailLoginRequired) {
+                // Enforced policy with no address on the account: fail closed
+                // with an actionable message instead of silently skipping the
+                // second factor for this account.
+                await db.logAction(
+                    user.id,
+                    'login_blocked_no_email',
+                    `E-mail sign-in code required but the account has no address; ip=${clientMeta.ip}`,
+                    req.ip
+                ).catch(() => {});
+                return res.status(403).json({
+                    success: false,
+                    error: req.t('auth.email_code_no_address'),
+                    code: 'email_address_missing',
+                });
+            }
+        }
+
+        if (requiresEmailCode) {
+            const issued = await emailAuthService.issueToken({
+                kind: emailAuthService.TOKEN_KINDS.LOGIN_CODE,
+                userId: user.id,
+                email: user.email,
+            });
+            const delivery = await emailAuthService.sendLoginCode({
+                user,
+                code: issued.secret,
+                ip: clientMeta.ip,
+            });
+            if (!delivery.sent) {
+                await db.logAction(
+                    user.id,
+                    'login_email_code_failed',
+                    `Sign-in code could not be delivered; ip=${clientMeta.ip}`,
+                    req.ip
+                ).catch(() => {});
+                return res.status(503).json({
+                    success: false,
+                    error: req.t('auth.email_code_unavailable'),
+                    code: 'email_delivery_failed',
+                });
+            }
+            await db
+                .logAction(user.id, 'login_email_code_sent', `Sign-in code sent; ip=${clientMeta.ip}`, req.ip)
+                .catch(() => {});
+
+            return req.session.regenerate((regenErr) => {
+                if (regenErr) {
+                    console.error('Session regeneration error (email code):', regenErr);
+                    return res.status(500).json({ success: false, error: 'Server error' });
+                }
+                req.session.pendingEmailUserId = user.id;
+                req.session.pendingEmailUser = user;
+                req.session.pendingEmailMeta = clientMeta;
+                if (user.goPartialToken) {
+                    req.session.goPartialToken = user.goPartialToken;
+                }
+                return res.json({
+                    success: true,
+                    emailCodeRequired: true,
+                    emailHint: maskEmail(user.email),
+                    expiresInSeconds: emailAuthService.TOKEN_TTL_SECONDS[emailAuthService.TOKEN_KINDS.LOGIN_CODE],
+                });
             });
         }
         
@@ -774,11 +864,332 @@ router.post('/api/auth/totp/verify', loginLimiter, async (req, res) => {
     }
 });
 
+// ==================== E-mail sign-in code ====================
+
+/**
+ * POST /api/auth/email/verify - Verify the code sent by /api/auth/login
+ *
+ * Sits between password verification and TOTP. On success the pending session
+ * either moves to TOTP, or finalizes when TOTP is not required.
+ */
+router.post('/api/auth/email/verify', emailVerifyLimiter, async (req, res) => {
+    try {
+        const { code } = req.body || {};
+        const pendingUserId = req.session.pendingEmailUserId;
+        const pendingUser = req.session.pendingEmailUser;
+        const meta = req.session.pendingEmailMeta ||
+            panelSessionService.clientMetaFromRequest(req, req.body || {});
+
+        if (!pendingUserId || !pendingUser) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('auth.email_code_session_expired'),
+            });
+        }
+
+        const supplied = String(code || '').replace(/\s+/g, '');
+        if (!/^\d{6}$/.test(supplied)) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('auth.email_code_enter'),
+            });
+        }
+
+        const result = await emailAuthService.consumeToken({
+            kind: emailAuthService.TOKEN_KINDS.LOGIN_CODE,
+            secret: supplied,
+            userId: pendingUserId,
+        });
+
+        if (!result.ok) {
+            if (result.reason === 'too_many_attempts') {
+                await db.logAction(pendingUserId, 'login_email_code_locked',
+                    'Sign-in code attempts exhausted', req.ip).catch(() => {});
+                return res.status(429).json({
+                    success: false,
+                    error: req.t('auth.email_code_locked'),
+                    code: 'code_attempts_exhausted',
+                });
+            }
+            if (result.row) await emailAuthService.recordCodeFailure(result.row.id);
+            await db.logAction(pendingUserId, 'login_email_code_failed',
+                `Reason: ${result.reason}`, req.ip).catch(() => {});
+            return res.status(401).json({
+                success: false,
+                error: req.t('auth.email_code_invalid'),
+            });
+        }
+
+        delete req.session.pendingEmailUserId;
+        delete req.session.pendingEmailUser;
+        delete req.session.pendingEmailMeta;
+
+        // A TOTP-enrolled account still has to prove the authenticator.
+        if (pendingUser.totpRequired) {
+            return req.session.regenerate((regenErr) => {
+                if (regenErr) {
+                    console.error('Session regeneration error (email → TOTP):', regenErr);
+                    return res.status(500).json({ success: false, error: 'Server error' });
+                }
+                req.session.pendingTotpUserId = pendingUser.id;
+                req.session.pendingTotpUser = pendingUser;
+                req.session.pendingClientMeta = meta;
+                if (pendingUser.goPartialToken) {
+                    req.session.goPartialToken = pendingUser.goPartialToken;
+                }
+                return res.json({ success: true, totpRequired: true });
+            });
+        }
+
+        return finalizeLoginSession(req, res, pendingUser, 'email code');
+    } catch (err) {
+        console.error('E-mail code verify error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/auth/email/resend - Send a fresh sign-in code
+ *
+ * The previous code is invalidated, so only one code per account is redeemable.
+ */
+router.post('/api/auth/email/resend', emailAuthLimiter, async (req, res) => {
+    try {
+        const pendingUserId = req.session.pendingEmailUserId;
+        const pendingUser = req.session.pendingEmailUser;
+        if (!pendingUserId || !pendingUser) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('auth.email_code_session_expired'),
+            });
+        }
+        const mailbox = emailAuthService.normalizeEmail(pendingUser.email);
+        if (!mailbox) {
+            return res.status(400).json({ success: false, error: req.t('auth.email_code_no_address') });
+        }
+
+        const issued = await emailAuthService.issueToken({
+            kind: emailAuthService.TOKEN_KINDS.LOGIN_CODE,
+            userId: pendingUserId,
+            email: mailbox,
+        });
+        const delivery = await emailAuthService.sendLoginCode({
+            user: pendingUser,
+            code: issued.secret,
+            ip: panelSessionService.clientMetaFromRequest(req, req.body || {}).ip,
+        });
+        if (!delivery.sent) {
+            return res.status(503).json({ success: false, error: req.t('auth.email_code_unavailable') });
+        }
+        return res.json({
+            success: true,
+            emailHint: maskEmail(mailbox),
+            expiresInSeconds: emailAuthService.TOKEN_TTL_SECONDS[emailAuthService.TOKEN_KINDS.LOGIN_CODE],
+        });
+    } catch (err) {
+        console.error('E-mail code resend error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+// ==================== Password reset by e-mail ====================
+
+/**
+ * POST /api/auth/forgot-password - Start a reset
+ *
+ * Always answers with the same body, whether or not the address belongs to an
+ * account: the endpoint must not become an account oracle.
+ */
+router.post('/api/auth/forgot-password', emailAuthLimiter, async (req, res) => {
+    const generic = {
+        success: true,
+        message: req.t('auth.forgot_sent'),
+    };
+    try {
+        const policy = await emailAuthService.availability();
+        if (!policy.smtpConfigured) {
+            return res.status(503).json({
+                success: false,
+                error: req.t('auth.forgot_unavailable'),
+                code: 'smtp_not_configured',
+            });
+        }
+
+        const email = emailAuthService.normalizeEmail(req.body && req.body.email);
+        if (!email) {
+            // Same shape as the success answer: a malformed address says
+            // nothing about the account store.
+            return res.json(generic);
+        }
+
+        const user = await db.getUserByEmail(email);
+        if (!user || user.role === 'pro') {
+            await db.logAction(null, 'password_reset_requested_unknown', 'No matching account', req.ip)
+                .catch(() => {});
+            return res.json(generic);
+        }
+        if (Number(user.is_active) === 0) {
+            return res.json(generic);
+        }
+
+        const issued = await emailAuthService.issueToken({
+            kind: emailAuthService.TOKEN_KINDS.RESET,
+            userId: user.id,
+            email,
+        });
+        const delivery = await emailAuthService.sendPasswordResetMail({ user, token: issued.secret });
+        await db.logAction(
+            user.id,
+            'password_reset_requested',
+            `Reset mail ${delivery.sent ? 'sent' : 'failed'} to the account address`,
+            req.ip
+        ).catch(() => {});
+
+        return res.json(generic);
+    } catch (err) {
+        console.error('Forgot password error:', err);
+        // Still generic: a stack trace must not leak whether the account exists.
+        return res.json({ success: true, message: req.t('auth.forgot_sent') });
+    }
+});
+
+/**
+ * GET /login/reset?token=…&kind=invite|reset - Reset / invite landing page
+ */
+router.get('/login/reset', guestOnly, async (req, res) => {
+    const token = typeof req.query.token === 'string' ? req.query.token : '';
+    const kind = req.query.kind === 'invite' ? 'invite' : 'reset';
+    const row = await emailAuthService.peekToken({
+        kind: kind === 'invite'
+            ? emailAuthService.TOKEN_KINDS.INVITE
+            : emailAuthService.TOKEN_KINDS.RESET,
+        secret: token,
+    });
+
+    if (!row) {
+        return res.status(400).render('login-reset', {
+            title: req.t('auth.reset_title'),
+            activePage: 'login',
+            invalid: true,
+            kind,
+            token: '',
+            username: '',
+            errorMessage: req.t('auth.reset_invalid'),
+        });
+    }
+
+    const user = await db.getUserById(row.user_id);
+    if (!user) {
+        return res.status(400).render('login-reset', {
+            title: req.t('auth.reset_title'),
+            activePage: 'login',
+            invalid: true,
+            kind,
+            token: '',
+            username: '',
+            errorMessage: req.t('auth.reset_invalid'),
+        });
+    }
+
+    return res.render('login-reset', {
+        title: req.t('auth.reset_title'),
+        activePage: 'login',
+        invalid: false,
+        kind,
+        token,
+        username: user.username,
+        errorMessage: '',
+    });
+});
+
+/**
+ * POST /api/auth/reset-password - Finish invite / reset with a new password
+ */
+router.post('/api/auth/reset-password', emailVerifyLimiter, async (req, res) => {
+    try {
+        const { token, kind: rawKind, password, confirmPassword } = req.body || {};
+        const kind = rawKind === 'invite' ? 'invite' : 'reset';
+        const serviceKind = kind === 'invite'
+            ? emailAuthService.TOKEN_KINDS.INVITE
+            : emailAuthService.TOKEN_KINDS.RESET;
+
+        const newPassword = String(password || '');
+        if (confirmPassword !== undefined && String(confirmPassword) !== newPassword) {
+            return res.status(400).json({ success: false, error: req.t('auth.passwords_mismatch') });
+        }
+
+        const check = authService.validatePasswordStrength(newPassword);
+        if (check.strength === 'weak') {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.weak_password'),
+                feedback: check.feedback,
+            });
+        }
+
+        const peeked = await emailAuthService.peekToken({ kind: serviceKind, secret: token });
+        if (!peeked) {
+            return res.status(400).json({ success: false, error: req.t('auth.reset_invalid') });
+        }
+        const user = await db.getUserById(peeked.user_id);
+        if (!user) {
+            return res.status(400).json({ success: false, error: req.t('auth.reset_invalid') });
+        }
+
+        const consumed = await emailAuthService.consumeToken({ kind: serviceKind, secret: token });
+        if (!consumed.ok) {
+            return res.status(400).json({ success: false, error: req.t('auth.reset_invalid') });
+        }
+
+        const passwordHash = await authService.hashPassword(newPassword);
+        await db.updateUserPassword(user.id, passwordHash);
+        await db.logAction(
+            user.id,
+            kind === 'invite' ? 'user_invite_accepted' : 'password_reset_completed',
+            `Password set through e-mail ${kind} link`,
+            req.ip
+        ).catch(() => {});
+
+        await bestEffortUserSync(
+            () => userSync.mirrorUpdate(user.username, { password: newPassword }),
+            'password reset'
+        );
+
+        // Every outstanding link of this account is now stale.
+        await emailAuthService.invalidateUserTokens(user.id);
+
+        return res.json({ success: true, redirect: '/login' });
+    } catch (err) {
+        console.error('Reset password error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * GET /api/auth/email-policy - Public feature state for the sign-in page
+ *
+ * Reports only booleans, so an anonymous visitor learns whether a code step is
+ * used, never which accounts exist.
+ */
+router.get('/api/auth/email-policy', async (req, res) => {
+    try {
+        const policy = await emailAuthService.availability();
+        res.json({
+            success: true,
+            data: {
+                forgotPassword: policy.smtpConfigured,
+                emailLoginEnabled: policy.emailLoginEnabled,
+            },
+        });
+    } catch (_) {
+        res.json({ success: true, data: { forgotPassword: false, emailLoginEnabled: false } });
+    }
+});
+
 /**
  * Finalize login session after successful 2FA verification.
  * Regenerates session, sets user data, logs action.
- */
-function finalizeLoginSession(req, res, pendingUser, method) {
+ */function finalizeLoginSession(req, res, pendingUser, method) {
     const pendingMeta = req.session.pendingClientMeta || panelSessionService.clientMetaFromRequest(req, req.body || {});
     return new Promise((resolve) => {
         req.session.regenerate(async (regenErr) => {

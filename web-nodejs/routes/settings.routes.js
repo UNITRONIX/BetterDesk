@@ -31,6 +31,7 @@ const serverConnectionConfig = require('../services/serverConnectionConfigServic
 const rustDeskPublicEndpoints = require('../services/rustDeskPublicEndpointsService');
 const clientConfigHost = require('../services/clientConfigHost');
 const { getSmtpSettings, putSmtpSettings, testSmtpSettings } = require('../lib/smtpSettingsHandlers');
+const emailAuthService = require('../services/emailAuthService');
 const betterdeskApi = require('../services/betterdeskApi');
 const { apiClient } = betterdeskApi;
 const { canUsePrivilegedUpdate, invokePrivilegedUpdate } = require('../lib/privilegedUpdateHelper');
@@ -225,6 +226,43 @@ router.post('/api/settings/device-scope', requireAuth, requirePermission('server
     } catch (err) {
         console.error('Set device scope setting error:', err);
         res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/settings/device-scope/restart — optional service restart after the
+ * visibility default was already saved. Rollback keeps the saved mode (no-op
+ * restore) so a failed restart does not wipe the operator's choice.
+ */
+router.post('/api/settings/device-scope/restart', requireAuth, requirePermission('server.config'), async (req, res) => {
+    try {
+        const stored = await db.getSetting('device_scope_default');
+        const currentMode = stored && String(stored).toLowerCase() === 'restricted' ? 'restricted' : 'open';
+        const pendingExisting = restartCoordinator.getPending(req);
+        if (pendingExisting && pendingExisting.phase === 'pending') {
+            return res.json({ success: true, data: pendingExisting });
+        }
+
+        const pending = restartCoordinator.registerChange(req, {
+            key: 'device-scope-default',
+            label: req.t('settings.device_scope_title'),
+            rollback: {
+                type: 'db-setting',
+                key: 'device_scope_default',
+                previousValue: currentMode,
+                afterRestore: 'device-scope-cache'
+            }
+        });
+        await db.logAction(
+            req.session.userId,
+            'device_scope_restart_queued',
+            `Queued service restart after device scope default (${currentMode})`,
+            req.ip
+        );
+        res.json({ success: true, data: pending });
+    } catch (err) {
+        console.error('Device scope restart queue error:', err);
+        res.status(err.statusCode || 500).json({ success: false, error: err.message || req.t('errors.server_error') });
     }
 });
 
@@ -2469,5 +2507,68 @@ router.put('/api/settings/email/smtp', requireAuth, requirePermission('server.co
  * POST /api/settings/email/smtp/test — Test SMTP connection.
  */
 router.post('/api/settings/email/smtp/test', requireAuth, requirePermission('server.config'), testSmtpSettings);
+
+/**
+ * GET /api/settings/email/sign-in — Sign-in e-mail policy (public part + state)
+ *
+ * Exposes whether a code step is configured so the Settings tab can disable
+ * the switches when SMTP is missing instead of letting the operator save a
+ * policy that cannot deliver anything.
+ */
+router.get('/api/settings/email/sign-in', requireAuth, requirePermission('server.config'), async (req, res) => {
+    try {
+        const policy = await emailAuthService.availability();
+        res.json({ success: true, data: policy });
+    } catch (err) {
+        console.error('Email sign-in policy get error:', err.message);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * PUT /api/settings/email/sign-in — Enable/require the e-mail sign-in code
+ *
+ * Body: { enabled?: boolean, required?: boolean }
+ * Refused when SMTP is not configured (nothing could be delivered).
+ */
+router.put('/api/settings/email/sign-in', requireAuth, requirePermission('server.config'), async (req, res) => {
+    try {
+        const body = req.body || {};
+        if (body.required !== undefined) {
+            const result = await emailAuthService.setEmailLoginRequired(!!body.required);
+            if (!result.ok) {
+                return res.status(400).json({
+                    success: false,
+                    error: req.t('settings.email.sign_in_requires_smtp'),
+                    code: result.code,
+                });
+            }
+        } else if (body.enabled !== undefined) {
+            const result = await emailAuthService.setEmailLoginEnabled(!!body.enabled);
+            if (!result.ok) {
+                return res.status(400).json({
+                    success: false,
+                    error: req.t('settings.email.sign_in_requires_smtp'),
+                    code: result.code,
+                });
+            }
+        } else {
+            return res.status(400).json({ success: false, error: 'Nothing to update' });
+        }
+
+        await db.logAction(
+            req.session.userId,
+            'email_sign_in_policy_updated',
+            `required=${!!body.required} enabled=${!!body.enabled}`,
+            req.ip
+        ).catch(() => {});
+
+        const policy = await emailAuthService.availability();
+        res.json({ success: true, data: policy });
+    } catch (err) {
+        console.error('Email sign-in policy update error:', err.message);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
 
 module.exports = router;

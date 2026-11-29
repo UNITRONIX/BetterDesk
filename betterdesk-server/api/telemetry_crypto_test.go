@@ -191,7 +191,8 @@ func TestClassifyBetterDeskDevice(t *testing.T) {
 		{"managed betterdesk", "betterdesk-desktop", "normal", "betterdesk"},
 		{"desktop incoming-only", "betterdesk-desktop", "incoming-only", "betterdesk"},
 		{"support sku", "betterdesk-support", "incoming-only", "betterdesk-support"},
-		{"support mode", "", "incoming-only", "betterdesk-support"},
+		{"incoming-only without sku", "", "incoming-only", ""},
+		{"arbitrary sku", "spoofed-client", "normal", ""},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {

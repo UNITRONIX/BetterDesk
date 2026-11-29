@@ -37,33 +37,48 @@
         return { className: 'offline', label: _('status.offline'), title: '' };
     }
 
-    // Map device_type to Material Icons
-    function getDeviceTypeIcon(type) {
-        switch ((type || '').toLowerCase()) {
-            case 'betterdesk': return 'desktop_windows';
-            case 'betterdesk-support': return 'support_agent';
-            case 'desktop':  return 'desktop_windows';
-            case 'scada':    return 'precision_manufacturing';
-            case 'iot':      return 'sensors';
-            case 'os_agent': return 'terminal';
-            case 'mesh_agent': return 'hub';
-            case 'rdp':      return 'desktop_windows';
-            case 'vnc':      return 'computer';
-            case 'mobile':   return 'phone_android';
-            case 'rustdesk': return 'connected_tv';
-            default:         return 'devices';
+    /** Normalize device_type for the Type column (BetterDesk vs RustDesk vs agents). */
+    function resolveDeviceTypeDisplay(type) {
+        const t = String(type || '').trim().toLowerCase();
+        if (t === 'betterdesk' || t === 'betterdesk-desktop' || t === 'betterdesk_desktop') {
+            return { kind: 'betterdesk', label: 'BetterDesk', icon: null };
         }
+        if (t === 'betterdesk-support') {
+            return { kind: 'betterdesk-support', label: 'BetterDesk Support', icon: null };
+        }
+        if (t === 'mesh_agent') {
+            return { kind: 'mesh_agent', label: 'Mesh', icon: 'hub' };
+        }
+        if (t === 'os_agent') {
+            return { kind: 'os_agent', label: 'OS Agent', icon: 'terminal' };
+        }
+        if (t === 'rdp') {
+            return { kind: 'rdp', label: 'RDP', icon: 'desktop_windows' };
+        }
+        if (t === 'vnc') {
+            return { kind: 'vnc', label: 'VNC', icon: 'computer' };
+        }
+        return { kind: 'rustdesk', label: 'RustDesk', icon: 'connected_tv' };
+    }
+
+    function getDeviceTypeIcon(type) {
+        return resolveDeviceTypeDisplay(type).icon || 'connected_tv';
     }
 
     function getDeviceTypeLabel(type) {
-        switch ((type || '').toLowerCase()) {
-            case 'betterdesk': return 'BetterDesk';
-            case 'betterdesk-support': return 'BetterDesk Support';
-            case 'rustdesk': return 'RustDesk';
-            case 'rdp': return 'RDP';
-            case 'vnc': return 'VNC';
-            default: return type || '-';
-        }
+        return resolveDeviceTypeDisplay(type).label;
+    }
+
+    function renderDeviceTypeCell(type, linkedPeerId) {
+        const display = resolveDeviceTypeDisplay(type);
+        const isBetterDesk = display.kind === 'betterdesk' || display.kind === 'betterdesk-support';
+        const iconHtml = isBetterDesk
+            ? '<img src="/img/betterdesk_icon.png" alt="" class="device-type-bd-icon">'
+            : `<span class="material-icons">${display.icon}</span>`;
+        const linked = linkedPeerId
+            ? `<span class="mesh-linked-badge" title="${Utils.escapeHtml(_('mesh.linked_peer') || 'Linked device')}">↔ ${Utils.escapeHtml(linkedPeerId)}</span>`
+            : '';
+        return `<div class="platform-icon">${iconHtml}<span>${Utils.escapeHtml(display.label)}</span>${linked}</div>`;
     }
     
     document.addEventListener('DOMContentLoaded', init);
@@ -78,7 +93,7 @@
     let availableTags = [];
     let selectedTags = new Set();
     let selectedIds = new Set();
-    let currentFilter = 'all';
+    let currentFilter = 'online';
     let currentFolder = 'all';
     let currentGroup = 'all';
     let currentSort = { field: 'last_online', order: 'desc' };
@@ -140,7 +155,6 @@
         initTagFilter();
         initManageTags();
         initSorting();
-        initSync();
         document.getElementById('add-remote-target-btn')?.addEventListener('click', () => showRemoteTargetModal());
         initFolders();
         initDeviceGroups();
@@ -318,16 +332,19 @@
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape') {
                 closeAllKebabMenus();
+                closeAllTagClouds();
                 closeContextMenu();
             }
         });
 
         document.addEventListener('scroll', () => {
             closeAllKebabMenus();
+            closeAllTagClouds();
             closeContextMenu();
         }, true);
         window.addEventListener('resize', () => {
             closeAllKebabMenus();
+            closeAllTagClouds();
             closeContextMenu();
             updateTableHScroll();
         });
@@ -407,6 +424,10 @@
                 <span>${_('devices.manage_groups') || 'Manage Groups'}</span>
             </button>
             <div class="kebab-divider"></div>
+            <button type="button" class="kebab-menu-item danger" data-action="reset-identity" data-id="${eid}">
+                <span class="material-icons">restart_alt</span>
+                <span>${_('devices.reset_identity')}</span>
+            </button>
             <button type="button" class="kebab-menu-item danger" data-action="delete" data-id="${eid}">
                 <span class="material-icons">delete</span>
                 <span>${_('actions.delete')}</span>
@@ -560,17 +581,27 @@
 
     }
 
-    function buildChipContextMenuHtml(type) {
+    function isProtectedDefaultDeviceGroup(group) {
+        if (!group) return false;
+        if (String(group.note || '') === 'Default device group') return true;
+        const name = String(group.name || '').trim().toLowerCase();
+        const teamId = String(group.team_id || '').trim();
+        return name === 'default' && !teamId;
+    }
+
+    function buildChipContextMenuHtml(type, options = {}) {
+        const allowDelete = options.allowDelete !== false;
         return `
             <button type="button" class="kebab-menu-item" data-action="edit">
                 <span class="material-icons">edit</span>
                 <span>${_('actions.edit')}</span>
             </button>
+            ${allowDelete ? `
             <div class="kebab-divider"></div>
             <button type="button" class="kebab-menu-item danger" data-action="delete">
                 <span class="material-icons">delete</span>
                 <span>${_('actions.delete')}</span>
-            </button>`;
+            </button>` : ''}`;
     }
 
     function positionContextMenu(clientX, clientY) {
@@ -632,7 +663,16 @@
             if (e.target.closest('.chip-action') || e.target.closest('.chip-actions')) return;
             e.preventDefault();
             e.stopPropagation();
-            openContextMenu(e.clientX, e.clientY, buildChipContextMenuHtml(state.type), state);
+            const group = state.type === 'group'
+                ? deviceGroups.find(item => item.guid === state.guid)
+                : null;
+            const allowDelete = !(state.type === 'group' && isProtectedDefaultDeviceGroup(group));
+            openContextMenu(
+                e.clientX,
+                e.clientY,
+                buildChipContextMenuHtml(state.type, { allowDelete }),
+                state
+            );
         });
     }
 
@@ -732,9 +772,21 @@
         }
 
         const barHeight = hScrollFloatEl.offsetHeight || 22;
+        // Two anchored positions, kept as explicit expressions so the intent is
+        // readable: `stickyTop` docks the bar to the bottom of the scroll viewport,
+        // `maxBottom` is the lowest point it may occupy once the docked mobile
+        // navigation is taken into account.
+        const maxBottom = viewportRect.bottom - reservedBottom;
+        const stickyTop = viewportRect.bottom - barHeight - reservedBottom;
+        // Dock flush under the table/pagination when the card bottom is in view;
+        // otherwise stick to the viewport bottom (classic sticky h-scroll).
+        const dockTop = containerRect.bottom + barHeight <= maxBottom
+            ? containerRect.bottom
+            : stickyTop;
+
         hScrollFloatEl.style.left = containerRect.left + 'px';
         hScrollFloatEl.style.width = containerRect.width + 'px';
-        hScrollFloatEl.style.top = (viewportRect.bottom - barHeight - reservedBottom) + 'px';
+        hScrollFloatEl.style.top = dockTop + 'px';
         hScrollFloatEl.style.bottom = 'auto';
         hScrollFloatEl.classList.add('visible');
     }
@@ -801,6 +853,13 @@
             const endpoint = '/api/devices' + qs;
             const response = await fetchOnce(endpoint, () => Utils.api(endpoint));
             devices = response.devices || [];
+            const aliasWarning = document.getElementById('address-book-alias-warning');
+            if (aliasWarning) {
+                aliasWarning.textContent = response.address_book_alias_available === false
+                    ? _('devices.address_book_alias_unavailable')
+                    : '';
+                aliasWarning.hidden = response.address_book_alias_available !== false;
+            }
             
             // Update count
             document.getElementById('devices-count').textContent = devices.length;
@@ -911,13 +970,81 @@
             return `<span class="device-tags-empty">-</span>`;
         }
 
-        const visible = tags.slice(0, 2);
-        const rest = tags.length - visible.length;
+        const label = _('devices.tags_badge', { count: tags.length });
+        const listLabel = `${_('devices.tags')}: ${tags.join(', ')}`;
         return `
-            <div class="device-tags" title="${Utils.escapeHtml(tags.join(', '))}">
-                ${visible.map(tag => `<span class="device-tag-pill">${Utils.escapeHtml(tag)}</span>`).join('')}
-                ${rest > 0 ? `<span class="device-tag-more">+${rest}</span>` : ''}
+            <div class="device-tags-summary" tabindex="0" aria-label="${Utils.escapeHtml(listLabel)}" title="${Utils.escapeHtml(label)}">
+                <span class="device-tags-badge" aria-hidden="true">
+                    <span class="material-icons">sell</span>
+                    <span class="device-tags-count">${tags.length}</span>
+                </span>
+                <div class="device-tags-cloud" role="tooltip">
+                    ${tags.map(tag => `<span class="device-tag-pill">${Utils.escapeHtml(tag)}</span>`).join('')}
+                </div>
             </div>`;
+    }
+
+    function closeAllTagClouds() {
+        document.querySelectorAll('.device-tags-cloud.is-open').forEach((cloud) => {
+            cloud.classList.remove('is-open');
+            cloud.style.top = '';
+            cloud.style.left = '';
+            cloud.style.maxHeight = '';
+        });
+    }
+
+    function positionTagCloud(anchor, cloud) {
+        cloud.style.visibility = 'hidden';
+        cloud.classList.add('is-open');
+        const cloudHeight = cloud.offsetHeight;
+        const cloudWidth = cloud.offsetWidth || 220;
+        cloud.style.visibility = '';
+
+        const rect = anchor.getBoundingClientRect();
+        const spaceBelow = window.innerHeight - rect.bottom;
+        let top = spaceBelow >= cloudHeight + 8
+            ? rect.bottom + 6
+            : rect.top - cloudHeight - 6;
+        if (top < 8) top = 8;
+        if (top + cloudHeight > window.innerHeight - 8) {
+            top = Math.max(8, window.innerHeight - cloudHeight - 8);
+        }
+
+        let left = rect.left + (rect.width / 2) - (cloudWidth / 2);
+        if (left < 8) left = 8;
+        if (left + cloudWidth > window.innerWidth - 8) {
+            left = window.innerWidth - cloudWidth - 8;
+        }
+
+        const availableHeight = window.innerHeight - top - 8;
+        cloud.style.maxHeight = cloudHeight > availableHeight ? `${availableHeight}px` : '';
+        cloud.style.top = `${top}px`;
+        cloud.style.left = `${left}px`;
+    }
+
+    function attachTagCloudListeners() {
+        tableBody.querySelectorAll('.device-tags-summary').forEach((summary) => {
+            const cloud = summary.querySelector('.device-tags-cloud');
+            if (!cloud) return;
+
+            const open = () => {
+                closeAllTagClouds();
+                positionTagCloud(summary, cloud);
+            };
+            const close = () => {
+                cloud.classList.remove('is-open');
+                cloud.style.top = '';
+                cloud.style.left = '';
+                cloud.style.maxHeight = '';
+            };
+
+            summary.addEventListener('mouseenter', open);
+            summary.addEventListener('mouseleave', close);
+            summary.addEventListener('focusin', open);
+            summary.addEventListener('focusout', (e) => {
+                if (!summary.contains(e.relatedTarget)) close();
+            });
+        });
     }
     
     /**
@@ -960,6 +1087,7 @@
                     device.id?.toLowerCase().includes(q) ||
                     device.display_name?.toLowerCase().includes(q) ||
                     device.hostname?.toLowerCase().includes(q) ||
+                    device.address_book_alias?.toLowerCase().includes(q) ||
                     device.username?.toLowerCase().includes(q) ||
                     device.platform?.toLowerCase().includes(q) ||
                     (device.device_type || 'rustdesk').toLowerCase().includes(q);
@@ -1043,12 +1171,9 @@
                     </div>
                 </td>
                 <td data-column="hostname">${Utils.escapeHtml(device.display_name || device.hostname || device.note || '-')}</td>
+                <td data-column="address_book_alias">${Utils.escapeHtml(device.address_book_alias || '-')}</td>
                 <td data-column="device_type">
-                    <div class="platform-icon">
-                        <span class="material-icons">${getDeviceTypeIcon(device.device_type)}</span>
-                        <span>${Utils.escapeHtml(getDeviceTypeLabel(device.device_type))}</span>
-                        ${device.linked_peer_id ? `<span class="mesh-linked-badge" title="${Utils.escapeHtml(_('mesh.linked_peer') || 'Linked device')}">↔ ${Utils.escapeHtml(device.linked_peer_id)}</span>` : ''}
-                    </div>
+                    ${renderDeviceTypeCell(device.device_type, device.linked_peer_id)}
                 </td>
                 <td data-column="platform">
                     <div class="platform-icon">
@@ -1079,6 +1204,7 @@
         
         // Attach event listeners
         attachRowEventListeners();
+        attachTagCloudListeners();
         attachDeviceRowContextMenu();
         requestAnimationFrame(updateTableHScroll);
     }
@@ -1152,9 +1278,44 @@
      * Handle device actions
      */
     /**
-     * Try to add a remote session tab in an existing RDClient window via BroadcastChannel.
-     * Falls back to opening a new browser tab if no RDClient page is listening.
+     * Open a remote session in the RDClient viewer window.
+     *
+     * Issue #514: the previous implementation opened the window from a 300 ms
+     * timer, after a BroadcastChannel ping. Chrome blocks window.open() outside
+     * the user gesture, so the button appeared to do nothing. It also opened
+     * '/remote/' - the device picker, which does not load remote.js and
+     * therefore never consumed the queued session.
+     *
+     * The window is now opened synchronously here, inside the click handler,
+     * and pointed straight at the device viewer URL. An already-open viewer is
+     * still reused through the BroadcastChannel handshake; the URL form simply
+     * needs no handshake.
      */
+    const REMOTE_VIEWER_WINDOW = 'betterdesk-rdviewer';
+    // Explicit size: a small popup trips the viewer's small-screen gate.
+    const REMOTE_VIEWER_FEATURES = 'width=1600,height=950';
+
+    function _openRemoteViewerWindow() {
+        let win = null;
+        try {
+            win = window.open('', REMOTE_VIEWER_WINDOW, REMOTE_VIEWER_FEATURES);
+        } catch (_) {
+            win = null;
+        }
+        return win;
+    }
+
+    function _remoteViewerIsLoaded(win) {
+        // A freshly opened named window sits on about:blank. Cross-origin reads
+        // throw, which also means something is already loaded there.
+        if (!win || win.closed) return false;
+        try {
+            return win.location.href !== 'about:blank';
+        } catch (_) {
+            return true;
+        }
+    }
+
     function _tryAddRemoteTab(deviceId, data) {
         if (window.DeviceCapabilities && window.DeviceCapabilities.isPhone()) {
             if (window.RdClientMobile && window.RdClientMobile.showPhoneUnsupportedToast) {
@@ -1168,26 +1329,37 @@
             return;
         }
 
+        const viewerUrl = '/remote/' + encodeURIComponent(String(deviceId));
+        const deviceName = (data && data.deviceName) || '';
+
+        // 1. Synchronous open - the only place a popup is allowed.
+        const viewerWindow = _openRemoteViewerWindow();
+        if (viewerWindow && !_remoteViewerIsLoaded(viewerWindow)) {
+            // No viewer was running: navigate the window we just opened. The
+            // device id is in the URL, so no queue handoff is needed.
+            viewerWindow.location.href = viewerUrl;
+            return;
+        }
+        if (!viewerWindow) {
+            // Popup blocker still said no; fall back to a plain tab. This is
+            // inside the gesture as well, so it normally succeeds.
+            window.open(viewerUrl, '_blank', 'noopener');
+            return;
+        }
+
+        // 2. A viewer is already open: ask it to add a session tab instead of
+        // reloading the whole window.
+        if (typeof BroadcastChannel === 'undefined') {
+            viewerWindow.location.href = viewerUrl;
+            return;
+        }
+
         const operatorKey = window.BetterDesk && window.BetterDesk.user
             ? (window.BetterDesk.user.id || window.BetterDesk.user.username || 'current')
             : 'current';
         const queueKey = 'betterdesk.remote.pendingSessions.' +
             encodeURIComponent(String(operatorKey));
-        const enqueue = function () {
-            try {
-                const current = JSON.parse(window.localStorage.getItem(queueKey) || '[]');
-                current.push({
-                    deviceId: String(deviceId),
-                    deviceName: (data && data.deviceName) || '',
-                    queuedAt: Date.now()
-                });
-                window.localStorage.setItem(queueKey, JSON.stringify(current.slice(-32)));
-                return true;
-            } catch (_) {
-                return false;
-            }
-        };
-        const drain = function () {
+        const drainQueue = function () {
             try {
                 const current = JSON.parse(window.localStorage.getItem(queueKey) || '[]');
                 window.localStorage.removeItem(queueKey);
@@ -1199,26 +1371,18 @@
             }
         };
 
-        enqueue();
-        if (typeof BroadcastChannel === 'undefined') {
-            window.open('/remote/', 'betterdesk-rdviewer');
-            return;
-        }
-
         const bc = new BroadcastChannel('betterdesk-remote');
         let handled = false;
 
-        // Listen for acknowledgment from remote page
         bc.onmessage = (ev) => {
             if (ev.data && ev.data.type === 'pong') {
-                // Remote page exists — send the add-session command
                 handled = true;
-                const pending = drain();
+                const pending = drainQueue();
                 bc.postMessage({
                     type: 'add-sessions',
                     sessions: pending.length ? pending : [{
-                        deviceId: deviceId,
-                        deviceName: (data && data.deviceName) || ''
+                        deviceId: String(deviceId),
+                        deviceName: deviceName
                     }]
                 });
                 bc.close();
@@ -1228,16 +1392,18 @@
             }
         };
 
-        // Ping to check if a remote page is open
         bc.postMessage({ type: 'ping' });
 
-        // Timeout: if no response within 300ms, open new tab
+        // The window already exists, so navigating it on timeout is not a
+        // popup and is not blocked.
         setTimeout(() => {
-            if (!handled) {
-                bc.close();
-                // All rapid requests reuse one viewer window. The viewer drains
-                // the localStorage queue after its bootstrap completes.
-                window.open('/remote/', 'betterdesk-rdviewer');
+            if (handled) return;
+            bc.close();
+            try {
+                viewerWindow.location.href = viewerUrl;
+                viewerWindow.focus();
+            } catch (_) {
+                window.open(viewerUrl, REMOTE_VIEWER_WINDOW, REMOTE_VIEWER_FEATURES);
             }
         }, 300);
     }
@@ -1371,6 +1537,10 @@
 
             case 'permanent-delete':
                 await permanentDeleteDevice(deviceId);
+                break;
+
+            case 'reset-identity':
+                await resetDeviceIdentity(deviceId);
                 break;
 
             case 'access-policy':
@@ -2338,6 +2508,24 @@
             Notifications.error(error.message || _('errors.delete_failed'));
         }
     }
+
+    async function resetDeviceIdentity(deviceId) {
+        const confirmed = await Modal.confirm({
+            title: _('devices.reset_identity_title'),
+            message: _('devices.reset_identity_confirm', { id: deviceId }),
+            confirmLabel: _('devices.reset_identity'),
+            danger: true
+        });
+        if (!confirmed) return;
+
+        try {
+            await Utils.api(`/api/devices/${encodeURIComponent(deviceId)}?hard=true`, { method: 'DELETE' });
+            Notifications.success(_('devices.reset_identity_success'));
+            loadDevices();
+        } catch (error) {
+            Notifications.error(error.message || _('errors.delete_failed'));
+        }
+    }
     
     /**
      * Show edit modal
@@ -2426,6 +2614,13 @@
                                placeholder="${_('devices.display_name_placeholder')}" maxlength="128" />
                     </div>
                     <div class="device-info-item full-width">
+                        <label for="edit-address-book-name">${_('devices.address_book_name')}</label>
+                        <p class="form-hint">${Utils.escapeHtml(_('devices.address_book_name_hint'))}</p>
+                        <input type="text" id="edit-address-book-name" class="form-input"
+                               value="${Utils.escapeHtml(device.address_book_alias || '')}"
+                               placeholder="${_('devices.address_book_name_placeholder')}" maxlength="128" />
+                    </div>
+                    <div class="device-info-item full-width">
                         <label for="edit-note">${_('devices.note')}</label>
                         <textarea id="edit-note" class="form-input" rows="2" 
                                   placeholder="${_('devices.note_placeholder')}" maxlength="512">${Utils.escapeHtml(device.note || '')}</textarea>
@@ -2472,6 +2667,7 @@
             buttons: [
                 { label: _('actions.save'), class: 'btn-primary', onClick: async () => {
                     const displayName = document.getElementById('edit-display-name').value.trim();
+                    const addressBookAlias = document.getElementById('edit-address-book-name').value.trim();
                     const note = document.getElementById('edit-note').value.trim();
                     const tags = [...editTags];
                     const saveBtn = document.querySelector('.modal-overlay.open [data-btn-index="0"]');
@@ -2496,6 +2692,11 @@
                             body: JSON.stringify({ display_name: displayName, note }),
                             headers: { 'Content-Type': 'application/json' }
                         });
+                        const aliasResult = await Utils.api(`/api/devices/${encodeURIComponent(device.id)}/address-book-alias`, {
+                            method: 'PATCH',
+                            body: JSON.stringify({ alias: addressBookAlias }),
+                            headers: { 'Content-Type': 'application/json' }
+                        });
                         const tagResult = await Utils.api(`/api/devices/${encodeURIComponent(device.id)}/tags`, {
                             method: 'PUT',
                             body: JSON.stringify({ tags }),
@@ -2503,6 +2704,7 @@
                         });
 
                         device.display_name = displayName;
+                        device.address_book_alias = aliasResult?.address_book_alias ?? addressBookAlias;
                         device.note = note;
                         device.tags = tagResult?.tags || tags;
                         availableTags = Array.from(new Set(availableTags.concat(device.tags))).sort((a, b) => a.localeCompare(b));
@@ -2511,6 +2713,7 @@
                             detail: {
                                 id: device.id,
                                 display_name: displayName,
+                                address_book_alias: device.address_book_alias,
                                 note: note,
                                 tags: device.tags
                             }
@@ -2721,7 +2924,7 @@
         // Update info
         const start = Math.min((currentPage - 1) * perPage + 1, filteredDevices.length);
         const end = Math.min(currentPage * perPage, filteredDevices.length);
-        paginationInfo.textContent = `${_('devices.showing')} ${start}-${end} ${_('devices.of')} ${filteredDevices.length}`;
+        paginationInfo.textContent = `${start}-${end} ${_('devices.of')} ${filteredDevices.length}`;
         
         // Generate controls
         let html = '';
@@ -2798,14 +3001,20 @@
      * Initialize filters
      */
     function initFilters() {
-        document.querySelectorAll('.filter-btn').forEach(btn => {
-            btn.addEventListener('click', () => {
-                document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
-                btn.classList.add('active');
-                currentFilter = btn.dataset.filter;
-                currentPage = 1;
-                applyFilters();
-            });
+        const statusFilter = document.getElementById('device-status-filter');
+        if (!statusFilter) return;
+
+        const allowed = new Set(['all', 'online', 'offline', 'banned', 'mesh_agent']);
+        if (allowed.has(currentFilter)) {
+            statusFilter.value = currentFilter;
+        }
+
+        statusFilter.addEventListener('change', () => {
+            const next = statusFilter.value || 'all';
+            currentFilter = allowed.has(next) ? next : 'all';
+            if (statusFilter.value !== currentFilter) statusFilter.value = currentFilter;
+            currentPage = 1;
+            applyFilters();
         });
     }
 
@@ -2915,21 +3124,6 @@
         });
     }
     
-    /**
-     * Initialize sync button
-     */
-    function initSync() {
-        document.getElementById('sync-btn')?.addEventListener('click', async () => {
-            try {
-                await Utils.api('/api/sync-status', { method: 'POST' });
-                Notifications.success(_('devices.sync_success'));
-                loadDevices();
-            } catch (error) {
-                Notifications.error(error.message || _('errors.sync_failed'));
-            }
-        });
-    }
-
     // ==================== Tag and Device Group Filters ====================
 
     async function loadTags() {
@@ -3004,6 +3198,7 @@
         if (!container) return;
         container.innerHTML = deviceGroups.map(group => {
             const isDynamic = (group.source_type || 'manual') === 'tag';
+            const isProtectedDefault = isProtectedDefaultDeviceGroup(group);
             return `<span class="group-chip ${currentGroup === group.guid ? 'active' : ''} ${isDynamic ? 'dynamic' : ''}" data-group="${Utils.escapeHtml(group.guid)}" role="button" tabindex="0" title="${Utils.escapeHtml(isDynamic ? (_('devices.dynamic_group_hint') || 'Dynamic tag group') + ': ' + group.tag_filter : group.name)}">
                 <span class="material-icons chip-icon">${isDynamic ? 'sell' : 'hub'}</span>
                 <span class="chip-label">${Utils.escapeHtml(group.name)}</span>
@@ -3015,9 +3210,9 @@
                     <button type="button" class="chip-action group-chip-action" data-action="edit" data-group="${Utils.escapeHtml(group.guid)}" title="${_('devices.edit_group') || 'Edit group'}">
                         <span class="material-icons">edit</span>
                     </button>
-                    <button type="button" class="chip-action group-chip-action group-delete" data-action="delete" data-group="${Utils.escapeHtml(group.guid)}" title="${_('devices.delete_group') || 'Delete group'}">
+                    ${isProtectedDefault ? '' : `<button type="button" class="chip-action group-chip-action group-delete" data-action="delete" data-group="${Utils.escapeHtml(group.guid)}" title="${_('devices.delete_group') || 'Delete group'}">
                         <span class="material-icons">delete</span>
-                    </button>
+                    </button>`}
                 </span>
             </span>`;
         }).join('');
@@ -3055,11 +3250,16 @@
     }
 
     async function deleteDeviceGroup(group) {
+        if (isProtectedDefaultDeviceGroup(group)) {
+            Notifications.error(_('devices.default_group_protected') || 'The Default device group cannot be deleted.');
+            return;
+        }
         const confirmed = await Modal.confirm({
             title: _('devices.delete_group') || 'Delete group',
             message: (_('devices.delete_group_confirm') || 'Delete device group {name}?').replace('{name}', group.name),
             confirmLabel: _('actions.delete'),
-            danger: true
+            danger: true,
+            confirmDelay: 5
         });
         if (!confirmed) return;
 
@@ -3644,7 +3844,8 @@
             title: _('folders.delete'),
             message: _('folders.delete_confirm'),
             confirmLabel: _('actions.delete'),
-            danger: true
+            danger: true,
+            confirmDelay: 5
         });
         
         if (!confirmed) return;

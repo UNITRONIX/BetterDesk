@@ -235,6 +235,12 @@ app.use('/wallpapers', express.static(path.join(__dirname, 'wallpapers'), {
 // Resolve role overrides before browser-facing routers. Static assets are
 // intentionally served first so authenticated pages do not add a Go lookup
 // for every CSS, image, and JavaScript request.
+//
+// i18n is mounted BEFORE the permission guards: `panelAccessGuard` renders
+// `errors/403` on a denial, and the error templates need `lang`, `appName`
+// and `_()`. It still runs after cookieParser() and the session middleware,
+// so language detection keeps working.
+app.use(initI18n());
 app.use(loadEffectivePermissions);
 app.use(loadEffectivePolicy);
 app.use(panelAccessGuard);
@@ -263,9 +269,6 @@ app.use(rustdeskApiRoutes);
 // path), not browser CSRF cookies.
 app.use('/api/bd', bdApiRoutes);
 
-// i18n middleware
-app.use(initI18n());
-
 // Embed mode — when ?embed=1 is present, layout renders without sidebar/navbar
 // Used by Desktop Mode to load pages inside floating windows (iframes)
 app.use((req, res, next) => {
@@ -279,10 +282,9 @@ app.use((req, res, next) => {
     // names) must be escaped at the call site. Expose the same helper the API
     // layer uses instead of hand-rolling it per template.
     res.locals.escapeHtml = escapeHtml;
-    // Shell choice is resolved once (lib/uiShell.js) so SSR markup, CSS/JS
-    // includes and window.BetterDesk.uiShell cannot disagree. UX 3.5 is the
-    // default; UX 3.6 is an opt-in beta. Unknown values (including the removed
-    // `classic` shell) fall back to the default instead of erroring.
+    // Shell is resolved once (lib/uiShell.js) so SSR markup, CSS/JS includes
+    // and window.BetterDesk.uiShell cannot disagree. UX 3.5 is the only console
+    // shell; retired UX 3.6 cookies / ?ui= deep links resolve to UX 3.5.
     res.locals.uiShell = resolveShell(req);
     res.locals.uiShellBeta = isBetaShell(res.locals.uiShell);
     // Tab name for pages that split by tab (settings deep links, server mgmt,
@@ -772,6 +774,14 @@ async function startServer() {
             console.log(`  ║   Client API: disabled — use :${config.apiPort} proxy or Go :${config.goApiPort}`.padEnd(53) + '║');
         }
         
+        // ============ Automation alert engine ============
+        try {
+            const { startAlertEngine } = require('./services/alertRulesEngine');
+            startAlertEngine(60 * 1000);
+        } catch (err) {
+            console.warn('[server] Alert engine disabled:', err.message);
+        }
+
         // ============ Periodic Housekeeping ============
         const housekeepingInterval = setInterval(async () => {
             await authService.cleanupHousekeeping();

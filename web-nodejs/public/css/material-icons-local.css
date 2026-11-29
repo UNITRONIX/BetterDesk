@@ -8,14 +8,14 @@
     font-style: normal;
     font-weight: 400;
     font-display: block;
-    src: url('/fonts/MaterialSymbolsOutlined.woff2?v=27ce211d0518') format('woff2');
+    src: url('/fonts/MaterialSymbolsOutlined.woff2?v=00b479bb0256') format('woff2');
 }
 @font-face {
     font-family: 'Material Symbols Rounded';
     font-style: normal;
     font-weight: 400;
     font-display: block;
-    src: url('/fonts/MaterialSymbolsRounded.woff2?v=ae5d58f32588') format('woff2');
+    src: url('/fonts/MaterialSymbolsRounded.woff2?v=2d6e4a4e7049') format('woff2');
 }
 
 .material-icons,

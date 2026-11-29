@@ -387,6 +387,59 @@ async function removeBlocklistEntry(entry) {
     }
 }
 
+/**
+ * GET /api/enrollment/pending-keys
+ * Devices whose reinstall produced a new key and wait for approval.
+ */
+async function listPendingDeviceKeys() {
+    try {
+        const { data } = await apiClient.get('/enrollment/pending-keys');
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * GET /api/enrollment/pending-keys/:id
+ */
+async function getPendingDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.get(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}`);
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * POST /api/enrollment/pending-keys/:id/approve
+ */
+async function approveDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.post(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}/approve`, {});
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
+/**
+ * POST /api/enrollment/pending-keys/:id/reject
+ */
+async function rejectDeviceKey(deviceId) {
+    try {
+        const { data } = await apiClient.post(`/enrollment/pending-keys/${encodeURIComponent(deviceId)}/reject`, {});
+        return wrap(data);
+    } catch (err) {
+        if (err.response?.data) return wrap(err.response.data);
+        return { success: false, error: err.message };
+    }
+}
+
 // ========================== Tags =============================================
 
 /**
@@ -740,6 +793,55 @@ function panelCallConfig(method, path, req) {
     if (!identity) return undefined;
     const headers = panelTrust.panelTrustHeaders(identity, method, path);
     return Object.keys(headers).length ? { headers } : undefined;
+}
+
+function panelTrustConfigOrError(method, path, req) {
+    if (!panelTrust.panelTrustEnabled()) {
+        return { error: 'Panel trust bridge is not configured', status: 503 };
+    }
+    const config = panelCallConfig(method, path, req);
+    if (!config) {
+        return { error: 'Panel operator identity is unavailable', status: 401 };
+    }
+    return { config };
+}
+
+/** Read the current operator's RustDesk legacy address book from Go. */
+async function getPanelLegacyAddressBook(req) {
+    const trust = panelTrustConfigOrError('GET', '/api/ab', req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.get('/ab', trust.config);
+        return wrap(data);
+    } catch (e) {
+        return {
+            success: false,
+            error: e.response?.data?.error || e.message,
+            status: e.response?.status
+        };
+    }
+}
+
+/** Update one alias in the current operator's Go-owned legacy address book. */
+async function updatePanelLegacyAddressBookAlias(peerId, alias, req) {
+    const safePeerId = assertSafeApiId(peerId, 'peerId');
+    const path = `/api/panel/address-book/peers/${encodeURIComponent(safePeerId)}/alias`;
+    const trust = panelTrustConfigOrError('PATCH', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.patch(
+            `/panel/address-book/peers/${encodeURIComponent(safePeerId)}/alias`,
+            { alias },
+            trust.config
+        );
+        return wrap(data);
+    } catch (e) {
+        return {
+            success: false,
+            error: e.response?.data?.error || e.message,
+            status: e.response?.status
+        };
+    }
 }
 
 /** Panel section catalog, permission vocabulary and role defaults (stage P3). */
@@ -1303,10 +1405,13 @@ async function clearEnrollmentRejection(deviceId) {
 /**
  * Mint a one-time pairing code (operator). The plaintext code is returned once and never
  * stored; the server keeps only its sha256.
+ * When `req` is provided and panel trust is configured, Go attributes CreatedBy to the
+ * signed-in operator instead of apikey:console-bridge.
  */
-async function createPairingCode(label) {
+async function createPairingCode(label, req) {
     try {
-        const { data } = await apiClient.post('/pairing/codes', { label: label || '' });
+        const config = panelCallConfig('POST', '/api/pairing/codes', req);
+        const { data } = await apiClient.post('/pairing/codes', { label: label || '' }, config);
         return { success: true, data };
     } catch (e) {
         return { success: false, error: e.message, status: e.response && e.response.status };
@@ -1916,7 +2021,14 @@ module.exports = {
     listHelpRequests,
     acknowledgeHelpRequest,
     resolveHelpRequest,
+    // Device key rotation (reinstall / factory reset keeps the device ID)
+    listPendingDeviceKeys,
+    getPendingDeviceKey,
+    approveDeviceKey,
+    rejectDeviceKey,
     // Panel catalog and grouping (strangler P2/P3)
+    getPanelLegacyAddressBook,
+    updatePanelLegacyAddressBookAlias,
     getPanelCatalog,
     listPanelDeviceGroups,
     savePanelDeviceGroup,
@@ -1933,7 +2045,6 @@ module.exports = {
     listPanelUserGrants,
     setPanelUserGrants,
     // Helpers
-    normalisePeer,
-    // Raw axios client (for services that need direct API access)
+    normalisePeer,    // Raw axios client (for services that need direct API access)
     apiClient,
 };

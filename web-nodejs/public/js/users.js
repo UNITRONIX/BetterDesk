@@ -480,6 +480,7 @@
                     </div>
                 </div>
                 <span class="user-group-member-count">${_('users.group_members_count', { count: group.member_count || 0 }) || (group.member_count || 0)}</span>
+                ${!group.member_count ? `<span class="user-group-empty-hint">${_('users.group_no_members_ceiling_hint') || 'Add a member first: access levels are limited by the members\' roles, so they are clamped to none while the group is empty.'}</span>` : ''}
                 <div class="user-group-manager-actions">
                     <button class="action-btn" data-action="edit-user-group" data-guid="${Utils.escapeHtml(group.guid)}" title="${_('users.edit_user_group') || 'Edit user group'}">
                         <span class="material-icons">edit</span>
@@ -687,6 +688,9 @@
             };
             const roleIcon = roleIcons[user.role] || 'person';
             const roleLabelKey = 'users.role_' + user.role;
+            const roleDescKey = 'users.role_desc_' + user.role;
+            const roleDesc = _(roleDescKey);
+            const roleTitle = (roleDesc && roleDesc !== roleDescKey) ? roleDesc : _(roleLabelKey);
             const provider = (user.auth_provider || 'local').toLowerCase();
             const providerLabel = _('users.provider_' + provider) || provider;
             return `
@@ -704,7 +708,7 @@
                 </td>
                 <td>${user.email ? Utils.escapeHtml(user.email) : '<span class="text-muted">—</span>'}</td>
                 <td>
-                    <span class="role-badge ${String(user.role || '').replace(/[^a-z0-9_-]/gi, '')}">
+                    <span class="role-badge ${String(user.role || '').replace(/[^a-z0-9_-]/gi, '')}" title="${Utils.escapeHtml(roleTitle)}">
                         ${Utils.escapeHtml(_(roleLabelKey))}
                     </span>
                 </td>
@@ -769,9 +773,28 @@
     }
     
     /**
-     * Show add user modal
+     * Invite mode hides the password field: the person receives a link and
+     * chooses their own password, which avoids e-mailing credentials.
      */
-    async function showAddUserModal() {
+    function bindInviteModeToggle() {
+        const toggle = document.getElementById('user-invite-mode');
+        const passwordGroup = document.getElementById('user-password')?.closest('.form-group');
+        if (!toggle) return;
+        const sync = () => {
+            if (passwordGroup) passwordGroup.hidden = !!toggle.checked;
+            const input = document.getElementById('user-password');
+            if (input) {
+                input.required = !toggle.checked;
+                if (toggle.checked) input.value = '';
+            }
+        };
+        toggle.addEventListener('change', sync);
+        sync();
+    }
+
+    /**
+     * Show add user modal
+     */    async function showAddUserModal() {
         await Promise.all([ensureUserGroupsLoaded(), ensureFoldersLoaded(), ensureStrategiesLoaded()]);
         editingUserId = null;
         
@@ -796,6 +819,7 @@
                 document.getElementById('user-direct-devices').value = '';
                 loadAccessPolicyEditor('user', null);
                 document.getElementById('user-username')?.focus();
+                bindInviteModeToggle();
             }
         });
     }
@@ -982,8 +1006,9 @@
         
         // Validate
         if (!editingUserId) {
+            const inviteMode = !!document.getElementById('user-invite-mode')?.checked;
             // Creating new user
-            if (!username || !password) {
+            if (!username || (!password && !inviteMode)) {
                 Notifications.error(_('users.fill_required'));
                 return;
             }
@@ -993,7 +1018,7 @@
                 return;
             }
             
-            if (password.length < 8) {
+            if (!inviteMode && password.length < 8) {
                 Notifications.error(_('users.password_too_short'));
                 return;
             }
@@ -1027,10 +1052,26 @@
                 });
                 Notifications.success(_('users.user_updated'));
             } else {
-                // Create new user
+                // Create new user. `mode: 'invite'` creates the account and lets
+                // the person choose their own password from the e-mailed link.
+                const inviteMode = !!document.getElementById('user-invite-mode')?.checked;
+                if (inviteMode && !email) {
+                    Notifications.error(_('users.email_required'));
+                    return;
+                }
                 const created = await Utils.api('/api/users', {
                     method: 'POST',
-                    body: { username, password, role, email, groupGuids, folderIds, peerIds, strategyGuid }
+                    body: {
+                        username,
+                        password: inviteMode ? undefined : password,
+                        mode: inviteMode ? 'invite' : 'password',
+                        role,
+                        email,
+                        groupGuids,
+                        folderIds,
+                        peerIds,
+                        strategyGuid,
+                    }
                 });
                 if (created?.id) {
                     await Utils.api(`/api/panel/access/users/${created.id}`, {
@@ -1038,7 +1079,13 @@
                         body: collectAccessPolicy()
                     });
                 }
-                Notifications.success(_('users.user_created'));
+                if (created?.inviteSent === false && created?.warning) {
+                    Notifications.warning(created.warning);
+                } else if (inviteMode) {
+                    Notifications.success(_('users.invite_sent'));
+                } else {
+                    Notifications.success(_('users.user_created'));
+                }
             }
             
             Modal.close();

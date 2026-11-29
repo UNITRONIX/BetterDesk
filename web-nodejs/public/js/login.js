@@ -40,7 +40,20 @@
         const errorMessage = document.getElementById('error-message');
         const toggleRecovery = document.getElementById('toggle-recovery');
         const totpBack = document.getElementById('totp-back');
-        
+
+        // E-mail based steps
+        const emailCodeForm = document.getElementById('email-code-form');
+        const emailCodeBtn = document.getElementById('email-code-btn');
+        const emailCodeSubtitle = document.getElementById('email-code-subtitle');
+        const emailCodeResend = document.getElementById('email-code-resend');
+        const emailCodeBack = document.getElementById('email-code-back');
+        const forgotRow = document.getElementById('login-forgot-row');
+        const forgotLink = document.getElementById('login-forgot-link');
+        const forgotForm = document.getElementById('forgot-form');
+        const forgotBtn = document.getElementById('forgot-btn');
+        const forgotBack = document.getElementById('forgot-back');
+        const forgotEmail = document.getElementById('forgot-email');
+
         if (!loginForm) return;
         
         const csrfToken = window.BetterDesk?.csrfToken || '';
@@ -56,6 +69,9 @@
         showSessionExpiredNotice();
 
         initLoginPromoCarousel();
+
+        // Reveal the "forgot password" link only when the server can send mail.
+        checkEmailAuthPolicy();
         
         // Password visibility toggle
         passwordToggle?.addEventListener('click', () => {
@@ -110,6 +126,12 @@
                 // Check if TOTP verification is required
                 if (data.totpRequired) {
                     showTotpForm();
+                    return;
+                }
+
+                // Mailbox verification comes before TOTP
+                if (data.emailCodeRequired) {
+                    showEmailCodeForm(data.emailHint, data.expiresInSeconds);
                     return;
                 }
                 
@@ -217,6 +239,167 @@
         document.getElementById('totp-code')?.addEventListener('input', (e) => {
             e.target.value = e.target.value.replace(/[^0-9]/g, '');
         });
+
+        // ---------------------------------------------------------------
+        // E-mail sign-in code
+        // ---------------------------------------------------------------
+
+        emailCodeForm?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorContainer.classList.add('hidden');
+
+            const input = document.getElementById('email-code');
+            const code = (input?.value || '').replace(/[^0-9]/g, '');
+            if (code.length !== 6) {
+                showError(_('auth.email_code_enter'));
+                return;
+            }
+
+            emailCodeBtn.classList.add('loading');
+            emailCodeBtn.disabled = true;
+            try {
+                const data = await postJson('/api/auth/email/verify', { code, clientFingerprint });
+                if (data.totpRequired) {
+                    showTotpForm();
+                    return;
+                }
+                window.location.href = data.redirect || '/';
+            } catch (err) {
+                showError(err.message);
+                if (input) input.value = '';
+            } finally {
+                emailCodeBtn.classList.remove('loading');
+                emailCodeBtn.disabled = false;
+            }
+        });
+
+        document.getElementById('email-code')?.addEventListener('input', (e) => {
+            e.target.value = e.target.value.replace(/[^0-9]/g, '');
+        });
+
+        emailCodeResend?.addEventListener('click', async (e) => {
+            e.preventDefault();
+            errorContainer.classList.add('hidden');
+            try {
+                const data = await postJson('/api/auth/email/resend', { clientFingerprint });
+                if (emailCodeSubtitle) {
+                    emailCodeSubtitle.textContent = _('auth.email_code_sent_to', { email: data.emailHint || '' })
+                        || 'A new code was sent.';
+                }
+            } catch (err) {
+                showError(err.message);
+            }
+        });
+
+        emailCodeBack?.addEventListener('click', (e) => {
+            e.preventDefault();
+            hideEmailCodeForm();
+        });
+
+        // ---------------------------------------------------------------
+        // Forgot password
+        // ---------------------------------------------------------------
+
+        forgotLink?.addEventListener('click', (e) => {
+            e.preventDefault();
+            errorContainer.classList.add('hidden');
+            loginForm.classList.add('hidden');
+            forgotForm?.classList.remove('hidden');
+            const hint = document.getElementById('username')?.value.trim();
+            if (forgotEmail && hint && hint.includes('@')) forgotEmail.value = hint;
+            forgotEmail?.focus();
+        });
+
+        forgotBack?.addEventListener('click', (e) => {
+            e.preventDefault();
+            forgotForm?.classList.add('hidden');
+            loginForm.classList.remove('hidden');
+            errorContainer.classList.add('hidden');
+        });
+
+        forgotForm?.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            errorContainer.classList.add('hidden');
+            const email = (forgotEmail?.value || '').trim();
+            if (!email) {
+                showError(_('auth.fill_all_fields'));
+                return;
+            }
+
+            forgotBtn.classList.add('loading');
+            forgotBtn.disabled = true;
+            try {
+                const data = await postJson('/api/auth/forgot-password', { email });
+                // The server answers the same way for known and unknown
+                // addresses; show that as an informational notice.
+                if (window.Notifications && typeof Notifications.success === 'function') {
+                    Notifications.success(data.message || _('auth.forgot_sent'));
+                } else {
+                    showError(data.message || _('auth.forgot_sent'));
+                }
+                forgotForm.classList.add('hidden');
+                loginForm.classList.remove('hidden');
+            } catch (err) {
+                showError(err.message);
+            } finally {
+                forgotBtn.classList.remove('loading');
+                forgotBtn.disabled = false;
+            }
+        });
+
+        function showEmailCodeForm(emailHint, expiresInSeconds) {
+            loginForm.classList.add('hidden');
+            totpForm?.classList.add('hidden');
+            forgotForm?.classList.add('hidden');
+            emailCodeForm?.classList.remove('hidden');
+            errorContainer.classList.add('hidden');
+            if (emailCodeSubtitle) {
+                const minutes = Math.max(1, Math.round((Number(expiresInSeconds) || 600) / 60));
+                emailCodeSubtitle.textContent = _('auth.email_code_sent_to', { email: emailHint || '' })
+                    || `A code was sent to ${emailHint || 'your mailbox'}. It expires in ${minutes} minutes.`;
+            }
+            document.getElementById('email-code')?.focus();
+        }
+
+        function hideEmailCodeForm() {
+            emailCodeForm?.classList.add('hidden');
+            loginForm.classList.remove('hidden');
+            errorContainer.classList.add('hidden');
+            const input = document.getElementById('email-code');
+            if (input) input.value = '';
+        }
+
+        /**
+         * JSON POST with CSRF header and uniform error extraction.
+         * Keeps the three e-mail steps from repeating fetch plumbing.
+         */
+        async function postJson(url, body) {
+            const response = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
+                credentials: 'same-origin',
+                body: JSON.stringify(body || {}),
+            });
+            const contentType = response.headers.get('content-type') || '';
+            const data = contentType.includes('application/json')
+                ? await response.json()
+                : {};
+            if (!response.ok || data.success === false) {
+                throw new Error(data.error || _('auth.login_failed'));
+            }
+            return data;
+        }
+
+        async function checkEmailAuthPolicy() {
+            try {
+                const response = await fetch('/api/auth/email-policy', { credentials: 'same-origin' });
+                if (!response.ok) return;
+                const data = await response.json();
+                if (data?.data?.forgotPassword && forgotRow) {
+                    forgotRow.hidden = false;
+                }
+            } catch (_) { /* the link stays hidden */ }
+        }
         
         function showTotpForm() {
             loginForm.classList.add('hidden');

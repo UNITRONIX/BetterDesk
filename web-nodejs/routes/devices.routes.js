@@ -46,6 +46,44 @@ function mapChangeIdError(req, error) {
     return error;
 }
 
+/**
+ * Read the operator's legacy address-book aliases from the Go server.
+ *
+ * Issue #510 follow-up: on a split install (SQLITE_AUTH_DB_MODE=legacy) an
+ * older console read its own auth.db copy, which the RustDesk client never
+ * writes to, so the "Address book name" column was silently empty. The alias
+ * now comes from Go, but if that read fails the column would look empty for
+ * the same confusing reason. The second return value tells the caller whether
+ * the data could be read at all so the UI can explain the empty column.
+ */
+async function getLegacyAddressBookAliasMap(req) {
+    const aliases = new Map();
+    try {
+        const result = await betterdeskApi.getPanelLegacyAddressBook(req);
+        if (!result.success) {
+            console.warn('[API:DEVICES] Failed to read Go legacy address book:', result.error);
+            return { aliases, available: false };
+        }
+        return {
+            aliases: addressBookSync.buildLegacyAliasMap(result.data?.data),
+            available: true,
+        };
+    } catch (err) {
+        console.warn('[API:DEVICES] Failed to read Go legacy address book aliases:', err.message);
+        return { aliases, available: false };
+    }
+}
+
+async function enrichDeviceWithAddressBookAlias(req, device, aliases) {
+    if (!device || typeof device !== 'object') return device;
+    const resolved = aliases || await getLegacyAddressBookAliasMap(req);
+    // Accept both the { aliases, available } envelope and a bare Map so older
+    // call sites keep working.
+    const aliasMap = resolved instanceof Map ? resolved : resolved.aliases;
+    device.address_book_alias = aliasMap.get(String(device.id || '').trim()) || '';
+    return device;
+}
+
 router.get('/api/devices', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
         // Validate and sanitize sort parameters
@@ -66,7 +104,9 @@ router.get('/api/devices', requireAuth, requirePermission('device.view'), async 
         let devices = await serverBackend.getAllDevices(filters);
         const scope = await deviceGroupService.getDeviceScopeForUser(db, req.session.user, devices);
         devices = deviceGroupService.filterDevicesByScope(devices, scope);
+        const aliasSource = await getLegacyAddressBookAliasMap(req);
         for (const device of devices) {
+            await enrichDeviceWithAddressBookAlias(req, device, aliasSource);
             try {
                 device.groups = await db.getDeviceGroupsForPeer(device.id);
             } catch (_) {
@@ -78,7 +118,11 @@ router.get('/api/devices', requireAuth, requirePermission('device.view'), async 
             success: true,
             data: {
                 devices,
-                total: devices.length
+                total: devices.length,
+                // Issue #510: tell the UI when the alias source could not be
+                // read, so an empty "Address book name" column is explained
+                // instead of looking like a bug.
+                address_book_alias_available: aliasSource.available !== false
             }
         });
     } catch (err) {
@@ -560,6 +604,12 @@ router.delete('/api/device-groups/:guid', requireAuth, requirePermission('device
         if (deviceGroupService.folderIdFromGroupGuid(guid) !== null) {
             return res.status(400).json({ success: false, error: req.t('devices.folder_group_readonly') });
         }
+        if (deviceGroupService.isProtectedDefaultDeviceGroup(group)) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('devices.default_group_protected')
+            });
+        }
 
         // Stage P2: Go owns the delete. Fall through to the panel's own writer
         // when the switch says so or the endpoint is not deployed yet.
@@ -713,6 +763,7 @@ router.get('/api/devices/:id', requireAuth, requirePermission('device.view'), as
             });
         }
         if (await rejectIfDeviceOutOfScope(req, res, device)) return;
+        await enrichDeviceWithAddressBookAlias(req, device);
 
         // Enrich with sysinfo data (from peer_sysinfo table)
         try {
@@ -823,7 +874,10 @@ router.get('/api/devices/:id', requireAuth, requirePermission('device.view'), as
  */
 router.get('/api/devices/:id/availability', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
-        const device = await serverBackend.getDeviceById(req.params.id);
+        let device = await serverBackend.getDeviceById(req.params.id);
+        if (!device) {
+            device = await serverBackend.getDeviceById(req.params.id, { includeDeleted: true });
+        }
         if (!device) {
             return res.status(404).json({ success: false, error: req.t('devices.not_found') });
         }
@@ -851,7 +905,10 @@ router.get('/api/devices/:id/availability', requireAuth, requirePermission('devi
  */
 router.get('/api/devices/:id/connection-sessions', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
-        const device = await serverBackend.getDeviceById(req.params.id);
+        let device = await serverBackend.getDeviceById(req.params.id);
+        if (!device) {
+            device = await serverBackend.getDeviceById(req.params.id, { includeDeleted: true });
+        }
         if (!device) {
             return res.status(404).json({ success: false, error: req.t('devices.not_found') });
         }
@@ -948,6 +1005,69 @@ router.patch('/api/devices/:id', requireAuth, requirePermission('device.edit'), 
         });
     } catch (err) {
         console.error('Update device error:', err);
+        res.status(500).json({
+            success: false,
+            error: req.t('errors.server_error')
+        });
+    }
+});
+
+/**
+ * PATCH /api/devices/:id/address-book-alias - Update the current user's
+ * personal legacy RustDesk address-book alias without changing fleet metadata.
+ */
+router.patch('/api/devices/:id/address-book-alias', requireAuth, requirePermission('device.view'), async (req, res) => {
+    try {
+        const id = String(req.params.id || '').trim();
+        const rawAlias = req.body?.alias;
+        if (typeof rawAlias !== 'string') {
+            return res.status(400).json({
+                success: false,
+                error: req.t('devices.address_book_name_required')
+            });
+        }
+        if (rawAlias.trim().length > 128) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('devices.address_book_name_too_long')
+            });
+        }
+
+        const device = await serverBackend.getDeviceById(id);
+        if (!device) {
+            return res.status(404).json({
+                success: false,
+                error: req.t('devices.not_found')
+            });
+        }
+        if (await rejectIfDeviceOutOfScope(req, res, device)) return;
+
+        const alias = addressBookSync.sanitizeAlias(rawAlias);
+        const result = await betterdeskApi.updatePanelLegacyAddressBookAlias(id, alias, req);
+        if (!result.success) {
+            return res.status(result.status || 502).json({
+                success: false,
+                error: result.error || req.t('errors.server_error')
+            });
+        }
+
+        try {
+            await db.logAction(
+                req.session.userId,
+                'address_book_alias_updated',
+                `Address book alias updated for device ${id}`,
+                req.ip
+            );
+        } catch (auditErr) {
+            console.warn('Address book alias audit log failed:', auditErr.message);
+        }
+
+        res.json({
+            success: true,
+            data: { address_book_alias: alias }
+        });
+    } catch (err) {
+        console.error('Update address book alias error:', err);
         res.status(500).json({
             success: false,
             error: req.t('errors.server_error')
@@ -1148,6 +1268,64 @@ router.post('/api/devices/:id/unban', requireAuth, requirePermission('device.ban
             success: false,
             error: req.t('errors.server_error')
         });
+    }
+});
+
+/**
+ * GET /api/devices/:id/pending-key - Is a new key waiting for approval?
+ *
+ * The device page asks this when it opens so the operator sees a reinstall's
+ * key rotation request without hunting through enrollment screens.
+ */
+router.get('/api/devices/:id/pending-key', requireAuth, requirePermission('device.view'), async (req, res) => {
+    try {
+        const result = await serverBackend.getPendingDeviceKey(req.params.id);
+        res.json(result);
+    } catch (err) {
+        console.error('Pending device key read error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/devices/:id/approve-key - Bind the new key presented after a reinstall
+ */
+router.post('/api/devices/:id/approve-key', requireAuth, requirePermission('device.edit'), async (req, res) => {
+    try {
+        const id = req.params.id;
+        const result = await serverBackend.approveDeviceKey(id);
+        if (!result || result.success === false) {
+            return res.status(400).json({
+                success: false,
+                error: (result && result.error) || req.t('devices.key_approve_failed'),
+            });
+        }
+        await db.logAction(req.session.userId, 'device_key_approved', `Approved new key for device ${id}`, req.ip);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Approve device key error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/devices/:id/reject-key - Keep the old key bound
+ */
+router.post('/api/devices/:id/reject-key', requireAuth, requirePermission('device.edit'), async (req, res) => {
+    try {
+        const id = req.params.id;
+        const result = await serverBackend.rejectDeviceKey(id);
+        if (!result || result.success === false) {
+            return res.status(400).json({
+                success: false,
+                error: (result && result.error) || req.t('devices.key_reject_failed'),
+            });
+        }
+        await db.logAction(req.session.userId, 'device_key_rejected', `Rejected new key for device ${id}`, req.ip);
+        res.json({ success: true });
+    } catch (err) {
+        console.error('Reject device key error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
     }
 });
 

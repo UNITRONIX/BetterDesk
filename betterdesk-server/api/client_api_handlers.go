@@ -63,21 +63,17 @@ type clientHeartbeatRequest struct {
 	BetterDeskEnvelope json.RawMessage `json:"betterdesk_envelope"`
 }
 
-func classifyBetterDeskDevice(productSKU, connMode string) string {
+func classifyBetterDeskDevice(productSKU, _ string) string {
 	switch productSKU {
 	case "betterdesk-support":
 		return "betterdesk-support"
 	case "betterdesk-desktop":
 		// Incoming-only is a reversible desktop policy, not a Support Agent.
 		return "betterdesk"
-	}
-	if connMode == "incoming-only" {
-		return "betterdesk-support"
-	}
-	if productSKU == "" {
+	default:
+		// Plaintext or arbitrary SKU must not promote stock RustDesk to BetterDesk.
 		return ""
 	}
-	return "betterdesk"
 }
 
 // tfaSessionStore is a concurrency-safe in-memory store for pending 2FA sessions.
@@ -466,7 +462,10 @@ func (s *Server) handleClientAddressBook(w http.ResponseWriter, r *http.Request)
 			writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": "Address book too large"})
 			return
 		}
-		if err := s.db.SaveAddressBook(username, "legacy", dataStr); err != nil {
+		s.addressBookMu.Lock()
+		err = s.db.SaveAddressBook(username, "legacy", dataStr)
+		s.addressBookMu.Unlock()
+		if err != nil {
 			log.Printf("[api] SaveAddressBook error for %s: %v", username, err)
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Internal error"})
 			return
@@ -1190,7 +1189,7 @@ func (s *Server) handleClientSysinfo(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte("ID_NOT_FOUND")) //nolint:errcheck
 		return
 	}
-	s.classifyPeerFromClient(deviceID, body.ProductSKU, body.ConnMode, false)
+	// Sysinfo is plaintext: keep machine fields, never promote device_type from SKU claims.
 
 	// Use platform or os field (RustDesk client may send either)
 	osValue := body.Platform

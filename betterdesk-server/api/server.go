@@ -95,6 +95,7 @@ type Server struct {
 	panelStore        db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTrustSecret  []byte            // HMAC key for panel-originated requests (nil = bridge off)
 	panelNonces       *panelNonceCache  // replay window for verified panel statements
+	addressBookMu     sync.Mutex        // serializes legacy AB read/modify/write operations
 	timeSync          *timesync.Service
 	billing           *billing.Service
 	peerVault         *peervault.Vault // AES-GCM for org peer credentials (#367)
@@ -354,7 +355,6 @@ func (s *Server) Start(ctx context.Context) error {
 	// Tags
 	mux.HandleFunc("PUT /api/peers/{id}/tags", s.requirePermission(auth.PermDeviceEdit, s.handleSetPeerTags))
 	mux.HandleFunc("GET /api/tags/{tag}/peers", s.requirePermission(auth.PermDeviceView, s.handlePeersByTag))
-
 	// Chat (requires chat.access permission)
 	mux.HandleFunc("GET /api/chat/history/", s.requirePermission(auth.PermChatAccess, s.handleChatHistory))
 	mux.HandleFunc("POST /api/chat/messages", s.requirePermission(auth.PermChatAccess, s.handleChatSendMessage))
@@ -545,6 +545,8 @@ func (s *Server) Start(ctx context.Context) error {
 	// role-default definitions (strangler stage P3). Every signed-in principal
 	// may read it: each role needs it to render its own navigation.
 	mux.HandleFunc("GET /api/panel/catalog", s.handlePanelCatalog)
+	mux.HandleFunc("PATCH /api/panel/address-book/peers/{id}/alias",
+		s.requirePermission(auth.PermDeviceView, s.handlePanelAddressBookAlias))
 
 	// Time sync / billing (commercialization)
 	mux.HandleFunc("GET /api/timesync/status", s.requirePermission(auth.PermBillingView, s.handleTimeSyncStatus))
@@ -576,6 +578,13 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/enrollment/history", s.requireRole(auth.RoleOperator, s.handleListEnrollmentHistory))
 	mux.HandleFunc("POST /api/enrollment/approve/{id}", s.requireRole(auth.RoleOperator, s.handleApproveDevice))
 	mux.HandleFunc("POST /api/enrollment/reject/{id}", s.requireRole(auth.RoleOperator, s.handleRejectDevice))
+	// Key rotation for a reinstalled/reset device that kept its ID. Approving a
+	// new identity is a privileged decision, so it shares the enrollment
+	// approval boundary rather than plain device edit.
+	mux.HandleFunc("GET /api/enrollment/pending-keys", s.requirePermission(auth.PermDeviceView, s.handleListPendingDeviceKeys))
+	mux.HandleFunc("GET /api/enrollment/pending-keys/{id}", s.requirePermission(auth.PermDeviceView, s.handleGetPendingDeviceKey))
+	mux.HandleFunc("POST /api/enrollment/pending-keys/{id}/approve", s.requireRole(auth.RoleOperator, s.handleApproveDeviceKey))
+	mux.HandleFunc("POST /api/enrollment/pending-keys/{id}/reject", s.requireRole(auth.RoleOperator, s.handleRejectDeviceKey))
 	mux.HandleFunc("POST /api/enrollment/clear-rejection/{id}", s.requireRole(auth.RoleOperator, s.handleClearEnrollmentRejection))
 
 	// LDAP configuration (server.config permission)
@@ -813,6 +822,10 @@ func (s *Server) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.relay != nil {
 		payload["relay_active_sessions"] = s.relay.ActiveSessions.Load()
+		payload["relay_total_relayed"] = s.relay.TotalRelayed.Load()
+		// Non-zero means at least one client resolves a portless relay to the API
+		// port and is served by the sniff fallback (api/sniff_listener.go).
+		payload["relay_api_port_fallback_connections"] = RelayFallbackConnections.Load()
 	}
 	if s.billing != nil {
 		payload["billing_pending_relays"] = s.billing.PendingRelayCount()

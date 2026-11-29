@@ -50,7 +50,7 @@
 services:
   # BetterDesk Server (Go) — handles signal, relay, and API
   server:
-    image: ghcr.io/unitronix/betterdesk-server:${BETTERDESK_IMAGE_TAG:-3.5.262}
+    image: ghcr.io/unitronix/betterdesk-server:${BETTERDESK_IMAGE_TAG:-3.5.298}
     container_name: betterdesk-server
     hostname: betterdesk-server
     command: ["/usr/local/bin/betterdesk-server", "-mode", "all", "-api-port", "21114", "-key-file", "/opt/rustdesk/id_ed25519"]
@@ -122,7 +122,7 @@ services:
 
   # BetterDesk Console — Web Management Interface
   console:
-    image: ghcr.io/unitronix/betterdesk-console:${BETTERDESK_IMAGE_TAG:-3.5.262}
+    image: ghcr.io/unitronix/betterdesk-console:${BETTERDESK_IMAGE_TAG:-3.5.298}
     container_name: betterdesk-console
     hostname: betterdesk-console
     ports:
@@ -175,9 +175,20 @@ services:
       - PGID=${PGID:-10001}
       - BETTERDESK_UPDATE_MODE=image
       - BETTERDESK_DOCKER_LAYOUT=split
-      - BETTERDESK_IMAGE_TAG=${BETTERDESK_IMAGE_TAG:-3.5.262}
+      - BETTERDESK_IMAGE_TAG=${BETTERDESK_IMAGE_TAG:-3.5.298}
     networks:
       - betterdesk-net
+    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console.entrypoints=web"
+      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+      - "traefik.http.routers.bd-console-secure.tls=true"
+      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
+      - "traefik.docker.network=betterdesk-net"
     depends_on:
       # service_started (not healthy): server entrypoint waits for auth.db while
       # console creates it on first boot — avoids deadlock on fresh installs.
@@ -202,6 +213,39 @@ services:
       retries: 3
       start_period: 20s
 
+  # ---------------------------------------------------------------------------
+  # HTTPS edge with automatic Let's Encrypt certificates (optional).
+  # See docker-compose.quick.single.yml for the full description.
+  # ---------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3.1
+    container_name: betterdesk-traefik
+    restart: unless-stopped
+    profiles:
+      - https
+    ports:
+      - "${BETTERDESK_HTTP_PORT:-80}:80"
+      - "${BETTERDESK_HTTPS_PORT:-443}:443"
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=betterdesk-net
+      - --certificatesresolvers.letsencrypt.acme.email=${BETTERDESK_ACME_EMAIL:-}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.letsencrypt.acme.caserver=${BETTERDESK_ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --log.level=INFO
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-acme:/acme
+    networks:
+      - betterdesk-net
+    security_opt:
+      - no-new-privileges:true
+
 networks:
   betterdesk-net:
     driver: bridge
@@ -211,3 +255,4 @@ volumes:
     name: betterdesk-data
   console-data:
     name: betterdesk-console-data
+  traefik-acme:

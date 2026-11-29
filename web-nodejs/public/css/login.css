@@ -559,9 +559,18 @@ body.login-layout-slides {
     padding: var(--space-md) !important;
 }
 
-.totp-recovery-link,
-.totp-back-link {
+.login-forgot {
     text-align: center;
+    margin-top: var(--space-sm);
+}
+
+.login-forgot a {
+    color: var(--text-link);
+    font-size: var(--font-size-sm);
+}
+
+.totp-recovery-link,
+.totp-back-link {    text-align: center;
     margin-top: var(--space-md);
 }
 

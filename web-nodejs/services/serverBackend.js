@@ -245,6 +245,26 @@ async function getAuditEvents(limit) {
     return betterdeskApi.getAuditEvents(limit);
 }
 
+// ====================== Device key rotation ==================================
+// A reinstalled or factory-reset device keeps its ID but presents a new key.
+// The Go server parks that key until an operator approves it here.
+
+async function listPendingDeviceKeys() {
+    return betterdeskApi.listPendingDeviceKeys();
+}
+
+async function getPendingDeviceKey(deviceId) {
+    return betterdeskApi.getPendingDeviceKey(deviceId);
+}
+
+async function approveDeviceKey(deviceId) {
+    return betterdeskApi.approveDeviceKey(deviceId);
+}
+
+async function rejectDeviceKey(deviceId) {
+    return betterdeskApi.rejectDeviceKey(deviceId);
+}
+
 module.exports = {
     // Backend management
     getActiveBackend,
@@ -271,5 +291,10 @@ module.exports = {
     removeBlocklistEntry,
     setPeerTags,
     getPeersByTag,
-    getAuditEvents
+    getAuditEvents,
+    // Device key rotation
+    listPendingDeviceKeys,
+    getPendingDeviceKey,
+    approveDeviceKey,
+    rejectDeviceKey
 };

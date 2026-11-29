@@ -165,6 +165,89 @@
                         <span class="material-icons">login</span>
                         <%= _('auth.login') %>
                     </button>
+
+                    <div class="login-forgot" id="login-forgot-row" hidden>
+                        <a href="#" id="login-forgot-link"><%= _('auth.forgot_link') %></a>
+                    </div>
+                </form>
+
+                <!-- Forgot password: request a reset link by e-mail (hidden) -->
+                <form class="login-form hidden" id="forgot-form">
+                    <div class="totp-header">
+                        <span class="material-icons totp-icon">lock_reset</span>
+                        <h2 class="totp-title"><%= _('auth.forgot_title') %></h2>
+                        <p class="totp-subtitle"><%= _('auth.forgot_subtitle') %></p>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="forgot-email">
+                            <span class="material-icons" style="font-size: 16px;">alternate_email</span>
+                            <%= _('auth.email') %>
+                        </label>
+                        <input
+                            type="email"
+                            id="forgot-email"
+                            name="forgot-email"
+                            class="form-input"
+                            placeholder="<%= _('auth.email_placeholder') %>"
+                            autocomplete="email"
+                            maxlength="254"
+                            required
+                        >
+                    </div>
+                    <button type="submit" class="btn btn-primary login-btn" id="forgot-btn">
+                        <span class="material-icons">outgoing_mail</span>
+                        <%= _('auth.forgot_send') %>
+                    </button>
+                    <div class="totp-back-link">
+                        <a href="#" id="forgot-back">
+                            <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                            <%= _('auth.totp_back_to_login') %>
+                        </a>
+                    </div>
+                </form>
+
+                <!-- E-mail sign-in code step (hidden by default) -->
+                <form class="login-form hidden" id="email-code-form">
+                    <div class="totp-header">
+                        <span class="material-icons totp-icon">mark_email_read</span>
+                        <h2 class="totp-title"><%= _('auth.email_code_title') %></h2>
+                        <p class="totp-subtitle" id="email-code-subtitle"><%= _('auth.email_code_subtitle') %></p>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="email-code">
+                            <span class="material-icons" style="font-size: 16px;">pin</span>
+                            <%= _('auth.email_code_label') %>
+                        </label>
+                        <input
+                            type="text"
+                            id="email-code"
+                            name="email-code"
+                            class="form-input totp-input"
+                            placeholder="000000"
+                            autocomplete="one-time-code"
+                            inputmode="numeric"
+                            pattern="[0-9]{6}"
+                            maxlength="6"
+                            required
+                        >
+                    </div>
+
+                    <button type="submit" class="btn btn-primary login-btn" id="email-code-btn">
+                        <span class="material-icons">verified_user</span>
+                        <%= _('auth.email_code_verify') %>
+                    </button>
+
+                    <div class="totp-recovery-link">
+                        <a href="#" id="email-code-resend"><%= _('auth.email_code_resend') %></a>
+                    </div>
+
+                    <div class="totp-back-link">
+                        <a href="#" id="email-code-back">
+                            <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                            <%= _('auth.totp_back_to_login') %>
+                        </a>
+                    </div>
                 </form>
                 
                 <!-- SSO / OIDC Login (shown dynamically when OIDC is enabled) -->

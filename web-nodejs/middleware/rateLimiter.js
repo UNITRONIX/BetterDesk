@@ -223,6 +223,30 @@ const rdClientPageLimiter = rateLimit({
 });
 
 /**
+ * MeshCentral device-action limiter.
+ *
+ * These routes trigger remote operations or create share/tunnel state. Keep
+ * the budget separate from page loads so a burst of UI navigation cannot
+ * exhaust the action budget, and key authenticated requests to the account
+ * before falling back to the client IP for unauthenticated traffic.
+ */
+const meshActionLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: parseInt(process.env.MESH_ACTION_RATE_LIMIT_MAX, 10) || 60,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many MeshCentral action requests. Please slow down.'
+    },
+    keyGenerator: (req) => {
+        const userId = req.session && (req.session.userId || req.session.user?.id);
+        if (userId) return `mesh-action:${userId}`;
+        return defaultKeyGenerator(req);
+    }
+});
+
+/**
  * Strict rate limiter for login attempts
  */
 const loginLimiter = rateLimit({
@@ -303,17 +327,53 @@ const registerLimiter = rateLimit({
     keyGenerator: defaultKeyGenerator
 });
 
+/**
+ * Rate limiter for e-mail delivery triggered by anonymous visitors
+ * (sign-in codes, "forgot password"). Tight enough that the console cannot be
+ * used as a mail relay, generous enough for a user who mistyped an address.
+ */
+const emailAuthLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.EMAIL_AUTH_RATE_LIMIT_MAX, 10) || 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many e-mail requests. Please try again later.'
+    },
+    keyGenerator: defaultKeyGenerator
+});
+
+/**
+ * Rate limiter for code/link redemption. Keyed to the account when known so a
+ * locked-out user cannot be hammered from another address, otherwise per IP.
+ */
+const emailVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: parseInt(process.env.EMAIL_VERIFY_RATE_LIMIT_MAX, 10) || 20,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many verification attempts. Please try again later.'
+    },
+    keyGenerator: defaultKeyGenerator
+});
+
 module.exports = {
     apiLimiter,
     widgetLimiter,
     panelReadLimiter,
     panelPreferenceLimiter,
     rdClientPageLimiter,
+    meshActionLimiter,
     loginLimiter,
     passwordChangeLimiter,
     uploadLimiter,
     fileAccessLimiter,
     registerLimiter,
+    emailAuthLimiter,
+    emailVerifyLimiter,
     isPanelPollRequest,
     isPanelReadRequest,
     isPanelPreferenceWrite,

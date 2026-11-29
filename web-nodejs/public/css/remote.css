@@ -787,6 +787,204 @@
     color: var(--accent-blue, #58a6ff);
 }
 
+/* ---- Monitor picker: floating centered tiles (no dialog chrome) ---- */
+#monitors-menu {
+    display: none !important;
+}
+
+.monitor-picker-overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px 24px;
+    pointer-events: none;
+}
+
+.monitor-picker-overlay[hidden] {
+    display: none !important;
+}
+
+.monitor-picker-backdrop {
+    position: absolute;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.45);
+    pointer-events: auto;
+}
+
+.monitor-picker-grid,
+.monitor-overview-thumbs {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 18px;
+    max-width: min(96vw, 1200px);
+    max-height: min(80vh, 720px);
+    overflow: auto;
+    pointer-events: auto;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    padding: 0;
+}
+
+.monitor-picker-hint {
+    flex: 1 0 100%;
+    text-align: center;
+    font-size: 12px;
+    color: rgba(230, 237, 243, 0.75);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+    margin-bottom: 4px;
+    pointer-events: none;
+}
+
+.monitor-overview-thumb {
+    position: relative;
+    display: block;
+    width: min(42vw, 420px);
+    max-width: 420px;
+    max-height: min(52vh, 280px);
+    padding: 0;
+    border: 2px solid rgba(230, 237, 243, 0.35);
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    cursor: pointer;
+    flex: 0 1 auto;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
+    transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.monitor-overview-thumb:hover {
+    border-color: rgba(88, 166, 255, 0.85);
+    transform: translateY(-2px);
+}
+
+.monitor-overview-thumb.active {
+    border-color: var(--accent-blue, #58a6ff);
+    box-shadow: 0 0 0 2px rgba(88, 166, 255, 0.35), 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.monitor-overview-thumb.selected {
+    border-color: #3fb950;
+    box-shadow: 0 0 0 2px rgba(63, 185, 80, 0.4), 0 12px 36px rgba(0, 0, 0, 0.45);
+}
+
+.monitor-overview-check {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+    z-index: 2;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: rgba(13, 17, 23, 0.72);
+    cursor: pointer;
+}
+
+.monitor-overview-check input {
+    width: 16px;
+    height: 16px;
+    margin: 0;
+    cursor: pointer;
+    accent-color: #3fb950;
+}
+
+.monitor-overview-combine {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    min-height: 72px;
+    padding: 12px 18px;
+    flex: 0 0 auto;
+    border: 2px solid rgba(63, 185, 80, 0.65);
+    border-radius: 14px;
+    background: rgba(63, 185, 80, 0.16);
+    color: #e6edf3;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.monitor-overview-combine .material-icons {
+    font-size: 22px;
+    color: #3fb950;
+}
+
+.monitor-overview-combine:hover {
+    background: rgba(63, 185, 80, 0.28);
+}
+
+.monitor-overview-canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    background: #000;
+}
+
+.monitor-overview-caption {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 6px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e6edf3;
+    background: linear-gradient(transparent, rgba(0, 0, 0, 0.82));
+    text-align: left;
+    pointer-events: none;
+}
+
+.monitor-overview-plus {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 72px;
+    height: 72px;
+    flex: 0 0 auto;
+    border: 2px dashed rgba(230, 237, 243, 0.4);
+    border-radius: 14px;
+    background: rgba(13, 17, 23, 0.55);
+    color: rgba(230, 237, 243, 0.9);
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    transition: border-color 0.15s, background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.monitor-overview-plus .material-icons {
+    font-size: 36px;
+}
+
+.monitor-overview-plus:hover:not(:disabled) {
+    border-color: var(--accent-blue, #58a6ff);
+    color: var(--accent-blue, #58a6ff);
+    background: rgba(88, 166, 255, 0.12);
+    transform: translateY(-2px);
+}
+
+.monitor-overview-plus:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+}
+
+#btn-monitors.active {
+    background: rgba(88, 166, 255, 0.15);
+    color: var(--accent-blue, #58a6ff);
+}
+
 /* Toolbar button */
 .toolbar-btn {
     display: inline-flex;

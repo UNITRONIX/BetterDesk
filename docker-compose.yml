@@ -166,6 +166,17 @@ services:
       - PGID=${PGID:-10001}
     networks:
       - betterdesk-net
+    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console.entrypoints=web"
+      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
+      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+      - "traefik.http.routers.bd-console-secure.tls=true"
+      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
+      - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     # SECURITY (audit fix L-02, 2026-04-10): drop all caps except those
     # needed by su-exec (SETUID/SETGID) and volume permission fixes (CHOWN/FOWNER).
@@ -187,6 +198,42 @@ services:
       timeout: 10s
       retries: 3
       start_period: 30s
+
+  # ---------------------------------------------------------------------------
+  # HTTPS edge with automatic Let's Encrypt certificates (optional).
+  # See docker-compose.quick.single.yml for the variables and caveats.
+  #
+  #   BETTERDESK_DOMAIN=desk.example.com BETTERDESK_ACME_EMAIL=admin@example.com \
+  #     docker compose --profile https up -d
+  # ---------------------------------------------------------------------------
+  traefik:
+    image: traefik:v3.1
+    container_name: betterdesk-traefik
+    restart: unless-stopped
+    profiles:
+      - https
+    ports:
+      - "${BETTERDESK_HTTP_PORT:-80}:80"
+      - "${BETTERDESK_HTTPS_PORT:-443}:443"
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=betterdesk-net
+      - --certificatesresolvers.letsencrypt.acme.email=${BETTERDESK_ACME_EMAIL:-}
+      - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --certificatesresolvers.letsencrypt.acme.caserver=${BETTERDESK_ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+      - --log.level=INFO
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - traefik-acme:/acme
+    networks:
+      - betterdesk-net
+    security_opt:
+      - no-new-privileges:true
 
   # Nginx Reverse Proxy (Optional — only with --profile nginx)
   nginx:
@@ -215,6 +262,9 @@ volumes:
       device: ${RUSTDESK_DATA_PATH:-./data}
 
   console-data:
+    driver: local
+
+  traefik-acme:
     driver: local
 
 networks:

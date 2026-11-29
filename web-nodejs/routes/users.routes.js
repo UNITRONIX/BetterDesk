@@ -4,6 +4,7 @@
  */
 
 const express = require('express');
+const crypto = require('crypto');
 const router = express.Router();
 const authService = require('../services/authService');
 const db = require('../services/database');
@@ -21,6 +22,7 @@ const {
     isSuperAdminRole,
 } = require('../middleware/auth');
 const { passwordChangeLimiter } = require('../middleware/rateLimiter');
+const emailAuthService = require('../services/emailAuthService');
 
 // ---------------------------------------------------------------------------
 //  Helper: proxy to Go server
@@ -446,13 +448,29 @@ router.delete('/api/panel/user-groups/:guid', requireAuth, requirePermission('us
  */
 router.post('/api/users', requireAuth, requirePermission('user.create'), passwordChangeLimiter, async (req, res) => {
     try {
-        const { username, password, role, email } = req.body;
-        
+        const { role, email } = req.body;
+        // `mode: 'invite'` creates the account without a usable password and
+        // sends the person a link to choose their own. The password field is
+        // then optional (a random one is stored, never disclosed).
+        const mode = req.body && req.body.mode === 'invite' ? 'invite' : 'password';
+        const username = String((req.body && req.body.username) || '').trim();
+        const password = mode === 'invite'
+            ? `invite-${crypto.randomBytes(24).toString('base64url')}`
+            : req.body.password;
+
         // Validate input
         if (!username || !password) {
             return res.status(400).json({
                 success: false,
                 error: req.t('users.fill_required')
+            });
+        }
+
+        if (mode === 'invite' && !(await emailAuthService.smtpReady())) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.invite_requires_smtp'),
+                code: 'smtp_not_configured',
             });
         }
         
@@ -512,6 +530,58 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
         // Mirror to Go server so the user is linkable to organizations
         // (Issue #125). Best-effort — does not fail panel-side creation.
         runBestEffortUserSync(() => userSync.mirrorCreate(username, password, userRole));
+
+        // `email: 'invite'` tells the panel to send an invite link instead of
+        // handing out a password. Only possible when SMTP is configured.
+        if (mode === 'invite') {
+            const mailbox = normalizeUserEmail(email);
+            if (!mailbox) {
+                return res.status(400).json({ success: false, error: req.t('users.email_required') });
+            }
+            await db.updateUserProfile(result.id, { email: mailbox });
+            try {
+                const issued = await emailAuthService.issueToken({
+                    kind: emailAuthService.TOKEN_KINDS.INVITE,
+                    userId: result.id,
+                    email: mailbox,
+                    createdBy: req.session.userId,
+                });
+                const delivery = await emailAuthService.sendInviteMail({
+                    user: { username, email: mailbox },
+                    token: issued.secret,
+                    invitedBy: req.session.user ? req.session.user.username : '',
+                });
+                if (!delivery.sent) {
+                    await db.updateUserProfile(result.id, { email: mailbox });
+                    await db.logAction(
+                        req.session.userId,
+                        'user_invite_failed',
+                        `Invite for ${username} could not be delivered`,
+                        req.ip
+                    ).catch(() => {});
+                    return res.status(201).json({
+                        success: true,
+                        inviteSent: false,
+                        warning: req.t('users.invite_failed'),
+                        data: { id: result.id, username, role: userRole, email: mailbox },
+                    });
+                }
+                await db.logAction(
+                    req.session.userId,
+                    'user_invited',
+                    `Invited ${username} (${userRole})`,
+                    req.ip
+                ).catch(() => {});
+                return res.status(201).json({
+                    success: true,
+                    inviteSent: true,
+                    data: { id: result.id, username, role: userRole, email: mailbox, invited: true },
+                });
+            } catch (inviteErr) {
+                console.error('Invite error:', inviteErr.message);
+                return res.status(500).json({ success: false, error: req.t('errors.server_error') });
+            }
+        }
 
         if (Object.prototype.hasOwnProperty.call(req.body || {}, 'folderIds') ||
             Object.prototype.hasOwnProperty.call(req.body || {}, 'peerIds') ||
@@ -873,6 +943,112 @@ router.post('/api/users/:id/reset-password', requireAuth, requirePermission('use
             success: false,
             error: req.t('errors.server_error')
         });
+    }
+});
+
+/**
+ * POST /api/users/:id/invite - (Re)send an account invite link by e-mail
+ *
+ * Sending a new invite invalidates any previous link for the account.
+ */
+router.post('/api/users/:id/invite', requireAuth, requirePermission('user.edit'), passwordChangeLimiter, async (req, res) => {
+    try {
+        const userId = parseInt(req.params.id, 10);
+        if (isNaN(userId) || userId <= 0) {
+            return res.status(400).json({ success: false, error: 'Invalid user ID' });
+        }
+        if (!(await emailAuthService.smtpReady())) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.invite_requires_smtp'),
+                code: 'smtp_not_configured',
+            });
+        }
+
+        const user = await db.getUserById(userId);
+        if (!user) {
+            return res.status(404).json({ success: false, error: req.t('users.not_found') });
+        }
+        const mailbox = emailAuthService.normalizeEmail(user.email);
+        if (!mailbox) {
+            return res.status(400).json({ success: false, error: req.t('users.email_required') });
+        }
+
+        const issued = await emailAuthService.issueToken({
+            kind: emailAuthService.TOKEN_KINDS.INVITE,
+            userId: user.id,
+            email: mailbox,
+            createdBy: req.session.userId,
+        });
+        const delivery = await emailAuthService.sendInviteMail({
+            user,
+            token: issued.secret,
+            invitedBy: req.session.user ? req.session.user.username : '',
+        });
+        await db.logAction(
+            req.session.userId,
+            delivery.sent ? 'user_invite_resent' : 'user_invite_failed',
+            `Invite for ${user.username}`,
+            req.ip
+        ).catch(() => {});
+
+        if (!delivery.sent) {
+            return res.status(503).json({ success: false, error: req.t('users.invite_failed') });
+        }
+        return res.json({ success: true, email: mailbox });
+    } catch (err) {
+        console.error('Resend invite error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * POST /api/users/:id/reset-link - Mail a password reset link to the account
+ */
+router.post('/api/users/:id/reset-link', requireAuth, requirePermission('user.edit'), passwordChangeLimiter, async (req, res) => {
+    try {
+        const userId = parseInt(req.params.id, 10);
+        if (isNaN(userId) || userId <= 0) {
+            return res.status(400).json({ success: false, error: 'Invalid user ID' });
+        }
+        if (!(await emailAuthService.smtpReady())) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.invite_requires_smtp'),
+                code: 'smtp_not_configured',
+            });
+        }
+
+        const user = await db.getUserById(userId);
+        if (!user) {
+            return res.status(404).json({ success: false, error: req.t('users.not_found') });
+        }
+        const mailbox = emailAuthService.normalizeEmail(user.email);
+        if (!mailbox) {
+            return res.status(400).json({ success: false, error: req.t('users.email_required') });
+        }
+
+        const issued = await emailAuthService.issueToken({
+            kind: emailAuthService.TOKEN_KINDS.RESET,
+            userId: user.id,
+            email: mailbox,
+            createdBy: req.session.userId,
+        });
+        const delivery = await emailAuthService.sendPasswordResetMail({ user, token: issued.secret });
+        await db.logAction(
+            req.session.userId,
+            delivery.sent ? 'password_reset_link_sent' : 'password_reset_link_failed',
+            `Reset link for ${user.username}`,
+            req.ip
+        ).catch(() => {});
+
+        if (!delivery.sent) {
+            return res.status(503).json({ success: false, error: req.t('users.invite_failed') });
+        }
+        return res.json({ success: true, email: mailbox });
+    } catch (err) {
+        console.error('Reset link error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
     }
 });
 

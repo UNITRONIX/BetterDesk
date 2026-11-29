@@ -12,8 +12,6 @@
     let refreshInterval = null;
     let activityInterval = null;
     let refreshHandler = null;
-    let statusButton = null;
-    let statusButtonHandler = null;
     let tipDismissButton = null;
     let tipDismissHandler = null;
     let copyAllConfigButton = null;
@@ -52,8 +50,16 @@
     let clientConfigKeyRevealHandler = null;
     let publicKeyVisible = false;
     let clientConfig = null;
+    let clientConfigEndpointsConfigured = true;
     const pendingRequests = new Map();
     const PUBLIC_KEY_MASK = '••••••••••••••••••••••••';
+    const FAKE_CLIENT_CONFIG = Object.freeze({
+        host: '203.0.113.10',
+        server_id: '203.0.113.10',
+        relay_server: '203.0.113.10:21117',
+        api_url: 'https://api.example.com:21114',
+        public_key: 'FAKESECRET_g1h2i3j4k5l6m7n8o9p0'
+    });
     
     // Tips pool — rotated daily
     const TIPS = [
@@ -94,11 +100,6 @@
             loadClientConfig();
         };
         window.addEventListener('app:refresh', refreshHandler);
-        
-        // Refresh status button
-        statusButton = findById('refresh-status-btn');
-        statusButtonHandler = () => loadServerStatus();
-        statusButton?.addEventListener('click', statusButtonHandler);
         
         // Tip dismiss
         tipDismissButton = findById('tip-dismiss');
@@ -160,7 +161,6 @@
         if (refreshInterval) clearInterval(refreshInterval);
         if (activityInterval) clearInterval(activityInterval);
         if (refreshHandler) window.removeEventListener('app:refresh', refreshHandler);
-        if (statusButton && statusButtonHandler) statusButton.removeEventListener('click', statusButtonHandler);
         if (tipDismissButton && tipDismissHandler) tipDismissButton.removeEventListener('click', tipDismissHandler);
         if (copyAllConfigButton && copyAllConfigHandler) copyAllConfigButton.removeEventListener('click', copyAllConfigHandler);
         if (copyDeployStringButton && copyDeployStringHandler) copyDeployStringButton.removeEventListener('click', copyDeployStringHandler);
@@ -188,8 +188,6 @@
         refreshInterval = null;
         activityInterval = null;
         refreshHandler = null;
-        statusButton = null;
-        statusButtonHandler = null;
         tipDismissButton = null;
         tipDismissHandler = null;
         copyAllConfigButton = null;
@@ -211,6 +209,7 @@
         clientConfigKeyRevealHandler = null;
         publicKeyVisible = false;
         clientConfig = null;
+        clientConfigEndpointsConfigured = true;
         initialized = false;
     }
 
@@ -339,7 +338,6 @@
             
             updateServerStatus('hbbs-status', status.hbbs);
             updateServerStatus('hbbr-status', status.hbbr);
-            updateSystemStatus(status);
             
             // Populate all port values from server response
             const portMap = {
@@ -363,7 +361,6 @@
             console.error('Failed to load server status:', error);
             updateServerStatus('hbbs-status', { status: 'unknown' });
             updateServerStatus('hbbr-status', { status: 'unknown' });
-            updateSystemStatus(null);
             return null;
         }
     }
@@ -390,28 +387,6 @@
         } else {
             element.classList.add('unknown');
             statusText.textContent = _('status.unknown');
-        }
-    }
-
-    function updateSystemStatus(status) {
-        const pill = findById('dashboard-system-pill');
-        const text = findById('dashboard-system-status');
-        if (!pill || !text) return;
-
-        pill.classList.remove('running', 'stopped', 'unknown');
-
-        const signalRunning = status?.hbbs?.status === 'running' || status?.hbbs?.online === true;
-        const relayRunning = status?.hbbr?.status === 'running' || status?.hbbr?.online === true;
-
-        if (signalRunning && relayRunning) {
-            pill.classList.add('running');
-            text.textContent = _('dashboard.system_ready');
-        } else if (status) {
-            pill.classList.add('stopped');
-            text.textContent = _('dashboard.system_attention');
-        } else {
-            pill.classList.add('unknown');
-            text.textContent = _('status.unknown');
         }
     }
 
@@ -445,6 +420,47 @@
         return getStoredClientHost();
     }
 
+    function setClientConfigEndpointsGate(configured) {
+        clientConfigEndpointsConfigured = Boolean(configured);
+        const card = findById('client-config-card') || rootEl.querySelector?.('.client-config-card');
+        const lock = findById('client-config-lock');
+        if (card) {
+            card.classList.toggle('is-endpoints-locked', !clientConfigEndpointsConfigured);
+            card.setAttribute('aria-busy', clientConfigEndpointsConfigured ? 'false' : 'true');
+        }
+        if (lock) lock.hidden = clientConfigEndpointsConfigured;
+
+        const interactive = rootEl.querySelectorAll?.(
+            '#client-config-card .client-config-tool, #client-config-card .client-config-copy, #client-config-card .client-config-reveal, #client-config-host-input, #apply-client-host-btn'
+        ) || [];
+        interactive.forEach((el) => {
+            el.disabled = !clientConfigEndpointsConfigured;
+            if (!clientConfigEndpointsConfigured) {
+                el.setAttribute('aria-disabled', 'true');
+            } else {
+                el.removeAttribute('aria-disabled');
+            }
+        });
+    }
+
+    function renderLockedClientConfigPlaceholders() {
+        if (clientConfigHostInput) clientConfigHostInput.value = FAKE_CLIENT_CONFIG.host;
+        setText('betterdesk-server-url', FAKE_CLIENT_CONFIG.host);
+        setText('client-config-server-id', FAKE_CLIENT_CONFIG.server_id);
+        setText('client-config-relay-server', FAKE_CLIENT_CONFIG.relay_server);
+        setText('client-config-api-url', FAKE_CLIENT_CONFIG.api_url);
+        const keyEl = findById('client-config-public-key');
+        if (keyEl) {
+            keyEl.textContent = PUBLIC_KEY_MASK;
+            keyEl.classList.add('is-masked');
+            keyEl.removeAttribute('data-raw');
+        }
+        const revealBtn = clientConfigKeyRevealButton || findById('client-config-key-reveal');
+        if (revealBtn) revealBtn.disabled = true;
+        syncPublicKeyRevealButton();
+        setClientConfigEndpointsGate(false);
+    }
+
     async function loadClientConfig(options = {}) {
         const hostOverride = resolveClientHostOverride();
         const query = hostOverride ? `?host=${encodeURIComponent(hostOverride)}` : '';
@@ -452,6 +468,14 @@
         try {
             const data = await fetchApi(`/api/dashboard/client-config${query}`);
             clientConfig = data || {};
+            const configured = clientConfig.public_endpoints_configured === true
+                || clientConfig.env_override_active === true;
+
+            if (!configured) {
+                clientConfig = { ...clientConfig, public_endpoints_configured: false };
+                renderLockedClientConfigPlaceholders();
+                return;
+            }
 
             if (clientConfigHostInput && !hostOverride && clientConfig.client_server_host) {
                 clientConfigHostInput.value = clientConfig.client_server_host;
@@ -463,21 +487,31 @@
                 setStoredClientHost(hostOverride);
             }
 
+            setText('betterdesk-server-url', resolveBetterDeskServerAddress(clientConfig));
             setText('client-config-server-id', clientConfig.server_id || '-');
             setText('client-config-relay-server', clientConfig.relay_server || '-');
             setText('client-config-api-url', clientConfig.api_url || '-');
             renderPublicKeyField(clientConfig.public_key || '', false);
             updateClientHostControls(clientConfig);
+            setClientConfigEndpointsGate(true);
             // The pairing modal may have opened before the client config arrived.
             if (pairCodeModal && !pairCodeModal.hidden) fillPairCodeHost();
         } catch (err) {
             console.error('Client config load error:', err);
             clientConfig = null;
-            setText('client-config-server-id', window.location.hostname || '-');
-            setText('client-config-relay-server', window.location.hostname || '-');
-            setText('client-config-api-url', '-');
-            renderPublicKeyField('', false, _('errors.load_key_failed'));
+            renderLockedClientConfigPlaceholders();
         }
+    }
+
+    /**
+     * Address typed into Connect BetterDesk Support / pairing (host or HTTPS URL).
+     * Prefer the operator-facing host — RustDesk api_url often points at :21121.
+     */
+    function resolveBetterDeskServerAddress(config) {
+        const fromInput = clientConfigHostInput?.value?.trim();
+        const host = fromInput
+            || String(config?.client_server_host || config?.server_id || '').trim();
+        return host || '-';
     }
 
     function getPublicKeyRaw() {
@@ -571,6 +605,10 @@
     }
 
     async function copyClientConfigField(elementId, button) {
+        if (!clientConfigEndpointsConfigured) {
+            Notifications.warning(_('dashboard.client_config_endpoints_required_text'));
+            return;
+        }
         const el = elementId ? findById(elementId) : null;
         let value = el?.textContent?.trim();
 
@@ -590,13 +628,21 @@
         Notifications.success(_('common.copied'));
     }
 
+    function requireConfiguredClientEndpoints() {
+        if (clientConfigEndpointsConfigured) return true;
+        Notifications.warning(_('dashboard.client_config_endpoints_required_text'));
+        return false;
+    }
+
     async function copyFullClientConfig() {
+        if (!requireConfiguredClientEndpoints()) return;
         if (!clientConfig) {
             Notifications.warning(_('dashboard.config_not_ready'));
             return;
         }
 
         const lines = [
+            `${_('dashboard.betterdesk_server_url_label')}: ${resolveBetterDeskServerAddress(clientConfig)}`,
             `${_('dashboard.config_server_id')}: ${clientConfig.server_id || '-'}`,
             `${_('dashboard.config_relay_server')}: ${clientConfig.relay_server || '-'}`,
             `${_('dashboard.config_api_server')}: ${clientConfig.api_url || '-'}`,
@@ -609,6 +655,7 @@
     }
 
     async function copyDeployConfigString() {
+        if (!requireConfiguredClientEndpoints()) return;
         const value = clientConfig?.deploy_config_string?.trim();
         if (!value) {
             Notifications.warning(_('dashboard.deploy_string_not_ready'));
@@ -646,6 +693,7 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
     }
 
     function showIntuneScriptModal() {
+        if (!requireConfiguredClientEndpoints()) return;
         if (!clientConfig?.deploy_config_string) {
             Notifications.warning(_('dashboard.deploy_string_not_ready'));
             return;
@@ -676,6 +724,7 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
     }
 
     function showClientConfigQr() {
+        if (!requireConfiguredClientEndpoints()) return;
         if (!clientConfig?.qr) {
             Notifications.warning(_('keys.no_qr'));
             return;
@@ -709,6 +758,89 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
         setTimeout(() => button.classList.remove('copied'), 1600);
     }
     
+    function formatActivityConnMode(mode) {
+        const raw = String(mode || '').trim();
+        if (!raw) return '';
+        if (raw === 'incoming-only') return _('device_detail.connection_mode_incoming_only');
+        if (raw === 'normal') return _('device_detail.connection_mode_normal');
+        return raw;
+    }
+
+    function activityDeviceLabel(ev) {
+        const name = String(ev.device_name || '').trim();
+        const id = String(ev.device_id || '').trim();
+        if (name && id && name !== id) return name;
+        if (name) return name;
+        if (id) return _('dashboard.activity_unknown_device', { id });
+        return '';
+    }
+
+    function renderActivityItem(ev) {
+        const iconMap = {
+            conn_start: { icon: 'link', cls: 'connect' },
+            conn_end: { icon: 'link_off', cls: 'disconnect' },
+            login: { icon: 'login', cls: 'login' },
+            login_failed: { icon: 'error', cls: 'ban' },
+            ban: { icon: 'block', cls: 'ban' },
+            device_banned: { icon: 'block', cls: 'ban' },
+            device_ban: { icon: 'block', cls: 'ban' },
+            unban: { icon: 'check_circle', cls: 'unban' },
+            device_unbanned: { icon: 'check_circle', cls: 'unban' },
+            device_unban: { icon: 'check_circle', cls: 'unban' },
+            file_transfer: { icon: 'upload_file', cls: 'file' },
+            alarm: { icon: 'warning', cls: 'alert' },
+            branding_update: { icon: 'palette', cls: 'connect' },
+            theme_toggle: { icon: 'dark_mode', cls: 'connect' },
+            device_connection_mode: { icon: 'swap_horiz', cls: 'mode' },
+            device_updated: { icon: 'edit', cls: 'connect' },
+            device_restored: { icon: 'restore', cls: 'unban' }
+        };
+        const info = iconMap[ev.action] || iconMap[ev.kind] || { icon: 'info', cls: 'connect' };
+        const timeAgo = formatTimeAgo(ev.timestamp || ev.created_at);
+        const actionLabel = (window.Utils && Utils.formatAuditAction)
+            ? Utils.formatAuditAction(ev.action, ev.action_label || ev.action)
+            : (ev.action_label || ev.action || '');
+        const device = activityDeviceLabel(ev);
+        const user = String(ev.username || '').trim();
+
+        let summaryHtml = '';
+        if (ev.kind === 'connection_mode' || ev.action === 'device_connection_mode') {
+            const from = formatActivityConnMode(ev.from_mode);
+            const to = formatActivityConnMode(ev.to_mode);
+            if (device && from && to) {
+                summaryHtml = `<strong>${escapeHtml(device)}</strong> · ${escapeHtml(from)} → ${escapeHtml(to)}`;
+            } else if (from && to) {
+                summaryHtml = escapeHtml(_('dashboard.activity_conn_mode_summary', { from, to }));
+            } else if (device) {
+                summaryHtml = `<strong>${escapeHtml(device)}</strong>`;
+            }
+        } else if (device) {
+            summaryHtml = `<strong>${escapeHtml(device)}</strong>`;
+        } else if (ev.details && !String(ev.details).includes('revision:') && !String(ev.details).includes('command:')) {
+            // Avoid dumping technical audit payloads; show only short leftovers.
+            const raw = String(ev.details).trim();
+            if (raw && raw.length < 120 && !/^Device\s+\S+\s+connection mode/i.test(raw)) {
+                summaryHtml = escapeHtml(raw);
+            }
+        }
+
+        const metaParts = [];
+        if (user) metaParts.push(_('dashboard.activity_by', { user }));
+        if (ev.reason) metaParts.push(_('dashboard.activity_reason', { reason: ev.reason }));
+
+        return `<div class="activity-item stagger-item">
+            <div class="activity-icon ${info.cls}">
+                <span class="material-icons" aria-hidden="true">${info.icon}</span>
+            </div>
+            <div class="activity-content">
+                <div class="activity-title">${escapeHtml(actionLabel)}</div>
+                ${summaryHtml ? `<div class="activity-summary">${summaryHtml}</div>` : ''}
+                ${metaParts.length ? `<div class="activity-meta">${metaParts.map(escapeHtml).join(' · ')}</div>` : ''}
+                <div class="activity-time">${timeAgo}</div>
+            </div>
+        </div>`;
+    }
+
     /**
      * Load activity feed from audit log
      */
@@ -728,36 +860,7 @@ Start-Process -FilePath $RustDesk -ArgumentList @('--config', $CfgString) -Wait 
                 return;
             }
             
-            container.innerHTML = events.slice(0, 10).map(ev => {
-                const iconMap = {
-                    'conn_start': { icon: 'link', cls: 'connect' },
-                    'conn_end': { icon: 'link_off', cls: 'disconnect' },
-                    'login': { icon: 'login', cls: 'login' },
-                    'login_failed': { icon: 'error', cls: 'ban' },
-                    'ban': { icon: 'block', cls: 'ban' },
-                    'unban': { icon: 'check_circle', cls: 'unban' },
-                    'file_transfer': { icon: 'upload_file', cls: 'file' },
-                    'alarm': { icon: 'warning', cls: 'alert' },
-                    'branding_update': { icon: 'palette', cls: 'connect' },
-                    'theme_toggle': { icon: 'dark_mode', cls: 'connect' }
-                };
-                const info = iconMap[ev.action] || { icon: 'info', cls: 'connect' };
-                const timeAgo = formatTimeAgo(ev.timestamp || ev.created_at);
-                const detail = ev.device_id || ev.peer_id || ev.details || '';
-                const actionLabel = (window.Utils && Utils.formatAuditAction)
-                    ? Utils.formatAuditAction(ev.action, ev.action_label || ev.action)
-                    : (ev.action_label || ev.action || '');
-                
-                return `<div class="activity-item stagger-item">
-                    <div class="activity-icon ${info.cls}">
-                        <span class="material-icons" aria-hidden="true">${info.icon}</span>
-                    </div>
-                    <div class="activity-content">
-                        <div class="activity-text">${escapeHtml(actionLabel)}${detail ? ' — <strong>' + escapeHtml(String(detail)) + '</strong>' : ''}</div>
-                        <div class="activity-time">${timeAgo}</div>
-                    </div>
-                </div>`;
-            }).join('');
+            container.innerHTML = events.slice(0, 10).map(renderActivityItem).join('');
         } catch (err) {
             console.error('Activity feed error:', err);
             container.innerHTML = `<div class="activity-empty">

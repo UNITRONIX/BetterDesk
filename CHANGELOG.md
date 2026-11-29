@@ -5,14 +5,501 @@
 
 ---
 
-## [3.5.262] — 2026-11-18
+## [3.5.298] — 2026-11-29
 
 ### Changed
 - _(none yet)_
 
 ---
 
-## [3.5.261] — 2026-11-18
+## [3.5.297] — 2026-11-29
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.296] — 2026-11-29
+
+Stable train vs last public **main** release (**3.5.262**). Operators on stable
+who update via Settings → Updates (or a fresh install of this tag) get everything
+below; Development-channel hosts already saw many of these as 3.5.263–3.5.295.
+
+### Added
+- **Managed HTTPS for Docker (Traefik + Let's Encrypt):** shipped compose files
+  carry a `traefik` service behind the `https` profile (HTTP-01 cert for one host
+  name in front of the console). One-shot:
+  `install.sh --domain desk.example.com --acme-email admin@example.com`
+  (optional `--acme-staging`), or `docker compose --profile https` with
+  `BETTERDESK_DOMAIN` / `BETTERDESK_ACME_EMAIL`. Existing installs:
+  `betterdesk-docker.sh` → **C. Configure SSL/TLS** → **Let's Encrypt**.
+  Docs: [DOCKER_QUICKSTART.md](docs/docker/DOCKER_QUICKSTART.md#ssltls).
+
+- **E-mail sign-in and account invites:** forgot-password + `/login/reset`
+  (24 h one-time link, no account oracle); new-user **invite instead of a
+  password** (7-day link); optional **e-mail sign-in code** after password
+  (Settings → Email; stacks with TOTP). Needs SMTP and `users.email`.
+  Verify: configure SMTP, enable the switch, sign out/in; audit
+  `login_email_code_sent`, `password_reset_requested`, `user_invited`.
+
+- **Approve a new device key after reinstall:** instead of a hard
+  `public_key does not match`, the server parks the request
+  (`key_approval_required`); device page **Approve new key** / **Reject**.
+  Nothing from the new key is trusted until approval. Verify: reinstall a
+  client, open its device page, approve, watch it come online.
+
+- **Device metric history:** Metrics tab plots stored CPU / memory / disk
+  samples (`peer_metrics`) with current / average / peak and time range.
+
+- **Automation:** multi-select device scope (searchable modal) and panel alert
+  delivery (Alert History, toast + navbar bell, optional e-mail).
+
+- **RdClient web — multi-monitor overview:** centered live thumbnail grid,
+  multi-select + **Combine selected** mosaic, virtual-display tile (WebCodecs /
+  HTTPS). Mosaic no longer flickers or leaves an empty band between non-adjacent
+  monitors.
+
+- **Per-user address book aliases** on Devices (with a clear empty state when
+  aliases are unavailable).
+
+### Changed
+- **Console UX 3.6 beta retired:** the panel always renders UX 3.5; Devices gets
+  a sticky folders/groups rail, denser chrome, tag count badge, and humanized
+  dashboard activity. Stale `bd_ui_shell=ux36` / `?ui=ux36` resolve to UX 3.5.
+- **Public relay in Settings:** saving `host:port` keeps the port (ID server
+  remains hostname-only); bare hosts still advertise as `host:21117`.
+- **Client config lock:** Settings switches restored; client endpoint config
+  stays locked until endpoints are set.
+- **CI / branching:** merges into `main` marked `docs(` / `[skip-release]` /
+  label `docs`|`skip-release` no longer mint a stable minor; `hotfix` stays
+  on the current minor (+0.0.1).
+
+### Fixed
+- **MeshAgent stock Windows interop (#530):** PKCS#1 ServerID / node IDs,
+  Windows AuthVerify digest OID, BetterCore `pathJoin` + `win-terminal`,
+  `download.msh` non-443 ports. Re-download `.msh` after update (Go restart).
+- **Updates generate a missing `PANEL_TRUST_SECRET`** on install/update instead
+  of leaving the panel↔Go bridge unsigned.
+- **Update path:** Go toolchain repair, hardened data permissions, reconcile
+  manually deployed server binaries.
+- **Signal:** recognise the client relay style instead of guessing.
+- **Web Remote / panel:** better remote error diagnostics; rate-limit MeshCentral
+  device actions; repair user group policies and the Web Remote viewer; 403/404/500
+  render without broken i18n locals; trust fallback closed; agent recovery improved.
+- **Generator:** agent release import is idempotent.
+- **SQLite auth migration (`-migrate-sqlite-auth`)** works on real installs.
+- **Console test run is green again** (node:test suites no longer collected by Jest).
+- **Devices horizontal scrollbar** sticky position matches the intended viewport math.
+
+---
+
+## [3.5.295] — 2026-11-29
+
+### Added
+- **Managed HTTPS for Docker (Traefik + Let's Encrypt):** every shipped compose
+  file (`docker-compose.quick.single.yml`, `docker-compose.quick.yml`,
+  `docker-compose.single.yml`, `docker-compose.yml`) now carries a `traefik`
+  service behind the `https` profile. It obtains and renews a certificate for
+  one host name over HTTP-01 and terminates TLS in front of the console, so
+  operators no longer need to bring their own reverse proxy.
+  - One command: `install.sh --domain desk.example.com --acme-email admin@example.com`
+    (add `--acme-staging` while testing), or `docker compose --profile https up -d`
+    with `BETTERDESK_DOMAIN` / `BETTERDESK_ACME_EMAIL` in `.env`.
+  - Existing installs: `betterdesk-docker.sh` → **C. Configure SSL/TLS** →
+    **Let's Encrypt** stores the choice in `<data dir>/https.env`; rebuilding the
+    compose file keeps the edge.
+  - Ports 80/443 open automatically in the installer's firewall step; the RustDesk
+    client API ports are unchanged. Docs: [DOCKER_QUICKSTART.md](docs/docker/DOCKER_QUICKSTART.md#ssltls).
+
+- **E-mail sign-in and account invites (console):** the panel can now prove a
+  mailbox at sign-in and hand out account links by mail.
+  - `POST /api/auth/forgot-password` + `/login/reset` page: a one-time link
+    (24 h) lets a person set a new password. The endpoint answers identically
+    for known and unknown addresses, so it is not an account oracle.
+  - New user sheet: **Send an invite instead of setting a password**. The
+    person receives a 7-day link, chooses the password themselves, and no
+    password ever travels by mail. `POST /api/users/:id/invite` resends it and
+    `POST /api/users/:id/reset-link` mails a reset link for an existing account.
+  - **Optional e-mail sign-in code:** Settings → Email → *E-mail sign-in code*
+    asks for a six-digit code after the password. Both switches are disabled
+    until a mail server is configured, the code step only runs for accounts
+    that have an address, and it stacks with TOTP (mailbox first, then the
+    authenticator). Codes are single-use, expire in 10 minutes, are stored as
+    SHA-256 hashes, and stop working after five wrong attempts.
+  - New table `email_auth_tokens` (SQLite + PostgreSQL), 26 locales, and a
+    `users.email` column requirement surfaced in the settings panel.
+  - Verify: set SMTP under Settings → Email, add an address to a test account,
+    enable the switch, then sign out and in. Audit log records
+    `login_email_code_sent`, `password_reset_requested`, `user_invited`.
+
+- **Approve a new device key after a reinstall:** a reinstalled or
+  factory-reset computer keeps its device ID but generates a new key pair.
+  Instead of a hard `public_key does not match` error, the Go server parks the
+  request (`GET /api/enrollment/pending-keys`) and answers the device with
+  `key_approval_required`; the device stays offline. The device page shows a
+  notice with **Approve new key** / **Reject**, which binds or discards the new
+  key (`POST /api/enrollment/pending-keys/{id}/approve|reject`, operator role).
+  Nothing from the new key is trusted until approval, and no device token is
+  issued by this flow. Audit log records `device_key_rotation_requested`,
+  `device_key_rotated`, `device_key_rotation_rejected`.
+  Verify: reinstall a connected test client, open its device page, approve, and
+  watch it come back online.
+
+- **Device metric history in the console:** the Metrics tab now plots the CPU,
+  memory and disk samples the server already stores (`peer_metrics`), with
+  current / average / peak values and the covered time range. A device that has
+  not reported yet gets an explanatory empty state instead of a blank section.
+  No new collection is involved — only the existing `metrics_history` payload
+  is rendered.
+
+### Fixed
+- **Console test run is green again.** Two suites (`alertNotifications`,
+  `alertRuleScope`) are written against `node:test` and were being collected by
+  Jest, which reported "Your test suite must contain at least one test" for
+  each. They now run through `scripts/run-node-tests.js`
+  (`npm run test:node`, or `npm run test:all` for both runners) and
+  `jest.config.js` excludes them explicitly.
+- **Devices horizontal scrollbar placement.** The floating bar's sticky
+  position is now an explicit
+  `viewportRect.bottom - barHeight - reservedBottom` expression, so the
+  behaviour and the intent in the UX 3.6 scroll test agree; no visual change.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.294] — 2026-11-28
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.293] — 2026-11-28
+
+### Fixed
+- **MeshAgent stock Windows follow-up (#530):** `.msh` `ServerID` and agent
+  node IDs now use MeshCentral’s PKCS#1 `RSAPublicKey` SHA-384 (not SPKI).
+  PKCS#7 AuthVerify accepts Windows `sha384WithRSAEncryption` digest OID.
+  BetterCore drops Node `path`, ships `pathJoin`, and prepends Apache-2.0
+  `win-terminal` via `addModule` like MeshCentral. `download.msh` keeps
+  non-443 ports and the panel passes `mesh_server=wss://{host}/agent.ashx`.
+  Re-download `.msh` after update. Ships via panel update (Go restart).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.292] — 2026-11-28
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.291] — 2026-11-28
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.290] — 2026-11-28
+
+### Fixed
+- **Public relay port in Settings (#534):** saving `host:port` in Public relay no
+  longer strips the port (ID server still hostname-only). Bare relay hostnames
+  still advertise as `host:21117` in Dashboard / deploy strings / QR. Hint text
+  and reverse-proxy docs clarify the stored vs advertised shape.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.289] — 2026-11-27
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.288] — 2026-11-27
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.287] — 2026-11-27
+
+### Changed
+- **Automation alerts reach the panel:** firing a rule writes Alert History, pushes
+  a live toast + navbar bell item (`/automation?tab=alerts`), and emails
+  `notify_emails` or the Settings → Email alert address. Telemetry/activity
+  uploads and a 60s offline sweep feed the engine.
+- **Automation rule target devices:** the single device dropdown is replaced by a
+  wide modal panel with a searchable, filterable multi-select device table
+  (status + tags). Empty selection still means all devices; multiple IDs are
+  stored in `scope_device_id` (JSON array) and honored by the alert engine.
+
+### Fixed
+- **Automation rule PATCH/DELETE 404:** Express routes used `'\d+'` instead of
+  `'\\d+'`, so `/api/automation/rules/:id` never matched numeric IDs.
+
+---
+
+## [3.5.286] — 2026-11-27
+
+### Changed
+- **Console UX 3.6 beta retired:** the top-bar “science BETA” shell toggle and
+  Settings → General console-interface switcher are removed. The panel always
+  renders UX 3.5; stale `bd_ui_shell=ux36` cookies and `?ui=ux36` links resolve
+  to UX 3.5. UX 3.6 CSS/JS assets remain on disk for reference but are no longer
+  loaded by the console layout.
+- **Devices folders/groups rail:** folder and device-group filters sit in a
+  sticky left rail beside the table (list-first layout from the UX 3.6 Devices
+  page) instead of a card grid above it; narrow viewports keep a horizontal
+  strip.
+- **Devices table:** the trailing kebab (⋮) actions column is hidden for now;
+  device actions remain available via the row context menu.
+- **Devices tags column:** truncated tag pills are replaced by a compact tag
+  icon + count; hovering (or focusing) the badge opens a cloud with the full
+  tag list.
+- **UX 3.5 topbar + sidebar (dark):** chrome background is near-black
+  (`#05070a`) instead of the previous mid `#161b22` surface — top bar and
+  sidebar share the same dark chrome, without a hairline under the topbar.
+- **Sidebar search:** the menu filter also suggests destinations from the
+  console search index (settings tabs, users, folders/tags intents, etc.) and
+  Ctrl+K global search is available again on UX 3.5.
+- **Devices toolbar:** sticky search/filters sit flush under the top bar (scroll
+  padding moved onto the page, same pattern as Settings).
+
+---
+
+## [3.5.285] — 2026-11-25
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.284] — 2026-11-25
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.283] — 2026-11-25
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.282] — 2026-11-24
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **MeshCentral action rate limiting:** terminal, files, share, TCP, UDP, power,
+  and exec proxy routes now use a dedicated per-user/IP limiter to prevent
+  unbounded bursts of remote actions. The default is 60 requests per minute
+  and can be adjusted with `MESH_ACTION_RATE_LIMIT_MAX`.
+
+---
+
+## [3.5.281] — 2026-11-24
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.280] — 2026-11-23
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **MeshAgent interoperability (#530):** server authentication now signs the full
+  `webHash + agentNonce + serverNonce` transcript; Windows PKCS#7 agent signatures
+  are verified strictly alongside raw RSA signatures; CoreModule cmd 10 now carries
+  the MeshCentral hash and four-byte payload prefix; and proxy TLS pinning accepts
+  the full leaf DER hash or the legacy SPKI hash from the configured certificate.
+  Short cmd 11 packets are rejected safely. Stock Windows agents behind a TLS
+  proxy no longer need `nocertstore=1`, and successful verification includes
+  CoreModule loading.
+- **RdClient web — multi-monitor mosaic no longer flickers and no longer leaves an empty band.** Combining non-adjacent monitors (e.g. 0 + 2) compacts the tiles edge-to-edge instead of reproducing the physical gap, and the stitched view only clears/repaints when a tile actually changes, so idle monitors keep their last picture. Entering a mosaic sends one `refreshVideoDisplay` per captured display instead of a global `refreshVideo` (which restarted every capturer), every display is decoded by its own pool slot (changing focus no longer re-initialises the primary decoder), and in-mosaic `switchDisplay` is throttled to one per gesture. Mouse input and the remote cursor are now mapped to absolute virtual-desktop coordinates, so clicking a tile reaches the right monitor.
+
+---
+
+## [3.5.279] — 2026-11-23
+
+### Added
+- **RdClient web — multi-monitor overview:** centered live thumbnail grid (aspect-correct), checkbox / Shift multi-select, **Combine selected** stitched view from peer display layout, and a **+** tile for virtual displays. Uses RustDesk `CaptureDisplays` multi-set + `VideoFrame.display`. Requires WebCodecs/HTTPS. Ships via panel update.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.278] — 2026-11-23
+
+### Fixed
+- **Updates generate a missing `PANEL_TRUST_SECRET` instead of leaving the panel
+  without the trust bridge.** The key was appended to `.env` from the template as an
+  empty value, so a fresh install or an update over an install that predates the
+  bridge left `PANEL_TRUST_SECRET=` blank. The console then could not sign panel
+  statements and the Agents page reported that address-book names were unavailable.
+  `mergeEnvFile` now fills empty auto-generated secrets after merging (never
+  overwriting a non-empty value), and the template carries a
+  `__PANEL_TRUST_SECRET__` placeholder so fresh installs get a real key. Co-located
+  console and Go need nothing else; only split deployments need
+  `PANEL_TRUST_ALLOWED_HOSTS`. Verify: on an install whose `.env` has a blank
+  `PANEL_TRUST_SECRET`, apply an update and confirm the key has a value and the Go
+  log shows `[panel-trust] enabled for panel-originated requests`.
+- **Relay advertisement now recognises the client's relay style instead of guessing.**
+  A target that never reported its own relay was always sent a portless address, even
+  when the initiator proved its fleet resolves a portless `relay-server` to the API
+  port. The server now classifies the client value once (`classifyClientRelay`) and
+  uses it for both directions: the peer's own spelling still wins verbatim for the
+  target, and only when the target never reported does an initiator hint pointing at
+  *this* relay host select the API port instead of the bare host. Every previously
+  proven shape is unchanged (old 1.4.x portless/API-port clients, new 1.5.x explicit
+  `host:21117`, and the bare-host fallback from 3.5.250). Ships via panel update (Go
+  signal restart). Verify: connect to a target from a fleet whose clients report
+  `relay=host:21114` and watch `relay_to_target=` carry `:21114` while the initiator
+  still receives `host:21117`.
+- **`[relay] Pair timeout` now says which leg was missing.** A timeout with one leg
+  means the other side never dialed at all; both legs of the same UUID always pair
+  because the pending map is keyed by UUID alone and `:21117` and the API-port sniff
+  listener share one relay instance. The log line names the leg that did arrive, and
+  `/api/health/detail` now exposes `relay_total_relayed` plus
+  `relay_api_port_fallback_connections` (`RelayFallbackConnections` was counted but
+  never published), so operators can see whether any client actually uses the
+  API-port fallback.
+
+---
+
+## [3.5.277] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.276] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.275] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.274] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.273] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.272] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.271] — 2026-11-22
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.270] — 2026-11-20
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.269] — 2026-11-18
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.268] — 2026-11-18
+
+### Changed
+- Devices address-book aliases in BetterDesk mode now read and write the Go-owned
+  `address_books` data through the panel trust bridge, so legacy RustDesk clients,
+  SQLite consolidated/legacy deployments and PostgreSQL use the same source of
+  truth. The full legacy address-book document remains intact when one alias is
+  changed.
+- Server binary updates now stop before attempting an unwritable root-owned
+  target and report the required root deploy step clearly. After a validated
+  manual deploy, the panel automatically clears the stale-binary warning when
+  the source and service binaries are byte-identical.
+
+---
+
+## [3.5.267] — 2026-11-18
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.266] — 2026-11-18
+
+### Changed
+- Devices now show the logged-in user's RustDesk legacy address-book alias in an optional, searchable and sortable column. Editing the alias writes only to that user's address book and does not change the global device name.
+
+---
+
+## [3.5.265] — 2026-11-18
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.264] — 2026-11-18
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.263] — 2026-11-18
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.262] — 2026-11-18
 
 ### Security
 
@@ -65,13 +552,6 @@
   `permission_denied ... circuit breaker is open` from GitHub's registry
   authorization service, not a build error. The preflight retries briefly and then
   reports an infrastructure failure instead of a false red build.
-
----
-
-## [Unreleased]
-
-### Changed
-- _(none yet)_
 
 ---
 
@@ -5311,3 +5791,39 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.260]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.259...v3.5.260
 [3.5.261]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.260...v3.5.261
 [3.5.262]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.261...v3.5.262
+[3.5.263]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.262...v3.5.263
+[3.5.264]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.263...v3.5.264
+[3.5.265]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.264...v3.5.265
+[3.5.266]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.265...v3.5.266
+[3.5.267]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.266...v3.5.267
+[3.5.268]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.267...v3.5.268
+[3.5.269]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.268...v3.5.269
+[3.5.270]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.269...v3.5.270
+[3.5.271]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.270...v3.5.271
+[3.5.272]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.271...v3.5.272
+[3.5.273]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.272...v3.5.273
+[3.5.274]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.273...v3.5.274
+[3.5.275]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.274...v3.5.275
+[3.5.276]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.275...v3.5.276
+[3.5.277]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.276...v3.5.277
+[3.5.278]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.277...v3.5.278
+[3.5.279]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.278...v3.5.279
+[3.5.280]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.279...v3.5.280
+[3.5.281]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.280...v3.5.281
+[3.5.282]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.281...v3.5.282
+[3.5.283]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.282...v3.5.283
+[3.5.284]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.283...v3.5.284
+[3.5.285]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.284...v3.5.285
+[3.5.286]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.285...v3.5.286
+[3.5.287]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.286...v3.5.287
+[3.5.288]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.287...v3.5.288
+[3.5.289]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.288...v3.5.289
+[3.5.290]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.289...v3.5.290
+[3.5.291]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.290...v3.5.291
+[3.5.292]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.291...v3.5.292
+[3.5.293]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.292...v3.5.293
+[3.5.294]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.293...v3.5.294
+[3.5.295]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.294...v3.5.295
+[3.5.296]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.295...v3.5.296
+[3.5.297]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.296...v3.5.297
+[3.5.298]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.297...v3.5.298

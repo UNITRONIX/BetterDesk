@@ -547,7 +547,23 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			if bound, err := s.loadBdMgmtPublicKey(req.DeviceID); err == nil {
 				boundCanonical := base64.StdEncoding.EncodeToString(bound)
 				if incomingCanonical != boundCanonical {
-					http.Error(w, "public_key does not match enrolled device identity", http.StatusForbidden)
+					// A reinstalled or factory-reset computer keeps its device ID
+					// but generates a new key pair. Rather than a dead end, the
+					// request is parked as "awaiting key approval": the device
+					// stays offline until an operator confirms the rotation on the
+					// device page. Nothing is trusted from the new key until then.
+					s.recordPendingDeviceKey(req.DeviceID, req.PublicKey, clientIP)
+					resp := EnrollmentResponse{
+						Status:       "pending",
+						DeviceID:     req.DeviceID,
+						Error:        "key_approval_required",
+						Message:      "A new device key is waiting for operator approval",
+						ServerTime:   timeNowUnixMilli(),
+						HeartbeatSec: 5,
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusForbidden)
+					json.NewEncoder(w).Encode(resp)
 					return
 				}
 			} else {
@@ -917,7 +933,191 @@ const (
 	rejectedDevicePrefix      = "rejected_device_"
 	pendingDevicePrefix       = "pending_device_"
 	enrollmentRejectBanReason = "enrollment rejected"
+	// pendingDeviceKeyPrefix stores a key rotation request from a device that
+	// already has an ID but presents a different public key (reinstall or
+	// factory reset). The record is metadata only: the device stays offline
+	// and unauthenticated until an operator approves it.
+	pendingDeviceKeyPrefix = "pending_device_key_"
 )
+
+// pendingDeviceKey is the rotation request kept until an operator decides.
+type pendingDeviceKey struct {
+	DeviceID  string `json:"device_id"`
+	PublicKey string `json:"public_key"`
+	IP        string `json:"ip"`
+	Requested string `json:"requested_at"`
+	Attempts  int    `json:"attempts"`
+}
+
+// recordPendingDeviceKey parks a key rotation request. Repeats from the same
+// device refresh the request (and count attempts) instead of failing, so a
+// client that retries while waiting for approval is not penalised.
+func (s *Server) recordPendingDeviceKey(deviceID, publicKey, ip string) {
+	if deviceID == "" || publicKey == "" || s.db == nil {
+		return
+	}
+	canonical, err := canonicalizeDevicePublicKey(publicKey)
+	if err != nil {
+		return
+	}
+	key := pendingDeviceKeyPrefix + deviceID
+	attempts := 1
+	requested := timeNowISO()
+	if raw, err := s.db.GetConfig(key); err == nil && raw != "" {
+		var prior pendingDeviceKey
+		if json.Unmarshal([]byte(raw), &prior) == nil {
+			attempts = prior.Attempts + 1
+			if prior.Requested != "" && prior.PublicKey == canonical {
+				requested = prior.Requested
+			}
+		}
+	}
+	record := pendingDeviceKey{
+		DeviceID:  deviceID,
+		PublicKey: canonical,
+		IP:        ip,
+		Requested: requested,
+		Attempts:  attempts,
+	}
+	data, err := json.Marshal(record)
+	if err != nil {
+		return
+	}
+	if err := s.db.SetConfig(key, string(data)); err != nil {
+		log.Printf("[API] recordPendingDeviceKey: store failed for %s: %v", deviceID, err)
+		return
+	}
+	if s.auditLog != nil && attempts == 1 {
+		s.auditLog.Log("device_key_rotation_requested", ip, deviceID, map[string]string{
+			"device_id": deviceID,
+		})
+	}
+}
+
+// loadPendingDeviceKey returns the parked rotation request, if any.
+func (s *Server) loadPendingDeviceKey(deviceID string) *pendingDeviceKey {
+	if deviceID == "" || s.db == nil {
+		return nil
+	}
+	raw, err := s.db.GetConfig(pendingDeviceKeyPrefix + deviceID)
+	if err != nil || raw == "" {
+		return nil
+	}
+	var record pendingDeviceKey
+	if json.Unmarshal([]byte(raw), &record) != nil || record.DeviceID == "" {
+		return nil
+	}
+	return &record
+}
+
+// handleListPendingDeviceKeys returns devices whose new key waits for approval.
+// GET /api/enrollment/pending-keys
+func (s *Server) handleListPendingDeviceKeys(w http.ResponseWriter, r *http.Request) {
+	configs, err := s.db.ListConfigByPrefix(pendingDeviceKeyPrefix)
+	if err != nil {
+		http.Error(w, "Failed to list pending device keys", http.StatusInternalServerError)
+		return
+	}
+	devices := make([]pendingDeviceKey, 0, len(configs))
+	for _, cfg := range configs {
+		var record pendingDeviceKey
+		if json.Unmarshal([]byte(cfg.Value), &record) != nil || record.DeviceID == "" {
+			continue
+		}
+		devices = append(devices, record)
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"devices": devices,
+		"count":   len(devices),
+	})
+}
+
+// handleGetPendingDeviceKey returns the rotation request for one device.
+// GET /api/enrollment/pending-keys/{id}
+func (s *Server) handleGetPendingDeviceKey(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	record := s.loadPendingDeviceKey(deviceID)
+	w.Header().Set("Content-Type", "application/json")
+	if record == nil {
+		json.NewEncoder(w).Encode(map[string]interface{}{"device_id": deviceID, "pending": false})
+		return
+	}
+	json.NewEncoder(w).Encode(map[string]interface{}{
+		"device_id": deviceID,
+		"pending":   true,
+		"request":   record,
+	})
+}
+
+// handleApproveDeviceKey binds the parked key to the device. From here on the
+// device can re-register normally with its new identity.
+// POST /api/enrollment/pending-keys/{id}/approve
+func (s *Server) handleApproveDeviceKey(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	if deviceID == "" {
+		http.Error(w, "Device ID required", http.StatusBadRequest)
+		return
+	}
+	record := s.loadPendingDeviceKey(deviceID)
+	if record == nil {
+		http.Error(w, "No pending key for this device", http.StatusNotFound)
+		return
+	}
+
+	if err := s.storeBdMgmtPublicKey(deviceID, record.PublicKey); err != nil {
+		http.Error(w, "Failed to bind the new device key", http.StatusInternalServerError)
+		return
+	}
+	// A new key also means a new telemetry stream; the old sequence is void.
+	_ = s.resetSecureDeviceState(deviceID)
+	// The device must prove possession of the approved key on its next
+	// registration; no device token is issued here.
+	_ = s.db.DeleteConfig(pendingDeviceKeyPrefix + deviceID)
+
+	actor := getUsernameFromCtx(r)
+	if s.auditLog != nil {
+		s.auditLog.Log("device_key_rotated", s.remoteIP(r), actor, map[string]string{
+			"device_id": deviceID,
+		})
+	}
+	if s.eventBus != nil {
+		s.eventBus.Publish(events.Event{
+			Type: "device_key_approved",
+			Data: map[string]string{"device_id": deviceID},
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "device_id": deviceID})
+}
+
+// handleRejectDeviceKey drops the parked key; the device stays offline until
+// it presents the key that is still bound (or is re-enrolled by an operator).
+// POST /api/enrollment/pending-keys/{id}/reject
+func (s *Server) handleRejectDeviceKey(w http.ResponseWriter, r *http.Request) {
+	deviceID := r.PathValue("id")
+	if deviceID == "" {
+		http.Error(w, "Device ID required", http.StatusBadRequest)
+		return
+	}
+	record := s.loadPendingDeviceKey(deviceID)
+	if record == nil {
+		http.Error(w, "No pending key for this device", http.StatusNotFound)
+		return
+	}
+	_ = s.db.DeleteConfig(pendingDeviceKeyPrefix + deviceID)
+
+	actor := getUsernameFromCtx(r)
+	if s.auditLog != nil {
+		s.auditLog.Log("device_key_rotation_rejected", s.remoteIP(r), actor, map[string]string{
+			"device_id": deviceID,
+		})
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]interface{}{"success": true, "device_id": deviceID})
+}
 
 // enrollmentDecision is persisted under enrollment_decision_<id> so Approved /
 // Rejected filters can show Go enrollment history (#351).
@@ -1532,8 +1732,16 @@ func (s *Server) createPeerFromEnrollment(req *EnrollmentRequest, clientIP strin
 	}
 
 	devType := strings.TrimSpace(req.DeviceType)
-	if devType == "" {
-		devType = "betterdesk"
+	switch strings.ToLower(devType) {
+	case "":
+		// Do not default to BetterDesk: stock RustDesk can hit enrollment without a
+		// product claim. Verified heartbeat envelope promotes device_type later.
+		devType = "rustdesk"
+	case "betterdesk", "betterdesk-desktop", "betterdesk_desktop",
+		"betterdesk-support", "betterdesk_support":
+		// Self-reported BetterDesk labels are not durable until a verified envelope.
+		// os_agent / mesh_agent / support-agent stay as separate control planes.
+		devType = "rustdesk"
 	}
 	tags := normalizeEnrollmentTags(req.Tags)
 

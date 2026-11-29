@@ -8,6 +8,32 @@ See also: [HTTPS Setup](HTTPS_SETUP.md) (native panel TLS vs proxy), [Configurat
 
 ---
 
+## Directory / path-based reverse proxy (not supported)
+
+BetterDesk expects the public HTTP/HTTPS surface at the **hostname root** (or on **separate subdomains**). A single shared host with a directory prefix is **not supported**, for example:
+
+```text
+https://example.com/betterdesk   ← not supported
+```
+
+Use one of these instead:
+
+| Layout | Example | Notes |
+|--------|---------|--------|
+| Root vhost | `https://desk.example.com/` | Panel at `/`, Client API preferably on another host (see below) |
+| Split subdomains | `console.` / `api.` / optional WSS host | Recommended production layout |
+
+**Why path prefixes fail for a full stack**
+
+- **RustDesk native ID/relay** are configured as **host:port**, not as an HTTP path. Signal/relay traffic on `21116` (TCP+UDP) and `21117` (TCP) is not HTTP and cannot sit under `/betterdesk`.
+- Optional native WSS uses fixed root paths (`/ws/id`, `/ws/relay`) on the hostname.
+- Agents and Mesh paths are root-relative (`/api`, `/cdap`, `/agent.ashx`, …).
+- The web console currently emits absolute root URLs (`/api/...`, `/ws/...`, `/css/...`, `/js/...`); there is no configurable application base path.
+
+Tracking: [#533](https://github.com/UNITRONIX/BetterDesk/issues/533) (possible future **panel-only** path prefix — not a supported full-stack deployment model).
+
+---
+
 ## Short-code pairing over a proxy
 
 Pairing needs the Client API reachable on one URL. With this guide's layout that means `/api`
@@ -349,10 +375,10 @@ When the panel, ID server, relay, and Client API use different public names:
 |--------------|---------|---------|
 | `PANEL_PUBLIC_HOST` | `console.example.com` | Dashboard client-config hostname |
 | `PUBLIC_SERVER_ID` | `desk.example.com` | RustDesk ID server in client settings |
-| `PUBLIC_RELAY_SERVER` | `desk.example.com` | Relay hostname (defaults to ID server) |
+| `PUBLIC_RELAY_SERVER` | `desk.example.com` | Relay hostname (defaults to ID server). Optional `host:port` (e.g. `desk.example.com:21119`) is kept as-is. A bare hostname is advertised to clients as `host:21117` in Dashboard / deploy strings / QR so RustDesk 1.4.8/1.4.9 does not fall back to the API port. |
 | `PUBLIC_API_URL` | `https://api.example.com` | Full Client API URL for deploy strings / QR |
 
-You can also edit these in **Settings → Public client endpoints** (no console restart required for display values).
+You can also edit these in **Settings → Public client endpoints** (no console restart required for display values). Native clients still need direct `21116`/`21117` (or WebSocket Mode on 443) — HTTPS reverse proxy alone does not replace those ports.
 
 **Docker:** panel saves to `/app/data/public-endpoints.env` on the `console-data` volume (survives container recreate). Non-empty Compose `environment:` values for these keys take precedence over the file. Do not set empty `PUBLIC_*=` keys in compose. On first read after upgrade, values are migrated from console `.env` if the durable file is empty.
 
@@ -366,7 +392,7 @@ See [RustDesk Client Deployment](RUSTDESK_CLIENT_DEPLOYMENT.md).
 
 - Panel HTTP, Web Remote (`/ws/rendezvous`, `/ws/relay`), operator chat, MeshAgent `.ashx` paths → proxy to `:5000`
 - RustDesk WSS (optional) → proxy `/ws/id` → `:21118`; native `/ws/relay` → `:21119` only when Web Remote is not needed on that hostname (path collision)
-MeshAgent web-cert pin: when Go still has `TLS_CERT` (or you keep signal TLS), set **`MESH_WEB_CERT_FILE`** to the public certificate the agent sees on `:443` (e.g. Let's Encrypt fullchain). See [MeshAgent onboarding](../features/MESHAGENT_ONBOARDING.md#behind-an-external-reverse-proxy-nginx--npm--caddy). Do not confuse this with `MESH_AGENT_CERT_FILE` (`.msh` `ServerID`).
+MeshAgent web-cert pin: when Go still has `TLS_CERT` (or you keep signal TLS), set **`MESH_WEB_CERT_FILE`** to the public certificate the agent sees on `:443` (e.g. Let's Encrypt fullchain). BetterDesk accepts the full leaf DER hash and the legacy SPKI hash derived from that same certificate. See [MeshAgent onboarding](../features/MESHAGENT_ONBOARDING.md#behind-an-external-reverse-proxy-nginx--npm--caddy). Do not confuse this with `MESH_AGENT_CERT_FILE` (`.msh` `ServerID`).
 
 ### Must reach the host directly (not HTTP reverse proxy)
 
@@ -419,7 +445,7 @@ BetterDesk LE files under `/opt/rustdesk/ssl/` are unused in external-proxy mode
 | `AlertReceived(UnrecognisedName)` | TLS cert hostname mismatch | Fix cert on proxy for client hostname |
 | Double TLS / protocol error | Proxy uses `https://` upstream | Upstream must be `http://127.0.0.1:…` unless Enterprise TLS on Go |
 | Panel works but clients timeout | Firewall | Open 21116 UDP/TCP, 21117 TCP |
-| MeshAgent `bad web cert hash` | Agent sees proxy LE cert; Go hashes different `TLS_CERT` | Set `MESH_WEB_CERT_FILE` to the public fullchain, or unset `TLS_CERT` / `MESH_WEB_CERT_FILE` to skip validation |
+| MeshAgent `bad web cert hash` | Agent sees proxy LE cert; Go hashes a different certificate | Set `MESH_WEB_CERT_FILE` to the public leaf/fullchain mounted in the Go container; do not disable pin validation as the normal fix |
 ### Diagnostic commands
 
 ```bash

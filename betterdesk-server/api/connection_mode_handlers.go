@@ -1,6 +1,8 @@
 package api
 
 import (
+	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -178,10 +180,12 @@ func hasConnectionModeCapability(capabilities []string) bool {
 	return false
 }
 
+// verifiedIdentityFreshness is how long a sealed BetterDesk identity remains
+// authoritative for peers.device_type. Plaintext heartbeats (stock RustDesk Pro
+// included) re-check this on every tick and demote stale BetterDesk labels.
+const verifiedIdentityFreshness = 2 * time.Minute
+
 func (s *Server) rememberVerifiedIdentity(deviceID string, body clientHeartbeatRequest) {
-	if body.ProductSKU == "" && body.ConnMode == "" && len(body.Capabilities) == 0 {
-		return
-	}
 	payload, err := json.Marshal(verifiedDeviceIdentity{
 		ProductSKU:   body.ProductSKU,
 		ConnMode:     body.ConnMode,
@@ -193,36 +197,109 @@ func (s *Server) rememberVerifiedIdentity(deviceID string, body clientHeartbeatR
 	}
 	s.saveTelemetrySnapshot(deviceID, "identity", "", "ok", "", payload)
 	s.saveTelemetrySnapshot(deviceID, db.VerifiedIdentityKind, "", "ok", "", payload)
+	// Envelope is authoritative: promote allowlisted SKUs or demote to rustdesk.
 	s.classifyPeerFromClient(deviceID, body.ProductSKU, body.ConnMode, true)
 }
 
 func (s *Server) rememberUnverifiedIdentity(deviceID string, body clientHeartbeatRequest) {
-	if snap, err := s.db.GetTelemetrySnapshot(deviceID, db.VerifiedIdentityKind); err == nil && snap != nil {
+	if body.ProductSKU != "" || body.ConnMode != "" || len(body.Capabilities) > 0 {
+		payload, err := json.Marshal(verifiedDeviceIdentity{
+			ProductSKU:   body.ProductSKU,
+			ConnMode:     body.ConnMode,
+			Capabilities: body.Capabilities,
+			Schema:       body.TelemetrySchema,
+		})
+		if err == nil {
+			// Claimed-only: never promote peers.device_type from plaintext self-report.
+			s.saveTelemetrySnapshot(deviceID, "identity", "", "ok", "", payload)
+		}
+	}
+	// RustDesk Pro / plaintext BetterDesk-without-envelope: refresh DB type from
+	// whether a fresh verified envelope still exists.
+	s.reconcilePlaintextDeviceType(deviceID)
+}
+
+func isBetterDeskDeviceType(deviceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(deviceType)) {
+	case "betterdesk", "betterdesk-desktop", "betterdesk_desktop",
+		"betterdesk-support", "betterdesk_support":
+		return true
+	default:
+		return false
+	}
+}
+
+func isSeparateAgentDeviceType(deviceType string) bool {
+	switch strings.ToLower(strings.TrimSpace(deviceType)) {
+	case "os_agent", "mesh_agent", "support-agent", "support_agent":
+		return true
+	default:
+		return false
+	}
+}
+
+func parseTelemetrySnapshotTime(raw string) (time.Time, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return time.Time{}, false
+	}
+	layouts := []string{
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02 15:04:05",
+		"2006-01-02T15:04:05Z",
+	}
+	for _, layout := range layouts {
+		if t, err := time.Parse(layout, raw); err == nil {
+			return t.UTC(), true
+		}
+		if t, err := time.ParseInLocation(layout, raw, time.UTC); err == nil {
+			return t.UTC(), true
+		}
+	}
+	return time.Time{}, false
+}
+
+func verifiedIdentitySnapshotFresh(snap *db.TelemetrySnapshot) bool {
+	if snap == nil {
+		return false
+	}
+	raw := strings.TrimSpace(snap.ReceivedAt)
+	if raw == "" {
+		raw = strings.TrimSpace(snap.CollectedAt)
+	}
+	t, ok := parseTelemetrySnapshotTime(raw)
+	if !ok {
+		return false
+	}
+	return time.Since(t) <= verifiedIdentityFreshness
+}
+
+func (s *Server) reconcilePlaintextDeviceType(deviceID string) {
+	peer, err := s.db.GetPeer(deviceID)
+	if err != nil || peer == nil || !isBetterDeskDeviceType(peer.DeviceType) {
 		return
 	}
-	if body.ProductSKU == "" && body.ConnMode == "" && len(body.Capabilities) == 0 {
+	snap, err := s.db.GetTelemetrySnapshot(deviceID, db.VerifiedIdentityKind)
+	if err == nil && verifiedIdentitySnapshotFresh(snap) {
 		return
 	}
-	payload, err := json.Marshal(verifiedDeviceIdentity{
-		ProductSKU:   body.ProductSKU,
-		ConnMode:     body.ConnMode,
-		Capabilities: body.Capabilities,
-		Schema:       body.TelemetrySchema,
-	})
-	if err != nil {
-		return
+	if err := s.db.UpdatePeerFields(deviceID, map[string]string{"device_type": "rustdesk"}); err != nil {
+		log.Printf("[api] failed to demote stale BetterDesk label for %s: %v", deviceID, err)
 	}
-	s.saveTelemetrySnapshot(deviceID, "identity", "", "ok", "", payload)
-	s.classifyPeerFromClient(deviceID, body.ProductSKU, body.ConnMode, false)
 }
 
 func (s *Server) classifyPeerFromClient(deviceID, productSKU, connMode string, trusted bool) {
-	deviceType := classifyBetterDeskDevice(productSKU, connMode)
-	if deviceType == "" {
+	if !trusted {
 		return
 	}
-	if !trusted && deviceType == "betterdesk-support" && s.verifiedIdentity(deviceID).ProductSKU == "betterdesk-desktop" {
-		return
+	deviceType := classifyBetterDeskDevice(productSKU, connMode)
+	if deviceType == "" {
+		peer, err := s.db.GetPeer(deviceID)
+		if err == nil && peer != nil && isSeparateAgentDeviceType(peer.DeviceType) {
+			return
+		}
+		deviceType = "rustdesk"
 	}
 	if err := s.db.UpdatePeerFields(deviceID, map[string]string{"device_type": deviceType}); err != nil {
 		log.Printf("[api] failed to classify BetterDesk device %s: %v", deviceID, err)
@@ -272,12 +349,30 @@ func connectionModeWire(command *db.ConnectionModeCommand) map[string]any {
 		"command_id":  command.CommandID,
 		"revision":    command.Revision,
 		"target_id":   command.DeviceID,
-		"target_uuid": command.DeviceUUID,
+		"target_uuid": connectionModeTargetUUID(command.DeviceUUID),
 		"mode":        command.Mode,
 		"issued_at":   command.IssuedAt,
 		"expires_at":  command.ExpiresAt,
 		"reason":      command.Reason,
 	}
+}
+
+// connectionModeTargetUUID returns the HTTP heartbeat uuid form (base64 of
+// machine-uid bytes). peers.uuid is often signal hex (`%x` of those bytes).
+func connectionModeTargetUUID(stored string) string {
+	stored = strings.TrimSpace(stored)
+	if stored == "" {
+		return stored
+	}
+	if decoded, err := hex.DecodeString(stored); err == nil && len(decoded) > 0 {
+		return base64.StdEncoding.EncodeToString(decoded)
+	}
+	for _, enc := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
+		if _, err := enc.DecodeString(stored); err == nil {
+			return stored
+		}
+	}
+	return base64.StdEncoding.EncodeToString([]byte(stored))
 }
 
 func (s *Server) writeHeartbeatResponse(w http.ResponseWriter, deviceID string, publicResp map[string]any, responseKey *[32]byte) {

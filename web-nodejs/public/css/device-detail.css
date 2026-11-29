@@ -317,13 +317,13 @@ body.device-detail-open {
     display: block;
 }
 
-/* The inventory-oriented panes use two columns on desktop and collapse on
-   narrow screens. Empty/error banners remain full width. */
+/* Overview / Hardware: vertical stack with an inner masonry that packs
+   sections into two independent columns (no shared row height / checkerboard gap).
+   Ban alerts and empty states stay full-width above the masonry. */
 .device-panel-tab-pane[data-pane="overview"],
 .device-panel-tab-pane[data-pane="hardware"] {
     display: none;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    align-items: start;
+    flex-direction: column;
     gap: var(--space-lg, 1.5rem);
 }
 
@@ -336,17 +336,31 @@ body.device-detail-open {
 
 .device-panel-tab-pane[data-pane="overview"].active,
 .device-panel-tab-pane[data-pane="hardware"].active {
-    display: grid;
+    display: flex;
 }
 
 .device-panel-tab-pane[data-pane="metrics"].active {
     display: flex;
 }
 
-.device-panel-tab-pane[data-pane="overview"] > .device-panel-ban-alert,
-.device-panel-tab-pane[data-pane="overview"] > .device-panel-empty-state,
-.device-panel-tab-pane[data-pane="hardware"] > .device-panel-empty-state {
-    grid-column: 1 / -1;
+/* Independent column packing: each column stacks its own sections so a tall
+   neighbour (e.g. Identity) does not leave empty space under a short card. */
+.device-panel-masonry {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-lg, 1.5rem);
+    align-items: start;
+}
+
+.device-panel-masonry-col {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-lg, 1.5rem);
+    min-width: 0;
+}
+
+.device-panel-masonry-item > .device-panel-section {
+    margin-bottom: 0;
 }
 
 .device-panel-inline-action {
@@ -399,8 +413,10 @@ body.device-detail-open {
     font-size: 14px;
 }
 
-/* Info rows */
+/* Info rows — real two-column table (label | value), shared column tracks */
 .device-panel-info-grid {
+    display: grid;
+    grid-template-columns: minmax(6.5rem, 34%) minmax(0, 1fr);
     background: var(--bg-tertiary, #21262d);
     border: 1px solid var(--border-primary, #30363d);
     border-radius: var(--radius-md, 8px);
@@ -408,32 +424,43 @@ body.device-detail-open {
 }
 
 .device-panel-info-row {
-    display: flex;
-    align-items: center;
-    padding: 10px var(--space-md, 1rem);
-    border-bottom: 1px solid var(--border-primary, #30363d);
-    gap: var(--space-sm, 0.5rem);
+    display: contents;
 }
 
-.device-panel-info-row:last-child {
+.device-panel-info-label,
+.device-panel-info-value {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border-primary, #30363d);
+    font-size: var(--font-size-sm, 0.875rem);
+    min-width: 0;
+}
+
+.device-panel-info-row:last-child .device-panel-info-label,
+.device-panel-info-row:last-child .device-panel-info-value {
     border-bottom: none;
 }
 
+.device-panel-info-row:nth-child(even) .device-panel-info-label,
+.device-panel-info-row:nth-child(even) .device-panel-info-value {
+    background: rgba(255, 255, 255, 0.02);
+}
+
 .device-panel-info-label {
-    flex: 0 0 120px;
-    font-size: var(--font-size-sm, 0.875rem);
     color: var(--text-tertiary, #6e7681);
-    white-space: nowrap;
+    font-weight: var(--font-weight-medium, 500);
+    display: flex;
+    align-items: center;
+    line-height: 1.35;
 }
 
 .device-panel-info-value {
-    flex: 1;
-    font-size: var(--font-size-sm, 0.875rem);
     color: var(--text-primary, #e6edf3);
     word-break: break-word;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: var(--space-xs, 0.25rem);
+    line-height: 1.35;
 }
 
 .device-panel-info-value .mono {
@@ -441,6 +468,58 @@ body.device-detail-open {
     font-size: var(--font-size-sm, 0.875rem);
     background: none;
     padding: 0;
+}
+
+.device-panel-mono-ellipsis {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.device-panel-info-value .device-panel-cap-tags {
+    flex: 1 1 100%;
+}
+
+.device-panel-trust-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: var(--radius-full, 9999px);
+    font-size: var(--font-size-xs, 0.75rem);
+    font-weight: var(--font-weight-medium, 500);
+    line-height: 1.3;
+}
+
+.device-panel-trust-badge.verified {
+    color: var(--accent-green, #3fb950);
+    background: rgba(63, 185, 80, 0.12);
+    border: 1px solid rgba(63, 185, 80, 0.28);
+}
+
+.device-panel-trust-badge.claimed {
+    color: var(--text-secondary, #8b949e);
+    background: rgba(139, 148, 158, 0.12);
+    border: 1px solid rgba(139, 148, 158, 0.28);
+}
+
+.device-panel-cap-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.device-panel-cap-tag {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 7px;
+    font-size: 11px;
+    font-family: var(--font-mono, 'JetBrains Mono', monospace);
+    color: var(--text-secondary, #8b949e);
+    background: rgba(139, 148, 158, 0.1);
+    border: 1px solid rgba(139, 148, 158, 0.22);
+    border-radius: var(--radius-sm, 4px);
 }
 
 /* Ban warning */
@@ -475,6 +554,54 @@ body.device-detail-open {
 .device-panel-ban-alert-reason {
     font-size: var(--font-size-sm, 0.875rem);
     color: var(--text-secondary, #8b949e);
+}
+
+/* Key rotation request (reinstall with the same device ID) */
+.device-panel-key-alert {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--space-sm, 0.5rem);
+    padding: var(--space-md, 1rem);
+    background: var(--accent-yellow-muted, rgba(210, 153, 34, 0.15));
+    border: 1px solid rgba(210, 153, 34, 0.35);
+    border-radius: var(--radius-md, 8px);
+    margin-bottom: var(--space-md, 1rem);
+    flex-wrap: wrap;
+}
+
+.device-panel-key-alert .material-icons {
+    color: var(--accent-yellow, #d29922);
+    flex-shrink: 0;
+    font-size: 20px;
+}
+
+.device-panel-key-alert-text {
+    flex: 1 1 240px;
+}
+
+.device-panel-key-alert-title {
+    font-size: var(--font-size-sm, 0.875rem);
+    font-weight: var(--font-weight-semibold, 600);
+    color: var(--accent-yellow, #d29922);
+    margin-bottom: 2px;
+}
+
+.device-panel-key-alert-body,
+.device-panel-key-alert-meta {
+    font-size: var(--font-size-sm, 0.875rem);
+    color: var(--text-secondary, #8b949e);
+}
+
+.device-panel-key-alert-actions {
+    display: flex;
+    gap: var(--space-xs, 0.25rem);
+    align-items: center;
+}
+
+.device-panel-key-alert-actions .btn {
+    padding: 6px 12px;
+    font-size: var(--font-size-sm, 0.875rem);
+    white-space: nowrap;
 }
 
 /* ═══════════════════════════════════════════════════════════════════════════
@@ -797,13 +924,19 @@ body.device-detail-open {
         grid-template-columns: 1fr;
     }
     
-    .device-panel-info-label {
-        flex: 0 0 100px;
+    .device-panel-info-grid {
+        grid-template-columns: minmax(5.5rem, 38%) minmax(0, 1fr);
     }
 
-    .device-panel-tab-pane[data-pane="overview"],
-    .device-panel-tab-pane[data-pane="hardware"] {
-        grid-template-columns: 1fr;
+    /* Flatten masonry columns so source order (via flex order) is restored. */
+    .device-panel-masonry {
+        display: flex;
+        flex-direction: column;
+        gap: var(--space-lg, 1.5rem);
+    }
+
+    .device-panel-masonry-col {
+        display: contents;
     }
 }
 
@@ -950,6 +1083,54 @@ body.device-detail-open {
     align-items: flex-end;
     gap: 2px;
     height: 100%;
+}
+
+/* Metric history rows (Metrics tab) */
+.device-panel-history-list {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md, 1rem);
+}
+
+.device-panel-history-row {
+    display: grid;
+    grid-template-columns: 120px 1fr;
+    grid-template-areas:
+        'label chart'
+        'values values';
+    gap: var(--space-xs, 0.25rem) var(--space-sm, 0.5rem);
+    align-items: center;
+}
+
+.device-panel-history-label {
+    grid-area: label;
+    display: flex;
+    align-items: center;
+    gap: var(--space-xs, 0.25rem);
+    font-size: var(--font-size-sm, 0.875rem);
+    color: var(--text-secondary, #8b949e);
+}
+
+.device-panel-history-label .material-icons {
+    font-size: 16px;
+}
+
+.device-panel-history-chart {
+    grid-area: chart;
+    height: 44px;
+}
+
+.device-panel-history-values {
+    grid-area: values;
+    display: flex;
+    gap: var(--space-md, 1rem);
+    font-size: var(--font-size-xs, 0.75rem);
+    color: var(--text-secondary, #8b949e);
+}
+
+.device-panel-empty-hint {
+    font-size: var(--font-size-sm, 0.875rem);
+    color: var(--text-secondary, #8b949e);
 }
 
 .device-panel-mini-bar {

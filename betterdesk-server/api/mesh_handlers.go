@@ -84,13 +84,9 @@ func (s *Server) handleMeshDownloadMSH(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "mesh id unavailable"})
 		return
 	}
-	serverURL := r.URL.Query().Get("mesh_server")
+	serverURL := strings.TrimSpace(r.URL.Query().Get("mesh_server"))
 	if serverURL == "" {
-		host := r.Host
-		if idx := strings.Index(host, ":"); idx > 0 {
-			host = host[:idx]
-		}
-		serverURL = "wss://" + host + "/agent.ashx"
+		serverURL = s.defaultMeshServerURL(r)
 	}
 	content := s.meshGw.BuildMSH(meshName, meshID, serverURL)
 	w.Header().Set("Content-Type", "application/octet-stream")
@@ -531,4 +527,48 @@ func (s *Server) handleMeshDeviceGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "group_id": body.GroupID})
+}
+
+// defaultMeshServerURL builds MeshServer= for .msh downloads.
+// Non-default ports are preserved (only :443 / :80 are omitted). Prefers
+// X-Forwarded-Host / X-Forwarded-Proto when the panel proxies the API.
+func (s *Server) defaultMeshServerURL(r *http.Request) string {
+	host := strings.TrimSpace(r.Host)
+	if forwarded := strings.TrimSpace(r.Header.Get("X-Forwarded-Host")); forwarded != "" {
+		host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+	}
+	proto := "wss"
+	xfProto := strings.ToLower(strings.TrimSpace(strings.Split(r.Header.Get("X-Forwarded-Proto"), ",")[0]))
+	if xfProto == "http" {
+		proto = "ws"
+	} else if xfProto == "" && r.TLS == nil {
+		// Direct hit on plain API listener — still advertise wss when the
+		// operator front door is HTTPS; MeshAgent expects the public URL.
+		// Prefer wss unless the Host clearly uses :80.
+		if strings.HasSuffix(host, ":80") {
+			proto = "ws"
+		}
+	}
+	host = meshServerHostKeepPort(host, proto)
+	return proto + "://" + host + "/agent.ashx"
+}
+
+func meshServerHostKeepPort(host, proto string) string {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return "localhost"
+	}
+	if strings.HasPrefix(host, "[") {
+		// IPv6 literal — leave as-is (including optional ]:port).
+		return host
+	}
+	idx := strings.LastIndex(host, ":")
+	if idx <= 0 {
+		return host
+	}
+	port := host[idx+1:]
+	if (proto == "wss" && port == "443") || (proto == "ws" && port == "80") {
+		return host[:idx]
+	}
+	return host
 }

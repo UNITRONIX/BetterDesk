@@ -74,6 +74,9 @@ const DeviceDetail = (function () {
     let overlayEl = null;
     let device = null;
     let activeTab = 'overview';
+    // Set when the device presents a new key after a reinstall/reset. Rendered
+    // as an alert above the overview with approve/reject actions.
+    let pendingKey = null;
     let refreshTimer = null;
     let availableTags = [];
     let availableTagsLoaded = false;
@@ -104,6 +107,20 @@ const DeviceDetail = (function () {
         const d = new Date(parts[0], (parts[1] || 1) - 1, parts[2] || 1);
         d.setDate(d.getDate() + delta);
         return _localDayString(d);
+    }
+
+    /**
+     * Ask whether this device presented a new key that waits for approval.
+     * Failures are silent: the alert is informational and must never block
+     * opening the device panel.
+     */
+    async function _loadPendingKey(deviceId) {
+        try {
+            const result = await Utils.api('/api/devices/' + encodeURIComponent(deviceId) + '/pending-key');
+            pendingKey = result && result.pending ? result : null;
+        } catch (_) {
+            pendingKey = null;
+        }
     }
 
     async function _loadAvailability(dayStr) {
@@ -141,9 +158,9 @@ const DeviceDetail = (function () {
         }
     }
 
-    async function open(deviceId) {
-        if (!deviceId) return;
+    async function open(deviceId) {        if (!deviceId) return;
         activeTab = 'overview';
+        pendingKey = null;
         availabilityDay = _localDayString();
         availabilityData = null;
         connectionSessionsData = null;
@@ -156,7 +173,8 @@ const DeviceDetail = (function () {
             device = await Utils.api('/api/devices/' + encodeURIComponent(deviceId));
             await Promise.all([
                 _loadAvailability(availabilityDay),
-                _loadConnectionSessions()
+                _loadConnectionSessions(),
+                _loadPendingKey(deviceId)
             ]);
             _render();
         } catch (err) {
@@ -188,6 +206,7 @@ const DeviceDetail = (function () {
             }, 300);
         }
         device = null;
+        pendingKey = null;
     }
 
     // ──────────────────────────────────────────────────────────────────────
@@ -382,10 +401,101 @@ const DeviceDetail = (function () {
 
     // ── Overview tab ──
 
+    function _resolvedIdentity(snapshots) {
+        const verified = snapshots?.identity_verified?.data || null;
+        const claimed = snapshots?.identity?.data || {};
+        // Panel product claims and connection-mode UI prefer the sealed envelope.
+        // Plaintext self-report (stock RustDesk Pro) stays claimed-only.
+        return {
+            identity: verified && typeof verified === 'object' ? verified : claimed,
+            verified: !!(verified && typeof verified === 'object'),
+            claimed
+        };
+    }
+
+    // Pack sections into two independent columns (odd → left, even → right) so a
+    // tall card does not create empty space under its shorter neighbour. On
+    // narrow screens CSS flattens the columns and restores source order via flex order.
+    function _masonryHTML(sections) {
+        const items = (sections || []).filter(Boolean);
+        if (!items.length) return '';
+        let left = '';
+        let right = '';
+        items.forEach(function (sectionHtml, i) {
+            const item = `<div class="device-panel-masonry-item" style="order:${i}">${sectionHtml}</div>`;
+            if (i % 2 === 0) left += item;
+            else right += item;
+        });
+        return `<div class="device-panel-masonry">
+            <div class="device-panel-masonry-col">${left}</div>
+            <div class="device-panel-masonry-col">${right}</div>
+        </div>`;
+    }
+
+    function _identitySection(d, resolved) {
+        const identity = resolved.identity || {};
+        const claimed = resolved.claimed || {};
+        const trustText = resolved.verified
+            ? _('device_detail.identity_verified')
+            : _('device_detail.identity_claimed');
+        const trustHtml = `<span class="device-panel-trust-badge ${resolved.verified ? 'verified' : 'claimed'}" title="${Utils.escapeHtml(trustText)}">${Utils.escapeHtml(trustText)}</span>`;
+
+        const verifiedSku = resolved.verified ? (identity.product_sku || '') : '';
+        const claimedSku = claimed.product_sku || (!resolved.verified ? identity.product_sku : '') || '';
+        let skuRows = '';
+        if (resolved.verified && verifiedSku) {
+            skuRows += _infoRow('SKU', Utils.escapeHtml(verifiedSku));
+            if (claimedSku && claimedSku !== verifiedSku) {
+                skuRows += _infoRow(_('device_detail.identity_claimed_sku'), Utils.escapeHtml(claimedSku));
+            }
+        } else if (claimedSku) {
+            skuRows += _infoRow('SKU', Utils.escapeHtml(claimedSku));
+        }
+
+        const caps = Array.isArray(identity.capabilities) ? identity.capabilities : [];
+        const capsRow = caps.length
+            ? _infoRow(
+                _('device_detail.capabilities'),
+                `<div class="device-panel-cap-tags">${caps.map(function (c) {
+                    return `<span class="device-panel-cap-tag">${Utils.escapeHtml(String(c))}</span>`;
+                }).join('')}</div>`
+            )
+            : '';
+
+        const uuidRow = d.uuid
+            ? _infoRow(
+                'UUID',
+                `<span class="mono device-panel-mono-ellipsis" title="${Utils.escapeHtml(d.uuid)}">${Utils.escapeHtml(d.uuid)}</span>`,
+                d.uuid
+            )
+            : '';
+
+        const clientVersion = (d.sysinfo && d.sysinfo.version) || d.version || '';
+
+        return `
+        <div class="device-panel-section">
+            <div class="device-panel-section-title"><span class="material-icons">badge</span> ${_('device_detail.section_identity')}</div>
+            <div class="device-panel-info-grid">
+                ${_infoRow(_('devices.id'), `<span class="mono">${Utils.escapeHtml(d.id)}</span>`, d.id)}
+                ${_infoRow(_('devices.display_name'), Utils.escapeHtml(d.display_name || '-'))}
+                ${_infoRow(_('devices.hostname'), Utils.escapeHtml(d.hostname || d.note || '-'))}
+                ${_infoRow(_('devices.username'), Utils.escapeHtml(d.username || '-'))}
+                ${uuidRow}
+                ${_infoRow(_('devices.platform'), Utils.escapeHtml(d.platform || d.os || (d.sysinfo && d.sysinfo.platform) || '-'))}
+                ${clientVersion ? _infoRow(_('device_detail.version'), Utils.escapeHtml(clientVersion)) : ''}
+                ${_infoRow(_('device_detail.identity_trust'), trustHtml)}
+                ${skuRows}
+                ${identity.conn_mode ? _infoRow(_('device_detail.client_mode'), Utils.escapeHtml(_connectionModeLabel(identity.conn_mode))) : ''}
+                ${capsRow}
+            </div>
+        </div>`;
+    }
+
     function _overviewPane() {
         const d = device;
         const snapshots = d.telemetry?.snapshots || {};
-        const identity = snapshots.identity?.data || {};
+        const resolved = _resolvedIdentity(snapshots);
+        const identity = resolved.identity;
         const telemetryMetrics = snapshots.metrics?.data || {};
         const currentMetrics = d.metrics || (Object.keys(telemetryMetrics).length > 0 ? {
             cpu_usage: telemetryMetrics.cpu_percent,
@@ -395,7 +505,7 @@ const DeviceDetail = (function () {
         } : null);
         let html = `<div class="device-panel-tab-pane" data-pane="overview">`;
 
-        // Ban alert
+        // Ban alert (full width, above masonry)
         if (d.banned) {
             html += `
             <div class="device-panel-ban-alert">
@@ -407,9 +517,31 @@ const DeviceDetail = (function () {
             </div>`;
         }
 
+        // Key rotation request: the computer was reinstalled or reset and now
+        // presents a new key for the same ID. It stays offline until someone
+        // accepts the new identity here.
+        if (pendingKey && pendingKey.pending) {
+            const request = pendingKey.request || {};
+            html += `
+            <div class="device-panel-key-alert" data-pending-key="${Utils.escapeHtml(request.device_id || d.id || '')}">
+                <span class="material-icons">key</span>
+                <div class="device-panel-key-alert-text">
+                    <div class="device-panel-key-alert-title">${_('device_detail.key_rotation_title')}</div>
+                    <div class="device-panel-key-alert-body">${_('device_detail.key_rotation_body')}</div>
+                    ${request.requested_at ? `<div class="device-panel-key-alert-meta">${_('device_detail.key_rotation_requested')} ${Utils.formatRelativeTime(request.requested_at)}</div>` : ''}
+                </div>
+                <div class="device-panel-key-alert-actions">
+                    <button type="button" class="btn btn-primary btn-sm" data-key-action="approve">${_('device_detail.key_rotation_approve')}</button>
+                    <button type="button" class="btn btn-secondary btn-sm" data-key-action="reject">${_('device_detail.key_rotation_reject')}</button>
+                </div>
+            </div>`;
+        }
+
+        const sections = [];
+
         // Quick metrics summary (if available)
         if (currentMetrics) {
-            html += `
+            sections.push(`
             <div class="device-panel-section">
                 <div class="device-panel-section-title"><span class="material-icons">monitoring</span> ${_('device_detail.section_live_metrics')}</div>
                 <div class="device-panel-metrics-grid">
@@ -418,32 +550,16 @@ const DeviceDetail = (function () {
                     ${_metricCard(_('device_detail.metric_disk'), currentMetrics.disk_usage, 'storage')}
                 </div>
                 ${currentMetrics.updated_at ? `<div class="device-panel-metrics-updated">${_('device_detail.metrics_updated')} ${Utils.formatRelativeTime(currentMetrics.updated_at)}</div>` : ''}
-            </div>`;
+            </div>`);
         }
 
-        // Identity section
-        html += `
-        <div class="device-panel-section">
-            <div class="device-panel-section-title"><span class="material-icons">badge</span> ${_('device_detail.section_identity')}</div>
-            <div class="device-panel-info-grid">
-                ${_infoRow(_('devices.id'), `<span class="mono">${Utils.escapeHtml(d.id)}</span>`, d.id)}
-                ${_infoRow(_('devices.display_name'), Utils.escapeHtml(d.display_name || '-'))}
-                ${_infoRow(_('devices.hostname'), Utils.escapeHtml(d.hostname || d.note || '-'))}
-                ${_infoRow(_('devices.username'), Utils.escapeHtml(d.username || '-'))}
-                ${d.uuid ? _infoRow('UUID', `<span class="mono">${Utils.escapeHtml(d.uuid)}</span>`) : ''}
-                ${_infoRow(_('devices.platform'), Utils.escapeHtml(d.platform || d.os || (d.sysinfo && d.sysinfo.platform) || '-'))}
-                ${d.sysinfo && d.sysinfo.version ? _infoRow(_('device_detail.version'), Utils.escapeHtml(d.sysinfo.version)) : ''}
-                ${identity.product_sku ? _infoRow('SKU', Utils.escapeHtml(identity.product_sku)) : ''}
-                ${identity.conn_mode ? _infoRow(_('device_detail.client_mode'), Utils.escapeHtml(identity.conn_mode)) : ''}
-                ${Array.isArray(identity.capabilities) && identity.capabilities.length
-                    ? _infoRow(_('device_detail.capabilities'), Utils.escapeHtml(identity.capabilities.join(', '))) : ''}
-            </div>
-        </div>`;
+        // Identity section — compact field | value table (no verbose duplicate rows)
+        sections.push(_identitySection(d, resolved));
 
-        html += _connectionModeSection(d, identity);
+        sections.push(_connectionModeSection(d, identity, resolved.verified));
 
         // Network section
-        html += `
+        sections.push(`
         <div class="device-panel-section">
             <div class="device-panel-section-title"><span class="material-icons">lan</span> ${_('device_detail.section_network')}</div>
             <div class="device-panel-info-grid">
@@ -451,10 +567,10 @@ const DeviceDetail = (function () {
                 ${_infoRow(_('device_detail.folder'), _folderName(d.folder_id))}
                 ${d.groups && d.groups.length > 0 ? _infoRow(_('device_detail.device_groups'), d.groups.map(g => `<span class="device-panel-group-badge">${Utils.escapeHtml(g.name || g.guid)}</span>`).join(' ')) : ''}
             </div>
-        </div>`;
+        </div>`);
 
         // Timestamps
-        html += `
+        sections.push(`
         <div class="device-panel-section">
             <div class="device-panel-section-title"><span class="material-icons">schedule</span> ${_('device_detail.section_timestamps')}</div>
             <div class="device-panel-info-grid">
@@ -464,8 +580,9 @@ const DeviceDetail = (function () {
                     ? _infoRow(_('device_detail.status_tier'), _statusTierBadge(d.status_tier.toLowerCase()))
                     : ''}
             </div>
-        </div>`;
+        </div>`);
 
+        html += _masonryHTML(sections);
         html += `</div>`;
         return html;
     }
@@ -489,8 +606,10 @@ const DeviceDetail = (function () {
             return html;
         }
 
+        const sections = [];
+
         // System section
-        html += `
+        sections.push(`
         <div class="device-panel-section">
             <div class="device-panel-section-title">
                 <span class="material-icons">computer</span> ${_('device_detail.section_system')}
@@ -511,10 +630,10 @@ const DeviceDetail = (function () {
                 ${hardwareSnapshot?.status && hardwareSnapshot.status !== 'ok'
                     ? _infoRow('Status odczytu', Utils.escapeHtml(hardwareSnapshot.status)) : ''}
             </div>
-        </div>`;
+        </div>`);
 
         // CPU section
-        html += `
+        sections.push(`
         <div class="device-panel-section">
             <div class="device-panel-section-title"><span class="material-icons">speed</span> ${_('device_detail.section_cpu')}</div>
             <div class="device-panel-info-grid">
@@ -522,23 +641,23 @@ const DeviceDetail = (function () {
                 ${s.cpu_cores ? _infoRow(_('device_detail.cpu_cores'), s.cpu_cores + ' cores') : ''}
                 ${s.cpu_freq_ghz ? _infoRow(_('device_detail.cpu_freq'), _formatFreq(s.cpu_freq_ghz)) : ''}
             </div>
-        </div>`;
+        </div>`);
 
         // Memory section
         if (s.memory_gb) {
-            html += `
+            sections.push(`
             <div class="device-panel-section">
                 <div class="device-panel-section-title"><span class="material-icons">memory</span> ${_('device_detail.section_memory')}</div>
                 <div class="device-panel-info-grid">
                     ${_infoRow(_('device_detail.total_memory'), _formatMemory(s.memory_gb))}
                 </div>
-            </div>`;
+            </div>`);
         }
 
         // Displays section
         const displays = _safeParseJSON(s.displays_json || s.displays, []);
         if (displays.length > 0) {
-            html += `
+            sections.push(`
             <div class="device-panel-section">
                 <div class="device-panel-section-title"><span class="material-icons">monitor</span> ${_('device_detail.section_displays')}</div>
                 <div class="device-panel-displays-list">
@@ -553,13 +672,13 @@ const DeviceDetail = (function () {
                         </div>`;
                     }).join('')}
                 </div>
-            </div>`;
+            </div>`);
         }
 
         // Encoding capabilities
         const encoding = _safeParseJSON(s.encoding_json || s.encoding, []);
         if (encoding.length > 0) {
-            html += `
+            sections.push(`
             <div class="device-panel-section">
                 <div class="device-panel-section-title"><span class="material-icons">videocam</span> ${_('device_detail.section_encoding')}</div>
                 <div class="device-panel-encoding-tags">
@@ -568,9 +687,10 @@ const DeviceDetail = (function () {
                         return `<span class="device-panel-encoding-tag">${Utils.escapeHtml(label)}</span>`;
                     }).join('')}
                 </div>
-            </div>`;
+            </div>`);
         }
 
+        html += _masonryHTML(sections);
         html += `</div>`;
         return html;
     }
@@ -746,7 +866,7 @@ const DeviceDetail = (function () {
                 ${_infoRow(_('devices.status'), Utils.escapeHtml(String(statusLabel)))}
                 ${_infoRow(_('devices.last_seen'), _lastSeenValue(d.last_online))}
                 ${_infoRow(_('devices.ip_address'), d.ip ? `<span class="mono">${Utils.escapeHtml(d.ip)}</span>` : '—')}
-                ${effective ? _infoRow(_('device_detail.connection_mode_effective'), Utils.escapeHtml(effective)) : ''}
+                ${effective ? _infoRow(_('device_detail.connection_mode_effective'), Utils.escapeHtml(_connectionModeLabel(effective))) : ''}
                 ${_infoRow(_('device_detail.metrics_avail_today'), String(availCount))}
                 ${_infoRow(_('device_detail.metrics_sessions_tracked'), String(sessCount))}
             </div>
@@ -821,10 +941,74 @@ const DeviceDetail = (function () {
     function _metricsPane() {
         let html = `<div class="device-panel-tab-pane" data-pane="metrics">`;
         html += _metricsSummarySection();
+        html += _metricsHistorySection();
         html += _availabilitySection();
         html += _connectionSessionsSection();
         html += `</div>`;
         return html;
+    }
+
+    /**
+     * Recent CPU / memory / disk samples collected by heartbeats.
+     *
+     * The Go server already stores `peer_metrics` and the device payload ships
+     * `metrics_history` (oldest last). This renders that history with the same
+     * compact bars the overview uses, so an operator can see whether a device
+     * is climbing before opening a session.
+     */
+    function _metricsHistorySection() {
+        const history = Array.isArray(device?.metrics_history) ? device.metrics_history : [];
+        if (!history.length) {
+            return `
+        <div class="device-panel-section">
+            <div class="device-panel-section-title">
+                <span class="material-icons">show_chart</span> ${_('device_detail.section_metrics_history')}
+            </div>
+            <div class="device-panel-empty-hint">${_('device_detail.metrics_history_empty')}</div>
+        </div>`;
+        }
+
+        const series = [
+            { key: 'cpu', label: _('device_detail.metric_cpu'), icon: 'speed' },
+            { key: 'memory', label: _('device_detail.metric_memory'), icon: 'memory' },
+            { key: 'disk', label: _('device_detail.metric_disk'), icon: 'storage' },
+        ];
+        const rows = series.map(({ key, label, icon }) => {
+            const values = history
+                .map(point => Number(point[key]))
+                .filter(value => Number.isFinite(value));
+            if (!values.length) return '';
+            const latest = Math.round(values[0]);
+            const peak = Math.round(Math.max(...values));
+            const average = Math.round(values.reduce((sum, value) => sum + value, 0) / values.length);
+            return `
+                <div class="device-panel-history-row">
+                    <div class="device-panel-history-label">
+                        <span class="material-icons">${icon}</span>${label}
+                    </div>
+                    <div class="device-panel-history-chart">${_miniBarChart(values.slice(0, 20))}</div>
+                    <div class="device-panel-history-values">
+                        <span>${_('device_detail.metrics_now')} ${latest}%</span>
+                        <span>${_('device_detail.metrics_avg')} ${average}%</span>
+                        <span>${_('device_detail.metrics_peak')} ${peak}%</span>
+                    </div>
+                </div>`;
+        }).join('');
+
+        const firstTime = history[history.length - 1]?.time;
+        const lastTime = history[0]?.time;
+        const range = firstTime && lastTime
+            ? `${Utils.formatRelativeTime(firstTime)} — ${Utils.formatRelativeTime(lastTime)}`
+            : '';
+
+        return `
+        <div class="device-panel-section">
+            <div class="device-panel-section-title">
+                <span class="material-icons">show_chart</span> ${_('device_detail.section_metrics_history')}
+            </div>
+            <div class="device-panel-history-list">${rows}</div>
+            ${range ? `<div class="device-panel-metrics-updated">${range} · ${_('device_detail.metrics_samples')} ${history.length}</div>` : ''}
+        </div>`;
     }
 
     // ── Tags & Notes tab ──
@@ -1024,8 +1208,8 @@ const DeviceDetail = (function () {
 
     function _footerHTML() {
         const isDeleted = device && device.soft_deleted;
-        const identity = device?.telemetry?.snapshots?.identity?.data || {};
-        const supportAgent = _isSupportAgent(identity);
+        const resolved = _resolvedIdentity(device?.telemetry?.snapshots || {});
+        const supportAgent = resolved.verified && _isSupportAgent(resolved.identity);
         return `
         <div class="device-panel-footer">
             ${isDeleted ? '' : `
@@ -1052,6 +1236,16 @@ const DeviceDetail = (function () {
         return identity.conn_mode === 'incoming-only';
     }
 
+    function _connectionModeLabel(mode) {
+        const m = String(mode || '').trim().toLowerCase();
+        if (!m) return '-';
+        if (m === 'normal') return _('device_detail.connection_mode_normal');
+        if (m === 'incoming-only' || m === 'incoming_only') {
+            return _('device_detail.connection_mode_incoming_only');
+        }
+        return mode;
+    }
+
     function _connectionModeStatusLabel(status) {
         if (!status) return _('device_detail.connection_mode_status_none');
         const key = 'device_detail.connection_mode_status_' + status;
@@ -1059,13 +1253,13 @@ const DeviceDetail = (function () {
         return label === key ? status : label;
     }
 
-    function _connectionModeSection(d, identity) {
+    function _connectionModeSection(d, identity, identityVerified) {
         const policy = d.connection_mode || {};
         const command = policy.command || {};
         const remembered = policy.policy || {};
         const effective = remembered.effective_mode || identity.conn_mode || '';
         const desired = remembered.desired_mode || '';
-        const supportLocked = policy.support_agent || _isSupportAgent(identity);
+        const supportLocked = policy.support_agent || (identityVerified && _isSupportAgent(identity));
         const canToggle = !!(policy.controllable && policy.can_change && !d.banned && !d.soft_deleted);
         const selected = desired || effective || 'normal';
 
@@ -1073,12 +1267,15 @@ const DeviceDetail = (function () {
         if (supportLocked) {
             body = `<p class="form-hint">${Utils.escapeHtml(_('device_detail.connection_mode_support_locked'))}</p>`;
         } else if (!policy.controllable) {
-            body = `<p class="form-hint">${Utils.escapeHtml(_('device_detail.connection_mode_unavailable'))}</p>`;
+            const hint = identityVerified
+                ? _('device_detail.connection_mode_unavailable')
+                : _('device_detail.connection_mode_awaiting_verified');
+            body = `<p class="form-hint">${Utils.escapeHtml(hint)}</p>`;
         } else {
             body = `
                 <div class="device-panel-info-grid">
-                    ${_infoRow(_('device_detail.connection_mode_effective'), Utils.escapeHtml(effective || '-'))}
-                    ${_infoRow(_('device_detail.connection_mode_desired'), Utils.escapeHtml(desired || '-'))}
+                    ${_infoRow(_('device_detail.connection_mode_effective'), Utils.escapeHtml(_connectionModeLabel(effective)))}
+                    ${_infoRow(_('device_detail.connection_mode_desired'), Utils.escapeHtml(_connectionModeLabel(desired)))}
                     ${_infoRow(_('device_detail.connection_mode_status'), Utils.escapeHtml(_connectionModeStatusLabel(command.status)))}
                     ${command.rejection_code ? _infoRow(_('device_detail.connection_mode_status_rejected'), Utils.escapeHtml(command.rejection_code)) : ''}
                 </div>
@@ -1276,6 +1473,45 @@ const DeviceDetail = (function () {
 
         // Tag events
         _attachTagEvents(panel);
+
+        // Key rotation (reinstall with the same device ID)
+        panel.querySelectorAll('[data-key-action]').forEach(function (btn) {
+            btn.addEventListener('click', async function (e) {
+                e.preventDefault();
+                const action = btn.dataset.keyAction;
+                const deviceId = device?.id;
+                if (!deviceId || !action) return;
+
+                if (action === 'reject') {
+                    const confirmed = await Modal.confirm({
+                        title: _('device_detail.key_rotation_reject_title'),
+                        message: _('device_detail.key_rotation_reject_confirm'),
+                        confirmLabel: _('device_detail.key_rotation_reject'),
+                        icon: 'key_off'
+                    });
+                    if (!confirmed) return;
+                }
+
+                btn.disabled = true;
+                try {
+                    await Utils.api(
+                        `/api/devices/${encodeURIComponent(deviceId)}/${action === 'approve' ? 'approve' : 'reject'}-key`,
+                        { method: 'POST' }
+                    );
+                    Notifications.success(
+                        action === 'approve'
+                            ? _('device_detail.key_rotation_approved')
+                            : _('device_detail.key_rotation_rejected')
+                    );
+                    pendingKey = null;
+                    _render();
+                } catch (err) {
+                    Notifications.error(err.message || _('errors.server_error'));
+                } finally {
+                    btn.disabled = false;
+                }
+            });
+        });
 
         panel.querySelector('[data-refresh-hardware]')?.addEventListener('click', async function (event) {
             event.preventDefault();

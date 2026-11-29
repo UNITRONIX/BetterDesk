@@ -112,6 +112,19 @@ function folderIdFromGroupGuid(value) {
     return Number.isFinite(id) ? id : null;
 }
 
+/**
+ * The seeded system "Default" device group must stay — commercialization and
+ * enrollment fall back to it. Match the install seed note, or name Default
+ * without an organization team_id (org defaults use the org name + team_id).
+ */
+function isProtectedDefaultDeviceGroup(group) {
+    if (!group || typeof group !== 'object') return false;
+    if (String(group.note || '') === 'Default device group') return true;
+    const name = String(group.name || '').trim().toLowerCase();
+    const teamId = String(group.team_id || '').trim();
+    return name === 'default' && !teamId;
+}
+
 function getGroupFolderId(group) {
     const explicit = group && group.folder_id;
     if (explicit !== undefined && explicit !== null && explicit !== '') {
@@ -257,6 +270,32 @@ async function userCanAccessDevice(db, user, device, allDevices) {
     return device && scope.has(String(device.id));
 }
 
+/**
+ * Authorize a panel operator against a concrete device/target id.
+ * Missing and out-of-scope devices both return 404 so callers cannot probe scope.
+ * @returns {Promise<{allowed: boolean, statusCode?: number, reason?: string}>}
+ */
+async function authorizeUserDeviceAccess(db, user, deviceOrId, options = {}) {
+    const resolveDevice = typeof options.resolveDevice === 'function'
+        ? options.resolveDevice
+        : async (id) => (typeof db.getPeerById === 'function' ? db.getPeerById(id) : null);
+
+    let device = deviceOrId;
+    if (!device || typeof device !== 'object') {
+        const id = String(deviceOrId || '').trim();
+        if (!id) return { allowed: false, statusCode: 404, reason: 'unknown-device' };
+        device = await resolveDevice(id);
+    }
+    if (!device || !device.id) {
+        return { allowed: false, statusCode: 404, reason: 'unknown-device' };
+    }
+    const visible = await userCanAccessDevice(db, user, device, options.allDevices);
+    if (!visible) {
+        return { allowed: false, statusCode: 404, reason: 'out-of-scope' };
+    }
+    return { allowed: true, device };
+}
+
 async function collectAclUsernames(db, group, targetSet) {
     if (!group || !targetSet) return;
     const allowedUsers = normalizeUsernames(group.allowed_users);
@@ -347,6 +386,7 @@ module.exports = {
     buildDeviceGroupUpdateFields,
     folderIdFromGroupGuid,
     getGroupFolderId,
+    isProtectedDefaultDeviceGroup,
     groupAllowedForUser,
     getUserAccessContext,
     getGroupPeerIds,
@@ -354,6 +394,7 @@ module.exports = {
     getDeviceScopeForUser,
     filterDevicesByScope,
     userCanAccessDevice,
+    authorizeUserDeviceAccess,
     resolveOperatorUsernamesForDevice,
     resolveOperatorEmailsForDevice,
     resolveFolderNameForDevice,

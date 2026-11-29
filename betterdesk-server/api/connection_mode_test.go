@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
@@ -391,6 +393,89 @@ func TestConnectionModeViewerForbidden(t *testing.T) {
 	srv.requirePermission(auth.PermDeviceConnectionMode, srv.handleSetConnectionMode)(rec, req)
 	if rec.Code != http.StatusForbidden {
 		t.Fatalf("viewer status %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestPlaintextHeartbeatDoesNotPromoteDeviceType(t *testing.T) {
+	srv, deviceID, _, _, _, _ := newConnectionModeFixture(t)
+	plainReq := httptest.NewRequest(http.MethodPost, "/api/heartbeat", bytes.NewReader([]byte(
+		`{"id":"`+deviceID+`","product_sku":"betterdesk-desktop","conn_mode":"normal","capabilities":["connection-mode.remote-control"]}`,
+	)))
+	plainReq.RemoteAddr = "198.51.100.33:9"
+	plainRec := httptest.NewRecorder()
+	srv.handleClientHeartbeat(plainRec, plainReq)
+	if plainRec.Code != http.StatusOK {
+		t.Fatalf("plaintext heartbeat status %d %s", plainRec.Code, plainRec.Body.String())
+	}
+	peer, err := srv.db.GetPeer(deviceID)
+	if err != nil || peer == nil {
+		t.Fatalf("GetPeer: %v %#v", err, peer)
+	}
+	if strings.EqualFold(peer.DeviceType, "betterdesk") || strings.EqualFold(peer.DeviceType, "betterdesk-desktop") {
+		t.Fatalf("plaintext product_sku promoted device_type to %q", peer.DeviceType)
+	}
+	snap, err := srv.db.GetTelemetrySnapshot(deviceID, "identity")
+	if err != nil || snap == nil {
+		t.Fatalf("claimed identity snapshot missing: %v", err)
+	}
+	verified, err := srv.db.GetTelemetrySnapshot(deviceID, db.VerifiedIdentityKind)
+	if err != nil {
+		t.Fatalf("verified snapshot lookup: %v", err)
+	}
+	if verified != nil {
+		t.Fatalf("plaintext heartbeat wrote identity_verified: %#v", verified)
+	}
+}
+
+func TestVerifiedEnvelopePromotesAndEmptySKUDemotes(t *testing.T) {
+	srv, deviceID, deviceUUID, devicePriv, responsePub, _ := newConnectionModeFixture(t)
+	postHeartbeat(t, srv, deviceID, deviceUUID, sealClientHeartbeat(t, srv, deviceID, devicePriv, 1, desktopIdentity(deviceID, deviceUUID, "normal"), responsePub))
+	peer, err := srv.db.GetPeer(deviceID)
+	if err != nil || peer == nil || !isBetterDeskDeviceType(peer.DeviceType) {
+		t.Fatalf("verified heartbeat did not promote device_type: %#v err=%v", peer, err)
+	}
+
+	// Sealed heartbeat without BetterDesk SKU (or spoofed non-allowlisted) demotes.
+	emptySKU := map[string]any{
+		"id": deviceID, "uuid": deviceUUID, "product_sku": "", "conn_mode": "normal",
+	}
+	postHeartbeat(t, srv, deviceID, deviceUUID, sealClientHeartbeat(t, srv, deviceID, devicePriv, 2, emptySKU, responsePub))
+	peer, err = srv.db.GetPeer(deviceID)
+	if err != nil || peer == nil {
+		t.Fatalf("GetPeer after empty SKU: %v %#v", err, peer)
+	}
+	if isBetterDeskDeviceType(peer.DeviceType) {
+		t.Fatalf("empty verified SKU left BetterDesk label %q", peer.DeviceType)
+	}
+}
+
+func TestStaleVerifiedIdentityIsNotFresh(t *testing.T) {
+	stale := time.Now().UTC().Add(-3 * time.Minute).Format(time.RFC3339)
+	if verifiedIdentitySnapshotFresh(&db.TelemetrySnapshot{ReceivedAt: stale, CollectedAt: stale}) {
+		t.Fatal("3-minute-old verified identity should be stale")
+	}
+	fresh := time.Now().UTC().Format(time.RFC3339)
+	if !verifiedIdentitySnapshotFresh(&db.TelemetrySnapshot{ReceivedAt: fresh, CollectedAt: fresh}) {
+		t.Fatal("fresh verified identity should be fresh")
+	}
+	if verifiedIdentitySnapshotFresh(nil) {
+		t.Fatal("nil snapshot must not be fresh")
+	}
+}
+
+func TestReconcilePlaintextDemotesWithoutVerifiedSnapshot(t *testing.T) {
+	srv, deviceID, _, _, _, _ := newConnectionModeFixture(t)
+	if err := srv.db.UpdatePeerFields(deviceID, map[string]string{"device_type": "betterdesk"}); err != nil {
+		t.Fatalf("seed betterdesk label: %v", err)
+	}
+	// No identity_verified snapshot → plaintext reconcile must demote (RustDesk Pro case).
+	srv.reconcilePlaintextDeviceType(deviceID)
+	peer, err := srv.db.GetPeer(deviceID)
+	if err != nil || peer == nil {
+		t.Fatalf("GetPeer: %v %#v", err, peer)
+	}
+	if isBetterDeskDeviceType(peer.DeviceType) {
+		t.Fatalf("reconcile left BetterDesk label %q without verified snapshot", peer.DeviceType)
 	}
 }
 

@@ -8,7 +8,23 @@ const { createTestApp } = require('./helpers');
 jest.mock('../services/betterdeskApi', () => ({
     getPeerTelemetry: jest.fn().mockResolvedValue({ success: false }),
     getConnectionMode: jest.fn().mockResolvedValue({ success: true, data: { controllable: false } }),
-    setConnectionMode: jest.fn()
+    getPeerAvailability: jest.fn().mockResolvedValue({
+        success: true,
+        data: { enabled: true, events: [] }
+    }),
+    getPeerConnectionSessions: jest.fn().mockResolvedValue({
+        success: true,
+        data: { sessions: [] }
+    }),
+    setConnectionMode: jest.fn(),
+    getPanelLegacyAddressBook: jest.fn().mockResolvedValue({
+        success: true,
+        data: { data: '{}' }
+    }),
+    updatePanelLegacyAddressBookAlias: jest.fn().mockResolvedValue({
+        success: true,
+        data: { address_book_alias: '' }
+    })
 }));
 
 // Mock dependencies
@@ -21,6 +37,8 @@ jest.mock('../services/database', () => ({
     getPeerSysinfo: jest.fn().mockResolvedValue(null),
     getLatestPeerMetric: jest.fn().mockResolvedValue(null),
     getPeerMetrics: jest.fn().mockResolvedValue([]),
+    getAddressBook: jest.fn().mockResolvedValue({ data: '{}' }),
+    saveAddressBook: jest.fn().mockResolvedValue(undefined),
     getDeviceGroupsForPeer: jest.fn().mockResolvedValue([]),
     getDeviceGroupAccessForUser: jest.fn().mockResolvedValue([]),
     getUserGroupsForUser: jest.fn().mockResolvedValue([]),
@@ -101,6 +119,30 @@ describe('Devices Routes', () => {
                     sortOrder: 'desc'
                 })
             );
+        });
+
+        it('should expose only the logged-in user address book aliases', async () => {
+            serverBackend.getAllDevices.mockResolvedValue([
+                { id: '123456789', hostname: 'PC-1' },
+                { id: '987654321', hostname: 'PC-2' }
+            ]);
+            betterdeskApi.getPanelLegacyAddressBook.mockResolvedValue({
+                success: true,
+                data: {
+                    data: JSON.stringify({
+                        peers: [{ id: '123456789', alias: 'Office PC' }]
+                    })
+                }
+            });
+
+            const res = await request(app).get('/api/devices');
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.devices).toEqual(expect.arrayContaining([
+                expect.objectContaining({ id: '123456789', address_book_alias: 'Office PC' }),
+                expect.objectContaining({ id: '987654321', address_book_alias: '' })
+            ]));
+            expect(betterdeskApi.getPanelLegacyAddressBook).toHaveBeenCalled();
         });
 
         it('should sanitize sort parameters', async () => {
@@ -224,6 +266,109 @@ describe('Devices Routes', () => {
                 os_full: 'Windows 10',
                 version: '10.0'
             }));
+        });
+
+        it('should include the current user address book alias', async () => {
+            serverBackend.getDeviceById.mockResolvedValue({
+                id: '123456789',
+                hostname: 'PC-1'
+            });
+            betterdeskApi.getPanelLegacyAddressBook.mockResolvedValue({
+                success: true,
+                data: {
+                    data: JSON.stringify({ peers: [{ id: '123456789', alias: 'Office PC' }] })
+                }
+            });
+
+            const res = await request(app).get('/api/devices/123456789');
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.address_book_alias).toBe('Office PC');
+        });
+    });
+
+    describe('GET device metrics history', () => {
+        it('checks soft-deleted devices before returning availability history', async () => {
+            serverBackend.getDeviceById
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce({ id: '123456789', soft_deleted: true });
+
+            const res = await request(app)
+                .get('/api/devices/123456789/availability?day=2026-11-28&tz_offset=-60');
+
+            expect(res.status).toBe(200);
+            expect(serverBackend.getDeviceById).toHaveBeenNthCalledWith(
+                2,
+                '123456789',
+                { includeDeleted: true }
+            );
+            expect(betterdeskApi.getPeerAvailability).toHaveBeenCalledWith('123456789', {
+                day: '2026-11-28',
+                tzOffset: '-60'
+            });
+        });
+
+        it('checks soft-deleted devices before returning connection sessions', async () => {
+            serverBackend.getDeviceById
+                .mockResolvedValueOnce(null)
+                .mockResolvedValueOnce({ id: '123456789', soft_deleted: true });
+
+            const res = await request(app)
+                .get('/api/devices/123456789/connection-sessions?limit=50');
+
+            expect(res.status).toBe(200);
+            expect(serverBackend.getDeviceById).toHaveBeenNthCalledWith(
+                2,
+                '123456789',
+                { includeDeleted: true }
+            );
+            expect(betterdeskApi.getPeerConnectionSessions).toHaveBeenCalledWith(
+                '123456789',
+                { limit: 50 }
+            );
+        });
+    });
+
+    describe('PATCH /api/devices/:id/address-book-alias', () => {
+        it('updates one alias in the legacy address book without changing other fields', async () => {
+            serverBackend.getDeviceById.mockResolvedValue({ id: '123456789', hostname: 'PC-1' });
+            betterdeskApi.updatePanelLegacyAddressBookAlias.mockResolvedValue({
+                success: true,
+                data: { address_book_alias: 'New name' }
+            });
+
+            const res = await request(app)
+                .patch('/api/devices/123456789/address-book-alias')
+                .send({ alias: 'New name' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.data.address_book_alias).toBe('New name');
+            expect(betterdeskApi.updatePanelLegacyAddressBookAlias)
+                .toHaveBeenCalledWith('123456789', 'New name', expect.any(Object));
+            expect(db.saveAddressBook).not.toHaveBeenCalled();
+        });
+
+        it('creates a legacy address book peer when assigning a new alias', async () => {
+            serverBackend.getDeviceById.mockResolvedValue({ id: 'NEW123', hostname: 'PC-1' });
+
+            const res = await request(app)
+                .patch('/api/devices/NEW123/address-book-alias')
+                .send({ alias: 'New device' });
+
+            expect(res.status).toBe(200);
+            expect(betterdeskApi.updatePanelLegacyAddressBookAlias)
+                .toHaveBeenCalledWith('NEW123', 'New device', expect.any(Object));
+        });
+
+        it('rejects aliases longer than the client-compatible limit', async () => {
+            serverBackend.getDeviceById.mockResolvedValue({ id: '123456789', hostname: 'PC-1' });
+
+            const res = await request(app)
+                .patch('/api/devices/123456789/address-book-alias')
+                .send({ alias: 'x'.repeat(129) });
+
+            expect(res.status).toBe(400);
+            expect(db.saveAddressBook).not.toHaveBeenCalled();
         });
     });
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 #===============================================================================
 #
-#   BetterDesk Console Manager v3.5.262
+#   BetterDesk Console Manager v3.5.298
 #   All-in-One Interactive Tool for Docker
 #
 #   Features:
@@ -28,7 +28,7 @@
 set -e
 
 # Version
-VERSION="3.5.262"
+VERSION="3.5.298"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # Default paths (can be overridden by environment variables)
@@ -54,6 +54,12 @@ STORE_ADMIN_CREDENTIALS="${STORE_ADMIN_CREDENTIALS:-false}"
 # RELAY_SERVERS env var always overrides this with a fixed value.
 RELAY_MODE="${RELAY_MODE:-auto}"
 RELAY_SERVERS="${RELAY_SERVERS:-}"
+
+# Optional HTTPS edge (Traefik + Let's Encrypt). Empty = plain HTTP console.
+# Persistent values live in $DATA_DIR/https.env so a rebuild keeps the edge.
+TRAEFIK_DOMAIN="${TRAEFIK_DOMAIN:-}"
+TRAEFIK_ACME_EMAIL="${TRAEFIK_ACME_EMAIL:-}"
+TRAEFIK_ACME_CA_SERVER="${TRAEFIK_ACME_CA_SERVER:-}"
 
 # Common data directory paths to search
 COMMON_DATA_PATHS=(
@@ -930,6 +936,7 @@ preserve_compose_database_config() {
 
 create_compose_file_single() {
         print_step "Creating docker-compose.yml (single container)..."
+        load_https_edge_config
 
         local admin_password signal_rate_limit server_ip
         admin_password="${DOCKER_ADMIN_PASSWORD:-}"
@@ -1001,16 +1008,105 @@ services:
         restart: unless-stopped
         networks:
             - betterdesk
+EOF
+
+        append_traefik_labels
+
+        cat >> "$COMPOSE_FILE" << EOF
 
 networks:
     betterdesk:
         driver: bridge
-
-volumes:
-    console_data:
 EOF
 
+        append_traefik_service
+        append_traefik_volume
+
         print_success "docker-compose.yml created (single container)"
+}
+
+# ------------------------------------------------------------------------------
+# Optional HTTPS edge (Traefik + Let's Encrypt)
+#
+# Enabled by TRAEFIK_DOMAIN + TRAEFIK_ACME_EMAIL (menu: Configure SSL/TLS →
+# Let's Encrypt). The console keeps serving plain HTTP on the internal Docker
+# network; Traefik terminates TLS with an automatically renewed certificate.
+# ------------------------------------------------------------------------------
+https_edge_enabled() {
+    [ -n "${TRAEFIK_DOMAIN:-}" ] && [ -n "${TRAEFIK_ACME_EMAIL:-}" ]
+}
+
+# Reload the persisted HTTPS edge settings (written by configure_traefik_letsencrypt)
+# so rebuilding the compose file does not silently drop the certificate setup.
+load_https_edge_config() {
+    https_edge_enabled && return 0
+    local f="${DATA_DIR}/https.env"
+    [ -f "$f" ] || return 0
+    local key value
+    while IFS='=' read -r key value; do
+        case "$key" in
+            ''|\#*) continue ;;
+            TRAEFIK_DOMAIN) TRAEFIK_DOMAIN="$value" ;;
+            TRAEFIK_ACME_EMAIL) TRAEFIK_ACME_EMAIL="$value" ;;
+            TRAEFIK_ACME_CA_SERVER) TRAEFIK_ACME_CA_SERVER="$value" ;;
+        esac
+    done < "$f"
+}
+
+# Emit `labels:` for a console service. Called while the heredoc for that
+# service is still open, so 8-space indentation keeps it inside the service.
+append_traefik_labels() {
+    https_edge_enabled || return 0
+    cat >> "$COMPOSE_FILE" << EOF
+        labels:
+            - "traefik.enable=true"
+            - "traefik.http.routers.bd-console.rule=Host(\`$TRAEFIK_DOMAIN\`)"
+            - "traefik.http.routers.bd-console.entrypoints=web"
+            - "traefik.http.routers.bd-console-secure.rule=Host(\`$TRAEFIK_DOMAIN\`)"
+            - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+            - "traefik.http.routers.bd-console-secure.tls=true"
+            - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+            - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
+            - "traefik.docker.network=betterdesk"
+EOF
+}
+
+append_traefik_service() {
+    https_edge_enabled || return 0
+    cat >> "$COMPOSE_FILE" << EOF
+
+    traefik:
+        container_name: betterdesk-traefik
+        image: traefik:v3.1
+        restart: unless-stopped
+        ports:
+            - "${TRAEFIK_HTTP_PORT:-80}:80"
+            - "${TRAEFIK_HTTPS_PORT:-443}:443"
+        command:
+            - --entrypoints.web.address=:80
+            - --entrypoints.websecure.address=:443
+            - --providers.docker=true
+            - --providers.docker.exposedbydefault=false
+            - --providers.docker.network=betterdesk
+            - --certificatesresolvers.letsencrypt.acme.email=$TRAEFIK_ACME_EMAIL
+            - --certificatesresolvers.letsencrypt.acme.storage=/acme/acme.json
+            - --certificatesresolvers.letsencrypt.acme.httpchallenge=true
+            - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+            - --certificatesresolvers.letsencrypt.acme.caserver=${TRAEFIK_ACME_CA_SERVER:-https://acme-v02.api.letsencrypt.org/directory}
+            - --log.level=INFO
+        volumes:
+            - /var/run/docker.sock:/var/run/docker.sock:ro
+            - traefik_acme:/acme
+        security_opt:
+            - no-new-privileges:true
+        networks:
+            - betterdesk
+EOF
+}
+
+append_traefik_volume() {
+    https_edge_enabled || return 0
+    printf '    traefik_acme:\n' >> "$COMPOSE_FILE"
 }
 
 create_compose_file() {
@@ -1020,6 +1116,7 @@ create_compose_file() {
         fi
 
         print_step "Creating docker-compose.yml..."
+        load_https_edge_config
 
         # Start composing docker-compose.yml
         cat > "$COMPOSE_FILE" << EOF
@@ -1226,6 +1323,11 @@ EOF
         restart: unless-stopped
         networks:
             - betterdesk
+EOF
+
+        append_traefik_labels
+
+        cat >> "$COMPOSE_FILE" << EOF
 
 networks:
     betterdesk:
@@ -1247,6 +1349,9 @@ volumes:
     console_data:
 EOF
         fi
+
+        append_traefik_service
+        append_traefik_volume
 
         print_success "docker-compose.yml created"
 }
@@ -3449,9 +3554,79 @@ EOSQL
 # SSL/TLS Configuration
 #===============================================================================
 
+configure_traefik_letsencrypt() {
+    echo ""
+    print_step "Let's Encrypt via Traefik"
+    echo ""
+    print_info "A small Traefik container in front of the console obtains and renews"
+    print_info "the certificate automatically (HTTP-01 challenge)."
+    echo ""
+    print_warning "The DNS name must already point at this host and ports 80/443"
+    print_warning "must be reachable from the Internet."
+    echo ""
+
+    local domain email staging
+    read -r -p "Public host name (e.g. desk.example.com): " domain
+    domain="${domain//[[:space:]]/}"
+    if [ -z "$domain" ]; then
+        print_error "A host name is required"
+        press_enter
+        return
+    fi
+    if [[ "$domain" == *"://"* || "$domain" == */* || "$domain" == *:* ]]; then
+        print_error "Enter a bare host name without scheme, path or port"
+        press_enter
+        return
+    fi
+
+    read -r -p "Let's Encrypt account e-mail: " email
+    email="${email//[[:space:]]/}"
+    if [ -z "$email" ]; then
+        print_error "An e-mail address is required for Let's Encrypt"
+        press_enter
+        return
+    fi
+
+    read -r -p "Use the Let's Encrypt staging CA first? [y/N]: " staging
+    TRAEFIK_DOMAIN="$domain"
+    TRAEFIK_ACME_EMAIL="$email"
+    if [[ "$staging" =~ ^[Yy]$ ]]; then
+        TRAEFIK_ACME_CA_SERVER="https://acme-staging-v02.api.letsencrypt.org/directory"
+        print_info "Using the staging CA — the browser will show an untrusted certificate"
+        print_info "until you run this again without staging"
+    else
+        TRAEFIK_ACME_CA_SERVER="https://acme-v02.api.letsencrypt.org/directory"
+    fi
+
+    # Remember the choice so an update/recreate keeps the HTTPS edge.
+    mkdir -p "$DATA_DIR"
+    local env_file="$DATA_DIR/https.env"
+    cat > "$env_file" <<EOF
+# Written by betterdesk-docker.sh — consumed when docker-compose.yml is rebuilt
+TRAEFIK_DOMAIN=$TRAEFIK_DOMAIN
+TRAEFIK_ACME_EMAIL=$TRAEFIK_ACME_EMAIL
+TRAEFIK_ACME_CA_SERVER=$TRAEFIK_ACME_CA_SERVER
+EOF
+    chmod 0600 "$env_file" 2>/dev/null || true
+
+    print_step "Rebuilding docker-compose.yml with the HTTPS edge..."
+    create_compose_file
+
+    print_step "Applying the new configuration..."
+    if $COMPOSE_CMD -f "$COMPOSE_FILE" up -d; then
+        print_success "Traefik started — the certificate is requested on first request"
+        echo ""
+        print_info "Panel:   https://${TRAEFIK_DOMAIN}"
+        print_info "Staging certificate? Re-run this option without staging afterwards."
+        print_info "Logs:    $COMPOSE_CMD -f $COMPOSE_FILE logs -f traefik"
+    else
+        print_error "docker compose up failed — inspect the output above"
+    fi
+    press_enter
+}
+
 do_configure_ssl() {
-    detect_installation
-    
+    detect_installation    
     if [ "$INSTALL_STATUS" = "none" ]; then
         print_error "BetterDesk Docker is not installed!"
         print_info "Use 'Fresh Installation' first (option 1)"
@@ -3477,11 +3652,7 @@ do_configure_ssl() {
     case "$ssl_choice" in
         0) return ;;
         1)
-            print_warning "Let's Encrypt for Docker requires additional setup."
-            print_info "Recommended: Use a reverse proxy (nginx/traefik) with Let's Encrypt."
-            print_info "See: https://github.com/UNITRONIX/BetterDesk/wiki/TLS-SSL"
-            press_enter
-            return
+            configure_traefik_letsencrypt
             ;;
         2)
             # Custom certificate

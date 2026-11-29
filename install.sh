@@ -18,11 +18,14 @@
 #   --docker | --native          Installation mode (default: docker)
 #   --split                      Legacy two-container layout (server + console images)
 #   --install-dir PATH             Install directory (default: /opt/betterdesk)
-#   --version TAG                  Docker image tag / release baseline (default: 3.5.262)
+#   --version TAG                  Docker image tag / release baseline (default: 3.5.298)
 #   --branch BRANCH                Git branch for native install (default: this installer channel)
 #   --relay-mode auto|local|public Relay auto-detection strategy
 #   --relay-servers IP[:port]      Fixed relay address (overrides --relay-mode)
 #   --admin-password PASS          Set admin password (Docker: ADMIN_PASSWORD env)
+#   --domain HOST                  Run the console behind Traefik with a Let's Encrypt certificate
+#   --acme-email EMAIL             Let's Encrypt account address (required with --domain)
+#   --acme-staging                 Use the Let's Encrypt staging CA (certificate tests)
 #   --skip-docker-install          Do not install Docker when missing
 #   --skip-firewall                Skip UFW/firewalld/iptables configuration
 #   --rescue                       Safe repair: permissions, restart, health checks
@@ -48,7 +51,7 @@ BETTERDESK_REPO="${BETTERDESK_REPO:-UNITRONIX/BetterDesk}"
 # --branch / BETTERDESK_BRANCH. Flip to "main" when releasing this file on main.
 BETTERDESK_INSTALLER_CHANNEL="dev"
 BETTERDESK_BRANCH="${BETTERDESK_BRANCH:-$BETTERDESK_INSTALLER_CHANNEL}"
-BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.5.262}"
+BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.5.298}"
 BETTERDESK_RAW_BASE="${BETTERDESK_RAW_BASE:-https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BETTERDESK_BRANCH}}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/betterdesk}"
 INSTALL_MODE="docker"
@@ -56,6 +59,10 @@ DOCKER_LAYOUT="single"
 RELAY_MODE="${RELAY_MODE:-auto}"
 RELAY_SERVERS="${RELAY_SERVERS:-}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-}"
+# Optional HTTPS edge: Traefik + Let's Encrypt for a public hostname.
+BETTERDESK_DOMAIN="${BETTERDESK_DOMAIN:-}"
+BETTERDESK_ACME_EMAIL="${BETTERDESK_ACME_EMAIL:-}"
+BETTERDESK_ACME_CA_SERVER="${BETTERDESK_ACME_CA_SERVER:-}"
 SKIP_DOCKER_INSTALL=false
 SKIP_FIREWALL=false
 DO_UNINSTALL=false
@@ -90,7 +97,7 @@ warn() { echo -e "${C_YELLOW}!${C_RESET} $*" >&2; }
 die()  { echo -e "${C_RED}✗${C_RESET} $*" >&2; exit 1; }
 
 usage() {
-    sed -n '4,33p' "$0" | sed 's/^# \?//'
+    sed -n '5,38p' "$0" | sed 's/^# \?//'
     exit 0
 }
 
@@ -107,6 +114,9 @@ while [ $# -gt 0 ]; do
         --relay-mode) RELAY_MODE="$2"; shift 2 ;;
         --relay-servers) RELAY_SERVERS="$2"; shift 2 ;;
         --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
+        --domain) BETTERDESK_DOMAIN="$2"; shift 2 ;;
+        --acme-email) BETTERDESK_ACME_EMAIL="$2"; shift 2 ;;
+        --acme-staging) BETTERDESK_ACME_CA_SERVER="https://acme-staging-v02.api.letsencrypt.org/directory"; shift ;;
         --skip-docker-install) SKIP_DOCKER_INSTALL=true; shift ;;
         --skip-firewall) SKIP_FIREWALL=true; shift ;;
         --rescue) DO_RESCUE=true; RESCUE_ACTION="rescue"; shift ;;
@@ -295,6 +305,10 @@ configure_firewall() {
     if [ "$DOCKER_LAYOUT" = "split" ]; then
         docker_ports="$DOCKER_PORTS_SPLIT"
     fi
+    # Traefik (--domain) needs 80/443 from the Internet for the ACME challenge.
+    if [ -n "$BETTERDESK_DOMAIN" ]; then
+        docker_ports="$docker_ports ${BETTERDESK_HTTP_PORT:-80} ${BETTERDESK_HTTPS_PORT:-443}"
+    fi
 
     log "Configuring firewall (if active)..."
 
@@ -395,7 +409,12 @@ print_docker_summary() {
     echo -e "${C_CYAN}║${C_RESET}  ${C_BOLD}BetterDesk Docker installation complete${C_RESET}                     ${C_CYAN}║${C_RESET}"
     echo -e "${C_CYAN}╠══════════════════════════════════════════════════════════════╣${C_RESET}"
     echo -e "${C_CYAN}║${C_RESET}  Layout:       ${C_WHITE}${DOCKER_LAYOUT} container(s)${C_RESET}"
-    echo -e "${C_CYAN}║${C_RESET}  Web panel:    ${C_WHITE}http://${host_ip}:5000${C_RESET}"
+    if [ -n "$BETTERDESK_DOMAIN" ]; then
+        echo -e "${C_CYAN}║${C_RESET}  Web panel:    ${C_WHITE}https://${BETTERDESK_DOMAIN}${C_RESET}"
+        echo -e "${C_CYAN}║${C_RESET}  Certificate:  ${C_WHITE}Let's Encrypt (auto-renew via Traefik)${C_RESET}"
+    else
+        echo -e "${C_CYAN}║${C_RESET}  Web panel:    ${C_WHITE}http://${host_ip}:5000${C_RESET}"
+    fi
     echo -e "${C_CYAN}║${C_RESET}  API health:   ${C_WHITE}http://${host_ip}:${api_port}/api/health${C_RESET}"
     echo -e "${C_CYAN}║${C_RESET}  Relay:        ${C_WHITE}${relay}${C_RESET}"
     echo -e "${C_CYAN}║${C_RESET}  Install dir:  ${C_WHITE}${INSTALL_DIR}/docker${C_RESET}"
@@ -440,6 +459,16 @@ install_docker_mode() {
 
     log "BetterDesk Docker installer v${VERSION} (${layout_label}, images: ${BETTERDESK_VERSION})"
 
+    local https_profile=()
+    if [ -n "$BETTERDESK_DOMAIN" ]; then
+        [ -n "$BETTERDESK_ACME_EMAIL" ] || die "--domain requires --acme-email (Let's Encrypt account address)"
+        case "$BETTERDESK_DOMAIN" in
+            *://*|*/*|*:*) die "--domain takes a bare host name, e.g. desk.example.com" ;;
+        esac
+        https_profile=(--profile https)
+        log "HTTPS edge enabled for ${BETTERDESK_DOMAIN}"
+    fi
+
     if ! check_docker; then
         if [ "$SKIP_DOCKER_INSTALL" = true ]; then
             die "Docker is not available. Install Docker or remove --skip-docker-install"
@@ -473,6 +502,15 @@ AGENT_BUILD_WORKER=${AGENT_BUILD_WORKER:-on}
 AGENT_BUILD_POLL_MS=${AGENT_BUILD_POLL_MS:-5000}
 AGENT_BUILD_COOLDOWN_MS=${AGENT_BUILD_COOLDOWN_MS:-1000}
 EOF
+    if [ -n "$BETTERDESK_DOMAIN" ]; then
+        cat >> "$env_file" <<EOF
+# Reverse-proxy (Traefik + Let's Encrypt) — docker compose --profile https
+TRUST_PROXY=1
+BETTERDESK_DOMAIN=${BETTERDESK_DOMAIN}
+BETTERDESK_ACME_EMAIL=${BETTERDESK_ACME_EMAIL}
+BETTERDESK_ACME_CA_SERVER=${BETTERDESK_ACME_CA_SERVER}
+EOF
+    fi
     if [ -n "$ADMIN_PASSWORD" ]; then
         printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" >> "$env_file"
     fi
@@ -482,7 +520,7 @@ EOF
     (cd "$compose_dir" && "${COMPOSE_CMD[@]}" --env-file .env pull)
 
     log "Starting containers..."
-    (cd "$compose_dir" && "${COMPOSE_CMD[@]}" --env-file .env up -d)
+    (cd "$compose_dir" && "${COMPOSE_CMD[@]}" --env-file .env "${https_profile[@]}" up -d)
 
     configure_firewall
 

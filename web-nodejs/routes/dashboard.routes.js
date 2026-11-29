@@ -168,6 +168,7 @@ router.get('/api/dashboard/client-config', requireAuth, async (req, res) => {
                 client_server_host: endpoints.host,
                 endpoint_sources: endpoints.sources,
                 env_override_active: endpoints.env_override_active,
+                public_endpoints_configured: Boolean(endpoints.env_override_active),
                 phone_unreachable_host: clientConfigHost.isPhoneUnreachableHost(endpoints.host),
                 qr
             }
@@ -230,40 +231,64 @@ router.post('/api/sync-status', requireAuth, async (req, res) => {
 
 /**
  * GET /api/dashboard/activity - Recent activity feed for dashboard
- * Returns last 10 events from audit log (connections, logins, bans)
+ * Returns last 10 events from audit log, enriched with actor + device names.
  */
 router.get('/api/dashboard/activity', requireAuth, async (req, res) => {
+    const {
+        buildActivityEvent,
+        collectDeviceIds,
+        deviceDisplayName
+    } = require('../lib/activityFeedFormat');
+
+    async function resolveDeviceNames(events) {
+        const ids = collectDeviceIds(events);
+        if (!ids.length) return events;
+        const nameById = new Map();
+        await Promise.all(ids.map(async (id) => {
+            try {
+                const device = await serverBackend.getDeviceById(id);
+                const name = deviceDisplayName(device, id);
+                if (name) nameById.set(id, name);
+            } catch {
+                /* non-critical — keep id as fallback */
+            }
+        }));
+        return events.map((ev) => {
+            if (!ev.device_id) return ev;
+            const name = nameById.get(ev.device_id);
+            if (name) ev.device_name = name;
+            return ev;
+        });
+    }
+
     try {
-        const events = [];
-        
-        // Try Go server audit endpoint
+        let events = [];
+
+        // Prefer panel console audit_log — includes operator username and rich details.
         try {
-            const betterdeskApi = require('../services/betterdeskApi');
-            const audit = await betterdeskApi.getAuditEvents(10);
-            const entries = audit?.data?.entries || audit?.entries || (Array.isArray(audit?.data) ? audit.data : []);
-            for (const entry of entries.slice(0, 10)) {
-                events.push({
-                    action: entry.action || 'info',
-                    action_label: entry.action || 'Event',
-                    device_id: entry.peer_id || entry.details?.peer_id || '',
-                    details: entry.details?.message || '',
-                    timestamp: entry.timestamp || entry.created_at
-                });
+            const logs = await db.getAuditLogs(10, 0);
+            for (const row of (logs || [])) {
+                events.push(buildActivityEvent(row));
             }
         } catch {}
-        
-        // Fallback: panel console audit_log (Settings → Audit)
+
+        // Fallback: Go server audit endpoint
         if (events.length === 0) {
             try {
-                const logs = await db.getAuditLogs(10, 0);
-                for (const row of (logs || [])) {
-                    events.push({
-                        action: row.action || 'info',
-                        action_label: row.action || 'Event',
-                        device_id: '',
-                        details: row.details || row.ip_address || '',
-                        timestamp: row.created_at || row.timestamp
-                    });
+                const betterdeskApi = require('../services/betterdeskApi');
+                const audit = await betterdeskApi.getAuditEvents(10);
+                const entries = audit?.data?.entries || audit?.entries || (Array.isArray(audit?.data) ? audit.data : []);
+                for (const entry of entries.slice(0, 10)) {
+                    events.push(buildActivityEvent({
+                        action: entry.action || 'info',
+                        action_label: entry.action || 'Event',
+                        username: entry.username || entry.user || entry.actor || '',
+                        device_id: entry.peer_id || entry.details?.peer_id || '',
+                        details: typeof entry.details === 'string'
+                            ? entry.details
+                            : (entry.details?.message || ''),
+                        timestamp: entry.timestamp || entry.created_at
+                    }));
                 }
             } catch {}
         }
@@ -273,17 +298,18 @@ router.get('/api/dashboard/activity', requireAuth, async (req, res) => {
             try {
                 const conns = await db.getRecentConnections(10);
                 for (const c of (conns || [])) {
-                    events.push({
+                    events.push(buildActivityEvent({
                         action: 'conn_start',
                         action_label: 'Connection',
                         device_id: c.peer_id || c.host_id || '',
                         details: '',
                         timestamp: c.created_at || c.timestamp
-                    });
+                    }));
                 }
             } catch {}
         }
-        
+
+        events = await resolveDeviceNames(events);
         res.json({ success: true, events });
     } catch (err) {
         console.error('Dashboard activity error:', err);

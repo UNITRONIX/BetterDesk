@@ -8,16 +8,27 @@ web console. It is additive to the RustDesk-compatible `/api/heartbeat` and
 
 ## Device modes
 
-`product_sku` is authoritative for product behavior:
+`product_sku` inside a **verified** `betterdesk_envelope` is authoritative for
+product labeling (`peers.device_type`) and hybrid connection-mode eligibility:
 
-- `betterdesk-desktop`: managed desktop agent. The UI may show all capabilities
-  that the operating system and policy permit.
-- `betterdesk-support`: Support Agent. It is incoming-only and must not be
-  promoted to a managed agent by a server strategy.
+- `betterdesk-desktop`: managed desktop client (hybrid: `normal` ↔ `incoming-only`)
+- `betterdesk-support`: Support Agent (permanent incoming-only)
 
-`conn_mode` is `normal` or `incoming-only`. The server must enforce both the
-SKU and the operator permission; client-reported capabilities are never an
-authorization decision by themselves.
+`conn_mode` is `normal` or `incoming-only`. Client-reported capabilities are
+never an authorization decision by themselves.
+
+### Verified vs claimed identity
+
+| Source | Trust | Effect on `peers.device_type` / panel badge |
+|--------|-------|---------------------------------------------|
+| Sealed `betterdesk_envelope` with allowlisted SKU | **Verified** (`identity_verified`) | Promote to `betterdesk` / `betterdesk-support` |
+| Sealed envelope with empty / unknown SKU | Verified absence | Demote to `rustdesk` |
+| Plaintext heartbeat / sysinfo `product_sku` | **Claimed only** | Never promote. If a BetterDesk label is stale (>2 minutes without a fresh verified envelope), demote to `rustdesk` |
+| Enrollment without proof | Untrusted | Defaults to `rustdesk`; self-reported `betterdesk*` is not stored as durable type |
+
+Stock RustDesk (including Pro mode) cannot build a BetterDesk envelope, so it
+cannot keep a BetterDesk badge in the panel. The server re-checks presentation
+on **every** heartbeat.
 
 ## Collection status
 
@@ -56,13 +67,13 @@ The existing heartbeat remains small and frequent. New clients may include:
 Legacy `cpu`, `memory`, and `disk` fields remain accepted and are mapped to the
 same metric sample. Samples are idempotent by `(device_id, sample_id)`.
 
-Recommended defaults:
+Recommended defaults (BetterDesk Desktop):
 
-- heartbeat/status: existing client interval;
-- resource sample: 60 seconds, configurable by server policy;
-- hardware inventory: once per 24 hours, plus an authenticated refresh command;
-- services/processes/events: cached snapshots, normally no more often than every
-  5 minutes;
+- heartbeat/status: ~15 seconds;
+- resource sample (`telemetry.metrics`): every heartbeat;
+- hardware inventory: attached every heartbeat from a cache refreshed about
+  every 5 minutes (plus on-demand refresh commands);
+- services/processes/events: on-demand commands only;
 - activity: opt-in, aggregated application/window metadata only, no URLs,
   document contents, keystrokes, screenshots, or clipboard data.
 
@@ -107,15 +118,17 @@ between `normal` and `incoming-only`:
 The panel exposes the same action as `POST /api/devices/{id}/connection-mode`.
 The server stores the requested mode per device and delivers
 `connection_mode_command` only inside a sealed `betterdesk_envelope` on
-heartbeat. Plaintext heartbeats, `strategy`, and `config_options` never carry
-the command. Retries keep the same `command_id` and revision. A command that
-expires is not replaced by an automatic return to `normal`.
+heartbeat. HTTP and HTTPS are both supported; the sealed envelope (not TLS) is
+the trust boundary for mode commands. Plaintext heartbeats, `strategy`, and
+`config_options` never carry the command. Retries keep the same `command_id`
+and revision. A command that expires is not replaced by an automatic return to
+`normal`.
 
-Control requires a signed identity of `product_sku=betterdesk-desktop` and
-capability `connection-mode.remote-control`. `betterdesk-support` stays
-incoming-only. A desktop client that reports `incoming-only` remains a desktop
-client; only a missing SKU plus `incoming-only` is still treated as a legacy
-Support Agent.
+Control requires a **verified** signed identity of `product_sku=betterdesk-desktop`
+and capability `connection-mode.remote-control`. Official BetterDesk Desktop
+builds enable remote mode control by default; permanent Support Agent builds
+do not. `betterdesk-support` stays incoming-only. A desktop client switched to
+`incoming-only` remains `betterdesk-desktop` (hybrid policy), not Support.
 
 The next signed heartbeat may report `effective_conn_mode`, `policy_revision`,
 `policy_status`, `last_command_id`, and `policy_error`.
@@ -137,8 +150,8 @@ The server rejects invalid signatures, stale sequences, mismatched device IDs,
 and payloads above the endpoint limit. BetterDesk heartbeats and command
 responses use the same envelope when the signed key is available. Private
 keys never leave their owner. Ordinary RustDesk heartbeats remain
-plaintext-compatible and are classified as `RustDesk` when no BetterDesk
-identity fields are present.
+plaintext-compatible. Plaintext `product_sku` claims are stored as claimed
+identity only and never promote the device to BetterDesk.
 
 After the first authenticated device heartbeat, BetterDesk JSON API requests
 may use `X-BetterDesk-Envelope: 1` and `X-BetterDesk-Device`. The server

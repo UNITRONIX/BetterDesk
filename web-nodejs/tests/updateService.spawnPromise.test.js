@@ -53,6 +53,23 @@ describe('updateService spawnPromise / Go env / install status (#464)', () => {
         expect(env.GOTOOLCHAIN).toBe('auto');
     });
 
+    it('does not treat a version-only Go probe as build-ready (#535)', () => {
+        const updateService = loadUpdateService({ dataDir });
+        const info = {
+            available: true,
+            meetsMinimum: true,
+            binPath: path.join(dataDir, 'go-toolchain', 'go', 'bin', 'go'),
+        };
+
+        expect(updateService.isGoToolchainReady(info, () => false)).toBe(false);
+        expect(updateService.isGoToolchainReady(info, () => true)).toBe(true);
+        expect(updateService.isGoToolchainReady({
+            available: true,
+            meetsMinimum: true,
+            binPath: null,
+        }, () => true)).toBe(false);
+    });
+
     it('spawnPromise rejects with timedOut after opts.timeout', async () => {
         const updateService = loadUpdateService({ dataDir });
         const node = process.execPath;

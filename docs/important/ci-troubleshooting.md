@@ -67,9 +67,21 @@ Moderate+ production vulnerabilities fail CI. Fix with dependency bumps or docum
 
 Dependabot PRs skip SARIF upload (GitHub permission limitation). Analysis still runs; push to `dev`/`main` uploads results. This is intentional in [`.github/workflows/codeql.yml`](../../.github/workflows/codeql.yml).
 
-### Version Bump (dev) — `failed to push some refs`
+### Version Bump (dev) — `GH006: Protected branch update failed`
 
-Concurrent pushes to `dev`. Workflow retries with `git pull --rebase`. If it persists, wait for the other push to finish and re-run the failed job.
+`dev` is **not** meant to use the same branch protection as `main`. Direct pushes
+(including the bot bump) should work. If Actions fails with GH006 / “Changes must
+be made through a pull request”, remove pull-request / required-check rules from
+**`dev` only** (leave `main` fully protected).
+
+[`version-bump-dev.yml`](../../.github/workflows/version-bump-dev.yml) pushes
+`chore: bump version … [version-bump]` straight to `dev`, then dispatches
+`docker-publish` for `:dev`.
+
+### Version Bump (dev) — `failed to push some refs` (rebase loop)
+
+Concurrent pushes to `dev`. Workflow retries with `git pull --rebase`. If it
+persists, wait for the other push to finish and re-run the failed job.
 
 ### Release server — Go version mismatch
 

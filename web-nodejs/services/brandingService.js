@@ -886,7 +886,7 @@ function generateSemanticAliasCss(branding) {
         `    color-scheme: ${normalizeThemeMode(branding.themeMode) === 'light' ? 'light' : 'dark'};`,
         '    /* UX 3.5 chrome aliases — solid surfaces (no glass/blur in this shell) */',
         '    --ux35-bg: var(--bg-primary);',
-        '    --ux35-sidebar-bg: var(--bg-secondary);',
+        '    --ux35-sidebar-bg: #05070a;',
         '    --ux35-card-bg: var(--bg-secondary);',
         '    --ux35-border: var(--border-primary);',
         '    --ux35-border-light: var(--border-secondary);',
@@ -898,11 +898,11 @@ function generateSemanticAliasCss(branding) {
         '    --ux35-active-bg: var(--accent-blue-muted);',
         '    --ux35-glass-blur: 0px;',
         '    --ux35-glass-saturate: 1;',
-        '    /* UX 3.5 topbar chrome — theme-invariant (always dark) */',
-        '    --ux35-topbar-bg: #161b22;',
+        '    /* UX 3.5 topbar chrome — near-black in dark mode */',
+        '    --ux35-topbar-bg: #05070a;',
         '    --ux35-topbar-fg: #e6edf3;',
         '    --ux35-topbar-fg-muted: #8b949e;',
-        '    --ux35-topbar-border: #30363d;'
+        '    --ux35-topbar-border: #1c2128;'
     ];
     return `:root {\n${lines.join('\n')}\n}\n`;
 }
@@ -1160,16 +1160,21 @@ function generateBackgroundCss(branding) {
         rdclientOverlay = clampNumber(branding.rdclientBgOverlay, 0, 95);
     }
     if (rdclientBg) {
-        out += `body.rd-desk-body::before {\n` +
+        const rdclientBgRule =
+               `    background: ${rdclientBg};\n    ${rdclientType === 'image' ? sizeRule(branding.rdclientBgSize || branding.bgSize) : ''}\n`;
+        out += `body.rd-desk-body::before,\nbody.rdclient-login-page::before {\n` +
                `    content: '';\n    position: fixed;\n    inset: 0;\n    z-index: 0;\n    pointer-events: none;\n` +
-               `    background: ${rdclientBg};\n    ${rdclientType === 'image' ? sizeRule(branding.rdclientBgSize || branding.bgSize) : ''}\n}\n`;
+               rdclientBgRule +
+               `}\n`;
         if (rdclientOverlay) {
-            out += `body.rd-desk-body::after {\n` +
+            out += `body.rd-desk-body::after,\nbody.rdclient-login-page::after {\n` +
                    `    content: '';\n    position: fixed;\n    inset: 0;\n    z-index: 0;\n` +
                    `    background: rgba(0, 0, 0, ${(rdclientOverlay / 100).toFixed(2)});\n    pointer-events: none;\n}\n`;
         }
-        out += `body.rd-desk-body { background-color: transparent; position: relative; isolation: isolate; }\n`;
-        out += `body.rd-desk-body .rd-desk-app { position: relative; z-index: 1; }\n`;
+        out += `body.rd-desk-body,\nbody.rdclient-login-page { background-color: transparent; position: relative; isolation: isolate; }\n`;
+        out += `body.rd-desk-body .rd-desk-app,\nbody.rdclient-login-page .rdclient-login-shell { position: relative; z-index: 1; }\n`;
+        /* Hide the page's fallback gradient when branding wallpaper is active */
+        out += `body.rdclient-login-page .rdclient-login-wallpaper { background: transparent !important; }\n`;
     }
 
     return out;

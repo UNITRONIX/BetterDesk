@@ -1,6 +1,18 @@
-BetterDesk MeshCentral compatibility assets (AGPL-3.0)
+BetterDesk MeshCentral compatibility assets
 
-- bettercore.js — BetterCore (consent, WebRTC, KVM/terminal/files, PowerShell)
-- betterviewer.js — BetterViewer browser MNG_KVM client (panel static)
+- bettercore.js — BetterCore (AGPL-3.0)
+  Consent, WebRTC, KVM/terminal/files, PowerShell, runcommands.
+  SPDX-License-Identifier: AGPL-3.0-only
+  Copyright (c) BetterDesk contributors
 
-See the repository root LICENSE (AGPL-3.0).
+- modules_meshcore/win-terminal.js — Windows terminal MeshAgent module
+  Vendored from MeshCentral agents/modules_meshcore (Apache-2.0).
+  Copyright 2018-2022 Intel Corporation
+  Licensed under the Apache License, Version 2.0:
+  http://www.apache.org/licenses/LICENSE-2.0
+  Used via MeshCentral-compatible addModule("win-terminal", …) preamble
+  when BetterCore is pushed to stock MeshAgent.
+
+- betterviewer.js — BetterViewer browser MNG_KVM client (panel static, AGPL-3.0)
+
+See the repository root LICENSE (AGPL-3.0) for BetterDesk-authored code.

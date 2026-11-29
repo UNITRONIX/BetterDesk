@@ -49,6 +49,7 @@ const {
 const {
     assessServerBinaryDeployCapability,
     deployServerBinaryAtomic,
+    filesHaveSameSHA256,
     resolveDeployScriptPath,
 } = require('../lib/linuxServerBinaryDeploy');
 const { resolveLastUpdateResultForDisplay } = require('../lib/updateResultStore');
@@ -154,12 +155,22 @@ function setUpdateChannel(channelId) {
     };
 }
 
-// Optional GitHub personal-access token  (60 req/h without, 5 000 with)
-const GITHUB_TOKEN = process.env.UPDATE_GITHUB_TOKEN || process.env.GITHUB_TOKEN || '';
+// Optional GitHub personal-access token  (60 req/h without, 5 000 with).
+// BETTERDESK_GITHUB_TOKEN is the same PAT used by Generator / client import.
+function resolveGithubToken() {
+    return String(
+        process.env.UPDATE_GITHUB_TOKEN
+        || process.env.BETTERDESK_GITHUB_TOKEN
+        || process.env.GITHUB_TOKEN
+        || ''
+    ).trim();
+}
 
 /** @type {Map<string, { expires: number, data: unknown }>} */
 const GH_GET_CACHE = new Map();
 const GH_GET_CACHE_TTL_MS = Number(process.env.UPDATE_GITHUB_CACHE_MS) || 120_000;
+const GH_GET_TIMEOUT_MS = Number(process.env.UPDATE_GITHUB_TIMEOUT_MS) || 20_000;
+const GH_GET_RETRIES = Math.max(0, Number(process.env.UPDATE_GITHUB_RETRIES) || 2);
 
 // ---------- component definitions ----------
 const COMPONENTS = {
@@ -324,9 +335,9 @@ function githubApiError(statusCode, body, headers = {}) {
     if (rateLimited) {
         const resetRaw = headers['x-ratelimit-reset'];
         const resetAt = resetRaw ? new Date(Number(resetRaw) * 1000).toISOString() : null;
-        const hint = GITHUB_TOKEN
+        const hint = resolveGithubToken()
             ? 'GitHub API rate limit exceeded for the configured token.'
-            : 'GitHub API rate limit exceeded for unauthenticated requests (60/hour). Set UPDATE_GITHUB_TOKEN in the console .env — a read-only Personal Access Token raises the limit to 5,000/hour.';
+            : 'GitHub API rate limit exceeded for unauthenticated requests (60/hour). Set UPDATE_GITHUB_TOKEN or BETTERDESK_GITHUB_TOKEN in the console .env — a read-only Personal Access Token raises the limit to 5,000/hour.';
         const err = new Error(resetAt ? `${hint} Resets at ${resetAt}.` : hint);
         err.code = 'GITHUB_RATE_LIMIT';
         err.statusCode = statusCode;
@@ -377,10 +388,18 @@ function ghGetCacheKey(urlPath) {
     return url.pathname + url.search;
 }
 
+function isRetryableGithubNetworkError(err) {
+    const msg = String(err && err.message ? err.message : err || '');
+    return msg === 'GitHub API timeout'
+        || /ETIMEDOUT|ECONNRESET|EAI_AGAIN|ENETUNREACH|socket hang up|ECONNREFUSED/i.test(msg);
+}
+
 /**
  * HTTPS GET → parsed JSON. Follows a small, same-host redirect chain.
+ * Retries transient network/timeouts (panel update checks used to fail hard
+ * on a single slow GitHub response).
  */
-function ghGet(urlPath, { bypassCache = false, redirectCount = 0 } = {}) {
+function ghGet(urlPath, { bypassCache = false, redirectCount = 0, attempt = 0 } = {}) {
     const url = parseAllowedGithubUrl(urlPath, GITHUB_API_HOST);
     const cacheKey = ghGetCacheKey(urlPath);
     if (!bypassCache && GH_GET_CACHE_TTL_MS > 0) {
@@ -392,9 +411,18 @@ function ghGet(urlPath, { bypassCache = false, redirectCount = 0 } = {}) {
 
     return new Promise((resolve, reject) => {
         const headers = { 'User-Agent': USER_AGENT, 'Accept': 'application/vnd.github+json' };
-        if (GITHUB_TOKEN) headers['Authorization'] = `Bearer ${GITHUB_TOKEN}`;
+        const token = resolveGithubToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
 
-        const req = https.get({ hostname: url.hostname, path: url.pathname + url.search, headers }, (res) => {
+        const req = https.get({
+            hostname: url.hostname,
+            servername: url.hostname,
+            path: url.pathname + url.search,
+            headers,
+            // Prefer IPv4 — broken IPv6 paths hang until the socket timeout.
+            family: 4,
+            timeout: GH_GET_TIMEOUT_MS,
+        }, (res) => {
             if (isGithubRedirectStatus(res.statusCode)) {
                 res.resume();
                 if (!res.headers.location || redirectCount >= MAX_GITHUB_REDIRECTS) {
@@ -408,7 +436,7 @@ function ghGet(urlPath, { bypassCache = false, redirectCount = 0 } = {}) {
                 }
                 return ghGet(redirectUrl.toString(), {
                     bypassCache,
-                    redirectCount: redirectCount + 1
+                    redirectCount: redirectCount + 1,
                 }).then(resolve, reject);
             }
             const chunks = [];
@@ -430,7 +458,20 @@ function ghGet(urlPath, { bypassCache = false, redirectCount = 0 } = {}) {
             });
         });
         req.on('error', reject);
-        req.setTimeout(15000, () => { req.destroy(); reject(new Error('GitHub API timeout')); });
+        req.setTimeout(GH_GET_TIMEOUT_MS, () => {
+            req.destroy();
+            reject(new Error('GitHub API timeout'));
+        });
+    }).catch((err) => {
+        if (!isRetryableGithubNetworkError(err) || attempt >= GH_GET_RETRIES) {
+            throw err;
+        }
+        const delayMs = Math.min(400 * (attempt + 1), 2000);
+        return new Promise((r) => setTimeout(r, delayMs)).then(() => ghGet(urlPath, {
+            bypassCache: true,
+            redirectCount,
+            attempt: attempt + 1,
+        }));
     });
 }
 
@@ -449,7 +490,8 @@ function ghDownloadFileOnce(owner, repo, ref, filePath) {
     const url = `https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(ref)}/${filePath}`;
     return new Promise((resolve, reject) => {
         const headers = { 'User-Agent': USER_AGENT };
-        if (GITHUB_TOKEN) headers['Authorization'] = `Bearer ${GITHUB_TOKEN}`;
+        const token = resolveGithubToken();
+        if (token) headers.Authorization = `Bearer ${token}`;
 
         const follow = (target, redirectCount = 0) => {
             let parsedTarget;
@@ -711,12 +753,29 @@ function clearServerBinaryStale() {
     try { if (fs.existsSync(SERVER_STALE_FILE)) fs.unlinkSync(SERVER_STALE_FILE); } catch (_e) { /* ok */ }
 }
 
+/**
+ * A root operator may finish the validated deploy helper outside the panel.
+ * Reconcile the warning when the compiled source binary and the service target
+ * are byte-identical; never clear it merely because the source tree changed.
+ */
+function reconcileServerBinaryStale() {
+    const sourceName = IS_WINDOWS ? 'betterdesk-server.exe' : 'betterdesk-server';
+    const source = path.join(resolveServerSourceRootForUpdate(), sourceName);
+    const target = detectServerBinaryPath();
+    if (!target || !filesHaveSameSHA256(source, target)) return false;
+    clearServerBinaryStale();
+    return true;
+}
+
 function getServerBinaryStatus() {
     if (isImageBasedDockerDeployment()) {
         return { stale: false, dockerMode: true };
     }
     try {
         if (fs.existsSync(SERVER_STALE_FILE)) {
+            if (reconcileServerBinaryStale()) {
+                return { stale: false };
+            }
             const data = JSON.parse(fs.readFileSync(SERVER_STALE_FILE, 'utf8'));
             return {
                 stale: true,
@@ -1472,6 +1531,12 @@ function detectServerBinaryPath() {
     return null;
 }
 
+function formatServerBinaryDeployWarning(targetDir) {
+    return `Server binary directory is protected from panel writes: ${targetDir}`
+        + ' — this is expected for a root-owned server binary; build can continue, '
+        + 'but deployment requires the documented Go server deploy helper as root';
+}
+
 /**
  * Ensure full Go server source code is present locally.
  *
@@ -1639,7 +1704,7 @@ async function repairMissingConsoleFiles(remoteSHA, changedConsoleFiles = []) {
  *
  * @returns {Promise<{ success: boolean, binaryPath: string|null, error?: string, duration?: number }>}
  */
-async function buildGoServer(preferredGoBinPath = null) {
+async function buildGoServer(preferredGoBinPath = null, opts = {}) {
     const serverDir = resolveServerSourceRootForUpdate();
     if (!fs.existsSync(path.join(serverDir, 'go.mod'))) {
         return { success: false, binaryPath: null, error: 'go.mod not found — server source incomplete' };
@@ -1656,6 +1721,13 @@ async function buildGoServer(preferredGoBinPath = null) {
             success: false,
             binaryPath: null,
             error: `Go ${GO_MIN_VERSION}+ is required. Found ${goCheck.version || 'unknown Go version'}.`
+        };
+    }
+    if (!opts.healthChecked && !isGoToolchainReady(goCheck)) {
+        return {
+            success: false,
+            binaryPath: null,
+            error: 'Go toolchain stdlib verification failed; reinstall the bundled Go toolchain and retry.'
         };
     }
 
@@ -1784,6 +1856,25 @@ function goStdlibHealthy(binPath) {
         return false;
     } finally {
         try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch (_) { /* ok */ }
+    }
+}
+
+/**
+ * A successful `go version` is not enough to build the server. Incomplete
+ * archives can still contain the Go executable while missing stdlib packages
+ * such as errors, sync, or internal/reflectlite (#535).
+ *
+ * Keep this as a small injectable predicate so the update paths and tests use
+ * the same build-readiness rule.
+ */
+function isGoToolchainReady(goInfo, healthCheck = goStdlibHealthy) {
+    if (!goInfo?.available || !goInfo.meetsMinimum || !goInfo.binPath) {
+        return false;
+    }
+    try {
+        return healthCheck(goInfo.binPath) === true;
+    } catch (_) {
+        return false;
     }
 }
 
@@ -2084,7 +2175,10 @@ function deployServerBinary(builtBinaryPath, targetPath) {
     }
 
     const capability = assessServerBinaryDeployCapability(targetPath, { consoleRoot: ROOT_DIR });
-    if (capability.ready && capability.method === 'privileged') {
+    if (!capability.ready) {
+        return deployServerBinaryPrivileged(builtBinaryPath, targetPath);
+    }
+    if (capability.method === 'privileged') {
         return deployServerBinaryPrivileged(builtBinaryPath, targetPath);
     }
 
@@ -2692,7 +2786,7 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
         // The panel always builds the exact downloaded source locally. The
         // legacy strategy option is intentionally ignored.
         let goInfo = checkGoAvailable();
-        let goAvailable = goInfo.available && goInfo.meetsMinimum;
+        let goAvailable = isGoToolchainReady(goInfo);
         let serverBinaryPath = null;
         let buildUsed = null;
         let preferredGoBinPath = null;
@@ -2771,7 +2865,7 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             });
         } else {
             // ---- Strategy: Compile from source ----
-            const buildResult = await buildGoServer(preferredGoBinPath);
+            const buildResult = await buildGoServer(preferredGoBinPath, { healthChecked: goAvailable });
             results.serverBuild = {
                 success: buildResult.success,
                 duration: buildResult.duration || 0,
@@ -3326,7 +3420,7 @@ async function rebuildServerBinary(opts = {}) {
     // 2. Ensure a Go toolchain capable of building the server.
     let preferredGoBinPath = null;
     const goInfo = checkGoAvailable();
-    if (!goInfo.available || !goInfo.meetsMinimum) {
+    if (!isGoToolchainReady(goInfo)) {
         const tc = await installGoToolchain();
         result.steps.toolchain = { success: tc.success, version: tc.version || null, error: tc.error || null };
         if (!tc.success) {
@@ -3340,7 +3434,7 @@ async function rebuildServerBinary(opts = {}) {
     }
 
     // 3. Build with the updated dependencies.
-    const build = await buildGoServer(preferredGoBinPath);
+    const build = await buildGoServer(preferredGoBinPath, { healthChecked: true });
     result.steps.build = {
         success: build.success,
         duration: build.duration || 0,
@@ -3490,10 +3584,9 @@ async function runUpdatePreflight(opts = {}) {
     if (binaryPath) {
         const capability = assessServerBinaryDeployCapability(binaryPath, { consoleRoot: ROOT_DIR });
         if (!capability.ready) {
-            warnings.push(
-                `Server binary directory is not writable: ${capability.targetDir || path.dirname(binaryPath)}`
-                + ' — run the documented Go server deploy helper as root; the panel will not sudo repository code'
-            );
+            warnings.push(formatServerBinaryDeployWarning(
+                capability.targetDir || path.dirname(binaryPath)
+            ));
         }
     } else {
         warnings.push('Go server binary path could not be detected — deploy step may require manual repair');
@@ -3503,8 +3596,8 @@ async function runUpdatePreflight(opts = {}) {
     // jest.spyOn(updateService, ...) actually take effect. A direct module-local
     // call bypassed the mock and made the result depend on the host's Go build.
     const goInfo = (module.exports.checkGoAvailable || checkGoAvailable)();
-    const hasCompatibleGo = !!(goInfo.available && goInfo.meetsMinimum);
-    // applyUpdate can bootstrap a vendored Go toolchain when system Go is missing or too old.
+    const hasCompatibleGo = (module.exports.isGoToolchainReady || isGoToolchainReady)(goInfo);
+    // applyUpdate can bootstrap or repair a vendored Go toolchain.
     const canBootstrapGoToolchain = true;
     const canBuildServer = hasCompatibleGo || canBootstrapGoToolchain;
 
@@ -3516,7 +3609,9 @@ async function runUpdatePreflight(opts = {}) {
             warnings.push(`${msg} — server compile may fail (auto-rebuild will retry)`);
         }
     } else if (serverUpdateRequired && !hasCompatibleGo) {
-        if (goInfo.available && goInfo.needsUpgrade) {
+        if (goInfo.available && goInfo.meetsMinimum && !hasCompatibleGo) {
+            warnings.push('The installed Go toolchain stdlib is incomplete; it will be reinstalled automatically during the update');
+        } else if (goInfo.available && goInfo.needsUpgrade) {
             warnings.push(
                 `System Go (${goInfo.version || 'unknown'}) is below ${GO_MIN_VERSION}; `
                 + 'a compatible toolchain will be installed automatically during the update'
@@ -3575,6 +3670,8 @@ module.exports = {
     getServerUpdateInfo,
     installGoToolchain,
     checkGoAvailable,
+    isGoToolchainReady,
+    formatServerBinaryDeployWarning,
     getServerBinaryStatus,
     rebuildServerBinary,
     mergeConsoleEnvAfterUpdate,
