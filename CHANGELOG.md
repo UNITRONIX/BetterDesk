@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.3] — 2026-11-29
+
 ### Fixed
 - **Panel update phantom `*.json.js` repair (#540).** A stale console-deploy
   graph used to append `.js` onto `require('…/theme-palettes.json')`, then
@@ -5877,3 +5884,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.0]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.298...v3.6.0
 [3.6.1]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.0...v3.6.1
 [3.6.2]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.1...v3.6.2
+[3.6.3]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.2...v3.6.3
