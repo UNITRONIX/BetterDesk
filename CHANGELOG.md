@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.5.296] — 2026-11-29
+
 Stable train vs last public **main** release (**3.5.262**). Operators on stable
 who update via Settings → Updates (or a fresh install of this tag) get everything
 below; Development-channel hosts already saw many of these as 3.5.263–3.5.295.
@@ -5803,3 +5810,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.5.293]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.292...v3.5.293
 [3.5.294]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.293...v3.5.294
 [3.5.295]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.294...v3.5.295
+[3.5.296]: https://github.com/UNITRONIX/BetterDesk/compare/v3.5.295...v3.5.296
