@@ -4035,7 +4035,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code} 中缺少的鍵必須手動翻譯。",
-    "no_fix_needed": "沒有需要補齊的缺失鍵。"
+    "no_fix_needed": "沒有需要補齊的缺失鍵。",
+    "upload": "上傳語言",
+    "upload_hint": "上傳社群 JSON 語言包",
+    "upload_success": "語言 {code} 上傳成功",
+    "upload_error": "上傳語言失敗",
+    "delete": "刪除",
+    "confirm_delete": "刪除自訂語言 {code}？",
+    "delete_success": "語言 {code} 已刪除",
+    "delete_error": "刪除語言失敗",
+    "badge_custom": "自訂",
+    "custom_survives_update": "社群語言包儲存在產品目錄之外，可在面板更新後保留。官方語言包含俄語和烏克蘭語；您也可以上傳其他社群語言包。"
   },
   "resource_control": {
     "title": "資源控制",

@@ -1,24 +1,30 @@
 (function () {
     'use strict';
 
-    const _ = window._ || (k => k);
+    const _ = window._ || ((k, fallback) => fallback || k);
 
     let languages = [];
     let refKeyCount = 0;
 
     async function init() {
+        const input = document.getElementById('lang-upload-input');
+        if (input && !input.dataset.bound) {
+            input.dataset.bound = '1';
+            input.addEventListener('change', onUploadSelected);
+        }
         await loadLanguages();
     }
 
     async function loadLanguages() {
         try {
-            const resp = await fetch('/api/panel/languages');
+            const resp = await fetch('/api/panel/languages', { credentials: 'same-origin' });
             const data = await resp.json();
             languages = data.languages || [];
             refKeyCount = data.refKeyCount || 0;
             render();
         } catch (err) {
             console.error('Failed to load languages:', err);
+            notifyError(_('languages.upload_error', 'Failed to load languages'));
         }
     }
 
@@ -34,6 +40,7 @@
         const total = languages.length;
         const complete = languages.filter(l => l.coverage === 100 && !l.needs_review).length;
         const reviewCount = languages.filter(l => l.needs_review).length;
+        const customCount = languages.filter(l => l.is_custom).length;
 
         container.innerHTML = `
             <div class="lang-stat-card stat-ref">
@@ -47,6 +54,10 @@
             <div class="lang-stat-card stat-review">
                 <div class="stat-value">${reviewCount}</div>
                 <div class="stat-label">${_('languages.needs_review')}</div>
+            </div>
+            <div class="lang-stat-card">
+                <div class="stat-value">${customCount}</div>
+                <div class="stat-label">${_('languages.badge_custom')}</div>
             </div>
             <div class="lang-stat-card">
                 <div class="stat-value">${refKeyCount}</div>
@@ -72,23 +83,38 @@
 
             const badges = [];
             if (lang.is_reference) badges.push(`<span class="lang-badge badge-reference">${_('languages.badge_reference')}</span>`);
+            if (lang.is_custom) badges.push(`<span class="lang-badge badge-custom">${_('languages.badge_custom')}</span>`);
             if (lang.needs_review) badges.push(`<span class="lang-badge badge-review">${_('languages.badge_review')}</span>`);
             if (lang.rtl) badges.push(`<span class="lang-badge badge-rtl">RTL</span>`);
-            if (lang.coverage === 100 && !lang.needs_review && !lang.is_reference) badges.push(`<span class="lang-badge badge-complete">${_('languages.badge_complete')}</span>`);
+            if (lang.coverage === 100 && !lang.needs_review && !lang.is_reference) {
+                badges.push(`<span class="lang-badge badge-complete">${_('languages.badge_complete')}</span>`);
+            }
 
             const keyStats = [];
             if (lang.missing_keys > 0) keyStats.push(`<span class="missing">${lang.missing_keys} ${_('languages.missing')}</span>`);
             if (lang.extra_keys > 0) keyStats.push(`<span class="extra">${lang.extra_keys} ${_('languages.extra')}</span>`);
 
+            const actions = [];
+            if (!lang.is_reference && lang.missing_keys > 0) {
+                actions.push(`<button type="button" data-bd-call="Languages.viewMissing" data-bd-args='["${escAttr(lang.code)}"]' title="${_('languages.view_missing')}">
+                    <span class="material-icons-round">search</span> ${_('languages.view_missing')}
+                </button>`);
+            }
+            if (lang.is_custom) {
+                actions.push(`<button type="button" class="lang-delete-btn" data-bd-call="Languages.deleteLanguage" data-bd-args='["${escAttr(lang.code)}"]' title="${_('languages.delete')}">
+                    <span class="material-icons-round">delete</span> ${_('languages.delete')}
+                </button>`);
+            }
+
             return `
-                <div class="lang-card ${lang.is_reference ? 'is-reference' : ''}" data-code="${lang.code}">
+                <div class="lang-card ${lang.is_reference ? 'is-reference' : ''} ${lang.is_custom ? 'is-custom' : ''}" data-code="${escAttr(lang.code)}">
                     <div class="lang-card-header">
                         <span class="lang-flag">${lang.flag || '🏳️'}</span>
                         <div class="lang-info">
                             <div class="lang-name">${escHtml(lang.name)}</div>
                             <div class="lang-native">${escHtml(lang.native)}</div>
                         </div>
-                        <span class="lang-code-badge">${lang.code}</span>
+                        <span class="lang-code-badge">${escHtml(lang.code)}</span>
                     </div>
                     ${badges.length ? `<div class="lang-badges">${badges.join('')}</div>` : ''}
                     <div class="lang-coverage">
@@ -101,21 +127,80 @@
                         </div>
                     </div>
                     ${keyStats.length ? `<div class="lang-key-stats">${keyStats.join('')}</div>` : ''}
-                    ${!lang.is_reference ? `
-                        <div class="lang-actions">
-                            ${lang.missing_keys > 0 ? `<button data-bd-call="Languages.viewMissing" data-bd-args='["${lang.code}"]' title="${_('languages.view_missing')}">
-                                <span class="material-icons-round">search</span> ${_('languages.view_missing')}
-                            </button>` : ''}
-                        </div>
-                    ` : ''}
+                    ${actions.length ? `<div class="lang-actions">${actions.join('')}</div>` : ''}
                 </div>
             `;
         }).join('');
     }
 
+    function triggerUpload() {
+        const input = document.getElementById('lang-upload-input');
+        if (input) input.click();
+    }
+
+    async function onUploadSelected(event) {
+        const input = event.target;
+        const file = input.files && input.files[0];
+        input.value = '';
+        if (!file) return;
+
+        if (!/\.json$/i.test(file.name)) {
+            notifyError(_('languages.upload_error', 'Only JSON files are allowed'));
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', file);
+
+        try {
+            const resp = await fetch('/api/panel/languages/upload', {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: { 'x-csrf-token': window.BetterDesk?.csrfToken || '' },
+                body: formData
+            });
+            const result = await resp.json().catch(() => ({}));
+            if (!resp.ok || result.success === false) {
+                throw new Error(result.error || _('languages.upload_error', 'Failed to upload language'));
+            }
+            const code = result.data?.code || '';
+            notifySuccess(
+                (_('languages.upload_success', 'Language {code} uploaded successfully')).replace('{code}', code)
+            );
+            await loadLanguages();
+        } catch (err) {
+            notifyError(err.message || _('languages.upload_error', 'Failed to upload language'));
+        }
+    }
+
+    async function deleteLanguage(code) {
+        const msg = (_('languages.confirm_delete', 'Delete custom language {code}?')).replace('{code}', code);
+        if (!window.confirm(msg)) return;
+
+        try {
+            const resp = await fetch(`/api/panel/languages/${encodeURIComponent(code)}`, {
+                method: 'DELETE',
+                credentials: 'same-origin',
+                headers: { 'x-csrf-token': window.BetterDesk?.csrfToken || '' }
+            });
+            const result = await resp.json().catch(() => ({}));
+            if (!resp.ok || result.success === false) {
+                throw new Error(result.error || _('languages.delete_error', 'Failed to delete language'));
+            }
+            notifySuccess(
+                (_('languages.delete_success', 'Language {code} deleted')).replace('{code}', code)
+            );
+            await loadLanguages();
+        } catch (err) {
+            notifyError(err.message || _('languages.delete_error', 'Failed to delete language'));
+        }
+    }
+
     async function viewMissing(code) {
         try {
-            const resp = await fetch(`/api/panel/languages/${encodeURIComponent(code)}/missing`);
+            const resp = await fetch(`/api/panel/languages/${encodeURIComponent(code)}/missing`, {
+                credentials: 'same-origin'
+            });
             const data = await resp.json();
 
             const overlay = document.getElementById('lang-detail-overlay');
@@ -159,13 +244,35 @@
 
     function escHtml(str) {
         const div = document.createElement('div');
-        div.textContent = str;
+        div.textContent = str == null ? '' : String(str);
         return div.innerHTML;
     }
 
-    // Public API
-    window.Languages = { init, viewMissing, closeDetail };
+    function escAttr(str) {
+        return String(str == null ? '' : str)
+            .replace(/&/g, '&amp;')
+            .replace(/"/g, '&quot;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+    }
 
-    // Self-initialize (inline <script> blocked by CSP nonce policy)
+    function notifySuccess(message) {
+        if (window.Notifications?.success) window.Notifications.success(message);
+        else console.log(message);
+    }
+
+    function notifyError(message) {
+        if (window.Notifications?.error) window.Notifications.error(message);
+        else console.error(message);
+    }
+
+    window.Languages = {
+        init,
+        viewMissing,
+        closeDetail,
+        triggerUpload,
+        deleteLanguage
+    };
+
     document.addEventListener('DOMContentLoaded', init);
 })();

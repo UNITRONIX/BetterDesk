@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code} içindeki eksik anahtarlar elle çevrilmelidir.",
-    "no_fix_needed": "Düzeltilecek eksik anahtar yok."
+    "no_fix_needed": "Düzeltilecek eksik anahtar yok.",
+    "upload": "Dil yükle",
+    "upload_hint": "Topluluk JSON dil paketini yükleyin",
+    "upload_success": "{code} dili başarıyla yüklendi",
+    "upload_error": "Dil yüklenemedi",
+    "delete": "Sil",
+    "confirm_delete": "Özel dil {code} silinsin mi?",
+    "delete_success": "{code} dili silindi",
+    "delete_error": "Dil silinemedi",
+    "badge_custom": "Özel",
+    "custom_survives_update": "Topluluk dil paketleri ürün ağacının dışında saklanır ve panel güncellemelerinden sonra kalır. Resmi yereller Rusça ve Ukraynacayı içerir; ek topluluk paketleri de yükleyebilirsiniz."
   },
   "resource_control": {
     "title": "Kaynak Kontrolü",

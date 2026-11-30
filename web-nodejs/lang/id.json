@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Kunci yang hilang di {code} harus diterjemahkan secara manual.",
-    "no_fix_needed": "Tidak ada kunci yang hilang untuk diperbaiki."
+    "no_fix_needed": "Tidak ada kunci yang hilang untuk diperbaiki.",
+    "upload": "Unggah bahasa",
+    "upload_hint": "Unggah paket bahasa JSON komunitas",
+    "upload_success": "Bahasa {code} berhasil diunggah",
+    "upload_error": "Gagal mengunggah bahasa",
+    "delete": "Hapus",
+    "confirm_delete": "Hapus bahasa kustom {code}?",
+    "delete_success": "Bahasa {code} dihapus",
+    "delete_error": "Gagal menghapus bahasa",
+    "badge_custom": "Kustom",
+    "custom_survives_update": "Paket bahasa komunitas disimpan di luar pohon produk dan bertahan setelah pembaruan panel. Locale resmi mencakup bahasa Rusia dan Ukraina; Anda juga dapat mengunggah paket komunitas tambahan."
   },
   "resource_control": {
     "title": "Kontrol Sumber Daya",

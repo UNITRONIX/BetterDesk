@@ -37,7 +37,7 @@ const PLATFORMS = [
 
 const SUPPORTED_LANGS = [
     'ar', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fr', 'hi', 'hu', 'id', 'it',
-    'ja', 'ko', 'nb', 'nl', 'pl', 'pt', 'ro', 'sv', 'th', 'tr', 'uk', 'vi',
+    'ja', 'ko', 'nb', 'nl', 'pl', 'pt', 'ro', 'ru', 'sv', 'th', 'tr', 'uk', 'vi',
     'zh', 'zh-TW',
 ];
 
@@ -61,6 +61,7 @@ const LOCALE_LABELS = {
     pl: 'Polski',
     pt: 'Português',
     ro: 'Română',
+    ru: 'Русский',
     sv: 'Svenska',
     th: 'ไทย',
     tr: 'Türkçe',

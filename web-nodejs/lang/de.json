@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Fehlende Schlüssel in {code} müssen manuell übersetzt werden.",
-    "no_fix_needed": "Keine fehlenden Schlüssel zu ergänzen."
+    "no_fix_needed": "Keine fehlenden Schlüssel zu ergänzen.",
+    "upload": "Sprache hochladen",
+    "upload_hint": "Community-JSON-Sprachpaket hochladen",
+    "upload_success": "Sprache {code} erfolgreich hochgeladen",
+    "upload_error": "Sprache konnte nicht hochgeladen werden",
+    "delete": "Löschen",
+    "confirm_delete": "Benutzerdefinierte Sprache {code} löschen?",
+    "delete_success": "Sprache {code} gelöscht",
+    "delete_error": "Sprache konnte nicht gelöscht werden",
+    "badge_custom": "Benutzerdefiniert",
+    "custom_survives_update": "Community-Sprachpakete werden außerhalb des Produktbaums gespeichert und überstehen Panel-Updates. Offizielle Locales umfassen Russisch und Ukrainisch; Sie können auch weitere Community-Pakete hochladen."
   },
   "resource_control": {
     "title": "Dashboard",

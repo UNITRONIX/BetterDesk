@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Manglende nøgler i {code} skal oversættes manuelt.",
-    "no_fix_needed": "Ingen manglende nøgler at rette."
+    "no_fix_needed": "Ingen manglende nøgler at rette.",
+    "upload": "Upload sprog",
+    "upload_hint": "Upload en community-JSON-sprogpakke",
+    "upload_success": "Sproget {code} blev uploadet",
+    "upload_error": "Kunne ikke uploade sproget",
+    "delete": "Slet",
+    "confirm_delete": "Slet det tilpassede sprog {code}?",
+    "delete_success": "Sproget {code} blev slettet",
+    "delete_error": "Kunne ikke slette sproget",
+    "badge_custom": "Tilpasset",
+    "custom_survives_update": "Community-sprogpakker gemmes uden for produkttræet og overlever panelopdateringer. Officielle locales inkluderer russisk og ukrainsk; du kan også uploade flere community-pakker."
   },
   "resource_control": {
     "title": "Ressourcekontrol",

@@ -198,19 +198,20 @@ UX 3.5 uses the standard panel login (username / password / optional TOTP). The 
 
 ## Internationalization (i18n)
 
-The console supports **26 languages** (including EN, PL, DE, FR, ES, JA, ZH, ZH-TW, and more). Languages are auto-discovered from `web-nodejs/lang/*.json`.
+The console ships **27 languages** (including EN, PL, DE, FR, ES, JA, ZH, ZH-TW, RU, UK, and more) from `web-nodejs/lang/*.json`. Operators can also upload additional community packs from **Languages**.
 
 | Language | Code | Status |
 |----------|------|--------|
 | English | `en` | Complete (source) |
+| Russian / Ukrainian | `ru`, `uk` | Shipped and kept — not withdrawn |
 | All others | `ar`, `cs`, `da`, `de`, `es`, … | Maintained — see repo for coverage |
+| Community uploads | any valid ISO code | Stored in `<dataDir>/custom-lang/` (survives panel updates) |
 
 ### Adding a Language
 
-1. Copy `web-nodejs/lang/en.json` to `web-nodejs/lang/{code}.json`
-2. Translate all values (keep keys as-is)
-3. Update the `meta` section with language info
-4. The language auto-appears in the selector (auto-discovery from `lang/` directory)
+**Official PR:** copy `web-nodejs/lang/en.json` → `web-nodejs/lang/{code}.json`, translate, update `meta`, open a PR.
+
+**On your server:** translate a JSON pack, then use **Languages → Upload language**. Custom overlays override shipped files for the same code and can be deleted from that page.
 
 See the [Contributing Translations](https://github.com/UNITRONIX/BetterDesk/blob/main/docs/development/CONTRIBUTING_TRANSLATIONS.md) guide for details.
 

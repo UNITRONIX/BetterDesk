@@ -4,22 +4,65 @@ const express = require('express');
 const router = express.Router();
 const path = require('path');
 const fs = require('fs');
+const multer = require('multer');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { uploadLimiter, fileAccessLimiter } = require('../middleware/rateLimiter');
+const {
+    manager,
+    isValidLangCode,
+    sanitizeTranslationTree,
+    listCustomLanguageCodes,
+    customLangFileExists
+} = require('../services/i18nService');
+const config = require('../config/config');
+const db = require('../services/database');
 
-const LANG_DIR = path.resolve(path.join(__dirname, '..', 'lang'));
+const LANG_DIR = path.resolve(config.langDir || path.join(__dirname, '..', 'lang'));
 const REFERENCE_FILES = ['en.json', 'pl.json'];
 
-function safeLangFilePath(code) {
-    const sanitized = String(code || '').replace(/[^a-z-]/gi, '');
-    if (!sanitized) {
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 1024 * 1024 },
+    fileFilter: (req, file, cb) => {
+        const mime = String(file.mimetype || '').toLowerCase();
+        const ext = path.extname(file.originalname || '').toLowerCase();
+        const okMime = mime === 'application/json'
+            || mime === 'application/octet-stream'
+            || mime === 'text/plain'
+            || mime === '';
+        if (okMime && ext === '.json') {
+            cb(null, true);
+        } else {
+            cb(new Error('Only JSON files allowed'), false);
+        }
+    }
+});
+
+function safeLangFilePath(code, rootDir = LANG_DIR) {
+    const sanitized = String(code || '').replace(/[^a-zA-Z0-9-]/g, '');
+    if (!sanitized || !isValidLangCode(sanitized)) {
         throw new Error('Invalid language code');
     }
-    const langPath = path.resolve(LANG_DIR, `${sanitized}.json`);
-    if (langPath !== LANG_DIR && !langPath.startsWith(LANG_DIR + path.sep)) {
+    const langPath = path.resolve(rootDir, `${sanitized}.json`);
+    if (langPath !== path.resolve(rootDir) && !langPath.startsWith(path.resolve(rootDir) + path.sep)) {
         throw new Error('Invalid language path');
     }
     return langPath;
+}
+
+function resolveUploadLanguageCode(translations, body, originalname) {
+    const meta = translations?._meta || translations?.meta || {};
+    const candidates = [
+        meta.lang,
+        meta.code,
+        body?.code,
+        typeof originalname === 'string' ? originalname.replace(/\.json$/i, '') : ''
+    ];
+    for (const raw of candidates) {
+        const code = String(raw || '').trim();
+        if (isValidLangCode(code)) return code;
+    }
+    return null;
 }
 
 /**
@@ -61,6 +104,46 @@ function loadReferenceKeys() {
     return { references, keySet };
 }
 
+function collectLanguageCodes() {
+    const codes = new Set();
+    if (fs.existsSync(LANG_DIR)) {
+        for (const file of fs.readdirSync(LANG_DIR)) {
+            if (!file.endsWith('.json')) continue;
+            const code = file.replace(/\.json$/i, '');
+            if (isValidLangCode(code)) codes.add(code);
+        }
+    }
+    for (const code of listCustomLanguageCodes()) {
+        codes.add(code);
+    }
+    // Prefer manager's loaded set so overlays without stray disk noise are included
+    for (const code of Object.keys(manager.getAvailable() || {})) {
+        if (isValidLangCode(code)) codes.add(code);
+    }
+    return [...codes].sort();
+}
+
+function readLanguageData(code) {
+    if (customLangFileExists(code)) {
+        const customDir = config.customLangDir;
+        const filePath = safeLangFilePath(code, customDir);
+        return {
+            data: JSON.parse(fs.readFileSync(filePath, 'utf8')),
+            is_custom: true,
+            filePath
+        };
+    }
+    const filePath = safeLangFilePath(code, LANG_DIR);
+    if (!fs.existsSync(filePath)) {
+        return null;
+    }
+    return {
+        data: JSON.parse(fs.readFileSync(filePath, 'utf8')),
+        is_custom: false,
+        filePath
+    };
+}
+
 // --- Page Route ---
 
 router.get('/languages', requireAuth, requirePermission('server.config'), (req, res) => {
@@ -85,19 +168,12 @@ router.get('/api/panel/languages', fileAccessLimiter, requireAuth, requirePermis
             return res.json({ languages: [], refKeyCount: 0 });
         }
 
-        const langFiles = fs.readdirSync(LANG_DIR)
-            .filter(f => f.endsWith('.json'))
-            .sort();
-
         const languages = [];
 
-        for (const file of langFiles) {
-            const code = file.replace('.json', '');
-            const filePath = path.join(LANG_DIR, file);
-
-            let data;
+        for (const code of collectLanguageCodes()) {
+            let loaded;
             try {
-                data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+                loaded = readLanguageData(code);
             } catch (e) {
                 languages.push({
                     code,
@@ -107,6 +183,7 @@ router.get('/api/panel/languages', fileAccessLimiter, requireAuth, requirePermis
                     rtl: false,
                     needs_review: true,
                     is_reference: code === 'en' || code === 'pl',
+                    is_custom: customLangFileExists(code),
                     total_keys: 0,
                     missing_keys: refKeySet.size,
                     extra_keys: 0,
@@ -117,6 +194,9 @@ router.get('/api/panel/languages', fileAccessLimiter, requireAuth, requirePermis
                 continue;
             }
 
+            if (!loaded) continue;
+
+            const { data, is_custom: isCustom } = loaded;
             const meta = data._meta || data.meta || {};
             const langKeys = flattenKeys(data);
             const langKeySet = new Set(langKeys.keys());
@@ -133,11 +213,12 @@ router.get('/api/panel/languages', fileAccessLimiter, requireAuth, requirePermis
             languages.push({
                 code,
                 name: meta.name || code,
-                native: meta.native_name || meta.name || code,
+                native: meta.native_name || meta.native || meta.name || code,
                 flag: meta.flag || '',
                 rtl: meta.rtl || false,
                 needs_review: meta.needs_review || false,
                 is_reference: code === 'en' || code === 'pl',
+                is_custom: isCustom,
                 total_keys: langKeySet.size,
                 missing_keys: code === 'en' || code === 'pl' ? 0 : missing.length,
                 extra_keys: extra.length,
@@ -158,14 +239,18 @@ router.get('/api/panel/languages', fileAccessLimiter, requireAuth, requirePermis
  */
 router.get('/api/panel/languages/:code/missing', fileAccessLimiter, requireAuth, requirePermission('server.config'), (req, res) => {
     try {
-        const langPath = safeLangFilePath(req.params.code);
+        const code = req.params.code;
+        if (!isValidLangCode(code)) {
+            return res.status(400).json({ error: 'Invalid language code' });
+        }
 
-        if (!fs.existsSync(langPath)) {
+        const loaded = readLanguageData(code);
+        if (!loaded) {
             return res.status(404).json({ error: 'Language not found' });
         }
 
         const { references, keySet: refKeySet } = loadReferenceKeys();
-        const langData = JSON.parse(fs.readFileSync(langPath, 'utf8'));
+        const langData = loaded.data;
 
         const langKeys = flattenKeys(langData);
         const langKeySet = new Set(langKeys.keys());
@@ -178,11 +263,98 @@ router.get('/api/panel/languages/:code/missing', fileAccessLimiter, requireAuth,
 
         const extra = [...langKeySet].filter(k => !refKeySet.has(k) && !k.startsWith('_meta') && !k.startsWith('meta.'));
 
-        res.json({ code, missing, extra, total: refKeySet.size });
+        res.json({ code, missing, extra, total: refKeySet.size, is_custom: loaded.is_custom });
     } catch (err) {
         res.status(500).json({ error: 'Failed to analyze language' });
     }
 });
+
+/**
+ * POST /api/panel/languages/upload — Upload community language JSON
+ */
+router.post(
+    '/api/panel/languages/upload',
+    uploadLimiter,
+    requireAuth,
+    requirePermission('server.config'),
+    upload.single('file'),
+    async (req, res) => {
+        try {
+            if (!req.file) {
+                return res.status(400).json({ success: false, error: 'No file uploaded' });
+            }
+
+            let translations;
+            try {
+                translations = sanitizeTranslationTree(JSON.parse(req.file.buffer.toString('utf8')));
+            } catch (_e) {
+                return res.status(400).json({ success: false, error: 'Invalid JSON file' });
+            }
+
+            if (!translations || typeof translations !== 'object' || Array.isArray(translations)) {
+                return res.status(400).json({ success: false, error: 'Invalid JSON file' });
+            }
+
+            const code = resolveUploadLanguageCode(translations, req.body, req.file.originalname);
+            if (!code) {
+                return res.status(400).json({ success: false, error: 'Invalid language code' });
+            }
+
+            const result = manager.saveLanguage(code, translations);
+            if (!result.success) {
+                return res.status(400).json({ success: false, error: result.error });
+            }
+
+            if (typeof db.logAction === 'function') {
+                await db.logAction(req.session.userId, 'language_uploaded', `Language ${code} uploaded`, req.ip);
+            }
+
+            res.json({
+                success: true,
+                data: {
+                    code,
+                    is_custom: true,
+                    meta: manager.getLanguageMeta(code)
+                }
+            });
+        } catch (err) {
+            console.error('Panel language upload error:', err);
+            res.status(500).json({ success: false, error: 'Failed to upload language' });
+        }
+    }
+);
+
+/**
+ * DELETE /api/panel/languages/:code — Delete community language overlay
+ */
+router.delete(
+    '/api/panel/languages/:code',
+    uploadLimiter,
+    requireAuth,
+    requirePermission('server.config'),
+    async (req, res) => {
+        try {
+            const code = req.params.code;
+            if (!isValidLangCode(code)) {
+                return res.status(400).json({ success: false, error: 'Invalid language code' });
+            }
+
+            const result = manager.deleteLanguage(code);
+            if (!result.success) {
+                return res.status(400).json({ success: false, error: result.error });
+            }
+
+            if (typeof db.logAction === 'function') {
+                await db.logAction(req.session.userId, 'language_deleted', `Language ${code} deleted`, req.ip);
+            }
+
+            res.json({ success: true });
+        } catch (err) {
+            console.error('Panel language delete error:', err);
+            res.status(500).json({ success: false, error: 'Failed to delete language' });
+        }
+    }
+);
 
 /**
  * POST /api/panel/languages/:code/fix — Disabled by strict i18n policy

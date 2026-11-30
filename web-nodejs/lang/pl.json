@@ -4035,7 +4035,17 @@
     "confirm_fix": "Automatyczne uzupełnianie języka {code} jest wyłączone.",
     "fixed_title": "Wymagane ręczne tłumaczenie",
     "fixed_msg": "Brakujące klucze w {code} muszą zostać przetłumaczone ręcznie.",
-    "no_fix_needed": "Brak brakujących kluczy do uzupełnienia."
+    "no_fix_needed": "Brak brakujących kluczy do uzupełnienia.",
+    "upload": "Wgraj język",
+    "upload_hint": "Wgraj community JSON z tłumaczeniem",
+    "upload_success": "Język {code} wgrany pomyślnie",
+    "upload_error": "Nie udało się wgrać języka",
+    "delete": "Usuń",
+    "confirm_delete": "Usunąć własny język {code}?",
+    "delete_success": "Język {code} usunięty",
+    "delete_error": "Nie udało się usunąć języka",
+    "badge_custom": "Własny",
+    "custom_survives_update": "Paczki językowe społeczności są przechowywane poza drzewem produktu i przetrwają aktualizacje panelu. Oficjalne locale obejmują rosyjski i ukraiński; możesz też wgrać dodatkowe paczki społeczności."
   },
   "resource_control": {
     "title": "Kontrola zasobów",

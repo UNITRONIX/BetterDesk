@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Các khóa còn thiếu trong {code} phải được dịch thủ công.",
-    "no_fix_needed": "Không thiếu phím nào để sửa."
+    "no_fix_needed": "Không thiếu phím nào để sửa.",
+    "upload": "Tải lên ngôn ngữ",
+    "upload_hint": "Tải lên gói ngôn ngữ JSON cộng đồng",
+    "upload_success": "Đã tải lên ngôn ngữ {code} thành công",
+    "upload_error": "Tải lên ngôn ngữ thất bại",
+    "delete": "Xóa",
+    "confirm_delete": "Xóa ngôn ngữ tùy chỉnh {code}?",
+    "delete_success": "Đã xóa ngôn ngữ {code}",
+    "delete_error": "Xóa ngôn ngữ thất bại",
+    "badge_custom": "Tùy chỉnh",
+    "custom_survives_update": "Gói ngôn ngữ cộng đồng được lưu ngoài cây sản phẩm và vẫn còn sau cập nhật panel. Locale chính thức gồm tiếng Nga và Ukraina; bạn cũng có thể tải thêm gói cộng đồng."
   },
   "resource_control": {
     "title": "Kiểm soát tài nguyên",
