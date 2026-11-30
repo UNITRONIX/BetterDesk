@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Ontbrekende sleutels in {code} moeten handmatig worden vertaald.",
-    "no_fix_needed": "Geen correctie nodig"
+    "no_fix_needed": "Geen correctie nodig",
+    "upload": "Taal uploaden",
+    "upload_hint": "Upload een community-JSON-taalpakket",
+    "upload_success": "Taal {code} succesvol geüpload",
+    "upload_error": "Uploaden van taal mislukt",
+    "delete": "Verwijderen",
+    "confirm_delete": "Aangepaste taal {code} verwijderen?",
+    "delete_success": "Taal {code} verwijderd",
+    "delete_error": "Verwijderen van taal mislukt",
+    "badge_custom": "Aangepast",
+    "custom_survives_update": "Community-taalpakketten worden buiten de productstructuur opgeslagen en overleven paneelupdates. Officiële locales omvatten Russisch en Oekraïens; u kunt ook extra communitypakketten uploaden."
   },
   "resource_control": {
     "title": "Resourcebeheer",

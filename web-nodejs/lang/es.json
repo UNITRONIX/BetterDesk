@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Las claves faltantes en {code} deben traducirse manualmente.",
-    "no_fix_needed": "No hay claves faltantes que completar."
+    "no_fix_needed": "No hay claves faltantes que completar.",
+    "upload": "Subir idioma",
+    "upload_hint": "Subir un paquete JSON de la comunidad",
+    "upload_success": "Idioma {code} subido correctamente",
+    "upload_error": "No se pudo subir el idioma",
+    "delete": "Eliminar",
+    "confirm_delete": "¿Eliminar el idioma personalizado {code}?",
+    "delete_success": "Idioma {code} eliminado",
+    "delete_error": "No se pudo eliminar el idioma",
+    "badge_custom": "Personalizado",
+    "custom_survives_update": "Los paquetes de idioma de la comunidad se guardan fuera del árbol del producto y sobreviven a las actualizaciones del panel. Las locales oficiales incluyen ruso y ucraniano; también puede subir otros paquetes."
   },
   "resource_control": {
     "title": "Panel",

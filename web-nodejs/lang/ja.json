@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code} の不足しているキーは手動で翻訳する必要があります。",
-    "no_fix_needed": "紛失したキーを修正する必要はありません。"
+    "no_fix_needed": "紛失したキーを修正する必要はありません。",
+    "upload": "言語をアップロード",
+    "upload_hint": "コミュニティの JSON 言語パックをアップロード",
+    "upload_success": "言語 {code} をアップロードしました",
+    "upload_error": "言語のアップロードに失敗しました",
+    "delete": "削除",
+    "confirm_delete": "カスタム言語 {code} を削除しますか？",
+    "delete_success": "言語 {code} を削除しました",
+    "delete_error": "言語の削除に失敗しました",
+    "badge_custom": "カスタム",
+    "custom_survives_update": "コミュニティ言語パックは製品ツリー外に保存され、パネル更新後も残ります。公式ロケールにはロシア語とウクライナ語が含まれます。追加のコミュニティパックもアップロードできます。"
   },
   "resource_control": {
     "title": "リソース制御",

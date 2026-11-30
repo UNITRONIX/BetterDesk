@@ -7,7 +7,17 @@
     body: `
     <div class="page-content" style="max-width: 1400px; margin: 0 auto;">
         <div class="lang-header">
-            <h2>${_('languages.title')}</h2>
+            <div>
+                <h2>${_('languages.title')}</h2>
+                <p class="lang-upload-hint">${_('languages.custom_survives_update')}</p>
+            </div>
+            <div class="lang-header-actions">
+                <input type="file" id="lang-upload-input" accept=".json,application/json" hidden>
+                <button type="button" class="lang-upload-btn" data-bd-call="Languages.triggerUpload">
+                    <span class="material-icons-round">upload_file</span>
+                    ${_('languages.upload')}
+                </button>
+            </div>
         </div>
 
         <div class="lang-stats-row" id="lang-stats"></div>

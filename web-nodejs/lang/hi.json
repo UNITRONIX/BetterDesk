@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code} में अनुपलब्ध कुंजियों का मैन्युअल रूप से अनुवाद किया जाना चाहिए।",
-    "no_fix_needed": "ठीक करने के लिए कोई गुम चाबियाँ नहीं।"
+    "no_fix_needed": "ठीक करने के लिए कोई गुम चाबियाँ नहीं।",
+    "upload": "भाषा अपलोड करें",
+    "upload_hint": "समुदाय JSON भाषा पैक अपलोड करें",
+    "upload_success": "भाषा {code} सफलतापूर्वक अपलोड हुई",
+    "upload_error": "भाषा अपलोड विफल",
+    "delete": "हटाएँ",
+    "confirm_delete": "कस्टम भाषा {code} हटाएँ?",
+    "delete_success": "भाषा {code} हटाई गई",
+    "delete_error": "भाषा हटाना विफल",
+    "badge_custom": "कस्टम",
+    "custom_survives_update": "समुदाय भाषा पैक उत्पाद ट्री के बाहर सहेजे जाते हैं और पैनल अपडेट के बाद भी बने रहते हैं। आधिकारिक लोकेल में रूसी और यूक्रेनी शामिल हैं; आप अतिरिक्त समुदाय पैक भी अपलोड कर सकते हैं।"
   },
   "resource_control": {
     "title": "संसाधन नियंत्रण",

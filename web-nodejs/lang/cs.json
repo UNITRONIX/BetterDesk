@@ -3949,7 +3949,17 @@
     "confirm_fix": "Přidat chybějící klíče do {code} s výchozími anglickými hodnotami?",
     "fixed_title": "Klíče opraveny",
     "fixed_msg": "Chybějící klíče v {code} je nutné přeložit ručně.",
-    "no_fix_needed": "Žádné chybějící klíče k opravě."
+    "no_fix_needed": "Žádné chybějící klíče k opravě.",
+    "upload": "Nahrát jazyk",
+    "upload_hint": "Nahrajte komunitní JSON jazykový balíček",
+    "upload_success": "Jazyk {code} byl úspěšně nahrán",
+    "upload_error": "Nahrání jazyka selhalo",
+    "delete": "Smazat",
+    "confirm_delete": "Smazat vlastní jazyk {code}?",
+    "delete_success": "Jazyk {code} byl smazán",
+    "delete_error": "Smazání jazyka selhalo",
+    "badge_custom": "Vlastní",
+    "custom_survives_update": "Komunitní jazykové balíčky se ukládají mimo strom produktu a přežijí aktualizace panelu. Oficiální locale zahrnují ruštinu a ukrajinštinu; můžete také nahrát další komunitní balíčky."
   },
   "resource_control": {
     "title": "Řízení prostředků",

@@ -72,8 +72,12 @@ describe('i18n System', () => {
             expect(fs.existsSync(path.join(langDir, 'pl.json'))).toBe(true);
         });
 
-        it('should NOT have Russian translation file', () => {
-            expect(fs.existsSync(path.join(langDir, 'ru.json'))).toBe(false);
+        it('should have Russian translation file', () => {
+            expect(fs.existsSync(path.join(langDir, 'ru.json'))).toBe(true);
+        });
+
+        it('should have Ukrainian translation file', () => {
+            expect(fs.existsSync(path.join(langDir, 'uk.json'))).toBe(true);
         });
 
         it('should have valid JSON in all language files', () => {
@@ -102,7 +106,10 @@ describe('i18n System', () => {
             const required = [
                 'settings.ui.auth_sub_totp',
                 'backup.schedule_title',
-                'backup.smb_test_success'
+                'backup.smb_test_success',
+                'languages.upload',
+                'languages.badge_custom',
+                'languages.custom_survives_update'
             ];
             files.forEach(file => {
                 const content = JSON.parse(fs.readFileSync(path.join(langDir, file), 'utf8'));
@@ -124,6 +131,7 @@ describe('i18n System', () => {
                 sv: 'Svenska',
                 th: 'ไทย',
                 tr: 'Türkçe',
+                ru: 'Русский',
                 uk: 'Українська',
                 vi: 'Tiếng Việt'
             };
@@ -160,6 +168,85 @@ describe('i18n System', () => {
             }
             // At least 90% coverage expected
             expect(plKeys.size / enKeys.length).toBeGreaterThan(0.9);
+        });
+    });
+
+    describe('Custom language overlays', () => {
+        const os = require('os');
+        const config = require('../config/config');
+        let i18nService;
+        let tmpDir;
+        let previousCustomDir;
+
+        beforeEach(() => {
+            i18nService = require('../services/i18nService');
+            tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-custom-lang-'));
+            previousCustomDir = config.customLangDir;
+            config.customLangDir = tmpDir;
+        });
+
+        afterEach(() => {
+            config.customLangDir = previousCustomDir;
+            try {
+                fs.rmSync(tmpDir, { recursive: true, force: true });
+            } catch (_err) {
+                // ignore cleanup races on Windows
+            }
+            i18nService.manager.loadAll();
+        });
+
+        it('loads a community language from customLangDir without LANGUAGE_META entry', () => {
+            const payload = {
+                meta: { lang: 'eo', name: 'Esperanto', native_name: 'Esperanto' },
+                common: { loading: 'Ŝargado...' }
+            };
+            const result = i18nService.manager.saveLanguage('eo', payload);
+            expect(result.success).toBe(true);
+            expect(fs.existsSync(path.join(tmpDir, 'eo.json'))).toBe(true);
+            expect(i18nService.manager.hasLanguage('eo')).toBe(true);
+            expect(i18nService.manager.isCustomLanguage('eo')).toBe(true);
+            expect(i18nService.manager.translate('eo', 'common.loading')).toBe('Ŝargado...');
+            expect(fs.existsSync(path.join(config.langDir, 'eo.json'))).toBe(false);
+        });
+
+        it('rejects path-traversal language codes', () => {
+            const result = i18nService.manager.saveLanguage('../evil', { meta: { lang: 'x' } });
+            expect(result.success).toBe(false);
+        });
+
+        it('refuses to overwrite core languages', () => {
+            const result = i18nService.manager.saveLanguage('en', {
+                meta: { lang: 'en', name: 'Hacked' },
+                common: { loading: 'nope' }
+            });
+            expect(result.success).toBe(false);
+        });
+
+        it('deletes only the custom overlay and restores a shipped locale when present', () => {
+            const overlay = {
+                meta: { lang: 'de', name: 'Deutsch Custom', native_name: 'Deutsch Custom' },
+                common: { loading: 'CUSTOM-DE' }
+            };
+            expect(i18nService.manager.saveLanguage('de', overlay).success).toBe(true);
+            expect(i18nService.manager.translate('de', 'common.loading')).toBe('CUSTOM-DE');
+            expect(i18nService.manager.isCustomLanguage('de')).toBe(true);
+
+            expect(i18nService.manager.deleteLanguage('de').success).toBe(true);
+            expect(i18nService.manager.isCustomLanguage('de')).toBe(false);
+            expect(i18nService.manager.hasLanguage('de')).toBe(true);
+            expect(i18nService.manager.translate('de', 'common.loading')).not.toBe('CUSTOM-DE');
+            expect(fs.existsSync(path.join(config.langDir, 'de.json'))).toBe(true);
+        });
+
+        it('allows operator-uploaded overlay for a non-shipped code like eo', () => {
+            const payload = {
+                meta: { lang: 'eo', name: 'Esperanto', native_name: 'Esperanto' },
+                common: { loading: 'Ŝargado...' }
+            };
+            expect(i18nService.manager.saveLanguage('eo', payload).success).toBe(true);
+            expect(i18nService.manager.hasLanguage('eo')).toBe(true);
+            expect(fs.existsSync(path.join(config.langDir, 'eo.json'))).toBe(false);
+            expect(fs.existsSync(path.join(tmpDir, 'eo.json'))).toBe(true);
         });
     });
 });

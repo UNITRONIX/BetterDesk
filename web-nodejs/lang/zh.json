@@ -4022,7 +4022,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code} 中缺少的键必须手动翻译。",
-    "no_fix_needed": "没有需要补齐的缺失键。"
+    "no_fix_needed": "没有需要补齐的缺失键。",
+    "upload": "上传语言",
+    "upload_hint": "上传社区 JSON 语言包",
+    "upload_success": "语言 {code} 上传成功",
+    "upload_error": "上传语言失败",
+    "delete": "删除",
+    "confirm_delete": "删除自定义语言 {code}？",
+    "delete_success": "语言 {code} 已删除",
+    "delete_error": "删除语言失败",
+    "badge_custom": "自定义",
+    "custom_survives_update": "社区语言包保存在产品目录之外，可在面板更新后保留。官方语言包含俄语和乌克兰语；您也可以上传其他社区语言包。"
   },
   "resource_control": {
     "title": "资源控制",

@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Saknade nycklar i {code} måste översättas manuellt.",
-    "no_fix_needed": "Inga saknade nycklar att fixa."
+    "no_fix_needed": "Inga saknade nycklar att fixa.",
+    "upload": "Ladda upp språk",
+    "upload_hint": "Ladda upp ett community-JSON-språkpaket",
+    "upload_success": "Språket {code} har laddats upp",
+    "upload_error": "Kunde inte ladda upp språket",
+    "delete": "Ta bort",
+    "confirm_delete": "Ta bort det anpassade språket {code}?",
+    "delete_success": "Språket {code} har tagits bort",
+    "delete_error": "Kunde inte ta bort språket",
+    "badge_custom": "Anpassat",
+    "custom_survives_update": "Community-språkpaket lagras utanför produktträdet och överlever paneluppdateringar. Officiella locales inkluderar ryska och ukrainska; du kan också ladda upp fler community-paket."
   },
   "resource_control": {
     "title": "Resurskontroll",

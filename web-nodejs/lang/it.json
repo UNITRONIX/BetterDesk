@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Le chiavi mancanti in {code} devono essere tradotte manualmente.",
-    "no_fix_needed": "Nessuna correzione necessaria"
+    "no_fix_needed": "Nessuna correzione necessaria",
+    "upload": "Carica lingua",
+    "upload_hint": "Carica un pacchetto JSON della community",
+    "upload_success": "Lingua {code} caricata correttamente",
+    "upload_error": "Caricamento lingua non riuscito",
+    "delete": "Elimina",
+    "confirm_delete": "Eliminare la lingua personalizzata {code}?",
+    "delete_success": "Lingua {code} eliminata",
+    "delete_error": "Eliminazione lingua non riuscita",
+    "badge_custom": "Personalizzata",
+    "custom_survives_update": "I pacchetti lingua della community sono salvati fuori dall’albero del prodotto e sopravvivono agli aggiornamenti del pannello. Le lingue ufficiali includono russo e ucraino; puoi anche caricare altri pacchetti."
   },
   "resource_control": {
     "title": "Controllo risorse",

@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "ต้องแปลคีย์ที่ขาดหายใน {code} ด้วยตนเอง",
-    "no_fix_needed": "ไม่มีคีย์ที่หายไปให้แก้ไข"
+    "no_fix_needed": "ไม่มีคีย์ที่หายไปให้แก้ไข",
+    "upload": "อัปโหลดภาษา",
+    "upload_hint": "อัปโหลดแพ็กภาษา JSON จากชุมชน",
+    "upload_success": "อัปโหลดภาษา {code} สำเร็จ",
+    "upload_error": "อัปโหลดภาษาไม่สำเร็จ",
+    "delete": "ลบ",
+    "confirm_delete": "ลบภาษาที่กำหนดเอง {code}?",
+    "delete_success": "ลบภาษา {code} แล้ว",
+    "delete_error": "ลบภาษาไม่สำเร็จ",
+    "badge_custom": "กำหนดเอง",
+    "custom_survives_update": "แพ็กภาษาจากชุมชนถูกเก็บไว้นอกต้นไม้ผลิตภัณฑ์และคงอยู่หลังอัปเดตแผงควบคุม ภาษาทางการรวมรัสเซียและยูเครน และคุณยังอัปโหลดแพ็กชุมชนเพิ่มเติมได้"
   },
   "resource_control": {
     "title": "การควบคุมทรัพยากร",
