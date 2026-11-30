@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Cheile lipsă din {code} trebuie traduse manual.",
-    "no_fix_needed": "Nu lipsesc chei de reparat."
+    "no_fix_needed": "Nu lipsesc chei de reparat.",
+    "upload": "Încarcă limba",
+    "upload_hint": "Încarcă un pachet JSON de limbă din comunitate",
+    "upload_success": "Limba {code} a fost încărcată cu succes",
+    "upload_error": "Încărcarea limbii a eșuat",
+    "delete": "Șterge",
+    "confirm_delete": "Ștergeți limba personalizată {code}?",
+    "delete_success": "Limba {code} a fost ștearsă",
+    "delete_error": "Ștergerea limbii a eșuat",
+    "badge_custom": "Personalizat",
+    "custom_survives_update": "Pachetele de limbă din comunitate sunt stocate în afara arborelui produsului și rezistă actualizărilor panoului. Localele oficiale includ rusa și ucraineana; puteți încărca și alte pachete."
   },
   "resource_control": {
     "title": "Controlul resurselor",

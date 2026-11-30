@@ -4092,7 +4092,17 @@
     "confirm_fix": "Automatic language fixing is disabled for {code}.",
     "fixed_title": "Manual translation required",
     "fixed_msg": "Missing keys in {code} must be translated manually.",
-    "no_fix_needed": "No missing keys to fix."
+    "no_fix_needed": "No missing keys to fix.",
+    "upload": "Upload language",
+    "upload_hint": "Upload a community JSON locale pack",
+    "upload_success": "Language {code} uploaded successfully",
+    "upload_error": "Failed to upload language",
+    "delete": "Delete",
+    "confirm_delete": "Delete custom language {code}?",
+    "delete_success": "Language {code} deleted",
+    "delete_error": "Failed to delete language",
+    "badge_custom": "Custom",
+    "custom_survives_update": "Community language packs are stored outside the product tree and survive panel updates. Official locales include Russian and Ukrainian; you can also upload additional community packs."
   },
   "resource_control": {
     "title": "Resource Control",

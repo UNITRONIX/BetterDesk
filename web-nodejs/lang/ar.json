@@ -3956,7 +3956,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "يجب ترجمة المفاتيح المفقودة في {code} يدويًا.",
-    "no_fix_needed": "لا توجد مفاتيح مفقودة لإصلاحها."
+    "no_fix_needed": "لا توجد مفاتيح مفقودة لإصلاحها.",
+    "upload": "رفع لغة",
+    "upload_hint": "ارفع حزمة لغة JSON من المجتمع",
+    "upload_success": "تم رفع اللغة {code} بنجاح",
+    "upload_error": "فشل رفع اللغة",
+    "delete": "حذف",
+    "confirm_delete": "حذف اللغة المخصصة {code}؟",
+    "delete_success": "تم حذف اللغة {code}",
+    "delete_error": "فشل حذف اللغة",
+    "badge_custom": "مخصصة",
+    "custom_survives_update": "تُحفظ حزم لغات المجتمع خارج شجرة المنتج وتبقى بعد تحديثات اللوحة. تشمل اللغات الرسمية الروسية والأوكرانية؛ ويمكنك أيضاً رفع حزم إضافية."
   },
   "resource_control": {
     "title": "التحكم في الموارد",

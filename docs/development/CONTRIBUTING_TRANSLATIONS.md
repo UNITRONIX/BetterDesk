@@ -6,6 +6,10 @@ This guide explains how to add new language translations to the BetterDesk Conso
 
 BetterDesk uses a JSON-based internationalization (i18n) system that allows community members to easily add support for new languages without modifying any code.
 
+Official shipped locales include **Russian (`ru`) and Ukrainian (`uk`)**. They remain part of the product and are **not** being withdrawn.
+
+Operators can also upload additional community JSON packs from **Languages → Upload language**. Those overlays live under `<dataDir>/custom-lang/` and survive panel updates.
+
 ## Quick Start
 
 1. Copy an existing language file (e.g., `en.json`)
@@ -17,10 +21,12 @@ BetterDesk uses a JSON-based internationalization (i18n) system that allows comm
 
 Language files are stored in:
 ```
-web/lang/
+web-nodejs/lang/
 ├── en.json    # English (default)
 ├── pl.json    # Polish
-├── de.json    # German (you can add this)
+├── ru.json    # Russian
+├── uk.json    # Ukrainian
+├── de.json    # German
 └── ...        # Other languages
 ```
 

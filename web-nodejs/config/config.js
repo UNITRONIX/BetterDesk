@@ -245,6 +245,8 @@ module.exports = {
     // i18n
     defaultLanguage: process.env.DEFAULT_LANGUAGE || 'en',
     langDir: path.join(__dirname, '..', 'lang'),
+    // Operator / community locale overlays survive panel updates (outside package tree)
+    customLangDir: path.join(DATA_DIR, 'custom-lang'),
 
     // WebSocket Proxy (for remote desktop web client)
     wsProxy: {

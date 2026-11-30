@@ -4035,7 +4035,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Added {n} missing keys to {code} with English fallback.",
-    "no_fix_needed": "No missing keys to fix."
+    "no_fix_needed": "No missing keys to fix.",
+    "upload": "Importer une langue",
+    "upload_hint": "Importer un pack JSON communautaire",
+    "upload_success": "Langue {code} importée avec succès",
+    "upload_error": "Échec de l’import de la langue",
+    "delete": "Supprimer",
+    "confirm_delete": "Supprimer la langue personnalisée {code} ?",
+    "delete_success": "Langue {code} supprimée",
+    "delete_error": "Échec de la suppression de la langue",
+    "badge_custom": "Personnalisée",
+    "custom_survives_update": "Les packs linguistiques communautaires sont stockés hors de l’arborescence produit et survivent aux mises à jour du panneau. Les locales officielles incluent le russe et l’ukrainien ; vous pouvez aussi importer d’autres packs."
   },
   "resource_control": {
     "title": "Tableau de bord",

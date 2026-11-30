@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "A(z) {code} hiányzó kulcsait kézzel kell lefordítani.",
-    "no_fix_needed": "Nincs hiányzó kulcs a javításhoz."
+    "no_fix_needed": "Nincs hiányzó kulcs a javításhoz.",
+    "upload": "Nyelv feltöltése",
+    "upload_hint": "Közösségi JSON nyelvi csomag feltöltése",
+    "upload_success": "A(z) {code} nyelv sikeresen feltöltve",
+    "upload_error": "A nyelv feltöltése sikertelen",
+    "delete": "Törlés",
+    "confirm_delete": "Törli az egyéni {code} nyelvet?",
+    "delete_success": "A(z) {code} nyelv törölve",
+    "delete_error": "A nyelv törlése sikertelen",
+    "badge_custom": "Egyéni",
+    "custom_survives_update": "A közösségi nyelvi csomagok a termékfán kívül tárolódnak, és túlélik a panel frissítéseit. A hivatalos locale-ok tartalmazzák az oroszt és az ukránt; további közösségi csomagokat is feltölthet."
   },
   "resource_control": {
     "title": "Erőforrás-szabályozás",

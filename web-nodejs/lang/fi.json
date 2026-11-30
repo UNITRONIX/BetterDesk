@@ -3955,7 +3955,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "Kielen {code} puuttuvat avaimet on käännettävä manuaalisesti.",
-    "no_fix_needed": "Ei puuttuvia avaimia korjattavaksi."
+    "no_fix_needed": "Ei puuttuvia avaimia korjattavaksi.",
+    "upload": "Lataa kieli",
+    "upload_hint": "Lataa yhteisön JSON-kielipaketti",
+    "upload_success": "Kieli {code} ladattu onnistuneesti",
+    "upload_error": "Kielen lataus epäonnistui",
+    "delete": "Poista",
+    "confirm_delete": "Poistetaanko mukautettu kieli {code}?",
+    "delete_success": "Kieli {code} poistettu",
+    "delete_error": "Kielen poisto epäonnistui",
+    "badge_custom": "Mukautettu",
+    "custom_survives_update": "Yhteisön kielipaketit tallennetaan tuotepuun ulkopuolelle ja säilyvät paneelin päivitysten jälkeen. Viralliset localet sisältävät venäjän ja ukrainan; voit myös ladata lisää yhteisöpaketteja."
   },
   "resource_control": {
     "title": "Resurssien hallinta",

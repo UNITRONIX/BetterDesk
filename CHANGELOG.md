@@ -1,7 +1,16 @@
 ## [Unreleased]
 
+### Added
+- **Community language upload.** Operators with `server.config` can upload and
+  delete custom locale JSON packs from **Languages**. Packs are stored under
+  `<dataDir>/custom-lang/` (survive panel updates) and load even when the code
+  is not in the official `LANGUAGE_META` allowlist (Refs #544).
+- **Russian console locale restored.** Ship `ru.json` again (community pack from
+  #544) so Russian appears in the language selector alongside Ukrainian.
+
 ### Changed
-- _(none yet)_
+- **Console i18n:** Russian (`ru`) and Ukrainian (`uk`) remain official shipped
+  locales and are **not** being withdrawn (Refs #544).
 
 ---
 

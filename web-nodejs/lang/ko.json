@@ -3949,7 +3949,17 @@
     "confirm_fix": "Add missing keys to {code} with English fallback values?",
     "fixed_title": "Keys Fixed",
     "fixed_msg": "{code}의 누락된 키는 수동으로 번역해야 합니다.",
-    "no_fix_needed": "고칠 누락된 키가 없습니다."
+    "no_fix_needed": "고칠 누락된 키가 없습니다.",
+    "upload": "언어 업로드",
+    "upload_hint": "커뮤니티 JSON 언어 팩 업로드",
+    "upload_success": "언어 {code}가 업로드되었습니다",
+    "upload_error": "언어 업로드 실패",
+    "delete": "삭제",
+    "confirm_delete": "사용자 지정 언어 {code}를 삭제할까요?",
+    "delete_success": "언어 {code}가 삭제되었습니다",
+    "delete_error": "언어 삭제 실패",
+    "badge_custom": "사용자 지정",
+    "custom_survives_update": "커뮤니티 언어 팩은 제품 트리 외부에 저장되어 패널 업데이트 후에도 유지됩니다. 공식 로케일에는 러시아어와 우크라이나어가 포함됩니다. 추가 커뮤니티 팩도 업로드할 수 있습니다."
   },
   "resource_control": {
     "title": "자원 제어",
