@@ -108,9 +108,14 @@
             row.appendChild(icon);
             row.appendChild(body);
 
-            row.addEventListener('click', () => {
+            row.addEventListener('click', (event) => {
                 if (!item.read) {
                     markRead(item.id).catch(() => { /* best effort */ });
+                }
+                const deviceId = item.device_id || '';
+                if (item.kind === 'help_request' && deviceId) {
+                    event.preventDefault();
+                    openHelpRequestDevice(deviceId);
                 }
             });
 
@@ -224,16 +229,41 @@
         }
     }
 
+    function openHelpRequestDevice(deviceId) {
+        if (!deviceId) return;
+        if (typeof DeviceDetail !== 'undefined' && typeof DeviceDetail.open === 'function'
+            && document.getElementById('devices-tbody')) {
+            DeviceDetail.open(deviceId);
+            return;
+        }
+        try {
+            sessionStorage.setItem('betterdesk-open-device', deviceId);
+        } catch {
+            // sessionStorage may be unavailable
+        }
+        if (window.DesktopMode && typeof window.DesktopMode.openAppByRoute === 'function'
+            && window.DesktopMode.isActive && window.DesktopMode.isActive()) {
+            window.DesktopMode.openAppByRoute('/devices');
+            return;
+        }
+        window.location.href = '/devices?device=' + encodeURIComponent(deviceId);
+    }
+
     function onHelpRequestEvent(payload) {
         try {
+            const deviceId = payload.device_id || '';
             const item = {
                 id: payload.id || Date.now(),
-                title: payload.device_name || _('notifications.help_request'),
+                title: payload.device_name || payload.hostname || _('notifications.help_request'),
                 message: payload.description || payload.message || '',
                 icon: 'support_agent',
-                link: '/help-requests',
+                link: deviceId
+                    ? ('/devices?device=' + encodeURIComponent(deviceId))
+                    : '/help-requests',
                 read: false,
                 created_at: payload.timestamp || new Date().toISOString(),
+                kind: 'help_request',
+                device_id: deviceId,
             };
             pushLiveItem(item);
         } catch {
