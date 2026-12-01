@@ -18,6 +18,47 @@ client loads branding at runtime from the Console **Client Branding API**.
 
 ---
 
+## Preconfigured Windows QuickSupport
+
+Build the **BetterDesk embedded Support build** workflow in BetterDesk-Client
+with your signed incoming-only server profile. Use the public ID server,
+relay, HTTPS client API and rendezvous public key for your instance.
+
+Extract the EXE files from the `betterdesk-support-configured-windows-<generation_id>`
+artifact and mount the directory read-only into the console. Set the
+console environment variable `BETTERDESK_PORTAL_WINDOWS_QS_DIR` to that
+absolute path inside the console container. Share the HTTPS `/portal` URL.
+
+On Windows, the portal displays **Portable EXE** and **Installer EXE** from
+that directory. Both use the embedded profile on first launch, including
+after a browser renames the downloaded file. Device enrollment procedures
+still apply. Store only the EXEs in the download directory and keep
+signing keys in the build environment.
+
+For GitHub distribution from your own BetterDesk-Client repository, run
+**BetterDesk embedded Support build** with a signed profile, the workflow
+commit as `client_commit`, and a tag such as `support-qs-v1.0.0`.
+The profile must require click approval (`approve-mode=click` and
+`allow-logon-screen-password=N` in `override-settings`). Set the repository
+variable `BETTERDESK_EMBEDDED_SUPPORT_SIGNING_PUBLIC_KEY` to the profile's
+public signing key. The Actions secret `BETTERDESK_SUPPORT_RELEASE_SIGNING_SEED`
+signs the release manifest. Keep both signing seeds out of the repository.
+
+On the console host, remove the test override for
+`BETTERDESK_PORTAL_WINDOWS_QS_DIR` and configure:
+
+```dotenv
+BETTERDESK_SUPPORT_RELEASE_KIND=configured-windows
+BETTERDESK_SUPPORT_RELEASE_REPO=your-organisation/BetterDesk-Client
+BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY=<public key matching the release signing seed>
+```
+
+For a private repository, set `BETTERDESK_GITHUB_TOKEN` to a token with read
+access to its contents. Recreate the console container with these settings.
+**BetterDesk Agents → Import latest release** then imports the verified
+`support-qs-v*` release into the instance cache and exposes both EXE variants
+in `/portal`.
+
 ## Quick start (production — download-only)
 
 1. Log in as **admin**.

@@ -1061,6 +1061,12 @@
         });
     }
     
+    function isTempSupportDevice(device) {
+        return device.device_type === 'betterdesk-support'
+            && !device.soft_deleted && !device.disabled && !device.banned
+            && (device.online || Date.parse(device.last_online) > Date.now() - 3 * 24 * 60 * 60 * 1000);
+    }
+
     /**
      * Apply current filters and render
      */
@@ -1070,7 +1076,9 @@
 
             // Folder filter
             if (currentFolder === 'unassigned' && device.folder_id) return false;
-            if (currentFolder !== 'all' && currentFolder !== 'unassigned') {
+            if (currentFolder === 'temp') {
+                if (!isTempSupportDevice(device)) return false;
+            } else if (currentFolder !== 'all' && currentFolder !== 'unassigned') {
                 if (!folderIdsEqual(device.folder_id, currentFolder)) return false;
             }
 
@@ -3552,6 +3560,9 @@
         // All devices count
         const allCount = document.getElementById('folder-count-all');
         if (allCount) allCount.textContent = devices.length;
+
+        const tempCount = document.getElementById('folder-count-temp');
+        if (tempCount) tempCount.textContent = devices.filter(isTempSupportDevice).length;
         
         // Unassigned count (devices without folder_id — null, undefined, or missing)
         const unassignedCount = document.getElementById('folder-count-unassigned');
@@ -3631,7 +3642,7 @@
         document.getElementById('add-folder-btn')?.addEventListener('click', showAddFolderModal);
         
         // Special folder clicks
-        document.querySelectorAll('.folder-chip[data-folder="all"], .folder-chip[data-folder="unassigned"]').forEach(el => {
+        document.querySelectorAll('.folder-chip[data-folder="all"], .folder-chip[data-folder="unassigned"], .folder-chip[data-folder="temp"]').forEach(el => {
             el.addEventListener('click', () => selectFolder(el.dataset.folder));
         });
     }
@@ -3976,8 +3987,8 @@
      * Attach drag events to folder items (called after renderFolders)
      */
     function attachFolderDropEvents() {
-        // Handle drop on ALL folders (static + dynamic)
-        document.querySelectorAll('.folder-chip').forEach(folder => {
+        // Handle drop on editable folder assignments
+        document.querySelectorAll('.folder-chip:not([data-folder="temp"])').forEach(folder => {
             // Skip if already has drag handlers (check with data attribute)
             if (folder.dataset.dragAttached) return;
             folder.dataset.dragAttached = 'true';

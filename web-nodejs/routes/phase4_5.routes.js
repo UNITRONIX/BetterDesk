@@ -16,6 +16,7 @@ const express = require('express');
 const router  = express.Router();
 const crypto  = require('crypto');
 const path    = require('path');
+const fs      = require('fs');
 const db      = require('../services/database');
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { fileAccessLimiter } = require('../middleware/rateLimiter');
@@ -302,6 +303,26 @@ router.get('/downloads/generic-agent/:tag/:name', fileAccessLimiter, async (req,
     return res.download(file, path.basename(file));
 });
 
+const CONFIGURED_WINDOWS_QS = /^betterdesk-support-configured-windows-(x86_64|aarch64)(-install)?\.exe$/;
+
+router.get('/downloads/configured-agent/:name', fileAccessLimiter, async (req, res, next) => {
+    const root = process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR || '';
+    const name = req.params.name;
+    if (!path.isAbsolute(root) || !CONFIGURED_WINDOWS_QS.test(name)) {
+        return res.status(404).send('Configured agent not found');
+    }
+    const file = path.join(root, name);
+    try {
+        if (!(await fs.promises.lstat(file)).isFile()) {
+            return res.status(404).send('Configured agent not found');
+        }
+        return res.download(file, name);
+    } catch (error) {
+        if (error.code === 'ENOENT') return res.status(404).send('Configured agent not found');
+        return next(error);
+    }
+});
+
 /**
  * POST /api/bd/enroll — agent enrollment using a template token.
  * Body: { enrollment_token, device_id, device_name, sysinfo }
@@ -366,7 +387,7 @@ router.get('/api/portal/installers', fileAccessLimiter, async (req, res) => {
     let cacheMissing = false;
     try {
         cached = await genericAgentReleases.listCached();
-        cacheMissing = !require('fs').existsSync(genericAgentReleases.root());
+        cacheMissing = !fs.existsSync(genericAgentReleases.root());
     } catch (e) {
         reason = 'cache_unreadable';
     }
@@ -374,15 +395,38 @@ router.get('/api/portal/installers', fileAccessLimiter, async (req, res) => {
     if (!latest && !reason) {
         reason = cacheMissing ? 'no_release_imported' : 'release_cache_incomplete';
     }
+    const configuredRoot = process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR || '';
     const installers = latest
-        ? latest.manifest.assets.map((asset) => ({
+        ? latest.manifest.assets.filter((asset) => !configuredRoot || asset.platform !== 'windows').map((asset) => ({
             platform: asset.platform,
             arch: asset.arch,
             url: `${base}/downloads/generic-agent/${encodeURIComponent(latest.tag)}/${encodeURIComponent(asset.name)}`,
             format: asset.format || 'portable',
             release: latest.tag,
+            ...(latest.manifest.generic === false ? { configured: true } : {}),
         }))
         : [];
+    if (configuredRoot) {
+        let configuredFiles = [];
+        try {
+            if (path.isAbsolute(configuredRoot)) {
+                configuredFiles = await fs.promises.readdir(configuredRoot, { withFileTypes: true });
+            }
+        } catch (error) {
+            if (error.code !== 'ENOENT') console.warn('[portal] Configured agent directory unavailable:', error.message);
+        }
+        installers.unshift(...configuredFiles
+            .filter((entry) => entry.isFile())
+            .map((entry) => CONFIGURED_WINDOWS_QS.exec(entry.name))
+            .filter(Boolean)
+            .map(([name, arch, setup]) => ({
+                platform: 'windows',
+                arch,
+                format: setup ? 'setup-exe' : 'exe',
+                url: `/downloads/configured-agent/${name}`,
+            })));
+        reason = installers.length ? null : 'configured_windows_qs_missing';
+    }
     res.json({
         success: true,
         release: latest?.tag || null,

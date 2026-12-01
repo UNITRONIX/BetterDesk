@@ -11,6 +11,9 @@
     }
 
     function emptyMessage(data) {
+        if (data && data.reason === 'configured_windows_qs_missing') {
+            return 'Windows QuickSupport is not available yet. Contact your administrator.';
+        }
         if (data && data.reason === 'no_release_imported') {
             return 'No agent package has been published by your administrator yet. '
                 + 'Ask them to import the latest Support Agent release in the console, then reload this page.';
@@ -36,10 +39,19 @@
                 return;
             }
             var labels = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+            var windowsConfigured = false;
+            var windowsGeneric = false;
             var cards = data.installers.map(function (installer) {
                 var url = new URL(installer.url, window.location.origin);
-                if (url.origin !== window.location.origin || !url.pathname.startsWith('/downloads/generic-agent/')) {
+                var localConfigured = url.pathname.startsWith('/downloads/configured-agent/');
+                var configured = localConfigured || installer.configured === true;
+                if (url.origin !== window.location.origin
+                    || !(localConfigured || url.pathname.startsWith('/downloads/generic-agent/'))) {
                     throw new Error('Invalid installer URL');
+                }
+                if (installer.platform === 'windows') {
+                    if (configured) windowsConfigured = true;
+                    else windowsGeneric = true;
                 }
                 var card = document.createElement('div');
                 card.className = 'portal-card';
@@ -49,7 +61,10 @@
                     : installer.platform;
                 var arch = document.createElement('div');
                 arch.className = 'arch';
-                arch.textContent = (installer.arch || '') + ' · ' + (installer.format || '');
+                var format = configured
+                    ? (installer.format === 'setup-exe' ? 'Installer EXE' : 'Portable EXE')
+                    : (installer.format || '');
+                arch.textContent = (installer.arch || '') + ' · ' + format;
                 var link = document.createElement('a');
                 link.className = 'portal-btn';
                 link.href = url.href;
@@ -58,6 +73,8 @@
                 return card;
             });
             grid.replaceChildren.apply(grid, cards);
+            document.getElementById('windows-quicksupport-instructions').hidden = !windowsConfigured;
+            document.getElementById('windows-generic-instructions').hidden = !windowsGeneric;
         })
         .catch(function () {
             showMessage('Failed to load installers.');

@@ -20,6 +20,7 @@ const conn = require('../services/agentBundleConnection');
 const bundleService = require('../services/agentBundleService');
 const clientTemplateWorker = require('../services/clientTemplateWorker');
 const supportModule = require('../services/supportGeneratorModule');
+const genericAgentReleases = require('../services/genericAgentReleaseService');
 const clientBuilder = require('../services/clientBuilderService');
 const db = require('../services/database');
 const config = require('../config/config');
@@ -261,6 +262,7 @@ router.get('/agents', requireAuth, requireAdmin, (req, res) => {
     res.render('agents', {
         title: req.t('nav.agents'),
         activePage: 'agents',
+        releasePageUrl: genericAgentReleases.releasePageUrl(),
     });
 });
 

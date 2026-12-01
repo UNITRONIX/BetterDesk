@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const express = require('express');
@@ -44,11 +45,18 @@ function element(tag) {
 
 async function render(data, response = {}) {
     const grid = element('div');
+    grid.instructions = {
+        'windows-quicksupport-instructions': { hidden: true },
+        'windows-generic-instructions': { hidden: true },
+    };
     const fetch = jest.fn();
     if (response instanceof Error) fetch.mockRejectedValue(response);
     else fetch.mockResolvedValue({ ok: true, json: async () => data, ...response });
     vm.runInNewContext(script, {
-        document: { getElementById: () => grid, createElement: element },
+        document: {
+            getElementById: id => id === 'installer-grid' ? grid : grid.instructions[id],
+            createElement: element,
+        },
         window: { location: { origin: 'https://console.example' } },
         URL, fetch, Object,
     });
@@ -110,12 +118,69 @@ describe('Public installer portal', () => {
         expect(['no_release_imported', 'release_cache_incomplete']).toContain(res.body.reason);
     });
 
+    test('shows configured QuickSupport instructions for imported EXEs', async () => {
+        releases.listCached.mockResolvedValue([{ tag: 'support-qs-v1.0.0', manifest: {
+            generic: false,
+            assets: [{ platform: 'windows', arch: 'x86_64', format: 'setup-exe',
+                name: 'betterdesk-support-configured-windows-x86_64-install.exe' }],
+        } }]);
+        const res = await request(buildApp()).get('/api/portal/installers').set('Host', 'console.example');
+        expect(res.body.installers[0].configured).toBe(true);
+        const configured = res.body.installers.map((item) => ({
+            ...item, url: new URL(item.url).pathname,
+        }));
+        const grid = await render({ success: true, installers: configured });
+        expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
+        expect(grid.children[0].children[1].textContent).toContain('Installer EXE');
+    });
+
     test('keeps verified download assets publicly accessible', async () => {
         releases.resolveAsset.mockResolvedValueOnce(__filename);
         const res = await request(buildApp()).get('/downloads/generic-agent/support-v0.0.4/agent.exe');
         expect(res.status).toBe(200);
         expect(res.headers['content-disposition']).toContain('attachment;');
         expect(releases.resolveAsset).toHaveBeenCalledWith('support-v0.0.4', 'agent.exe');
+    });
+
+    test('serves configured Windows EXEs as-is and gives them priority over generic Windows releases', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'betterdesk-portal-'));
+        const names = ['betterdesk-support-configured-windows-x86_64.exe',
+            'betterdesk-support-configured-windows-x86_64-install.exe'];
+        const previousRoot = process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR;
+        process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR = root;
+        try {
+            releases.listCached.mockResolvedValue([{ tag: 'support-v0.0.4', manifest: { assets: [
+                { platform: 'windows', arch: 'x86_64', format: 'exe', name: 'generic.exe' },
+                { platform: 'linux', arch: 'x86_64', format: 'portable', name: 'linux.tar.gz' },
+            ] } }]);
+            for (const name of names) fs.writeFileSync(path.join(root, name), name);
+            fs.writeFileSync(path.join(root, 'signing.seed'), 'private fixture');
+            const app = buildApp();
+            const response = await request(app).get('/api/portal/installers');
+            const windows = response.body.installers.filter((asset) => asset.platform === 'windows');
+            expect(windows.map(({ format }) => format).sort()).toEqual(['exe', 'setup-exe']);
+            expect(response.body.installers.some(({ platform }) => platform === 'linux')).toBe(true);
+            for (const name of names) {
+                const url = `/downloads/configured-agent/${name}`;
+                expect(windows.some((asset) => asset.url === url)).toBe(true);
+                const download = await request(app).get(url);
+                expect(download.status).toBe(200);
+                expect(download.headers['content-disposition']).toContain(name);
+                expect(download.body.toString()).toBe(name);
+            }
+            expect((await request(app).get('/downloads/configured-agent/signing.seed')).status).toBe(404);
+            const grid = await render({ success: true, installers: windows });
+            expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
+            expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
+            expect(grid.children.map((card) => card.children[1].textContent).sort()).toEqual([
+                'x86_64 · Installer EXE', 'x86_64 · Portable EXE',
+            ]);
+        } finally {
+            if (previousRoot === undefined) delete process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR;
+            else process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR = previousRoot;
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 
     test.each(['/api/users/me/profile', '/api/agent-templates'])('keeps %s authenticated', async (url) => {
@@ -125,6 +190,8 @@ describe('Public installer portal', () => {
     test('renders installer cards and working download URLs', async () => {
         const grid = await render({ success: true, installers: [installer] });
         expect(grid.children).toHaveLength(1);
+        expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(true);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(false);
         const [heading, arch, link] = grid.children[0].children;
         expect(heading.textContent).toBe('Windows');
         expect(arch.textContent).toBe('x64 · exe');

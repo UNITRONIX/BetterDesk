@@ -19,6 +19,7 @@ const config = require('../config/config');
 
 const DEFAULT_REPO = 'UNITRONIX/BetterDesk-Client';
 const RELEASE_PREFIX = 'support-v';
+const CONFIGURED_RELEASE_PREFIX = 'support-qs-v';
 const MAX_RELEASE_BYTES = 2 * 1024 * 1024 * 1024;
 // Public half of the protected GitHub Actions release-signing key.
 // An environment override is supported for rotation and staged migration.
@@ -38,12 +39,20 @@ function resolveAllowedGithubHost(hostname) {
     return allowed;
 }
 
+function configuredWindowsMode() {
+    return process.env.BETTERDESK_SUPPORT_RELEASE_KIND === 'configured-windows';
+}
+
+function releasePrefix() {
+    return configuredWindowsMode() ? CONFIGURED_RELEASE_PREFIX : RELEASE_PREFIX;
+}
+
 function root() {
-    return path.join(
-        config.dataDir || path.join(__dirname, '..', 'data'),
-        'modules',
-        'betterdesk-support-releases'
-    );
+    const modulesDir = path.join(config.dataDir || path.join(__dirname, '..', 'data'), 'modules');
+    if (!configuredWindowsMode()) return path.join(modulesDir, 'betterdesk-support-releases');
+    const source = `${process.env.BETTERDESK_SUPPORT_RELEASE_REPO?.trim() || ''}\n${releasePublicKeyText()}`;
+    const fingerprint = crypto.createHash('sha256').update(source).digest('hex');
+    return path.join(modulesDir, 'betterdesk-support-qs-releases', fingerprint);
 }
 
 function safeName(name) {
@@ -51,23 +60,45 @@ function safeName(name) {
 }
 
 function repo() {
-    return String(process.env.BETTERDESK_SUPPORT_RELEASE_REPO || DEFAULT_REPO).trim();
+    const value = (process.env.BETTERDESK_SUPPORT_RELEASE_REPO || '').trim();
+    if (configuredWindowsMode() && !/^[\w.-]+\/[\w.-]+$/.test(value)) {
+        throw new Error('configured_agent_release_repo_required');
+    }
+    return value || DEFAULT_REPO;
+}
+
+function releasePageUrl() {
+    try {
+        const source = configuredWindowsMode() ? repo() : DEFAULT_REPO;
+        return `https://github.com/${source}/releases`;
+    } catch (_) {
+        return null;
+    }
+}
+
+function releasePublicKeyText() {
+    return (process.env.BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY
+        || (configuredWindowsMode() ? '' : DEFAULT_RELEASE_PUBLIC_KEY)).trim();
 }
 
 function signingKeyFingerprint() {
-    const publicKey = String(
-        process.env.BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY || DEFAULT_RELEASE_PUBLIC_KEY
-    ).trim();
-    return crypto.createHash('sha256').update(publicKey).digest('hex').slice(0, 16);
+    return crypto.createHash('sha256').update(releasePublicKeyText()).digest('hex').slice(0, 16);
+}
+
+function configuredGithubToken() {
+    return configuredWindowsMode() ? (process.env.BETTERDESK_GITHUB_TOKEN || '').trim() : '';
 }
 
 function githubRequest(url, headers = {}, redirects = 0) {
     return new Promise((resolve, reject) => {
+        const token = configuredGithubToken();
         const request = https.get(url, {
             headers: {
                 'User-Agent': 'BetterDesk-Console-Support-Releases',
                 Accept: 'application/vnd.github+json',
                 ...headers,
+                ...(token && new URL(url).origin === 'https://api.github.com'
+                    ? { Authorization: `Bearer ${token}` } : {}),
             },
             timeout: 30_000,
         }, (response) => {
@@ -79,7 +110,7 @@ function githubRequest(url, headers = {}, redirects = 0) {
                 }
                 const next = new URL(response.headers.location, url);
                 const allowedHost = resolveAllowedGithubHost(next.hostname);
-                if (!allowedHost) {
+                if (!allowedHost || next.protocol !== 'https:') {
                     response.resume();
                     reject(new Error('generic_agent_release_redirect_host_invalid'));
                     return;
@@ -121,7 +152,7 @@ async function fetchLatestRelease() {
     const release = releases.find((item) => (
         !item.draft
         && !item.prerelease
-        && String(item.tag_name || '').startsWith(RELEASE_PREFIX)
+        && String(item.tag_name || '').startsWith(releasePrefix())
     ));
     if (!release) throw new Error('generic_agent_release_not_found');
     return release;
@@ -129,7 +160,9 @@ async function fetchLatestRelease() {
 
 async function downloadAsset(asset) {
     const name = safeName(asset?.name);
-    const url = String(asset?.browser_download_url || '');
+    const url = configuredGithubToken() && Number.isSafeInteger(asset?.id)
+        ? `https://api.github.com/repos/${repo()}/releases/assets/${asset.id}`
+        : String(asset?.browser_download_url || '');
     if (!name || !/^https:\/\/api\.github\.com\/|^https:\/\/github\.com\//.test(url)) {
         throw new Error('generic_agent_release_asset_invalid');
     }
@@ -174,11 +207,20 @@ function assertNoExternalConfig(fileName, file) {
 }
 
 function releasePublicKey() {
-    const publicKeyText = String(
-        process.env.BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY || DEFAULT_RELEASE_PUBLIC_KEY
-    ).trim();
+    const publicKeyText = releasePublicKeyText();
     if (!publicKeyText) throw new Error('generic_agent_release_public_key_missing');
     return Buffer.from(publicKeyText, 'base64');
+}
+
+function validConfiguredWindowsAssets(assets) {
+    const names = new Set(assets.map((asset) => asset?.name));
+    if (names.size !== assets.length) return false;
+    return assets.every((asset) => {
+        const match = /^betterdesk-support-configured-windows-(x86_64|aarch64)(-install)?\.exe$/.exec(asset?.name || '');
+        return match && asset.platform === 'windows' && asset.arch === match[1]
+            && asset.format === (match[2] ? 'setup-exe' : 'exe')
+            && names.has(`betterdesk-support-configured-windows-${match[1]}${match[2] ? '' : '-install'}.exe`);
+    });
 }
 
 /**
@@ -243,16 +285,22 @@ async function reuseCachedRelease(release) {
         if (!manifest || manifest.release_tag !== release.tag_name
             || manifest.schema_version !== 1
             || manifest.sku !== 'betterdesk-support'
-            || manifest.generic !== true
+            || manifest.generic !== !configuredWindowsMode()
             || !Array.isArray(manifest.assets)) {
             return null;
         }
         // The enriched copy must describe exactly the same assets as the signed
         // one, so editing manifest.json cannot change what gets served.
         const signed = JSON.parse(signedBody.toString('utf8'));
-        const project = (list) => (list || [])
-            .map((asset) => `${asset.name}:${String(asset.sha256 || '').toLowerCase()}:${asset.size}`)
-            .sort();
+        if (configuredWindowsMode() && (signed.generic !== false || signed.external_config !== false
+            || !Array.isArray(signed.assets) || !signed.assets.length
+            || !validConfiguredWindowsAssets(signed.assets))) {
+            return null;
+        }
+        const project = (list) => (list || []).map((asset) => JSON.stringify([
+            asset.name, String(asset.sha256 || '').toLowerCase(), asset.size,
+            ...(configuredWindowsMode() ? [asset.platform, asset.arch, asset.format] : []),
+        ])).sort();
         if (JSON.stringify(project(signed.assets)) !== JSON.stringify(project(manifest.assets))) {
             return null;
         }
@@ -280,7 +328,7 @@ async function importLatest(options = {}) {
     const force = options.force === true;
     const release = await fetchLatestRelease();
     const tagName = safeName(release.tag_name);
-    if (!tagName || !String(release.tag_name).startsWith(RELEASE_PREFIX)) {
+    if (!tagName || !tagName.startsWith(releasePrefix())) {
         // The tag becomes a path segment; never let an unexpected value through.
         throw new Error('generic_agent_release_tag_invalid');
     }
@@ -309,10 +357,11 @@ async function importLatest(options = {}) {
     const manifest = JSON.parse(manifestFile.body.toString('utf8'));
     if (manifest.schema_version !== 1
         || manifest.sku !== 'betterdesk-support'
-        || manifest.generic !== true
+        || manifest.generic !== !configuredWindowsMode()
         || manifest.external_config !== false
         || !Array.isArray(manifest.assets)
-        || !manifest.assets.length) {
+        || !manifest.assets.length
+        || (configuredWindowsMode() && !validConfiguredWindowsAssets(manifest.assets))) {
         throw new Error('generic_agent_release_manifest_invalid');
     }
 
@@ -426,10 +475,14 @@ async function listCached() {
                     path.join(root(), entry.name, 'manifest.json'),
                     'utf8'
                 ));
+                if (configuredWindowsMode() && (entry.name !== manifest.release_tag
+                    || manifest.generic !== false || !Array.isArray(manifest.assets)
+                    || !manifest.assets.length || !validConfiguredWindowsAssets(manifest.assets))) continue;
                 releases.push({ tag: entry.name, imported_at: manifest.imported_at, manifest });
             } catch (_) { /* ignore incomplete cache entries */ }
         }
-        return releases.sort((a, b) => String(b.tag).localeCompare(String(a.tag)));
+        const sortOptions = configuredWindowsMode() ? { numeric: true } : undefined;
+        return releases.sort((a, b) => b.tag.localeCompare(a.tag, undefined, sortOptions));
     } catch (_) {
         return [];
     }
@@ -458,4 +511,5 @@ module.exports = {
     resolveAsset,
     resolveAllowedGithubHost,
     GITHUB_FETCH_HOSTS,
+    releasePageUrl,
 };
