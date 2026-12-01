@@ -5,6 +5,13 @@
 
 ---
 
+## [3.6.9] — 2026-12-01
+
+### Changed
+- _(none yet)_
+
+---
+
 ## [3.6.8] — 2026-12-01
 
 ### Fixed
@@ -5948,3 +5955,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.6]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.5...v3.6.6
 [3.6.7]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.6...v3.6.7
 [3.6.8]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.7...v3.6.8
+[3.6.9]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.8...v3.6.9
