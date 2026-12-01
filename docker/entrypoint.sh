@@ -9,7 +9,7 @@ ensure_betterdesk_user
 
 echo "========================================"
 echo "  BetterDesk All-in-One Container"
-echo "  Version: ${BETTERDESK_IMAGE_VERSION:-3.6.9}"
+echo "  Version: ${BETTERDESK_IMAGE_VERSION:-3.6.10}"
 echo "========================================"
 echo ""
 echo "Components:"
