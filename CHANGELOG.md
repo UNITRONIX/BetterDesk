@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Fixed
+- **OIDC and LDAP profile names (#548).** Auto-provisioned SSO users now get
+  `first_name`, `last_name`, and `email` from the identity provider. Later
+  sign-ins fill only fields that are still empty, so a name edited in the
+  panel is kept.
+
 ### Changed
 - _(none yet)_
 

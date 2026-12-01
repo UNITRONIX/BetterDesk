@@ -613,6 +613,12 @@ type Database interface {
 	RenameUser(id int64, newUsername string) error
 	DeleteUser(id int64) error
 	UpdateUserLogin(id int64) error
+	// FillUserIdentityIfEmpty writes first_name, last_name, and email only
+	// where the stored value is still empty. A blank argument leaves that
+	// column unchanged when it already has text.
+	FillUserIdentityIfEmpty(id int64, firstName, lastName, email string) error
+	// GetUserIdentity returns the profile name and email for a user.
+	GetUserIdentity(id int64) (firstName, lastName, email string, err error)
 	UserCount() (int, error)
 
 	// API Keys

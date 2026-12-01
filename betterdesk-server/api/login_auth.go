@@ -103,6 +103,8 @@ func (s *Server) authenticatePasswordLogin(username, password, clientIP string) 
 				}
 			}
 
+			s.fillDirectoryProfile(user.ID, ldapResult.GivenName, ldapResult.FamilyName, ldapResult.DisplayName, ldapResult.Email)
+
 			if s.auditLog != nil {
 				s.auditLog.Log(audit.ActionAuthLogin, clientIP, user.Username, map[string]string{"method": "ldap"})
 			}

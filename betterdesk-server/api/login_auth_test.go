@@ -326,3 +326,75 @@ func TestHandleClientLoginLocalUserStillUsesLocalPassword(t *testing.T) {
 		t.Fatalf("type = %#v, want access_token", resp["type"])
 	}
 }
+
+func TestHandleClientLoginLDAPAutoProvisionStoresProfile(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+
+	srv := newClientLoginTestServer(database)
+	srv.ldapProvider = &mockLDAPProvider{
+		enabled: true,
+		fn: func(username, password string) (*auth.LDAPResult, error) {
+			if username == "new.ad" && password == "ad-pass" {
+				return &auth.LDAPResult{
+					Authenticated: true,
+					Role:          auth.RoleViewer,
+					GivenName:     "Jane",
+					DisplayName:   "Janet Doe",
+					Email:         "jane@example.com",
+				}, nil
+			}
+			return &auth.LDAPResult{Authenticated: false}, nil
+		},
+	}
+
+	rec, _ := postClientLogin(t, srv, map[string]any{
+		"username": "new.ad",
+		"password": "ad-pass",
+		"type":     "account",
+		"id":       "test",
+		"uuid":     "test",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200; body=%s", rec.Code, rec.Body.String())
+	}
+	first, last, email := requireUserIdentity(t, database, "new.ad")
+	if first != "Jane" || last != "Doe" || email != "jane@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestAuthenticatePasswordLoginLDAPDoesNotOverwriteProfile(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	createLDAPTestUser(t, database, "ad.user", auth.RoleOperator)
+	existing, err := database.GetUser("ad.user")
+	if err != nil || existing == nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	if err := database.FillUserIdentityIfEmpty(existing.ID, "Ada", "", "ada@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	srv := newClientLoginTestServer(database)
+	srv.ldapProvider = &mockLDAPProvider{
+		enabled: true,
+		fn: func(username, password string) (*auth.LDAPResult, error) {
+			return &auth.LDAPResult{
+				Authenticated: true,
+				Role:          auth.RoleOperator,
+				DisplayName:   "Jane Doe",
+				Email:         "jane@example.com",
+			}, nil
+		},
+	}
+
+	result := srv.authenticatePasswordLogin("ad.user", "ad-pass", "127.0.0.1")
+	if result.Status != passwordLoginOK {
+		t.Fatalf("status = %v, want OK", result.Status)
+	}
+	first, last, email := requireUserIdentity(t, database, "ad.user")
+	if first != "Ada" || last != "Doe" || email != "ada@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}

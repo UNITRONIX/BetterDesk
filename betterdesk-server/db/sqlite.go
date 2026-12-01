@@ -126,6 +126,12 @@ func (s *SQLiteDB) Migrate() error {
 			totp_secret TEXT DEFAULT '',
 			totp_enabled INTEGER DEFAULT 0,
 			totp_recovery_codes TEXT DEFAULT NULL,
+			first_name TEXT DEFAULT '',
+			last_name TEXT DEFAULT '',
+			email TEXT DEFAULT '',
+			phone TEXT DEFAULT '',
+			role_display TEXT DEFAULT '',
+			avatar_url TEXT DEFAULT '',
 			created_at TEXT DEFAULT (datetime('now')),
 			last_login TEXT DEFAULT ''
 		)`,
@@ -770,6 +776,11 @@ func (s *SQLiteDB) Migrate() error {
 	if err := s.migrateUsersDropLegacyRoleCheck(); err != nil {
 		return err
 	}
+	// After the role-CHECK rebuild. That rebuild copies a fixed column list, so
+	// profile columns added before it would be dropped on a legacy database.
+	if err := s.migrateUserProfileColumns(); err != nil {
+		return err
+	}
 
 	if err := s.migrateBillingOrgContracts(); err != nil {
 		return err
@@ -801,6 +812,12 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 	}
 	log.Printf("[db] migrating users table: dropping legacy role CHECK constraint")
 
+	// Keep console profile columns Node may already have added. The copy below
+	// used to list a fixed set of columns and drop every other one.
+	preserve := s.presentUserColumns([]string{
+		"first_name", "last_name", "email", "phone", "role_display", "avatar_url", "preferred_language",
+	})
+
 	tx, err := s.db.Begin()
 	if err != nil {
 		return fmt.Errorf("db: begin users role-check migration: %w", err)
@@ -811,7 +828,7 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		return fmt.Errorf("db: disable foreign_keys for users rebuild: %w", err)
 	}
 
-	const createUsersNew = `CREATE TABLE users_new (
+	createUsersNew := `CREATE TABLE users_new (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		username TEXT UNIQUE NOT NULL,
 		password_hash TEXT NOT NULL,
@@ -823,18 +840,18 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		is_server_admin INTEGER DEFAULT 0,
 		guid TEXT DEFAULT '',
 		created_at TEXT DEFAULT (datetime('now')),
-		last_login TEXT DEFAULT ''
-	)`
+		last_login TEXT DEFAULT ''`
+	for _, col := range preserve {
+		createUsersNew += ",\n\t\t" + col + " TEXT DEFAULT ''"
+	}
+	createUsersNew += "\n\t)"
 	if _, err := tx.Exec(createUsersNew); err != nil {
 		return fmt.Errorf("db: create users_new: %w", err)
 	}
 
-	copySQL := `INSERT INTO users_new (
-		id, username, password_hash, role, auth_provider, totp_secret, totp_enabled,
-		totp_recovery_codes, is_server_admin, guid, created_at, last_login
-	)
-	SELECT
-		id, username, password_hash, role,
+	insertCols := `id, username, password_hash, role, auth_provider, totp_secret, totp_enabled,
+		totp_recovery_codes, is_server_admin, guid, created_at, last_login`
+	selectCols := `id, username, password_hash, role,
 		COALESCE(auth_provider, 'local'),
 		COALESCE(totp_secret, ''),
 		COALESCE(totp_enabled, 0),
@@ -842,8 +859,12 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		COALESCE(is_server_admin, 0),
 		COALESCE(guid, ''),
 		COALESCE(created_at, datetime('now')),
-		COALESCE(last_login, '')
-	FROM users`
+		COALESCE(last_login, '')`
+	for _, col := range preserve {
+		insertCols += ", " + col
+		selectCols += ", COALESCE(" + col + ", '')"
+	}
+	copySQL := `INSERT INTO users_new (` + insertCols + `) SELECT ` + selectCols + ` FROM users`
 	if _, err := tx.Exec(copySQL); err != nil {
 		return fmt.Errorf("db: copy users → users_new: %w", err)
 	}
@@ -861,6 +882,45 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 	}
 	if err := tx.Commit(); err != nil {
 		return fmt.Errorf("db: commit users role-check migration: %w", err)
+	}
+	return nil
+}
+
+// presentUserColumns returns the subset of names that already exist on users.
+// names must be a fixed allowlist; they are interpolated into later DDL.
+func (s *SQLiteDB) presentUserColumns(names []string) []string {
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		if safeIdentifier(name) && s.hasColumn("users", name) {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// migrateUserProfileColumns adds the operator identity columns the Node
+// console writes (first_name, last_name, email, and the related profile
+// fields). Runs after the legacy role-CHECK rebuild so that rebuild cannot
+// drop columns this step just added.
+func (s *SQLiteDB) migrateUserProfileColumns() error {
+	cols := []struct {
+		column string
+		ddl    string
+	}{
+		{"first_name", `ALTER TABLE users ADD COLUMN first_name TEXT DEFAULT ''`},
+		{"last_name", `ALTER TABLE users ADD COLUMN last_name TEXT DEFAULT ''`},
+		{"email", `ALTER TABLE users ADD COLUMN email TEXT DEFAULT ''`},
+		{"phone", `ALTER TABLE users ADD COLUMN phone TEXT DEFAULT ''`},
+		{"role_display", `ALTER TABLE users ADD COLUMN role_display TEXT DEFAULT ''`},
+		{"avatar_url", `ALTER TABLE users ADD COLUMN avatar_url TEXT DEFAULT ''`},
+	}
+	for _, m := range cols {
+		if s.hasColumn("users", m.column) {
+			continue
+		}
+		if _, err := s.db.Exec(m.ddl); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return fmt.Errorf("db: column migration failed (users.%s): %w", m.column, err)
+		}
 	}
 	return nil
 }
@@ -2282,6 +2342,36 @@ func (s *SQLiteDB) DeleteUser(id int64) error {
 	}
 	_, err := s.db.Exec(`DELETE FROM users WHERE id=?`, id)
 	return err
+}
+
+// FillUserIdentityIfEmpty writes directory profile fields that are still empty.
+func (s *SQLiteDB) FillUserIdentityIfEmpty(id int64, firstName, lastName, email string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE users SET
+		first_name = CASE WHEN TRIM(COALESCE(first_name, '')) = '' THEN ? ELSE first_name END,
+		last_name = CASE WHEN TRIM(COALESCE(last_name, '')) = '' THEN ? ELSE last_name END,
+		email = CASE WHEN TRIM(COALESCE(email, '')) = '' THEN ? ELSE email END
+		WHERE id = ?`, firstName, lastName, email, id)
+	if err != nil {
+		return fmt.Errorf("db: FillUserIdentityIfEmpty: %w", err)
+	}
+	return nil
+}
+
+// GetUserIdentity returns first_name, last_name, and email for a user.
+func (s *SQLiteDB) GetUserIdentity(id int64) (firstName, lastName, email string, err error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	err = s.db.QueryRow(`SELECT COALESCE(first_name, ''), COALESCE(last_name, ''), COALESCE(email, '')
+		FROM users WHERE id = ?`, id).Scan(&firstName, &lastName, &email)
+	if err == sql.ErrNoRows {
+		return "", "", "", nil
+	}
+	if err != nil {
+		return "", "", "", fmt.Errorf("db: GetUserIdentity: %w", err)
+	}
+	return firstName, lastName, email, nil
 }
 
 // UpdateUserLogin updates the last_login timestamp for a user.
