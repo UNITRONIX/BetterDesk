@@ -259,10 +259,10 @@ app.use('/api/panel', widgetLimiter);
 app.use('/api/desktop/layout', panelPreferenceLimiter);
 app.use('/api/', apiLimiter);
 
-// RustDesk Client API — mounted BEFORE CSRF because desktop clients use Bearer
-// token auth, not cookie-based CSRF.  These routes are also served on the
-// dedicated WAN-facing port (21121) with additional hardening.
-app.use(rustdeskApiRoutes);
+// RustDesk Client API lives ONLY on the dedicated WAN port (:21121), not on the
+// operator console. Mounting it here previously exposed GET /api/server-key and
+// unsigned heartbeat/sysinfo/audit on the public panel origin.
+// Legacy Node implementation remains available inside startRustDeskApiServer().
 
 // BetterDesk Desktop Client API — device-facing endpoints use Bearer tokens
 // (the initial registration endpoint is the only X-Device-Id compatibility

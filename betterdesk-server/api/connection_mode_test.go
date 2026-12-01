@@ -414,9 +414,13 @@ func TestPlaintextHeartbeatDoesNotPromoteDeviceType(t *testing.T) {
 	if strings.EqualFold(peer.DeviceType, "betterdesk") || strings.EqualFold(peer.DeviceType, "betterdesk-desktop") {
 		t.Fatalf("plaintext product_sku promoted device_type to %q", peer.DeviceType)
 	}
+	// Unsigned heartbeats are liveness-only: no claimed identity persistence.
 	snap, err := srv.db.GetTelemetrySnapshot(deviceID, "identity")
-	if err != nil || snap == nil {
-		t.Fatalf("claimed identity snapshot missing: %v", err)
+	if err != nil {
+		t.Fatalf("claimed identity lookup: %v", err)
+	}
+	if snap != nil {
+		t.Fatalf("plaintext heartbeat must not persist claimed identity: %#v", snap)
 	}
 	verified, err := srv.db.GetTelemetrySnapshot(deviceID, db.VerifiedIdentityKind)
 	if err != nil {

@@ -297,7 +297,7 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/health", s.handleHealth)
 	mux.HandleFunc("GET /api/health/detail", s.metricsGuard(s.handleHealthDetail))
 	mux.HandleFunc("GET /api/server/stats", s.metricsGuard(s.handleServerStats))
-	mux.HandleFunc("GET /api/server/pubkey", s.handlePubKey)
+	mux.HandleFunc("GET /api/server/pubkey", s.rateLimitPublic(s.brandingLimiter, s.handlePubKey))
 
 	// Peers (permission-based access control)
 	mux.HandleFunc("GET /api/peers", s.requirePermission(auth.PermDeviceView, s.handleListPeers))
@@ -455,9 +455,10 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("POST /api/sysinfo_ver", s.handleClientSysinfoVer)
 	mux.HandleFunc("GET /api/telemetry/key", s.rateLimitPublic(s.brandingLimiter, s.handleTelemetryKey))
 
-	// RustDesk client compat (Phase A — handlers in client_*.go, mirrored from Node :21121)
-	mux.HandleFunc("GET /api/server-key", s.handleServerKey)
-	mux.HandleFunc("GET /api/server-key/fingerprint", s.handleServerKeyFingerprint)
+	// RustDesk client compat (Phase A — handlers in client_*.go, mirrored from Node :21121).
+	// Public key distribution stays anonymous (clients need it before login) but is rate-limited.
+	mux.HandleFunc("GET /api/server-key", s.rateLimitPublic(s.brandingLimiter, s.handleServerKey))
+	mux.HandleFunc("GET /api/server-key/fingerprint", s.rateLimitPublic(s.brandingLimiter, s.handleServerKeyFingerprint))
 	mux.HandleFunc("GET /api/software", s.handleClientSoftware)
 	mux.HandleFunc("GET /api/software/client-download-link", s.handleClientSoftwareDownloadLink)
 	mux.HandleFunc("GET /api/user/group", s.handleClientUserGroup)
@@ -851,16 +852,17 @@ func (s *Server) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 
 // handlePubKey returns the server's Ed25519 public key in base64 format.
 // This is the "key" value that RustDesk clients use for E2E encryption verification.
-// Public endpoint — no authentication required.
-func (s *Server) handlePubKey(w http.ResponseWriter, r *http.Request) {	if s.keyPair == nil {
+// Public endpoint — no authentication required (rate-limited at the route).
+// Only the base64 form is returned; key_hex was removed to keep the surface minimal.
+func (s *Server) handlePubKey(w http.ResponseWriter, r *http.Request) {
+	if s.keyPair == nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{
 			"error": "Server keypair not initialized",
 		})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"key":     s.keyPair.PublicKeyBase64(),
-		"key_hex": fmt.Sprintf("%x", s.keyPair.PublicKey),
+		"key": s.keyPair.PublicKeyBase64(),
 	})
 }
 

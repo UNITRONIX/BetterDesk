@@ -12,7 +12,9 @@ jest.mock('../../services/database', () => ({
     getDevice: jest.fn(),
     getPeerSysinfo: jest.fn(),
     insertPeerMetric: jest.fn(),
-    updatePeerOnlineStatus: jest.fn(),
+    updatePeerOnlineStatus: jest.fn().mockResolvedValue(undefined),
+    upsertPeerSysinfo: jest.fn(),
+    insertAuditConnection: jest.fn(),
     getAddressBook: jest.fn(),
     saveAddressBook: jest.fn(),
     getAllDevices: jest.fn().mockResolvedValue([]),
@@ -106,10 +108,34 @@ describe('[sec/06] RustDesk Client API', () => {
             expect(db.insertPeerMetric).not.toHaveBeenCalled();
         });
 
+        it('unsigned heartbeat for known device refreshes online but skips metrics', async () => {
+            db.getDevice.mockResolvedValue({ id: 'KNOWN1', banned: false });
+            const res = await request(app)
+                .post('/api/heartbeat')
+                .send({ id: 'KNOWN1', cpu: 42 });
+            expect(res.status).toBe(200);
+            expect(db.insertPeerMetric).not.toHaveBeenCalled();
+            expect(db.updatePeerOnlineStatus).toHaveBeenCalledWith('KNOWN1');
+        });
+
+        it('sysinfo without Bearer returns ID_NOT_FOUND', async () => {
+            db.getDevice.mockResolvedValue({ id: 'KNOWN2', banned: false });
+            const res = await request(app)
+                .post('/api/sysinfo')
+                .send({ id: 'KNOWN2', hostname: 'spoofed' });
+            expect(res.text).toBe('ID_NOT_FOUND');
+        });
+
         it('sysinfo for unknown device returns ID_NOT_FOUND', async () => {
+            authService.validateAccessToken.mockResolvedValue({
+                id: 1,
+                username: 'op',
+                role: 'admin',
+            });
             db.getDevice.mockResolvedValue(null);
             const res = await request(app)
                 .post('/api/sysinfo')
+                .set('Authorization', 'Bearer valid-token')
                 .send({ id: 'PHANTOM-02', cpu: 'x' });
             expect(res.text).toBe('ID_NOT_FOUND');
         });
@@ -122,9 +148,16 @@ describe('[sec/06] RustDesk Client API', () => {
                 expect(db.insertPeerMetric).not.toHaveBeenCalled();
             }
         });
+
+        it('POST /api/audit/conn without Bearer → 401', async () => {
+            const res = await request(app)
+                .post('/api/audit/conn')
+                .send({ host_id: 'H1', action: 'connect' });
+            expect(res.status).toBe(401);
+        });
     });
 
-    describe('server key (public by design)', () => {
+    describe('server key (public by design on API port)', () => {
         it('GET /api/server-key returns public key only (no private material)', async () => {
             const res = await request(app).get('/api/server-key');
             expect(res.status).toBe(200);

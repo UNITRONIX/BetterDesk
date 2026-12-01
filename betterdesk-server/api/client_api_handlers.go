@@ -893,6 +893,25 @@ func (s *Server) handleClientGroupPeers(w http.ResponseWriter, r *http.Request) 
 	})
 }
 
+// publicClientProofOK is true when the caller proved device/user identity for
+// privileged client-API side effects (strategy, metrics, sysinfo, audit writes).
+// Unsigned stock heartbeats may still refresh online status without this proof.
+func (s *Server) publicClientProofOK(r *http.Request, deviceID string, envelopeVerified bool, deviceToken string) bool {
+	if envelopeVerified {
+		return true
+	}
+	if deviceID != "" && strings.TrimSpace(deviceToken) != "" && s.hasBoundActiveDeviceToken(deviceID, strings.TrimSpace(deviceToken)) {
+		return true
+	}
+	if token := bearerTokenFromRequest(r); token != "" && deviceID != "" && s.hasBoundActiveDeviceToken(deviceID, token) {
+		return true
+	}
+	if _, _, ok := s.authenticateRequest(r); ok {
+		return true
+	}
+	return false
+}
+
 // handleClientHeartbeat accepts heartbeat pings from RustDesk clients.
 // POST /api/heartbeat
 // Request:  { "id": "DEVICE_ID", "uuid": "...", "modified_at": 0, ... }
@@ -952,10 +971,15 @@ func (s *Server) handleClientHeartbeat(w http.ResponseWriter, r *http.Request) {
 		s.rememberSecureClientKey(deviceID, responsePublicKey)
 		s.rememberVerifiedIdentity(deviceID, body)
 		s.processConnectionModeAck(deviceID, body)
-	} else {
+	}
+
+	proofOK := s.publicClientProofOK(r, deviceID, envelopeVerified, "")
+	if !proofOK {
+		// Unsigned / unauthenticated: liveness only — no identity, metrics, or config.
+	} else if !envelopeVerified {
 		s.rememberUnverifiedIdentity(deviceID, body)
 	}
-	if len(body.TelemetryEnvelope) > 0 {
+	if proofOK && len(body.TelemetryEnvelope) > 0 {
 		decrypted, err := s.openTelemetryEnvelope(deviceID, body.TelemetryEnvelope)
 		if err != nil {
 			log.Printf("[api] telemetry envelope rejected for %s: %v", deviceID, err)
@@ -963,6 +987,8 @@ func (s *Server) handleClientHeartbeat(w http.ResponseWriter, r *http.Request) {
 		} else {
 			body.Telemetry = decrypted.Payload
 		}
+	} else {
+		body.Telemetry = nil
 	}
 	// Update peer status to ONLINE
 	_ = s.db.UpdatePeerStatus(deviceID, "ONLINE", clientIP, "heartbeat")
@@ -971,55 +997,57 @@ func (s *Server) handleClientHeartbeat(w http.ResponseWriter, r *http.Request) {
 	// peer map so the signal heartbeat cleaner does not mark them offline again.
 	s.peers.TouchHeartbeat(deviceID)
 
-	// If the user logged in before the peer row existed, bind owner now.
-	db.ApplyActiveSessionOwner(s.db, deviceID, body.UUID)
-
-	// Save metrics if any values provided (values > 0)
-	if body.CPU > 0 || body.Memory > 0 || body.Disk > 0 {
-		if err := s.db.SavePeerMetric(deviceID, body.CPU, body.Memory, body.Disk); err != nil {
-			log.Printf("[api] Failed to save peer metrics for %s: %v", deviceID, err)
-		}
-	}
-	if len(body.Telemetry) > 0 {
-		s.saveClientTelemetry(deviceID, body.Telemetry)
-	}
-
 	serverModifiedAt := s.clientBrandingModifiedAt()
 	resp := map[string]any{
 		"modified_at": serverModifiedAt,
 	}
-	if commands := s.telemetryCommandsForDevice(deviceID); len(commands) > 0 {
-		resp["telemetry_commands"] = commands
-	}
 
-	// Request sysinfo if hostname is empty (never received)
-	if peer.Hostname == "" {
-		resp["sysinfo"] = true
-	}
+	if proofOK {
+		// If the user logged in before the peer row existed, bind owner now.
+		db.ApplyActiveSessionOwner(s.db, deviceID, body.UUID)
 
-	// Support Agent branding is fetched through BetterDesk's richer API. Do not
-	// push generic RustDesk config_options to an incoming-only client: those
-	// options can contain connection or lockdown settings that conflict with
-	// its signed profile. Connection mode itself is never placed here.
-	strategyOptions := s.clientStrategyConfigOptions(deviceID)
-	if (body.ModifiedAt != serverModifiedAt || len(strategyOptions) > 0) && !s.withholdClientStrategy(deviceID, body, peer.DeviceType, envelopeVerified) {
-		branding := s.loadBrandingConfig()
-		opts := mergeRustDeskStrategyOptions(
-			branding.Profiles.RustDesk.ConfigOptions,
-			strategyOptions,
-		)
-		if len(opts) > 0 {
-			resp["strategy"] = map[string]any{
-				"config_options": opts,
+		// Save metrics if any values provided (values > 0)
+		if body.CPU > 0 || body.Memory > 0 || body.Disk > 0 {
+			if err := s.db.SavePeerMetric(deviceID, body.CPU, body.Memory, body.Disk); err != nil {
+				log.Printf("[api] Failed to save peer metrics for %s: %v", deviceID, err)
 			}
 		}
-	}
+		if len(body.Telemetry) > 0 {
+			s.saveClientTelemetry(deviceID, body.Telemetry)
+		}
+		if commands := s.telemetryCommandsForDevice(deviceID); len(commands) > 0 {
+			resp["telemetry_commands"] = commands
+		}
 
-	if policy, err := s.db.GetAccessPolicy(deviceID); err == nil && policy != nil {
-		resp["access_policy"] = map[string]any{
-			"unattended_enabled": policy.UnattendedEnabled,
-			"password_set":       policy.PasswordSet,
-			"schedule_enabled":   policy.ScheduleEnabled,
+		// Request sysinfo if hostname is empty (never received)
+		if peer.Hostname == "" {
+			resp["sysinfo"] = true
+		}
+
+		// Support Agent branding is fetched through BetterDesk's richer API. Do not
+		// push generic RustDesk config_options to an incoming-only client: those
+		// options can contain connection or lockdown settings that conflict with
+		// its signed profile. Connection mode itself is never placed here.
+		strategyOptions := s.clientStrategyConfigOptions(deviceID)
+		if (body.ModifiedAt != serverModifiedAt || len(strategyOptions) > 0) && !s.withholdClientStrategy(deviceID, body, peer.DeviceType, envelopeVerified) {
+			branding := s.loadBrandingConfig()
+			opts := mergeRustDeskStrategyOptions(
+				branding.Profiles.RustDesk.ConfigOptions,
+				strategyOptions,
+			)
+			if len(opts) > 0 {
+				resp["strategy"] = map[string]any{
+					"config_options": opts,
+				}
+			}
+		}
+
+		if policy, err := s.db.GetAccessPolicy(deviceID); err == nil && policy != nil {
+			resp["access_policy"] = map[string]any{
+				"unattended_enabled": policy.UnattendedEnabled,
+				"password_set":       policy.PasswordSet,
+				"schedule_enabled":   policy.ScheduleEnabled,
+			}
 		}
 	}
 	// connection_mode_command is added only inside the sealed envelope.
@@ -1151,14 +1179,15 @@ func (s *Server) handleClientSysinfo(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var body struct {
-		ID         string `json:"id"`
-		UUID       string `json:"uuid"`
-		Hostname   string `json:"hostname"`
-		Platform   string `json:"platform"`
-		OS         string `json:"os"`
-		Version    string `json:"version"`
-		ProductSKU string `json:"product_sku"`
-		ConnMode   string `json:"conn_mode"`
+		ID          string `json:"id"`
+		UUID        string `json:"uuid"`
+		Hostname    string `json:"hostname"`
+		Platform    string `json:"platform"`
+		OS          string `json:"os"`
+		Version     string `json:"version"`
+		ProductSKU  string `json:"product_sku"`
+		ConnMode    string `json:"conn_mode"`
+		DeviceToken string `json:"device_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		w.Header().Set("Content-Type", "text/plain")
@@ -1171,6 +1200,13 @@ func (s *Server) handleClientSysinfo(w http.ResponseWriter, r *http.Request) {
 		deviceID = body.UUID
 	}
 	if deviceID == "" || !peerIDRegexp.MatchString(deviceID) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write([]byte("ID_NOT_FOUND")) //nolint:errcheck
+		return
+	}
+
+	// Anonymous callers must not overwrite inventory fields for known device IDs.
+	if !s.publicClientProofOK(r, deviceID, false, body.DeviceToken) {
 		w.Header().Set("Content-Type", "text/plain")
 		w.Write([]byte("ID_NOT_FOUND")) //nolint:errcheck
 		return
@@ -1231,8 +1267,9 @@ func (s *Server) handleClientSysinfoVer(w http.ResponseWriter, r *http.Request) 
 	}
 
 	var body struct {
-		ID   string `json:"id"`
-		UUID string `json:"uuid"`
+		ID          string `json:"id"`
+		UUID        string `json:"uuid"`
+		DeviceToken string `json:"device_token"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		w.Header().Set("Content-Type", "text/plain")
@@ -1245,6 +1282,13 @@ func (s *Server) handleClientSysinfoVer(w http.ResponseWriter, r *http.Request) 
 		deviceID = body.UUID
 	}
 	if deviceID == "" || !peerIDRegexp.MatchString(deviceID) {
+		w.Header().Set("Content-Type", "text/plain")
+		w.Write([]byte("")) //nolint:errcheck
+		return
+	}
+
+	// Without proof, never leak whether stored sysinfo exists / its hash.
+	if !s.publicClientProofOK(r, deviceID, false, body.DeviceToken) {
 		w.Header().Set("Content-Type", "text/plain")
 		w.Write([]byte("")) //nolint:errcheck
 		return
