@@ -55,12 +55,15 @@
         var self = this;
         this._connecting = (async function () {
             var relayBase = window.location.origin + '/';
+            var csrf = (window.BetterDesk && window.BetterDesk.csrfToken) || '';
+            var headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+            if (csrf) headers['X-CSRF-Token'] = csrf;
             var resp = await fetch(
                 '/api/mesh/devices/' + encodeURIComponent(self._deviceId) + '/files?relay_base=' + encodeURIComponent(relayBase),
                 {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    headers: headers,
                 }
             );
             if (!resp.ok) {

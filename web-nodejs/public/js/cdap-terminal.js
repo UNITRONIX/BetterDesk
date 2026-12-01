@@ -8,9 +8,11 @@
     'use strict';
 
     const XTERM_VERSION = '5.5.0';
+    // addon-fit is versioned separately from @xterm/xterm (5.5.0 is a 404).
+    const XTERM_FIT_VERSION = '0.10.0';
     const XTERM_CSS_URL = `https://cdn.jsdelivr.net/npm/@xterm/xterm@${XTERM_VERSION}/css/xterm.min.css`;
     const XTERM_JS_URL = `https://cdn.jsdelivr.net/npm/@xterm/xterm@${XTERM_VERSION}/lib/xterm.min.js`;
-    const XTERM_FIT_URL = `https://cdn.jsdelivr.net/npm/@xterm/addon-fit@${XTERM_VERSION}/lib/addon-fit.min.js`;
+    const XTERM_FIT_URL = `https://cdn.jsdelivr.net/npm/@xterm/addon-fit@${XTERM_FIT_VERSION}/lib/addon-fit.min.js`;
 
     let xtermLoaded = false;
     let xtermLoading = null;

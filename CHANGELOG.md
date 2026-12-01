@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+### Fixed
+- **Mesh terminal follow-up (#530).** Text control frames such as `termsize` are
+  no longer typed into the remote shell. Windows consoles resize through
+  `resizeTerminal`. A second Windows terminal session reports the legacy
+  single-session limit instead of failing silently. The panel loads
+  `@xterm/addon-fit@0.10.0`, and the mesh terminal, files, and port-forward
+  requests send `X-CSRF-Token`. Verify on a stock Windows MeshAgent service:
+  one terminal opens without JSON at the prompt, a second session shows the
+  limit message, and the fit add-on loads.
+
 ### Changed
 - _(none yet)_
 
