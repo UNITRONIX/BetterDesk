@@ -8,6 +8,14 @@
 ## [3.6.8] — 2026-12-01
 
 ### Fixed
+- **LAN relay substitution rejected by RustDesk 1.5.x (#549).** Web Remote and
+  other force-relay sessions on the same LAN no longer put the server's LAN IP
+  into `RequestRelay` sent to the controlled peer. That peer keeps the
+  configured relay host (`RELAY_SERVERS`). The initiator may still dial the LAN
+  address. `LAN_RELAY=Y` restores the old substitution for pre-1.5 clients
+  without hairpin NAT. Ships via Go signal restart / panel update. Verify: Web
+  Remote to a client configured with the relay hostname connects, and the
+  signal log `relay_to_target` shows that hostname rather than `192.168.1.x`.
 - **OIDC and LDAP profile names (#548).** Auto-provisioned SSO users now get
   `first_name`, `last_name`, and `email` from the identity provider. Later
   sign-ins fill only fields that are still empty, so a name edited in the

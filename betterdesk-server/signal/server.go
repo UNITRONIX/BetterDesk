@@ -163,6 +163,11 @@ type Server struct {
 	// Used for LAN relay advertisements when both peers are on the same network.
 	lanIP atomic.Value // stores string
 
+	// udpSink, when set, captures outbound UDP rendezvous messages instead of
+	// writing them to the socket. Production leaves it nil. Tests use it to
+	// inspect a relay forwarded toward a LAN address without transmitting.
+	udpSink func(msg *pb.RendezvousMessage, addr *net.UDPAddr)
+
 	// lanNet is the optional LAN CIDR from MASK / -mask (issue #404). When nil,
 	// peer subnet checks fall back to the historic IPv4 /24 comparison.
 	lanNet *net.IPNet
@@ -186,6 +191,10 @@ func New(cfg *config.Config, kp *crypto.KeyPair, database db.Database) *Server {
 	if cfg != nil {
 		s.lanNet = parseLANMask(cfg.Mask)
 	}
+	// atomic.Value panics on Load before the first Store. Keep both addresses
+	// readable before detectLocalIP runs (#549 reads lanIP on every relay).
+	s.localIP.Store("")
+	s.lanIP.Store("")
 	return s
 }
 
@@ -1116,8 +1125,16 @@ func (s *Server) cleanupTCPPunchConns() {
 
 // sendUDP sends a protobuf message to a UDP address. Returns false when the
 // UDP socket is unavailable or the write fails (tests often have a nil udpConn).
+// A non-nil udpSink captures the message instead of writing to the socket.
 func (s *Server) sendUDP(msg *pb.RendezvousMessage, addr *net.UDPAddr) bool {
-	if s == nil || s.udpConn == nil || msg == nil || addr == nil {
+	if s == nil || msg == nil || addr == nil {
+		return false
+	}
+	if s.udpSink != nil {
+		s.udpSink(msg, addr)
+		return true
+	}
+	if s.udpConn == nil {
 		return false
 	}
 	data, err := proto.Marshal(msg)

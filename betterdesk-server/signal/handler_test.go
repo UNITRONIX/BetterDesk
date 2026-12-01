@@ -2711,6 +2711,101 @@ func TestHandleRequestRelayTCPForwardsUDPWhenConnTCP(t *testing.T) {
 	}
 }
 
+// Web Remote (::1) plus a hairpin client (router LAN IP) used to advertise the
+// server LAN IP. RustDesk 1.5.x rejects that host (#549). The initiator may
+// still dial it; the controlled peer must see the configured relay.
+func TestHandleRequestRelayTCPKeepsConfiguredRelayForLANTarget(t *testing.T) {
+	srv := newLANRelayFixture(t, false)
+	resp, forwarded := requestLANRelay(t, srv)
+
+	rr := resp.GetRelayResponse()
+	if rr == nil || rr.RefuseReason != "" {
+		t.Fatalf("initiator response = %+v", resp)
+	}
+	if rr.RelayServer != "192.168.1.15:21117" {
+		t.Fatalf("initiator relay = %q, want LAN dial address", rr.RelayServer)
+	}
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "desk.example.com" {
+		t.Fatalf("target relay = %q, want configured host", got)
+	}
+}
+
+func TestHandleRequestRelayTCPLANRelayFlagRestoresLANAdvertisement(t *testing.T) {
+	srv := newLANRelayFixture(t, true)
+	_, forwarded := requestLANRelay(t, srv)
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "192.168.1.15" {
+		t.Fatalf("target relay = %q, want LAN host when LAN_RELAY=Y", got)
+	}
+}
+
+func TestHandleRequestRelayTCPKeepsPeerReportedRelayOnLAN(t *testing.T) {
+	srv := newLANRelayFixture(t, false)
+	if !srv.peers.SetRelayServer("TGT549", "peer.example.com") {
+		t.Fatal("SetRelayServer failed")
+	}
+	_, forwarded := requestLANRelay(t, srv)
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "peer.example.com" {
+		t.Fatalf("target relay = %q, want the peer-reported value", got)
+	}
+}
+
+func TestRelayAdvertisedFallbackKeepsNonLANDialAddress(t *testing.T) {
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.lanIP.Store("192.168.1.15")
+	srv.cfg.RelayServers = "desk.example.com"
+	srv.cfg.RelayPort = 21117
+
+	if got := srv.relayAdvertisedFallback("other.example:21117"); got != "other.example:21117" {
+		t.Fatalf("non-LAN dial = %q, want it unchanged", got)
+	}
+	if got := srv.relayAdvertisedFallback("192.168.1.15:21117"); got != "desk.example.com:21117" {
+		t.Fatalf("LAN substitution fallback = %q, want configured relay", got)
+	}
+
+	srv.cfg.RelayServers = "192.168.1.15"
+	if got := srv.relayAdvertisedFallback("192.168.1.15:21117"); got != "192.168.1.15:21117" {
+		t.Fatalf("configured LAN relay = %q, want the dial address", got)
+	}
+}
+
+func newLANRelayFixture(t *testing.T, lanRelay bool) *Server {
+	t.Helper()
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.localIP.Store("198.51.100.20")
+	srv.lanIP.Store("192.168.1.15")
+	srv.cfg.RelayServers = "desk.example.com"
+	srv.cfg.RelayPort = 21117
+	srv.cfg.LANRelay = lanRelay
+	putOnlinePeer(srv, "TGT549", "192.168.1.1", 52000, peer.ConnUDP)
+	return srv
+}
+
+func requestLANRelay(t *testing.T, srv *Server) (*pb.RendezvousMessage, []*pb.RendezvousMessage) {
+	t.Helper()
+	var forwarded []*pb.RendezvousMessage
+	srv.udpSink = func(msg *pb.RendezvousMessage, _ *net.UDPAddr) {
+		forwarded = append(forwarded, msg)
+	}
+	t.Cleanup(func() { srv.udpSink = nil })
+	resp := srv.handleRequestRelayTCP(&pb.RequestRelay{
+		Id:          "TGT549",
+		Uuid:        "issue-549-relay-uuid",
+		RelayServer: "192.168.1.15:21117",
+	}, udpAddr("::1", 51000), peer.ConnTCP)
+	return resp, forwarded
+}
+
+func forwardedRequestRelay(t *testing.T, msgs []*pb.RendezvousMessage) *pb.RequestRelay {
+	t.Helper()
+	for _, msg := range msgs {
+		if req := msg.GetRequestRelay(); req != nil {
+			return req
+		}
+	}
+	t.Fatalf("no RequestRelay forwarded, got %d UDP messages", len(msgs))
+	return nil
+}
+
 func TestRequestRelayResponseCarriesServerDerivedTargetAddress(t *testing.T) {
 	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
 	targetAddr := udpAddr("198.51.100.210", 52010)

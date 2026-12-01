@@ -61,6 +61,7 @@ Prometheus text is served at `GET /metrics` on the admin API port (gated by auth
 | `CDAP_ENABLED` | `N` | Enable CDAP gateway |
 | `API_KEY` | (auto-generated) | API authentication key |
 | `MASK` | (empty → /24 fallback) | LAN CIDR for same-network detection |
+| `LAN_RELAY` | `N` | Advertise the server LAN IP inside `RequestRelay` to the controlled peer. Leave unset for RustDesk 1.5.x (`#549`). `Y` restores that substitution for pre-1.5 clients that cannot hairpin to the configured relay |
 | `ALLOW_SHARED_NAT_INITIATOR` | `N` | Opt-in for multi-device CGNAT punch (see [[Monitoring]]) |
 | `ENROLLMENT_MODE` | `open` | `open` / `managed` / `locked` |
 | `PANEL_MDNS` | on | Set `off` to disable panel mDNS |
