@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.7] — 2026-12-02
+
 ### Fixed
 - **WebSocket memory exhaustion (GHSA-37g9-w4hg-h9qr).** The console and the
   Node SDK use `ws` 8.23.1. Automatic pong replies are capped (60 pending),
@@ -5931,3 +5938,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.4]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.3...v3.6.4
 [3.6.5]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.4...v3.6.5
 [3.6.6]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.5...v3.6.6
+[3.6.7]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.6...v3.6.7
