@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.6] — 2026-12-02
+
 ### Fixed
 - **Mesh core size check (CodeQL allocation-size-overflow).** Loading BetterCore
   rejects a script whose framed size would overflow an `int`, instead of
@@ -5916,3 +5923,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.3]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.2...v3.6.3
 [3.6.4]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.3...v3.6.4
 [3.6.5]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.4...v3.6.5
+[3.6.6]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.5...v3.6.6
