@@ -14,7 +14,7 @@
   "keywords": ["betterdesk", "cdap", "iot", "scada", "bridge", "remote-management"],
   "license": "AGPL-3.0",
   "dependencies": {
-    "ws": "^8.18.0"
+    "ws": "^8.23.1"
   },
   "engines": {
     "node": ">=22.0.0"

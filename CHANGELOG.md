@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Fixed
+- **WebSocket memory exhaustion (GHSA-37g9-w4hg-h9qr).** The console and the
+  Node SDK use `ws` 8.23.1. Automatic pong replies are capped (60 pending),
+  and a peer that floods pings is disconnected instead of buffering until the
+  process runs out of memory. Jest's `cross-spawn` is 7.1.2
+  (GHSA-ghv9-86vm-4v8m, development dependency only).
+
 ### Changed
 - _(none yet)_
 
