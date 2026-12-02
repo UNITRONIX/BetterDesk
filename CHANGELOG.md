@@ -8,6 +8,10 @@
 ## [3.6.10] — 2026-12-01
 
 ### Fixed
+- **Mesh core size check (CodeQL allocation-size-overflow).** Loading BetterCore
+  rejects a script whose framed size would overflow an `int`, instead of
+  allocating a wrapped buffer. One-off i18n patch scripts refuse `__proto__`,
+  `constructor`, and `prototype` property names (CodeQL prototype-pollution-utility).
 - **Mesh terminal follow-up (#530).** Text control frames such as `termsize` are
   no longer typed into the remote shell. Windows consoles resize through
   `resizeTerminal`. A second Windows terminal session reports the legacy
