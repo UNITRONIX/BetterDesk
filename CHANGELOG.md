@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Fixed
+- **Mesh core size check (CodeQL allocation-size-overflow).** Loading BetterCore
+  rejects a script whose framed size would overflow an `int`, instead of
+  allocating a wrapped buffer. One-off i18n patch scripts refuse `__proto__`,
+  `constructor`, and `prototype` property names (CodeQL prototype-pollution-utility).
+
 ### Changed
 - _(none yet)_
 

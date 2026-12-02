@@ -371,14 +371,18 @@ const V = {
 const files = fs.readdirSync(LANG_DIR).filter((f) => f.endsWith('.json'));
 
 function setPath(obj, dotted, value) {
-    const parts = dotted.split('.');
+    const parts = String(dotted).split('.');
     let node = obj;
     for (let i = 0; i < parts.length - 1; i++) {
         const part = parts[i];
-        if (!node[part] || typeof node[part] !== 'object') node[part] = {};
+        if (part === '__proto__' || part === 'constructor' || part === 'prototype') return;
+        const current = Object.prototype.hasOwnProperty.call(node, part) ? node[part] : undefined;
+        if (!current || typeof current !== 'object') node[part] = {};
         node = node[part];
     }
-    node[parts[parts.length - 1]] = value;
+    const last = parts[parts.length - 1];
+    if (last === '__proto__' || last === 'constructor' || last === 'prototype') return;
+    node[last] = value;
 }
 
 let written = 0;

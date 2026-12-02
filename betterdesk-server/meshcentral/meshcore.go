@@ -5,10 +5,21 @@ import (
 	"embed"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
 )
+
+// sumAllocation adds base and extra when the sum fits in an int.
+// The bounds check sits in the same function as the addition so a wrapped
+// size cannot reach make or strings.Builder.Grow (CodeQL go/allocation-size-overflow).
+func sumAllocation(base, extra int) (int, bool) {
+	if base < 0 || extra < 0 || base > math.MaxInt-extra {
+		return 0, false
+	}
+	return base + extra, true
+}
 
 //go:embed assets/bettercore.js assets/modules_meshcore/win-terminal.js
 var embeddedAssets embed.FS
@@ -40,7 +51,11 @@ func LoadCoreAssets(version string, assetsDir string) (*CoreAssets, error) {
 	if err != nil {
 		return nil, err
 	}
-	payload := make([]byte, 4+len(script))
+	payloadLen, ok := sumAllocation(4, len(script))
+	if !ok {
+		return nil, fmt.Errorf("meshcore: core script exceeds maximum size")
+	}
+	payload := make([]byte, payloadLen)
 	copy(payload[4:], script)
 	h := sha512.Sum384(payload)
 	return &CoreAssets{
@@ -59,7 +74,15 @@ func buildCoreScript(bettercore, winTerminal []byte) ([]byte, error) {
 		return nil, fmt.Errorf("meshcore: encode win-terminal: %w", err)
 	}
 	var b strings.Builder
-	b.Grow(len(quoted) + len(bettercore) + 128)
+	header, ok := sumAllocation(len(quoted), 128)
+	if !ok {
+		return nil, fmt.Errorf("meshcore: core script exceeds maximum size")
+	}
+	grow, ok := sumAllocation(header, len(bettercore))
+	if !ok {
+		return nil, fmt.Errorf("meshcore: core script exceeds maximum size")
+	}
+	b.Grow(grow)
 	b.WriteString("try { addModule(\"win-terminal\", ")
 	b.Write(quoted)
 	b.WriteString("); } catch (ex) { }\r\n")
@@ -81,7 +104,11 @@ func BuildCoreModulePacket(hash, payload []byte) []byte {
 	if len(hash) != sha384Size || len(payload) < 4 {
 		return nil
 	}
-	pkt := make([]byte, 4+len(hash)+len(payload))
+	pktLen, ok := sumAllocation(4+sha384Size, len(payload))
+	if !ok {
+		return nil
+	}
+	pkt := make([]byte, pktLen)
 	binaryPutU16(pkt, 0, cmdCoreModule)
 	binaryPutU16(pkt, 2, 0)
 	copy(pkt[4:4+len(hash)], hash)
