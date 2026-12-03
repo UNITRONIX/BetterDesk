@@ -23,7 +23,6 @@
                 </div>
                 <div class="card-body">
                     <p>${_('agents.what_body')}</p>
-                    <p class="form-hint agents-note">${_('agents.note_no_build')}</p>
                 </div>
             </section>
 
@@ -66,18 +65,18 @@
                         <span class="text-muted">${_('agents.sync_empty')}</span>
                     </div>
                     <p id="agents-release-status" class="form-hint" role="status"></p>
-                    <details class="agents-note agents-release-guide">
-                        <summary>${_('agents.release_guide_title')}</summary>
-                        <ol class="agents-steps">
-                            <li>${_('agents.release_guide_build')}</li>
-                            <li>${_('agents.release_guide_test')}</li>
-                            <li>${_('agents.release_guide_publish')}</li>
-                            <li>${_('agents.release_guide_import')}</li>
-                        </ol>
-                        <p class="form-hint">${_('agents.release_guide_configured')}</p>
-                        <a href="https://github.com/UNITRONIX/BetterDesk-Client/actions/workflows/betterdesk-support-generic-release.yml"
-                           target="_blank" rel="noopener noreferrer">${_('agents.release_guide_actions')}</a>
-                    </details>
+                    <form id="agents-named-installer" class="agents-note">
+                        <label for="agents-name-suffix">${_('agents.installer_name')}</label>
+                        <div class="agents-actions agents-installer-input">
+                            <span aria-hidden="true">BetterDesk -</span>
+                            <input type="text" class="form-control" id="agents-name-suffix" name="suffix" maxlength="30"
+                                   aria-describedby="agents-name-hint">
+                            <button type="submit" class="btn btn-primary">${_('agents.installer_prepare')}</button>
+                        </div>
+                        <p id="agents-name-hint" class="form-hint">${_('agents.installer_name_hint')}</p>
+                        <p id="agents-installer-status" class="form-hint" role="status"></p>
+                        <a id="agents-installer-download" hidden>${_('agents.installer_download')}</a>
+                    </form>
                 </div>
             </section>
 

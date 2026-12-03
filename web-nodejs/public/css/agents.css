@@ -39,13 +39,13 @@
     margin-top: 8px;
 }
 
-.agents-release-guide summary {
-    cursor: pointer;
-    font-weight: 600;
+.agents-installer-input {
+    align-items: center;
 }
 
-.agents-release-guide[open] summary {
-    margin-bottom: 12px;
+.agents-installer-input input {
+    flex: 1 1 14rem;
+    width: auto;
 }
 
 .agents-release-list {

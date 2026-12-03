@@ -50,6 +50,8 @@ const PROVIDER_TARGETS_FILE_ENV = 'BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE';
 const PROVIDER_TARGETS = new Set([
     'windows/x64/portable',
     'windows/arm64/portable',
+    'windows/x64/setup-exe',
+    'windows/arm64/setup-exe',
     'linux/x64/portable',
     'linux/x64/deb',
     'linux/x64/rpm',
@@ -60,6 +62,8 @@ const PROVIDER_TARGETS = new Set([
     'linux/arm64/arch',
     'macos/x64/portable',
     'macos/arm64/portable',
+    'macos/x64/dmg',
+    'macos/arm64/dmg',
 ]);
 const BUILD_TIMEOUT_MS = Math.max(
     60_000,
@@ -814,8 +818,10 @@ async function runGithubActionsBuild(request, requestPath, outputDir) {
         const data = await githubJson(runsUrl);
         const runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : [];
         run = runs.find((candidate) => (
-            String(candidate.head_sha || '').toLowerCase()
-                === String(request.clientCommit || state.installedCommit).toLowerCase()
+            (workflow === 'support-build.yml'
+                ? candidate.display_title === `BetterDesk Support ${request.generationId}`
+                : String(candidate.head_sha || '').toLowerCase()
+                    === String(request.clientCommit || state.installedCommit).toLowerCase())
             && new Date(candidate.created_at || 0).getTime() >= startedAt - 90_000
         )) || null;
         if (run) break;

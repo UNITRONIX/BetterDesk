@@ -41,6 +41,21 @@ describe('customTxtBuilder', () => {
         expect(signCustomTxt(json, '').signed).toBe(false);
     });
 
+    test('sets the named installer connection and password options', () => {
+        const profile = buildSupportCustomTxt({
+            appName: 'BetterDesk - My Office', host: 'help.example.com',
+            api: 'https://help.example.com', quickSupport: true, websocket: true,
+        });
+        expect(profile['app-name']).toBe('BetterDesk - My Office');
+        expect(profile['override-settings']).toMatchObject({
+            'approve-mode': 'both',
+            'verification-method': 'use-both-passwords',
+            'allow-quick-support-password': 'Y',
+            'allow-logon-screen-password': 'N',
+            'allow-websocket': 'Y',
+        });
+    });
+
     test('signs with 32-byte seed', () => {
         const seed = Buffer.alloc(32, 7).toString('base64');
         const result = buildAndSignSupportCustomTxt({

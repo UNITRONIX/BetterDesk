@@ -133,8 +133,8 @@ function sendGeneratorNotReady(req, res) {
     });
 }
 
-function validateGeneratorPlatforms(req, res) {
-    const requested = Array.isArray(req.body?.platforms) ? req.body.platforms : null;
+function validateGeneratorPlatforms(req, res, platforms = req.body?.platforms) {
+    const requested = Array.isArray(platforms) ? platforms : null;
     const result = clientTemplateWorker.validatePlatformSelection(requested);
     if (!result.valid) {
         const error = new Error(result.error);
@@ -426,23 +426,53 @@ router.get('/api/generator/defaults', requireAuth, requireAdmin, async (req, res
 
 router.post('/api/generator/bundles', requireAuth, requireAdmin, async (req, res) => {
     try {
+        const namedInstaller = Object.hasOwn(req.body || {}, 'agent_name_suffix');
+        let nameInput = req.body?.name;
+        let brandingInput = req.body?.branding;
+        let requestedPlatforms = req.body?.platforms;
+        if (namedInstaller) {
+            const suffix = req.body.agent_name_suffix;
+            if (typeof suffix !== 'string' || suffix.length > 30 || /[^A-Za-z0-9_ -]/.test(suffix)) {
+                return res.status(400).json({ success: false, error: req.t('agents.installer_invalid_name') });
+            }
+            requestedPlatforms = EMBEDDED_MODE
+                ? clientTemplateWorker.getAvailablePlatforms().filter(p => p.platform === 'windows' && p.format === 'setup-exe')
+                : [];
+            if (process.env.AGENT_BUILD_WORKER === 'off' || !requestedPlatforms.length || !generatorReady()) {
+                return res.status(503).json({ success: false, error: req.t('agents.installer_unavailable') });
+            }
+            const { host, relay, api } = clientConfigHost.resolveRustDeskEndpoints(req);
+            nameInput = suffix.trim() ? `BetterDesk - ${suffix.trim()}` : 'BetterDesk';
+            const apiUrl = URL.canParse(api) ? new URL(api) : null;
+            if (!host || !relay || !apiUrl || !['https:', 'http:'].includes(apiUrl.protocol)) {
+                return res.status(503).json({ success: false, error: req.t('agents.installer_unavailable') });
+            }
+            brandingInput = {
+                app_name: nameInput,
+                server_host: host,
+                relay_host: relay,
+                api_server: api.replace(/\/api\/?$/, '').replace(/\/$/, ''),
+                api_port: apiUrl.port || (apiUrl.protocol === 'https:' ? '443' : '80'),
+                use_https: apiUrl.protocol === 'https:',
+            };
+        }
         if (!generatorReady()) {
             return sendGeneratorNotReady(req, res);
         }
-        const platformSelection = validateGeneratorPlatforms(req, res);
+        const platformSelection = validateGeneratorPlatforms(req, res, requestedPlatforms);
         if (!platformSelection) return;
-        const name = String(req.body.name || '').trim().slice(0, 100);
+        const name = String(nameInput || '').trim().slice(0, 100);
         if (!name) {
             return res.status(400).json({ success: false, error: req.t('generator.errors.name_required') });
         }
         const productType = PRODUCT_TYPES.BETTERDESK_SUPPORT;
-        const { valid, errors, normalized: base } = bundleService.validateBranding(req.body.branding || {});
+        const { valid, errors, normalized: base } = bundleService.validateBranding(brandingInput || {});
         if (!valid) {
             return res.status(400).json({ success: false, error: req.t('generator.errors.validation_failed'), errors, details: errors });
         }
         const bundleId = bundleService.generateBundleId();
         const slugResult = await resolveBundleSlug({
-            preferred: String(req.body.slug || '').trim(),
+            preferred: namedInstaller ? bundleId : String(req.body.slug || '').trim(),
             name,
             fallbackId: bundleId,
         });
@@ -455,6 +485,12 @@ router.post('/api/generator/bundles', requireAuth, requireAdmin, async (req, res
             });
         }
         const normalized = await finalizeSupportBranding(base);
+        if (namedInstaller) {
+            if (!normalized.public_key) {
+                return res.status(503).json({ success: false, error: req.t('agents.installer_unavailable') });
+            }
+            normalized.named_installer = true;
+        }
         normalized.bundle_id = bundleId;
         const configFingerprint = bundleService.hashBranding(normalized);
         const clientCommit = currentClientRevision();
@@ -470,10 +506,9 @@ router.post('/api/generator/bundles', requireAuth, requireAdmin, async (req, res
             createdBy: req.session?.userId || null,
             productType,
         });
-        const platformsFilter = Array.isArray(req.body.platforms) ? req.body.platforms : null;
         try {
             await resolveBuildWorker().enqueueBuildsForHash(brandingHash, {
-                platforms: platformsFilter || platformSelection.selected,
+                platforms: Array.isArray(requestedPlatforms) ? requestedPlatforms : platformSelection.selected,
             });
         } catch (e) {
             console.error('[generator] enqueue builds failed:', e.message);

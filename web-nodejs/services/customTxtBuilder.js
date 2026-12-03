@@ -18,6 +18,8 @@ const conn = require('./agentBundleConnection');
  *   api: string,
  *   key: string,
  *   disableSettings?: boolean|string,
+ *   quickSupport?: boolean,
+ *   websocket?: boolean,
  * }} opts
  * @returns {object}
  */
@@ -28,6 +30,8 @@ function buildSupportCustomTxt({
     api,
     key,
     disableSettings = true,
+    quickSupport = false,
+    websocket = false,
 } = {}) {
     const rendezvous = String(host || '').trim();
     // RustDesk clients given a bare relay host fall back to the API port and
@@ -50,6 +54,13 @@ function buildSupportCustomTxt({
             key: pubKey,
             'hide-server-settings': 'Y',
             'hide-help-cards': 'Y',
+            ...(quickSupport ? {
+                'approve-mode': 'both',
+                'verification-method': 'use-both-passwords',
+                'allow-quick-support-password': 'Y',
+                'allow-logon-screen-password': 'N',
+                ...(websocket ? { 'allow-websocket': 'Y' } : {}),
+            } : {}),
         },
     };
 }

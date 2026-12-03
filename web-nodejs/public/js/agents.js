@@ -118,9 +118,37 @@
         }
     }
 
+    async function prepareInstaller(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const status = document.getElementById('agents-installer-status');
+        const link = document.getElementById('agents-installer-download');
+        const submit = form.querySelector('button[type="submit"]');
+        link.hidden = true;
+        submit.disabled = true;
+        status.textContent = t('agents.installer_preparing');
+        try {
+            const result = await api('POST', '/api/generator/bundles', {
+                agent_name_suffix: form.elements.suffix.value,
+            });
+            const url = result?.data?.bundle?.download_url;
+            if (typeof url !== 'string' || !/^\/d\/[a-zA-Z0-9_-]+$/.test(url)) {
+                throw new Error(t('errors.server_error'));
+            }
+            link.href = url;
+            link.hidden = false;
+            status.textContent = t('agents.installer_queued');
+        } catch (error) {
+            status.textContent = error.data?.error || t('errors.server_error');
+        } finally {
+            submit.disabled = false;
+        }
+    }
+
     function init() {
         const button = syncBtn();
         if (button) button.addEventListener('click', syncRelease);
+        document.getElementById('agents-named-installer')?.addEventListener('submit', prepareInstaller);
         loadReleases();
     }
 
