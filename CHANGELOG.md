@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.15] — 2026-12-03
+
 ### Fixed
 - **Users page always showed "0 devices visible" (#558).** The Scope column read `resp.data.count` after `Utils.api` had already unwrapped `{ success, data }`, so the count was always 0 even when `GET /api/users/:id/effective-scope` returned the real number. Verify: Users → Scope shows the same count as that API for a user with devices.
 
@@ -6022,3 +6029,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.12]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.11...v3.6.12
 [3.6.13]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.12...v3.6.13
 [3.6.14]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.13...v3.6.14
+[3.6.15]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.14...v3.6.15
