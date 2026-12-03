@@ -231,6 +231,25 @@ describe('Public installer portal', () => {
         expect(platformNames()).toEqual(['Windows', 'macOS']);
     });
 
+    test('prefers Windows EXEs and keeps ZIP and MSI as fallbacks per architecture', async () => {
+        const grid = await render({
+            success: true,
+            installers: [
+                { ...installer, format: 'portable' },
+                { ...installer, format: 'msi' },
+                installer,
+                { ...installer, format: 'setup-exe' },
+                { ...installer, arch: 'aarch64', format: 'portable' },
+                { ...installer, arch: 'aarch64', format: 'msi' },
+            ],
+        });
+        const formats = () => grid.children.map((card) => card.children[1].textContent);
+        expect(formats()).toEqual(['x64 · Portable EXE', 'aarch64 · portable']);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(false);
+        grid.instructions['show-installers'].click();
+        expect(formats()).toEqual(['x64 · Installer EXE', 'aarch64 · msi']);
+    });
+
     test('renders the empty state', async () => {
         const grid = await render({ success: true, installers: [] });
         expect(grid.children[0].textContent).toBe('No installers available yet.');
