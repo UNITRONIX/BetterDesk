@@ -451,7 +451,8 @@
             if (!userId) return;
             try {
                 const resp = await Utils.api(`/api/users/${userId}/effective-scope`);
-                const count = resp.data?.count ?? 0;
+                // Utils.api already unwraps { success, data } (#558).
+                const count = resp?.count ?? 0;
                 cell.textContent = _('users.effective_scope_count', { count }) || `${count} devices`;
             } catch (_) {
                 cell.textContent = '—';

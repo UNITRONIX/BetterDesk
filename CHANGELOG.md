@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Fixed
+- **Users page always showed "0 devices visible" (#558).** The Scope column read `resp.data.count` after `Utils.api` had already unwrapped `{ success, data }`, so the count was always 0 even when `GET /api/users/:id/effective-scope` returned the real number. Verify: Users → Scope shows the same count as that API for a user with devices.
+
 ### Changed
 - _(none yet)_
 
