@@ -39,7 +39,8 @@ if (args.includes('--fix')) {
 }
 
 if (args.includes('--help') || args.includes('-h')) {
-    console.log(`BetterDesk i18n audit\n\nUsage:\n  node web-nodejs/scripts/i18n-check.js [--system web-nodejs|agent-client|mgmt] [--json] [--verbose]\n\nChecks:\n  - EN and PL key parity\n  - every locale has the same EN+PL key baseline\n  - no empty values\n  - no likely English fallback values in non-English locales\n\nThe script is read-only. It never inserts English values into target locales.`);
+    console.log(`BetterDesk i18n audit\n\nUsage:\n  node web-nodejs/scripts/i18n-check.js [--system web-nodejs|agent-client|mgmt] [--json] [--verbose]\n\nChecks:\n  - EN and PL key parity\n  - every locale has the same EN+PL key baseline\n  - no empty values\n  - no likely English fallback values in non-English locales
+  - no long strings copied from Spanish, German, Polish, or French into another locale\n\nThe script is read-only. It never inserts English values into target locales.`);
     process.exit(0);
 }
 
@@ -143,6 +144,17 @@ const ALLOWED_IDENTICAL_KEY_PATTERNS = [
 
 const ENGLISH_HINT = /\b(the|and|or|to|from|with|without|for|this|that|these|those|your|you|are|is|was|were|will|can|cannot|could|should|please|enter|select|search|loading|failed|successfully|required|available|enabled|disabled|device|devices|server|settings|management|dashboard|connection|connections|operator|operators|permission|permissions|password|username|language|translation|translations|configure|configuration|clipboard|screen|session|sessions|request|requests|history|metrics|automation|notification|notifications|delete|deleted|save|saved|create|created|update|updated|restart|shutdown|confirm|cancel|close|open|view|edit|back|next|finish|remote|toolbar|display|sync|ready|organization|organizations|member|members|policy|policies|group|groups|file|files|send|share|terminal|widget|widgets|overview|basics|tour|setup)\b/i;
 
+// Distinctly Spanish tokens. Articles such as "los" / "del" are omitted because
+// they are real words in Dutch, Italian, and Scandinavian locales.
+const SPANISH_MARKER = /\b(contraseña|configuración|archivo|usuarios|pueden|retransmisión|sesión|también|guardar y)\b/i;
+
+const DONOR_LOCALES = [
+    { file: 'es.json', field: 'spanishLeak' },
+    { file: 'de.json', field: 'germanClone' },
+    { file: 'pl.json', field: 'polishClone' },
+    { file: 'fr.json', field: 'frenchClone' }
+];
+
 function readJson(filePath) {
     const content = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
     return JSON.parse(content);
@@ -180,6 +192,54 @@ function isAllowedIdentical(key, value) {
     return ALLOWED_IDENTICAL_KEY_PATTERNS.some(pattern => pattern.test(key));
 }
 
+function wordCount(value) {
+    return value.trim().split(/\s+/).filter(Boolean).length;
+}
+
+function emptyForeignClones() {
+    return { spanishLeak: [], germanClone: [], polishClone: [], frenchClone: [] };
+}
+
+function foreignCloneCount(row) {
+    return DONOR_LOCALES.reduce((sum, donor) => sum + (row[donor.field]?.length || 0), 0);
+}
+
+function donorValueIsForeign(donorFile, value) {
+    if (donorFile === 'de.json') {
+        return /[äöüÄÖÜß]|\b(nicht|wird|für|Bitte|Dienst|Änderungen|löschen|speichern)\b/.test(value);
+    }
+    if (donorFile === 'es.json') {
+        return /[¿¡ñ]|\b(contraseña|configuración|está|pueden|también|retransmisión)\b/i.test(value);
+    }
+    if (donorFile === 'pl.json') return /[ąćęłńóśźżĄĆĘŁŃÓŚŹŻ]/.test(value);
+    if (donorFile === 'fr.json') return /[àâçéèêëîïôùûüœÀÂÇÉÈÊËÎÏÔÙÛÜŒ]/.test(value);
+    return false;
+}
+
+function collectForeignClones(file, localeKeys, localeKeySet, enKeys, donorMaps) {
+    const found = emptyForeignClones();
+    if (file === 'en.json') return found;
+
+    for (const donor of DONOR_LOCALES) {
+        const donorMap = donorMaps.get(donor.file);
+        if (!donorMap || file === donor.file) continue;
+        for (const [key, donorValue] of donorMap) {
+            if (!localeKeySet.has(key)) continue;
+            const value = localeKeys.get(key);
+            const englishValue = enKeys.get(key);
+            if (!value || value === englishValue || !donorValueIsForeign(donor.file, donorValue)) continue;
+            if (donor.file === 'es.json') {
+                const longClone = value === donorValue && wordCount(value) >= 6 && value.length >= 40;
+                const marked = SPANISH_MARKER.test(value);
+                if (longClone || marked) found.spanishLeak.push(key);
+                continue;
+            }
+            if (value === donorValue && value.length >= 40) found[donor.field].push(key);
+        }
+    }
+    return found;
+}
+
 function looksLikeEnglishFallback(key, value) {
     const normalized = value.trim();
     if (!normalized || !/[A-Za-z]/.test(normalized)) return false;
@@ -211,6 +271,12 @@ function auditSystem(system) {
 
     const enKeys = referenceMaps.get('en.json');
     const plKeys = referenceMaps.get('pl.json');
+    const donorMaps = new Map();
+    for (const donor of DONOR_LOCALES) {
+        const donorPath = path.join(dir, donor.file);
+        if (donor.file === 'pl.json') donorMaps.set(donor.file, plKeys);
+        else if (fs.existsSync(donorPath)) donorMaps.set(donor.file, flattenKeys(readJson(donorPath)));
+    }
     const baselineKeys = new Set([...enKeys.keys(), ...plKeys.keys()]);
     const enMissingVsPL = [...plKeys.keys()].filter(key => !enKeys.has(key));
     const plMissingVsEN = [...enKeys.keys()].filter(key => !plKeys.has(key));
@@ -230,7 +296,8 @@ function auditSystem(system) {
                 extra: [],
                 ignoredExtra: [],
                 empty: [],
-                englishFallback: []
+                englishFallback: [],
+                ...emptyForeignClones()
             });
             continue;
         }
@@ -243,6 +310,7 @@ function auditSystem(system) {
         const ignoredExtra = extraAll.filter(isIgnoredExtra);
         const empty = [...baselineKeys].filter(key => localeKeySet.has(key) && localeKeys.get(key).trim() === '');
         const englishFallback = [];
+        const foreignClones = collectForeignClones(file, localeKeys, localeKeySet, enKeys, donorMaps);
 
         if (file !== 'en.json') {
             for (const [key, englishValue] of enKeys) {
@@ -261,7 +329,8 @@ function auditSystem(system) {
             extra,
             ignoredExtra,
             empty,
-            englishFallback
+            englishFallback,
+            ...foreignClones
         });
     }
 
@@ -280,7 +349,7 @@ function auditSystem(system) {
 
 function summarizeStatus(row) {
     if (row.parseError) return 'PARSE_ERROR';
-    if (row.missing.length || row.extra.length || row.empty.length || row.englishFallback.length) return 'FAIL';
+    if (row.missing.length || row.extra.length || row.empty.length || row.englishFallback.length || foreignCloneCount(row)) return 'FAIL';
     return 'OK';
 }
 
@@ -309,6 +378,7 @@ function printHuman(results) {
             ignoredExtra: row.ignoredExtra.length,
             empty: row.empty.length,
             englishFallback: row.englishFallback.length,
+            foreignClone: foreignCloneCount(row),
             status: summarizeStatus(row)
         }));
         console.table(tableRows);
@@ -323,6 +393,10 @@ function printHuman(results) {
             if (row.ignoredExtra.length && verbose) console.log(`  ignored-extra(${row.ignoredExtra.length}): ${row.ignoredExtra.join(', ')}`);
             if (row.empty.length) console.log(`  empty(${row.empty.length}): ${row.empty.slice(0, 30).join(', ')}${row.empty.length > 30 ? ' ...' : ''}`);
             if (row.englishFallback.length) console.log(`  english-fallback(${row.englishFallback.length}): ${row.englishFallback.slice(0, 40).join(', ')}${row.englishFallback.length > 40 ? ' ...' : ''}`);
+            for (const donor of DONOR_LOCALES) {
+                const keys = row[donor.field] || [];
+                if (keys.length) console.log(`  ${donor.field}(${keys.length}): ${keys.slice(0, 20).join(', ')}${keys.length > 20 ? ' ...' : ''}`);
+            }
         }
         console.log('');
     }
@@ -349,7 +423,7 @@ function countSoftFindings(results) {
     return results.reduce((total, result) => {
         if (result.skipped) return total;
         return total + result.rows.reduce(
-            (sum, row) => sum + row.englishFallback.length,
+            (sum, row) => sum + row.englishFallback.length + foreignCloneCount(row),
             0
         );
     }, 0);
@@ -389,7 +463,7 @@ if (hasBlockingFailures(results)) {
 const softFindings = countSoftFindings(results);
 if (softFindings > 0) {
     if (!jsonMode) {
-        console.log(`i18n audit passed with ${softFindings} untranslated string(s) still falling back to English.`);
+        console.log(`i18n audit passed with ${softFindings} untranslated or cross-locale copy string(s).`);
         console.log('These are tracked translation work, not build failures. Run with --verbose for details.');
     }
 } else if (!jsonMode) {

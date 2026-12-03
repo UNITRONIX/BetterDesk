@@ -1826,7 +1826,7 @@ const DeviceDetail = (function () {
                 <span class="material-icons">${icon}</span>
                 <div class="device-panel-file-name">${Utils.escapeHtml(e.name || '')}</div>
                 <div class="device-panel-file-size">${size}</div>
-                ${e.is_dir ? '' : '<span class="material-icons device-panel-file-download" title="Pobierz">download</span>'}
+                ${e.is_dir ? '' : `<span class="material-icons device-panel-file-download" title="${_('remote.file_download')}">download</span>`}
             </div>`;
         }).join('');
         return `<div class="device-panel-file-browser">
