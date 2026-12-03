@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "Skupina bude automaticky propojena s touto organizací (team ID = ID organizace).",
     "address_book": "Adresář",
     "address_book_import_devices": "Importovat zařízení organizace",
+    "address_book_import_hint": "Importuje také zařízení ze skupin zařízení propojených s touto organizací, včetně skupin podle štítků.",
     "address_book_save": "Uložit adresář",
     "address_book_intro": "Spravujte kontakty sdílené se členy této organizace. Osobní položky adresáře zůstávají soukromé a při konfliktu mají přednost.",
     "address_book_enabled": "Sdílet tento adresář se členy organizace",

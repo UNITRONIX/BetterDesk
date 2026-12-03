@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Grup akan otomatis ditautkan ke organisasi ini (team ID = ID organisasi).",
     "address_book": "Buku alamat",
     "address_book_import_devices": "Impor perangkat organisasi",
+    "address_book_import_hint": "Juga mengimpor perangkat dari grup perangkat yang tertaut ke organisasi ini, termasuk grup berbasis tag.",
     "address_book_save": "Simpan buku alamat",
     "address_book_intro": "Kelola kontak yang dibagikan dengan anggota organisasi ini. Entri buku alamat pribadi tetap privat dan diprioritaskan saat terjadi konflik.",
     "address_book_enabled": "Bagikan buku alamat ini dengan anggota organisasi",

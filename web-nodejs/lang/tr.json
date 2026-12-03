@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Grup otomatik olarak bu kuruluşa bağlanacaktır (ekip ID = kuruluş ID).",
     "address_book": "Adres defteri",
     "address_book_import_devices": "Kuruluş cihazlarını içe aktar",
+    "address_book_import_hint": "Bu kuruluşa bağlı cihaz gruplarındaki cihazları, etiket tabanlı gruplar dahil, ayrıca içe aktarır.",
     "address_book_save": "Adres defterini kaydet",
     "address_book_intro": "Bu kuruluşun üyeleriyle paylaşılan kişileri yönetin. Kişisel adres defteri kayıtları gizli kalır ve çakışma durumunda önceliklidir.",
     "address_book_enabled": "Bu adres defterini kuruluş üyeleriyle paylaş",

@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "A csoport automatikusan ehhez a szervezethez lesz kapcsolva (csapat ID = szervezet ID).",
     "address_book": "Címjegyzék",
     "address_book_import_devices": "Szervezeti eszközök importálása",
+    "address_book_import_hint": "A szervezethez kapcsolt eszközcsoportok eszközeit is importálja, beleértve a címkealapú csoportokat.",
     "address_book_save": "Címjegyzék mentése",
     "address_book_intro": "Kezelje a szervezet tagjaival megosztott névjegyeket. A személyes címjegyzék bejegyzései privátak maradnak, és ütközés esetén elsőbbséget élveznek.",
     "address_book_enabled": "Címjegyzék megosztása a szervezet tagjaival",

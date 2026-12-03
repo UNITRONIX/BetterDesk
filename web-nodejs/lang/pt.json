@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "O grupo será ligado automaticamente a esta organização (team ID = ID da organização).",
     "address_book": "Livro de endereços",
     "address_book_import_devices": "Importar dispositivos da organização",
+    "address_book_import_hint": "Também importa dispositivos dos grupos de dispositivos associados a esta organização, incluindo grupos baseados em etiquetas.",
     "address_book_save": "Guardar livro de endereços",
     "address_book_intro": "Gerencie os contatos compartilhados com os membros desta organização. As entradas pessoais continuam privadas e têm prioridade em caso de conflito.",
     "address_book_enabled": "Compartilhar este livro de endereços com os membros da organização",

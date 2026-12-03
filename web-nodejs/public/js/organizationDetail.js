@@ -803,17 +803,44 @@
         try {
             syncAddressBookPeersFromTable();
             const data = buildAddressBookPayload();
-            const deviceResp = await api('GET', '/devices');
+            const [deviceResp, groupsResp] = await Promise.all([
+                api('GET', '/devices'),
+                api('GET', '/device-groups')
+            ]);
             const devices = deviceResp.devices || [];
+            const groups = groupsResp.device_groups || [];
+            const groupAliases = groupsResp.peer_aliases || {};
             const peers = Array.isArray(data.peers) ? data.peers : [];
             const seen = new Set(peers.map(peer => String(peer.id || '').trim()).filter(Boolean));
-            let imported = 0;
+            const incoming = new Map();
+
+            function consider(rawId, rawAlias) {
+                const id = String(rawId || '').trim();
+                if (!id || id.length > 128 || seen.has(id)) return;
+                const alias = String(rawAlias || '').trim().slice(0, 120);
+                const prev = incoming.get(id);
+                if (prev === undefined) {
+                    incoming.set(id, alias);
+                    return;
+                }
+                if ((!prev || prev === id) && alias && alias !== id) incoming.set(id, alias);
+            }
 
             devices.forEach(device => {
                 const id = String(device.device_id || '').trim();
-                if (!id || seen.has(id)) return;
-                const alias = device.assigned_user_id || device.department || device.location || device.building || id;
-                peers.push({ id, alias });
+                const alias = device.assigned_user_id || device.department || device.location || device.building || groupAliases[id] || id;
+                consider(id, alias);
+            });
+            groups.forEach(group => {
+                (group.peer_ids || []).forEach(id => {
+                    const key = String(id || '').trim();
+                    consider(key, groupAliases[key] || key);
+                });
+            });
+
+            let imported = 0;
+            incoming.forEach((alias, id) => {
+                peers.push({ id, alias: alias || id });
                 seen.add(id);
                 imported += 1;
             });
@@ -848,6 +875,7 @@
             addressBookShowJson = false;
             container.innerHTML = `
                 <p class="form-hint">${escHtml(t('address_book_intro'))}</p>
+                <p class="form-hint">${escHtml(t('address_book_import_hint'))}</p>
                 <p class="form-hint">${escHtml(t('address_book_password_vault_hint'))}</p>
                 <label class="org-address-book-toggle">
                     <input type="checkbox" id="org-address-book-enabled" ${addressBookEnabled ? 'checked' : ''}>

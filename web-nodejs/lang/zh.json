@@ -3241,6 +3241,7 @@
     "link_team_id_hint": "该分组将自动与此组织关联（团队 ID = 组织 ID）。",
     "address_book": "通讯录",
     "address_book_import_devices": "导入组织设备",
+    "address_book_import_hint": "同时导入关联到本组织的设备组中的设备，包括基于标签的设备组。",
     "address_book_save": "保存通讯录",
     "address_book_intro": "管理与此组织成员共享的联系人。个人通讯录条目仍保持私有，并在冲突时优先。",
     "address_book_enabled": "与组织成员共享此通讯录",

@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "Die Gruppe wird automatisch mit dieser Organisation verknüpft (Team-ID = Organisations-ID).",
     "address_book": "Adressbuch",
     "address_book_import_devices": "Organisationsgeräte importieren",
+    "address_book_import_hint": "Importiert auch Geräte aus Gerätegruppen, die mit dieser Organisation verknüpft sind, einschließlich tagbasierter Gruppen.",
     "address_book_save": "Adressbuch speichern",
     "address_book_intro": "Verwalten Sie Kontakte, die mit Mitgliedern dieser Organisation geteilt werden. Persönliche Adressbucheinträge bleiben privat und haben bei Konflikten Vorrang.",
     "address_book_enabled": "Dieses Adressbuch mit Organisationsmitgliedern teilen",

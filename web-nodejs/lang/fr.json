@@ -3254,6 +3254,7 @@
     "link_team_id_hint": "Die Gruppe wird automatisch mit dieser Organisation verknüpft (Team-ID = Organisations-ID).",
     "address_book": "Carnet d'adresses",
     "address_book_import_devices": "Importer les appareils de l'organisation",
+    "address_book_import_hint": "Importe aussi les appareils des groupes d'appareils liés à cette organisation, y compris les groupes basés sur des étiquettes.",
     "address_book_save": "Enregistrer le carnet d'adresses",
     "address_book_intro": "Gérez les contacts partagés avec les membres de cette organisation. Les entrées personnelles restent privées et priment en cas de conflit.",
     "address_book_enabled": "Partager ce carnet d'adresses avec les membres de l'organisation",

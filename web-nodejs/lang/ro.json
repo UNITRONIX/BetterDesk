@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Grupul va fi legat automat de această organizație (team ID = ID organizație).",
     "address_book": "Agendă de adrese",
     "address_book_import_devices": "Importă dispozitivele organizației",
+    "address_book_import_hint": "Importă și dispozitivele din grupurile de dispozitive legate de această organizație, inclusiv grupurile bazate pe etichete.",
     "address_book_save": "Salvează agenda de adrese",
     "address_book_intro": "Gestionați contactele partajate cu membrii acestei organizații. Intrările personale din agenda de adrese rămân private și au prioritate în caz de conflict.",
     "address_book_enabled": "Partajează această agendă de adrese cu membrii organizației",

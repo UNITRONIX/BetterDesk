@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Gruppen knyttes automatisk til denne organisation (team-ID = organisations-ID).",
     "address_book": "Adressebog",
     "address_book_import_devices": "Importér organisationsenheder",
+    "address_book_import_hint": "Importerer også enheder fra enhedsgrupper, der er knyttet til denne organisation, herunder tagbaserede grupper.",
     "address_book_save": "Gem adressebog",
     "address_book_intro": "Administrer kontakter, der deles med medlemmer af denne organisation. Personlige adressebogsposter forbliver private og har forrang ved konflikt.",
     "address_book_enabled": "Del denne adressebog med organisationsmedlemmer",

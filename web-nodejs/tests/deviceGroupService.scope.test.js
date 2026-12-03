@@ -1,5 +1,25 @@
 const deviceGroupService = require('../services/deviceGroupService');
 
+describe('addressBookAliasForDevice', () => {
+    test('prefers hostname, then username, and skips the peer id', () => {
+        expect(deviceGroupService.addressBookAliasForDevice({
+            id: '100000001',
+            hostname: 'PC-01',
+            username: 'ignored'
+        })).toBe('PC-01');
+        expect(deviceGroupService.addressBookAliasForDevice({
+            id: '100000003',
+            hostname: '-',
+            username: 'PC-03'
+        })).toBe('PC-03');
+        expect(deviceGroupService.addressBookAliasForDevice({
+            id: '100000004',
+            hostname: '100000004'
+        })).toBe('');
+        expect(deviceGroupService.addressBookAliasForDevice(null)).toBe('');
+    });
+});
+
 describe('isProtectedDefaultDeviceGroup', () => {
     test('protects the seeded Default device group', () => {
         expect(deviceGroupService.isProtectedDefaultDeviceGroup({

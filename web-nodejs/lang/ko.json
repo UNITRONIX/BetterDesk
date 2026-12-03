@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "그룹은 자동으로 이 조직에 연결됩니다(팀 ID = 조직 ID).",
     "address_book": "주소록",
     "address_book_import_devices": "조직 장치 가져오기",
+    "address_book_import_hint": "이 조직에 연결된 장치 그룹의 장치도 가져옵니다. 태그 기반 그룹을 포함합니다.",
     "address_book_save": "주소록 저장",
     "address_book_intro": "이 조직의 구성원과 공유할 연락처를 관리합니다. 개인 주소록 항목은 계속 비공개이며 충돌 시 우선 적용됩니다.",
     "address_book_enabled": "이 주소록을 조직 구성원과 공유",

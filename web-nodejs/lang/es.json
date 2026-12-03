@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "El grupo se vinculará automáticamente a esta organización (team ID = ID de organización).",
     "address_book": "Libreta de direcciones",
     "address_book_import_devices": "Importar dispositivos de la organización",
+    "address_book_import_hint": "También importa los dispositivos de los grupos de dispositivos vinculados a esta organización, incluidos los grupos basados en etiquetas.",
     "address_book_save": "Guardar libreta de direcciones",
     "address_book_intro": "Gestiona los contactos compartidos con los miembros de esta organización. Las entradas personales siguen siendo privadas y tienen prioridad en caso de conflicto.",
     "address_book_enabled": "Compartir esta libreta de direcciones con los miembros de la organización",

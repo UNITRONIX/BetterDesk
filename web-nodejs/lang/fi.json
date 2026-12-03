@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Ryhmä linkitetään automaattisesti tähän organisaatioon (tiimitunnus = organisaation tunnus).",
     "address_book": "Osoitekirja",
     "address_book_import_devices": "Tuo organisaation laitteet",
+    "address_book_import_hint": "Tuo myös laitteet organisaatioon liitetyistä laiteryhmistä, mukaan lukien tunnisteisiin perustuvat ryhmät.",
     "address_book_save": "Tallenna osoitekirja",
     "address_book_intro": "Hallitse kontakteja, jotka jaetaan tämän organisaation jäsenille. Henkilökohtaiset osoitekirjamerkinnät pysyvät yksityisinä ja ohittavat jaetut merkinnät ristiriitatilanteessa.",
     "address_book_enabled": "Jaa tämä osoitekirja organisaation jäsenille",

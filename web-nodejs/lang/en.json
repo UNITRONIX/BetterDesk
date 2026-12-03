@@ -3300,6 +3300,7 @@
     "link_team_id_hint": "The group will be linked to this organization automatically (team ID = organization ID).",
     "address_book": "Address Book",
     "address_book_import_devices": "Import org devices",
+    "address_book_import_hint": "Also imports devices from device groups linked to this organization, including tag-based groups.",
     "address_book_save": "Save address book",
     "address_book_intro": "Manage contacts shared with members of this organization. Personal address book entries still stay private and override shared entries on conflict.",
     "address_book_password_vault_hint": "Preset unattended passwords are stored encrypted in the BetterDesk database (AES-GCM), not in address-book JSON. Set the same permanent password on each workstation. Anyone who can see a contact may receive the preset for connect (RustDesk AB sync / Web Remote).",

@@ -3174,6 +3174,7 @@
     "link_team_id_hint": "Nhóm sẽ tự động liên kết với tổ chức này (team ID = ID tổ chức).",
     "address_book": "Sổ địa chỉ",
     "address_book_import_devices": "Nhập thiết bị của tổ chức",
+    "address_book_import_hint": "Cũng nhập các thiết bị từ nhóm thiết bị được liên kết với tổ chức này, kể cả nhóm theo thẻ.",
     "address_book_save": "Lưu sổ địa chỉ",
     "address_book_intro": "Quản lý liên hệ được chia sẻ với thành viên của tổ chức này. Mục sổ địa chỉ cá nhân vẫn riêng tư và được ưu tiên khi có xung đột.",
     "address_book_enabled": "Chia sẻ sổ địa chỉ này với thành viên tổ chức",

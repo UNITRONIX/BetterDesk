@@ -8,6 +8,7 @@
 ## [3.6.15] — 2026-12-03
 
 ### Fixed
+- **Organization address book import skipped devices that only belong to the organization's device groups (#560).** Import now adds peers from device groups linked to the organization (`team_id`), including tag-based groups, as well as devices assigned directly. Verify: link a tag group to an organization, open Address Book → Import org devices, and confirm those peers appear before saving.
 - **Users page always showed "0 devices visible" (#558).** The Scope column read `resp.data.count` after `Utils.api` had already unwrapped `{ success, data }`, so the count was always 0 even when `GET /api/users/:id/effective-scope` returned the real number. Verify: Users → Scope shows the same count as that API for a user with devices.
 
 ### Changed

@@ -3168,6 +3168,7 @@
     "link_team_id_hint": "Il gruppo sarà collegato automaticamente a questa organizzazione (team ID = ID organizzazione).",
     "address_book": "Rubrica",
     "address_book_import_devices": "Importa dispositivi dell'organizzazione",
+    "address_book_import_hint": "Importa anche i dispositivi dei gruppi di dispositivi collegati a questa organizzazione, inclusi i gruppi basati su tag.",
     "address_book_save": "Salva rubrica",
     "address_book_intro": "Gestisci i contatti condivisi con i membri di questa organizzazione. Le voci personali restano private e hanno la precedenza in caso di conflitto.",
     "address_book_enabled": "Condividi questa rubrica con i membri dell'organizzazione",

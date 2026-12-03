@@ -3254,6 +3254,7 @@
     "link_team_id_hint": "群組將自動與此組織連結（團隊 ID = 組織 ID）。",
     "address_book": "通訊錄",
     "address_book_import_devices": "匯入組織裝置",
+    "address_book_import_hint": "同時匯入連結到此組織的裝置群組中的裝置，包括以標籤為依據的群組。",
     "address_book_save": "儲存通訊錄",
     "address_book_intro": "管理與此組織成員共享的聯絡人。個人通訊錄項目仍保持私密，並在衝突時優先。",
     "address_book_enabled": "與組織成員共享此通訊錄",
