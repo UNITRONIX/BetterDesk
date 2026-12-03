@@ -40,6 +40,8 @@ function element(tag) {
         set innerHTML(_value) { throw new Error('Unsafe HTML sink'); },
         append(...children) { this.children.push(...children); },
         replaceChildren(...children) { this.children = children; },
+        setAttribute(name, value) { this[name] = value; },
+        addEventListener(name, callback) { this[name] = callback; },
     };
 }
 
@@ -48,6 +50,9 @@ async function render(data, response = {}) {
     grid.instructions = {
         'windows-quicksupport-instructions': { hidden: true },
         'windows-generic-instructions': { hidden: true },
+        'package-switch': { hidden: true },
+        'show-portable': element('button'),
+        'show-installers': element('button'),
     };
     const fetch = jest.fn();
     if (response instanceof Error) fetch.mockRejectedValue(response);
@@ -132,6 +137,7 @@ describe('Public installer portal', () => {
         const grid = await render({ success: true, installers: configured });
         expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
         expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
+        expect(grid.instructions['package-switch'].hidden).toBe(true);
         expect(grid.children[0].children[1].textContent).toContain('Installer EXE');
     });
 
@@ -173,9 +179,9 @@ describe('Public installer portal', () => {
             const grid = await render({ success: true, installers: windows });
             expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
             expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
-            expect(grid.children.map((card) => card.children[1].textContent).sort()).toEqual([
-                'x86_64 · Installer EXE', 'x86_64 · Portable EXE',
-            ]);
+            expect(grid.children.map((card) => card.children[1].textContent)).toEqual(['x86_64 · Portable EXE']);
+            grid.instructions['show-installers'].click();
+            expect(grid.children.map((card) => card.children[1].textContent)).toEqual(['x86_64 · Installer EXE']);
         } finally {
             if (previousRoot === undefined) delete process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR;
             else process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR = previousRoot;
@@ -191,11 +197,38 @@ describe('Public installer portal', () => {
         const grid = await render({ success: true, installers: [installer] });
         expect(grid.children).toHaveLength(1);
         expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(true);
-        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(false);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
         const [heading, arch, link] = grid.children[0].children;
         expect(heading.textContent).toBe('Windows');
-        expect(arch.textContent).toBe('x64 · exe');
+        expect(arch.textContent).toBe('x64 · Portable EXE');
         expect(link.href).toBe(installer.url);
+    });
+
+    test('switches between portable packages and installers across platforms', async () => {
+        const packages = [
+            { ...installer, format: 'portable' },
+            { ...installer, format: 'msi' },
+            { ...installer, platform: 'linux', format: 'deb' },
+            { ...installer, platform: 'macos', format: 'dmg' },
+            { ...installer, platform: 'macos', format: 'portable' },
+        ];
+        const grid = await render({ success: true, installers: packages });
+        const controls = grid.instructions;
+        const platformNames = () => grid.children.map((card) => card.children[0].textContent);
+
+        expect(controls['package-switch'].hidden).toBe(false);
+        expect(controls['show-portable']['aria-pressed']).toBe('true');
+        expect(controls['windows-generic-instructions'].hidden).toBe(false);
+        expect(platformNames()).toEqual(['Windows', 'macOS']);
+
+        controls['show-installers'].click();
+        expect(controls['show-installers']['aria-pressed']).toBe('true');
+        expect(controls['show-portable']['aria-pressed']).toBe('false');
+        expect(controls['windows-generic-instructions'].hidden).toBe(true);
+        expect(platformNames()).toEqual(['Windows', 'Linux', 'macOS']);
+
+        controls['show-portable'].click();
+        expect(platformNames()).toEqual(['Windows', 'macOS']);
     });
 
     test('renders the empty state', async () => {

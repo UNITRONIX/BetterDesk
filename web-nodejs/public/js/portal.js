@@ -39,9 +39,12 @@
                 return;
             }
             var labels = { windows: 'Windows', linux: 'Linux', macos: 'macOS' };
+            var installerFormats = ['setup-exe', 'msi', 'deb', 'rpm', 'arch', 'dmg', 'pkg'];
+            var portableCards = [];
+            var installerCards = [];
             var windowsConfigured = false;
-            var windowsGeneric = false;
-            var cards = data.installers.map(function (installer) {
+            var windowsZip = false;
+            data.installers.forEach(function (installer) {
                 var url = new URL(installer.url, window.location.origin);
                 var localConfigured = url.pathname.startsWith('/downloads/configured-agent/');
                 var configured = localConfigured || installer.configured === true;
@@ -51,7 +54,7 @@
                 }
                 if (installer.platform === 'windows') {
                     if (configured) windowsConfigured = true;
-                    else windowsGeneric = true;
+                    else if (installer.format === 'portable') windowsZip = true;
                 }
                 var card = document.createElement('div');
                 card.className = 'portal-card';
@@ -61,20 +64,34 @@
                     : installer.platform;
                 var arch = document.createElement('div');
                 arch.className = 'arch';
-                var format = configured
-                    ? (installer.format === 'setup-exe' ? 'Installer EXE' : 'Portable EXE')
-                    : (installer.format || '');
+                var format = installer.format === 'setup-exe' ? 'Installer EXE'
+                    : installer.format === 'exe' ? 'Portable EXE' : (installer.format || '');
                 arch.textContent = (installer.arch || '') + ' · ' + format;
                 var link = document.createElement('a');
                 link.className = 'portal-btn';
                 link.href = url.href;
                 link.textContent = 'Download';
                 card.append(heading, arch, link);
-                return card;
+                var group = installerFormats.includes(installer.format) ? installerCards : portableCards;
+                group.push(card);
             });
-            grid.replaceChildren.apply(grid, cards);
+
+            var portableButton = document.getElementById('show-portable');
+            var installersButton = document.getElementById('show-installers');
+            var switcher = document.getElementById('package-switch');
+            var genericInstructions = document.getElementById('windows-generic-instructions');
+            function showPackages(showPortable) {
+                grid.replaceChildren.apply(grid, showPortable ? portableCards : installerCards);
+                portableButton.setAttribute('aria-pressed', String(showPortable));
+                installersButton.setAttribute('aria-pressed', String(!showPortable));
+                genericInstructions.hidden = !showPortable || !windowsZip;
+            }
+
             document.getElementById('windows-quicksupport-instructions').hidden = !windowsConfigured;
-            document.getElementById('windows-generic-instructions').hidden = !windowsGeneric;
+            portableButton.addEventListener('click', function () { showPackages(true); });
+            installersButton.addEventListener('click', function () { showPackages(false); });
+            switcher.hidden = !portableCards.length || !installerCards.length;
+            showPackages(portableCards.length > 0);
         })
         .catch(function () {
             showMessage('Failed to load installers.');
