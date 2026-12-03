@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.17] — 2026-12-03
+
 ### Fixed
 - **Device detail used hardcoded Polish labels (#559).** System, Support Agent, services, processes and file actions now follow the active language. Verify: open a device with a non-Polish UI and confirm Refresh, Domain and process terminate are translated.
 
@@ -6042,3 +6049,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.14]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.13...v3.6.14
 [3.6.15]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.14...v3.6.15
 [3.6.16]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.15...v3.6.16
+[3.6.17]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.16...v3.6.17
