@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Fixed
+- **Device detail used hardcoded Polish labels (#559).** System, Support Agent, services, processes and file actions now follow the active language. Verify: open a device with a non-Polish UI and confirm Refresh, Domain and process terminate are translated.
+
 ### Changed
 - _(none yet)_
 

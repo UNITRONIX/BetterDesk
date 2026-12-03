@@ -614,7 +614,7 @@ const DeviceDetail = (function () {
             <div class="device-panel-section-title">
                 <span class="material-icons">computer</span> ${_('device_detail.section_system')}
                 <button type="button" class="device-panel-inline-action" data-refresh-hardware>
-                    <span class="material-icons">refresh</span> Odśwież
+                    <span class="material-icons">refresh</span> ${_('actions.refresh')}
                 </button>
             </div>
             <div class="device-panel-info-grid">
@@ -623,12 +623,12 @@ const DeviceDetail = (function () {
                 ${s.os_full ? _infoRow(_('device_detail.os'), Utils.escapeHtml(s.os_full)) : ''}
                 ${s.platform ? _infoRow(_('devices.platform'), Utils.escapeHtml(s.platform)) : ''}
                 ${s.version ? _infoRow(_('device_detail.version'), Utils.escapeHtml(s.version)) : ''}
-                ${s.vendor ? _infoRow('Vendor', Utils.escapeHtml(s.vendor)) : ''}
-                ${s.domain ? _infoRow('Domena', Utils.escapeHtml(s.domain)) : ''}
+                ${s.vendor ? _infoRow(_('device_detail.vendor'), Utils.escapeHtml(s.vendor)) : ''}
+                ${s.domain ? _infoRow(_('device_detail.domain'), Utils.escapeHtml(s.domain)) : ''}
                 ${s.cpu ? _infoRow('CPU', Utils.escapeHtml(s.cpu)) : ''}
                 ${s.memory ? _infoRow(_('device_detail.total_memory'), Utils.escapeHtml(s.memory)) : ''}
                 ${hardwareSnapshot?.status && hardwareSnapshot.status !== 'ok'
-                    ? _infoRow('Status odczytu', Utils.escapeHtml(hardwareSnapshot.status)) : ''}
+                    ? _infoRow(_('device_detail.read_status'), Utils.escapeHtml(hardwareSnapshot.status)) : ''}
             </div>
         </div>`);
 
@@ -1138,10 +1138,10 @@ const DeviceDetail = (function () {
         if (supportAgent) {
             html += `
             <div class="device-panel-section">
-                <div class="device-panel-section-title"><span class="material-icons">info</span> Tryb Support Agent</div>
+                <div class="device-panel-section-title"><span class="material-icons">info</span> ${_('device_detail.support_agent_mode')}</div>
                 <div class="device-panel-info-grid">
-                    ${_infoRow('Zakres', 'Podstawowe statystyki i pulpit zdalny')}
-                    ${_infoRow('Ograniczenia', 'Funkcje administracyjne są niedostępne')}
+                    ${_infoRow(_('device_detail.support_scope'), _('device_detail.support_scope_value'))}
+                    ${_infoRow(_('device_detail.support_limits'), _('device_detail.support_limits_value'))}
                 </div>
             </div>`;
             html += `</div>`;
@@ -1522,7 +1522,7 @@ const DeviceDetail = (function () {
                 await Utils.api(`/api/devices/${encodeURIComponent(device.id)}/telemetry/refresh`, {
                     method: 'POST'
                 });
-                Notifications.success('Odświeżenie sprzętu zostało zlecone');
+                Notifications.success(_('device_detail.hardware_refresh_queued'));
             } catch (err) {
                 Notifications.error(err.message || _('errors.server_error'));
             } finally {
@@ -1632,10 +1632,10 @@ const DeviceDetail = (function () {
             pane.innerHTML = `
                 <div class="device-panel-agent-empty">
                     <span class="material-icons">schedule</span>
-                    <div>Odczyt został zlecony</div>
-                    <div class="device-panel-agent-hint">Dane pojawią się po kolejnym heartbeat urządzenia.</div>
+                    <div>${_('device_detail.agent_pending')}</div>
+                    <div class="device-panel-agent-hint">${_('device_detail.agent_pending_hint')}</div>
                     <button type="button" class="btn btn-secondary btn-sm" data-retry-tab="${tabId}">
-                        <span class="material-icons">refresh</span> Odśwież
+                        <span class="material-icons">refresh</span> ${_('actions.refresh')}
                     </button>
                 </div>`;
             pane.querySelector('[data-retry-tab]')?.addEventListener('click', function () {
@@ -1689,7 +1689,7 @@ const DeviceDetail = (function () {
                 <th>${_('device_detail.service_display') || 'Display'}</th>
                 <th>${_('device_detail.service_status') || 'Status'}</th>
                 <th>${_('device_detail.service_start') || 'Start'}</th>
-                <th>Akcje</th>
+                <th>${_('common.actions')}</th>
             </tr></thead>
             <tbody>${rows}</tbody>
         </table>`;
@@ -1708,9 +1708,9 @@ const DeviceDetail = (function () {
                         body: { command: 'service.control', args: { name, action: button.dataset.serviceAction } }
                     });
                     if (response?.pending || response?.data?.pending) {
-                        Notifications.success('Zmiana usługi została zlecona');
+                        Notifications.success(_('device_detail.service_change_queued'));
                     } else {
-                        Notifications.success('Polecenie usługi wykonane');
+                        Notifications.success(_('device_detail.service_command_done'));
                     }
                 } catch (err) {
                     Notifications.error(err.message || _('errors.server_error'));
@@ -1735,7 +1735,7 @@ const DeviceDetail = (function () {
                 <td>${Utils.escapeHtml(p.user || '-')}</td>
                 <td>${Number(p.cpu || 0).toFixed(1)}%</td>
                 <td>${Number(p.memory_mb || 0).toFixed(0)} MB</td>
-                <td><button type="button" class="btn btn-secondary btn-sm" data-process-kill="${Utils.escapeHtml(String(p.pid ?? ''))}">Zakończ</button></td>
+                <td><button type="button" class="btn btn-secondary btn-sm" data-process-kill="${Utils.escapeHtml(String(p.pid ?? ''))}">${_('device_detail.process_terminate')}</button></td>
             </tr>`).join('');
         return `<table class="device-panel-agent-table">
             <thead><tr>
@@ -1744,7 +1744,7 @@ const DeviceDetail = (function () {
                 <th>${_('device_detail.process_user') || 'User'}</th>
                 <th>CPU</th>
                 <th>${_('device_detail.process_memory') || 'Memory'}</th>
-                <th>Akcje</th>
+                <th>${_('common.actions')}</th>
             </tr></thead>
             <tbody>${rows}</tbody>
         </table>`;
@@ -1754,14 +1754,14 @@ const DeviceDetail = (function () {
         pane.querySelectorAll('[data-process-kill]').forEach(button => {
             button.addEventListener('click', async function () {
                 const pid = button.dataset.processKill;
-                if (!pid || !device?.id || !window.confirm('Zakończyć wybrany proces?')) return;
+                if (!pid || !device?.id || !window.confirm(_('device_detail.process_terminate_confirm'))) return;
                 button.disabled = true;
                 try {
                     await Utils.api(`/api/devices/${encodeURIComponent(device.id)}/telemetry/command`, {
                         method: 'POST',
                         body: { command: 'process.terminate', args: { pid: Number(pid) } }
                     });
-                    Notifications.success('Polecenie zakończenia procesu zostało zlecone');
+                    Notifications.success(_('device_detail.process_terminate_queued'));
                 } catch (err) {
                     Notifications.error(err.message || _('errors.server_error'));
                 } finally {
@@ -1868,11 +1868,11 @@ const DeviceDetail = (function () {
             });
             const data = response?.data || response;
             if (data?.pending) {
-                Notifications.success('Pobieranie zostało zlecone');
+                Notifications.success(_('device_detail.download_queued'));
                 return;
             }
             const fileData = data?.data;
-            if (!fileData) throw new Error('Brak danych pliku');
+            if (!fileData) throw new Error(_('device_detail.file_data_missing'));
             const bytes = Uint8Array.from(atob(fileData), character => character.charCodeAt(0));
             const blob = new Blob([bytes], { type: 'application/octet-stream' });
             const link = document.createElement('a');
