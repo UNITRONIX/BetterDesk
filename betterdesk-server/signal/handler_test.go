@@ -1461,6 +1461,76 @@ func putOnlinePeer(srv *Server, id, ip string, port int, connType peer.ConnType)
 	})
 }
 
+func TestPunchHoleAfterPeerMapResetRefusesInitiator(t *testing.T) {
+	// #547: a Go signal restart drops the in-memory peer map. DB rows and a
+	// later HTTP heartbeat do not refill it. PunchHole from that public IP
+	// with zero live peers is initiator_not_registered, which stock clients
+	// show as "ID not found" (PunchHoleResponse_ID_NOT_EXIST).
+	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.SetAuditLogger(audit.NewLogger(""))
+	if err := database.UpsertPeer(&db.Peer{ID: "RESTARTINIT", Status: "ONLINE", IP: "198.51.100.77"}); err != nil {
+		t.Fatalf("UpsertPeer initiator: %v", err)
+	}
+	if err := database.UpsertPeer(&db.Peer{ID: "RESTARTTGT", Status: "ONLINE", IP: "203.0.113.77"}); err != nil {
+		t.Fatalf("UpsertPeer target: %v", err)
+	}
+	putOnlinePeer(srv, "RESTARTINIT", "198.51.100.77", 51000, peer.ConnUDP)
+	putOnlinePeer(srv, "RESTARTTGT", "203.0.113.77", 52000, peer.ConnUDP)
+
+	id, ok := srv.requireAuthorizedInitiator(udpAddr("198.51.100.77", 55001), "RESTARTTGT", "", 0)
+	if !ok || id != "RESTARTINIT" {
+		t.Fatalf("pre-reset auth = (%q, %v), want RESTARTINIT", id, ok)
+	}
+
+	srv.peers = peer.NewMap()
+
+	id, ok = srv.requireAuthorizedInitiator(udpAddr("198.51.100.77", 55001), "RESTARTTGT", "", 0)
+	if ok || id != "" {
+		t.Fatalf("post-reset auth = (%q, %v), want refusal", id, ok)
+	}
+	resp := srv.handlePunchHoleRequestTCP(&pb.PunchHoleRequest{Id: "RESTARTTGT"}, udpAddr("198.51.100.77", 55001))
+	phr := resp.GetPunchHoleResponse()
+	if phr == nil || phr.Failure != pb.PunchHoleResponse_ID_NOT_EXIST {
+		t.Fatalf("post-reset PunchHole = %+v, want ID_NOT_EXIST", resp)
+	}
+
+	foundNotRegistered := false
+	for _, event := range srv.auditLog.RecentByAction(audit.ActionConnectionDenied, 10) {
+		if event.Details["reason"] == "initiator_not_registered" {
+			foundNotRegistered = true
+			break
+		}
+	}
+	if !foundNotRegistered {
+		t.Fatal("expected initiator_not_registered after the peer map reset")
+	}
+}
+
+func TestAmbiguousSameNATAuditsDistinctReason(t *testing.T) {
+	// #547 thread A is initiator_ambiguous_same_nat, not a missing target and
+	// not the empty-map initiator_not_registered path.
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.SetAuditLogger(audit.NewLogger(""))
+	putOnlinePeer(srv, "AMBIG1", "203.0.113.66", 50001, peer.ConnUDP)
+	putOnlinePeer(srv, "AMBIG2", "203.0.113.66", 50002, peer.ConnUDP)
+	putOnlinePeer(srv, "AMBIGTGT", "198.51.100.66", 52000, peer.ConnTCP)
+
+	id, ok := srv.requireAuthorizedInitiator(udpAddr("203.0.113.66", 59999), "AMBIGTGT", "", 0)
+	if ok || id != "" {
+		t.Fatalf("ambiguous same-NAT auth = (%q, %v), want refusal", id, ok)
+	}
+	foundAmbiguous := false
+	for _, event := range srv.auditLog.RecentByAction(audit.ActionConnectionDenied, 10) {
+		if event.Details["reason"] == "initiator_ambiguous_same_nat" {
+			foundAmbiguous = true
+			break
+		}
+	}
+	if !foundAmbiguous {
+		t.Fatal("expected initiator_ambiguous_same_nat")
+	}
+}
+
 func TestAnonymousInitiatorPunchHoleRejected(t *testing.T) {
 	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
 	putOnlinePeer(srv, "TGTANON1", "203.0.113.50", 52000, peer.ConnUDP)

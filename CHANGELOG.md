@@ -1,7 +1,7 @@
 ## [Unreleased]
 
 ### Changed
-- _(none yet)_
+- **Outbound “ID not found” after a Go server restart (#547).** A panel or CLI update that restarts `betterdesk-server` clears the in-memory peer map. Stock clients often keep HTTP heartbeats while UDP registration on port 21116 stays stale, so PunchHole is refused as `initiator_not_registered` and the client shows “ID not found” until the outbound client service is restarted. The update dialog and `scripts/update-cli.js` now say to restart those clients. Shared-NAT initiator behavior is unchanged and still off by default. Verify: before the client restart, `journalctl -u betterdesk-server` shows `Rejected outbound ... reason=initiator_not_registered` (several live peers on one IP without a login token is `initiator_ambiguous_same_nat` instead). After the client service restart, the log shows `New peer registered` and outbound connect works. A fresh HTTP last-seen with `live_online` false is the same gap.
 
 ---
 

@@ -25,6 +25,8 @@ After migration or a BetterDesk server restart:
 2. RustDesk clients often resume **HTTP** heartbeats immediately (same `api_server` URL).
 3. **UDP** registration to port 21116 may stay stale until the client process or service is restarted — even when the hostname/IP did not change.
 
+The same gap follows a panel or CLI update that restarts `betterdesk-server` (#547). Outbound PunchHole then fails as `initiator_not_registered`, and stock clients show **ID not found**, until the client that **starts** the connection re-registers. That is separate from `initiator_ambiguous_same_nat`, which is several live peers on one public IP with no login token.
+
 So “recent last seen + offline” is expected until clients re-register on UDP 21116.
 
 ## What to do
