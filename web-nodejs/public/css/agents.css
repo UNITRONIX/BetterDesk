@@ -39,6 +39,15 @@
     margin-top: 8px;
 }
 
+.agents-release-guide summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.agents-release-guide[open] summary {
+    margin-bottom: 12px;
+}
+
 .agents-release-list {
     display: grid;
     gap: 8px;

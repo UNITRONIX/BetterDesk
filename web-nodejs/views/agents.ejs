@@ -66,6 +66,18 @@
                         <span class="text-muted">${_('agents.sync_empty')}</span>
                     </div>
                     <p id="agents-release-status" class="form-hint" role="status"></p>
+                    <details class="agents-note agents-release-guide">
+                        <summary>${_('agents.release_guide_title')}</summary>
+                        <ol class="agents-steps">
+                            <li>${_('agents.release_guide_build')}</li>
+                            <li>${_('agents.release_guide_test')}</li>
+                            <li>${_('agents.release_guide_publish')}</li>
+                            <li>${_('agents.release_guide_import')}</li>
+                        </ol>
+                        <p class="form-hint">${_('agents.release_guide_configured')}</p>
+                        <a href="https://github.com/UNITRONIX/BetterDesk-Client/actions/workflows/betterdesk-support-generic-release.yml"
+                           target="_blank" rel="noopener noreferrer">${_('agents.release_guide_actions')}</a>
+                    </details>
                 </div>
             </section>
 
