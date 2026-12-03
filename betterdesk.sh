@@ -4384,7 +4384,11 @@ patch_service_definitions() {
             | sed -E 's/[[:space:]]-tls-api(=[^[:space:]]*)?//g' \
             | sed -E 's/[[:space:]]-tls-api-port(=[^[:space:]]*)?//g' \
             | sed 's|Environment=HBBS_API_URL=https://localhost|Environment=HBBS_API_URL=http://localhost|g' \
-            | sed 's|Environment=BETTERDESK_API_URL=https://localhost|Environment=BETTERDESK_API_URL=http://localhost|g')
+            | sed 's|Environment=BETTERDESK_API_URL=https://localhost|Environment=BETTERDESK_API_URL=http://localhost|g' \
+            | sed 's/^User=root$/User=betterdesk/')
+        if grep -q '^User=root$' <<< "$content" && grep -q '^User=betterdesk$' <<< "$new_content"; then
+            print_info "Patched $(basename "$svc") (User=betterdesk)"
+        fi
         if [ "$new_content" != "$content" ]; then
             backup="${svc}.bak.$(date +%Y%m%d%H%M%S)"
             cp "$svc" "$backup" 2>/dev/null || true
@@ -4709,7 +4713,7 @@ After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=root
+User=betterdesk
 WorkingDirectory=$RUSTDESK_PATH
 EnvironmentFile=-$CONSOLE_PATH/.env
 Environment=AUTH_DB_PATH=$CONSOLE_PATH/data/auth.db
@@ -5136,7 +5140,7 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+User=betterdesk
 WorkingDirectory=$INSTALL_DIR
 $( [ -n "$CONSOLE_PATH" ] && [ -f "$CONSOLE_PATH/.env" ] && echo "EnvironmentFile=-$CONSOLE_PATH/.env" )
 ExecStart=$GO_BINARY_PATH $SERVER_ARGS

@@ -229,6 +229,9 @@ deploy_console.tar.gz
 # --- Wallpapers (128MB+ — too large for git, ship separately) ---
 web-nodejs/wallpapers/
 
+# --- Local pentest lab (scripts, wordlists, MCP, notes — this machine only) ---
+lab/pentest-vm/
+
 # --- Operator-only runbooks (copy from *.example.md into docs/private/) ---
 docs/private/
 docs/important/betterdesk-server-deploy-paths.md

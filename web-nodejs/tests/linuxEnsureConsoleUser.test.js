@@ -16,6 +16,7 @@ const {
     shouldRedeployLetsEncryptMaterial,
     safeCopyTlsFile,
     upsertEnvFileValue,
+    migrateServiceUserFromRoot,
     repairInvalidServiceUserLine,
     serviceUserLineIsValid,
     SHARED_GO_DATA_DIR_MODE,
@@ -271,6 +272,12 @@ describe('linux-ensure-console-user helpers', () => {
     });
 
     test('serviceUserLineIsValid accepts root or betterdesk only (#219)', () => {
+        expect(migrateServiceUserFromRoot('[Service]\nUser=root\nExecStart=/usr/local/bin/betterdesk-server').content)
+            .toMatch(/^User=betterdesk$/m);
+        expect(migrateServiceUserFromRoot('[Service]\nExecStart=/usr/local/bin/betterdesk-server').content)
+            .toMatch(/\[Service\]\nUser=betterdesk/);
+        expect(migrateServiceUserFromRoot('[Service]\nUser=betterdesk\n').changed).toBe(false);
+        expect(migrateServiceUserFromRoot('[Service]\nUser=hbbs\n').skipped).toBe(true);
         expect(serviceUserLineIsValid('[Service]\nUser=betterdesk\nExecStart=node server.js')).toBe(true);
         expect(serviceUserLineIsValid('[Service]\nUser=root\nExecStart=node server.js')).toBe(true);
         expect(serviceUserLineIsValid('[Service]\nUser=!\nUser=betterdesk\n')).toBe(false);

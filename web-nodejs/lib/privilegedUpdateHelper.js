@@ -10,9 +10,11 @@ const ALLOWED_SERVICES = new Set(['betterdesk-console', 'betterdesk-server']);
  *
  * The deployed broker is root-owned and updated independently of the panel, so
  * the panel must detect a stale copy instead of assuming it supports the same
- * actions. Version 2 is the first one that reports its version and whose
- * managed-key manifest no longer contains database/session/update secrets.
- * Version 3 adds the gated `deploy_server_binary` action.
+ * actions. The panel reads `version` from a stdin `{ action: 'check' }` call
+ * (the sudoers rule does not allow extra argv). Version 2 is the first one
+ * that reports its version and whose managed-key manifest no longer contains
+ * database/session/update secrets. Version 3 adds the gated
+ * `deploy_server_binary` action.
  */
 const BROKER_PROTOCOL_VERSION = 3;
 
@@ -91,11 +93,15 @@ function canUsePrivilegedUpdate() {
  */
 function getBrokerVersion() {
     try {
+        // Same argv as every other broker call. Sudoers matches the command
+        // exactly, so an extra `--check` argument is rejected and looks like
+        // "broker not installed" even when the helper and sudoers are present.
         const command = isRoot() ? process.execPath : 'sudo';
         const args = isRoot()
-            ? [PRIVILEGED_UPDATE_HELPER_PATH, '--check']
-            : ['-n', process.execPath, PRIVILEGED_UPDATE_HELPER_PATH, '--check'];
+            ? [PRIVILEGED_UPDATE_HELPER_PATH]
+            : ['-n', process.execPath, PRIVILEGED_UPDATE_HELPER_PATH];
         const output = execFileSync(command, args, {
+            input: JSON.stringify({ action: 'check' }),
             encoding: 'utf8',
             timeout: 5000,
             stdio: ['pipe', 'pipe', 'pipe'],
