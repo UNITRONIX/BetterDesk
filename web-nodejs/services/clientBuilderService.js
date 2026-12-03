@@ -41,6 +41,7 @@ function loadBuildEnvironment() {
 loadBuildEnvironment();
 
 const localClientBuilder = require('./localClientBuilder');
+const { NAMED_PACKAGE_TARGETS } = require('./agentBundleService');
 
 const DEFAULT_REPO = 'UNITRONIX/BetterDesk-Client';
 const DEFAULT_REF = 'master';
@@ -50,6 +51,8 @@ const PROVIDER_TARGETS_FILE_ENV = 'BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE';
 const PROVIDER_TARGETS = new Set([
     'windows/x64/portable',
     'windows/arm64/portable',
+    'windows/x64/exe',
+    'windows/arm64/exe',
     'windows/x64/setup-exe',
     'windows/arm64/setup-exe',
     'linux/x64/portable',
@@ -607,7 +610,13 @@ function configuredProviderTargets() {
             }
         }
     }
-    if (!raw) return { targets: [], error: 'provider_targets_missing' };
+    if (!raw) {
+        const workflow = String(process.env.BETTERDESK_CLIENT_BUILD_WORKFLOW || 'support-build.yml').trim();
+        if (!externalProviderCommand() && githubActionsEnabled() && githubTokenPresent() && workflow === 'support-build.yml') {
+            return { targets: NAMED_PACKAGE_TARGETS.map(({ platform, arch, format }) => ({ platform, arch, format })), error: null };
+        }
+        return { targets: [], error: 'provider_targets_missing' };
+    }
     try {
         const parsed = JSON.parse(raw);
         const values = Array.isArray(parsed) ? parsed : parsed?.targets;

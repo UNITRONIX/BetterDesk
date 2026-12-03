@@ -435,10 +435,9 @@ router.post('/api/generator/bundles', requireAuth, requireAdmin, async (req, res
             if (typeof suffix !== 'string' || suffix.length > 30 || /[^A-Za-z0-9_ -]/.test(suffix)) {
                 return res.status(400).json({ success: false, error: req.t('agents.installer_invalid_name') });
             }
-            requestedPlatforms = EMBEDDED_MODE
-                ? clientTemplateWorker.getAvailablePlatforms().filter(p => p.platform === 'windows' && p.format === 'setup-exe')
-                : [];
-            if (process.env.AGENT_BUILD_WORKER === 'off' || !requestedPlatforms.length || !generatorReady()) {
+            requestedPlatforms = bundleService.NAMED_PACKAGE_TARGETS;
+            if (!EMBEDDED_MODE || process.env.AGENT_BUILD_WORKER === 'off' || !generatorReady()
+                || !clientTemplateWorker.validatePlatformSelection(requestedPlatforms).valid) {
                 return res.status(503).json({ success: false, error: req.t('agents.installer_unavailable') });
             }
             const { host, relay, api } = clientConfigHost.resolveRustDeskEndpoints(req);

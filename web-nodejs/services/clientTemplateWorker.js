@@ -758,7 +758,7 @@ async function _runOne(buildRow) {
 }
 
 function _artifactExtension(platform, format) {
-    if (format === 'setup-exe') return '.exe';
+    if (format === 'setup-exe' || format === 'exe') return '.exe';
     if (format === 'dmg') return '.dmg';
     if (String(platform).toLowerCase() === 'windows') return '.zip';
     if (format === 'deb') return '.deb';
@@ -811,11 +811,11 @@ function _failedPlatformsForError(message, buildRow) {
 }
 
 async function _assertEmbeddedArtifact(artifactPath, format = 'portable') {
-    if (format === 'setup-exe' || format === 'dmg') {
+    if (format === 'setup-exe' || format === 'exe' || format === 'dmg') {
         const file = await fsp.open(artifactPath, 'r');
         try {
-            const magic = Buffer.from(format === 'setup-exe' ? 'MZ' : 'koly');
-            const offset = format === 'setup-exe' ? 0 : (await file.stat()).size - 512;
+            const magic = Buffer.from(format === 'dmg' ? 'koly' : 'MZ');
+            const offset = format === 'dmg' ? (await file.stat()).size - 512 : 0;
             const header = Buffer.alloc(magic.length);
             if (offset < 0 || (await file.read(header, 0, header.length, offset)).bytesRead !== header.length
                 || !header.equals(magic)) {
@@ -1019,9 +1019,10 @@ async function _runEmbeddedOne(buildRow) {
             );
             await _assertEmbeddedArtifact(sourceArtifact, platform.format);
             const ext = _artifactExtension(platform.platform, platform.format).slice(1);
+            const suffix = platform.format === 'setup-exe' ? '-install' : '';
             const artifactPath = path.join(
                 ARTIFACT_ROOT,
-                `betterdesk-support-${buildRow.branding_hash.slice(0, 12)}-${platform.platform}-${platform.arch}.${ext}`
+                `betterdesk-support-${buildRow.branding_hash.slice(0, 12)}-${platform.platform}-${platform.arch}${suffix}.${ext}`
             );
             const temporaryArtifact = `${artifactPath}.tmp-${process.pid}-${Date.now()}`;
             await fsp.copyFile(sourceArtifact, temporaryArtifact);

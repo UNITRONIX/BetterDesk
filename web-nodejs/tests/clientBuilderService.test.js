@@ -151,4 +151,32 @@ describe('clientBuilderService', () => {
             else process.env.BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON = previousTargets;
         }
     });
+
+    test('advertises all named packages for the built-in GitHub workflow', () => {
+        const settings = {
+            BETTERDESK_CLIENT_GITHUB_ACTIONS: 'on',
+            BETTERDESK_GITHUB_TOKEN: 'test-token',
+            BETTERDESK_CLIENT_BUILD_COMMAND: '',
+            BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON: '',
+            BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE: '',
+            BETTERDESK_CLIENT_BUILD_WORKFLOW: 'support-build.yml',
+        };
+        const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+        try {
+            Object.assign(process.env, settings);
+            const capabilities = builder.getBuildCapabilities();
+            expect(capabilities).toMatchObject({ provider: 'github-actions', buildReady: true });
+            expect(capabilities.targets.map(({ platform, arch, format }) => `${platform}/${arch}/${format}`).sort())
+                .toEqual(['x64', 'arm64'].flatMap(arch => [
+                    `windows/${arch}/exe`, `windows/${arch}/setup-exe`,
+                    `linux/${arch}/portable`, `linux/${arch}/deb`,
+                    `macos/${arch}/portable`, `macos/${arch}/dmg`,
+                ]).sort());
+        } finally {
+            for (const [key, value] of Object.entries(previous)) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+    });
 });

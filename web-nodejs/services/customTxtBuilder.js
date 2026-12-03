@@ -45,6 +45,7 @@ function buildSupportCustomTxt({
 
     return {
         'app-name': String(appName || 'BetterDesk Support Agent').trim() || 'BetterDesk Support Agent',
+        ...(quickSupport ? { 'agent-name': String(appName || '').trim() } : {}),
         'conn-type': 'incoming',
         'disable-settings': disable,
         'override-settings': {

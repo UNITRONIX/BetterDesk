@@ -47,6 +47,7 @@ describe('customTxtBuilder', () => {
             api: 'https://help.example.com', quickSupport: true, websocket: true,
         });
         expect(profile['app-name']).toBe('BetterDesk - My Office');
+        expect(profile['agent-name']).toBe('BetterDesk - My Office');
         expect(profile['override-settings']).toMatchObject({
             'approve-mode': 'both',
             'verification-method': 'use-both-passwords',

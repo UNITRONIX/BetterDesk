@@ -20,12 +20,14 @@ client loads branding at runtime from the Console **Client Branding API**.
 
 ## Preconfigured Windows QuickSupport
 
-### Prepare a named installer from the console
+### Prepare named packages from the console
 
 In **BetterDesk Agents → Import for this server**, enter the suffix after
-`BetterDesk -` and select **Prepare installer**. The suffix is optional
-and limited to 30 characters. The console queues a build and returns a
-download page for that package. The public `/portal` continues to use the
+`BetterDesk -` and select **Prepare packages**. The suffix is optional
+and limited to 30 characters. The console queues one build and returns a
+download page for the Windows, Linux and macOS installers and portable
+packages. All six OS and architecture pairs use the same name and profile.
+The public `/portal` continues to use the
 imported release stream. A named build uses the configured client-facing
 ID, relay and API endpoints of the instance that requested it.
 
@@ -38,12 +40,14 @@ AGENT_BUILD_WORKER=on
 BETTERDESK_CLIENT_GITHUB_ACTIONS=on
 BETTERDESK_CLIENT_REPO=UNITRONIX/BetterDesk-Client
 BETTERDESK_CLIENT_REF=feat/repair-agents
-BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON=[{"platform":"windows","arch":"x64","format":"setup-exe"},{"platform":"windows","arch":"arm64","format":"setup-exe"}]
 ```
 
 Set `BETTERDESK_CLIENT_REF` to the branch carrying the matching
 `support-build.yml` workflow. Provide `BETTERDESK_GITHUB_TOKEN` to the
 console with permission to dispatch the build and read its artifacts.
+The built-in GitHub workflow supplies all 12 named targets by default.
+Remove a previous Windows-only `BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON` or
+`BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE` override to use that default.
 The profile signing public key in the GitHub repository variable
 `BETTERDESK_EMBEDDED_SUPPORT_SIGNING_PUBLIC_KEY` must match this console's
 signing key. Keep the signing seed in the console.
@@ -53,7 +57,7 @@ Generator admin API. After accepting the build terms, use
 `POST /api/generator/module/accept-terms` followed by
 `POST /api/generator/module/install`. Requests use the admin session and
 CSRF token. With a synchronized client revision, the panel can queue
-named Windows installer requests without asking operators to use GitHub.
+named package requests without asking operators to use GitHub.
 
 ### Build or publish a configured release manually
 
