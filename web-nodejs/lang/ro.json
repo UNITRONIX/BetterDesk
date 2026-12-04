@@ -104,7 +104,8 @@
     "group_billing": "Facturare",
     "group_developer": "Dezvoltator",
     "more": "Mai multe",
-    "fewer": "Mai puține"
+    "fewer": "Mai puține",
+    "saved_passwords": "Parole salvate"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Dispozitivul de la distanță nu a răspuns. Este posibil ca transferul de fișiere să nu fie acceptat sau să fie dezactivat pe computerul de la distanță.",
     "codec": "Codec video",
     "codec_auto": "Auto (recomandat)",
-    "remember_peer_password": "Memorează parola dispozitivului pe acest computer",
+    "remember_peer_password": "Salvează parola acestui dispozitiv în contul meu",
     "save_peer_password": "Salvează parola",
     "input_mode_touch": "Atingere",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Nimic găsit. Încearcă mai puține sau alte cuvinte.",
     "count": "{count} rezultate",
     "keys": "Săgeți pentru deplasare, Enter pentru deschidere, Esc pentru închidere."
+  },
+  "passwords": {
+    "title": "Parole salvate",
+    "intro": "Parolele salvate aici sunt cifrate în baza de date a serverului și aparțin doar acestui cont. RdClient le completează la sesiunea următoare. Un client desktop RustDesk autentificat le citește din agenda Saved passwords.",
+    "device_id": "ID dispozitiv",
+    "password": "Parolă",
+    "set": "Salvează parola",
+    "clear": "Elimină",
+    "reveal": "Afișează",
+    "empty": "Nicio parolă salvată",
+    "saved": "Parola a fost salvată în cont",
+    "invalid_id": "Introduceți un ID de dispozitiv",
+    "load_failed": "Parolele nu au putut fi încărcate"
   }
 }

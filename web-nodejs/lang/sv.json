@@ -104,7 +104,8 @@
     "group_billing": "Fakturering",
     "group_developer": "Utvecklare",
     "more": "Mer",
-    "fewer": "Färre"
+    "fewer": "Färre",
+    "saved_passwords": "Sparade lösenord"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Fjärrenheten svarade inte. Filöverföring kanske inte stöds eller är inaktiverad på fjärrmaskinen.",
     "codec": "Video Codec",
     "codec_auto": "Auto (rekommenderas)",
-    "remember_peer_password": "Kom ihåg enhetslösenord på den här datorn",
+    "remember_peer_password": "Spara lösenordet för den här enheten på mitt konto",
     "save_peer_password": "Spara lösenord",
     "input_mode_touch": "Pekning",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Inget hittades. Prova färre eller andra ord.",
     "count": "{count} träffar",
     "keys": "Piltangenter flyttar, Enter öppnar, Esc stänger."
+  },
+  "passwords": {
+    "title": "Sparade lösenord",
+    "intro": "Lösenord som sparas här krypteras i serverns databas och tillhör bara det här kontot. RdClient fyller i dem vid nästa session. En inloggad RustDesk-klient för dator läser dem från adressboken Saved passwords.",
+    "device_id": "Enhets-ID",
+    "password": "Lösenord",
+    "set": "Spara lösenord",
+    "clear": "Ta bort",
+    "reveal": "Visa",
+    "empty": "Inga sparade lösenord",
+    "saved": "Lösenordet sparades på kontot",
+    "invalid_id": "Ange ett enhets-ID",
+    "load_failed": "Kunde inte läsa in lösenord"
   }
 }

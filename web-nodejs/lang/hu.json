@@ -104,7 +104,8 @@
     "group_billing": "Számlázás",
     "group_developer": "Fejlesztő",
     "more": "Több",
-    "fewer": "Kevesebb"
+    "fewer": "Kevesebb",
+    "saved_passwords": "Mentett jelszavak"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "A távoli eszköz nem válaszolt. Előfordulhat, hogy a fájlátvitel nem támogatott vagy le van tiltva a távoli gépen.",
     "codec": "Video Codec",
     "codec_auto": "Automatikus (ajánlott)",
-    "remember_peer_password": "Eszköz jelszó megjegyzése ezen a gépen",
+    "remember_peer_password": "Az eszköz jelszavának mentése a fiókomba",
     "save_peer_password": "Jelszó mentése",
     "input_mode_touch": "Érintés",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Nincs találat. Próbáljon kevesebb vagy más szót.",
     "count": "{count} találat",
     "keys": "Nyilak a mozgáshoz, Enter a megnyitáshoz, Esc a bezáráshoz."
+  },
+  "passwords": {
+    "title": "Mentett jelszavak",
+    "intro": "Az itt mentett jelszavak titkosítva kerülnek a kiszolgáló adatbázisába, és csak ehhez a fiókhoz tartoznak. Az RdClient a következő munkamenetben tölti be őket. A bejelentkezett asztali RustDesk-kliens a Saved passwords címjegyzékből olvassa őket.",
+    "device_id": "Eszközazonosító",
+    "password": "Jelszó",
+    "set": "Jelszó mentése",
+    "clear": "Eltávolítás",
+    "reveal": "Megjelenítés",
+    "empty": "Nincs mentett jelszó",
+    "saved": "A jelszó a fiókba került",
+    "invalid_id": "Adjon meg egy eszközazonosítót",
+    "load_failed": "A jelszavak betöltése nem sikerült"
   }
 }

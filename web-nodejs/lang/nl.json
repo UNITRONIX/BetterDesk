@@ -98,7 +98,8 @@
     "group_billing": "Facturering",
     "group_developer": "Ontwikkelaar",
     "more": "Meer",
-    "fewer": "Minder"
+    "fewer": "Minder",
+    "saved_passwords": "Opgeslagen wachtwoorden"
   },
   "auth": {
     "login": "Inloggen",
@@ -1650,7 +1651,7 @@
     "file_timeout": "Het externe apparaat reageerde niet. Bestandsoverdracht wordt mogelijk niet ondersteund of is uitgeschakeld op de externe computer.",
     "codec": "Videocodec",
     "codec_auto": "Automatisch (aanbevolen)",
-    "remember_peer_password": "Apparaatwachtwoord onthouden op dit apparaat",
+    "remember_peer_password": "Wachtwoord van dit apparaat in mijn account opslaan",
     "save_peer_password": "Wachtwoord opslaan",
     "input_mode_touch": "Aanraken",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Niets gevonden. Probeer minder of andere woorden.",
     "count": "{count} resultaten",
     "keys": "Pijltjestoetsen om te bewegen, Enter om te openen, Esc om te sluiten."
+  },
+  "passwords": {
+    "title": "Opgeslagen wachtwoorden",
+    "intro": "Wachtwoorden die je hier opslaat, worden versleuteld in de serverdatabase en horen alleen bij dit account. RdClient vult ze in bij de volgende sessie. Een aangemelde RustDesk-desktopclient leest ze uit het adresboek Saved passwords.",
+    "device_id": "Apparaat-ID",
+    "password": "Wachtwoord",
+    "set": "Wachtwoord opslaan",
+    "clear": "Verwijderen",
+    "reveal": "Tonen",
+    "empty": "Geen opgeslagen wachtwoorden",
+    "saved": "Wachtwoord opgeslagen in het account",
+    "invalid_id": "Voer een apparaat-ID in",
+    "load_failed": "Wachtwoorden laden mislukt"
   }
 }

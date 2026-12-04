@@ -611,3 +611,68 @@ func (pg *PostgresDB) DeleteOrgPeerCredential(orgID, peerID string) error {
 	)
 	return err
 }
+
+func (pg *PostgresDB) GetUserPeerCredential(userID int64, peerID string) (*UserPeerCredential, error) {
+	var c UserPeerCredential
+	err := pg.pool.QueryRow(pg.ctx,
+		`SELECT user_id, peer_id, ciphertext, nonce, key_id, COALESCE(updated_at::text,'')
+		 FROM user_peer_credentials WHERE user_id = $1 AND peer_id = $2`,
+		userID, peerID,
+	).Scan(&c.UserID, &c.PeerID, &c.Ciphertext, &c.Nonce, &c.KeyID, &c.UpdatedAt)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.PasswordSet = c.Ciphertext != ""
+	return &c, nil
+}
+
+func (pg *PostgresDB) ListUserPeerCredentialFlags(userID int64) ([]*UserPeerCredential, error) {
+	rows, err := pg.pool.Query(pg.ctx,
+		`SELECT user_id, peer_id, COALESCE(updated_at::text,'')
+		 FROM user_peer_credentials WHERE user_id = $1 ORDER BY peer_id`,
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*UserPeerCredential
+	for rows.Next() {
+		var c UserPeerCredential
+		if err := rows.Scan(&c.UserID, &c.PeerID, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		c.PasswordSet = true
+		out = append(out, &c)
+	}
+	return out, rows.Err()
+}
+
+func (pg *PostgresDB) SaveUserPeerCredential(c *UserPeerCredential) error {
+	if c == nil {
+		return fmt.Errorf("nil user peer credential")
+	}
+	_, err := pg.pool.Exec(pg.ctx,
+		`INSERT INTO user_peer_credentials (user_id, peer_id, ciphertext, nonce, key_id, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, NOW())
+		 ON CONFLICT (user_id, peer_id) DO UPDATE SET
+		   ciphertext = EXCLUDED.ciphertext,
+		   nonce = EXCLUDED.nonce,
+		   key_id = EXCLUDED.key_id,
+		   updated_at = EXCLUDED.updated_at`,
+		c.UserID, c.PeerID, c.Ciphertext, c.Nonce, c.KeyID,
+	)
+	return err
+}
+
+func (pg *PostgresDB) DeleteUserPeerCredential(userID int64, peerID string) error {
+	_, err := pg.pool.Exec(pg.ctx,
+		`DELETE FROM user_peer_credentials WHERE user_id = $1 AND peer_id = $2`,
+		userID, peerID,
+	)
+	return err
+}

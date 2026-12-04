@@ -15,6 +15,10 @@ import (
 
 const KeyIDV1 = "v1"
 
+// KeyIDUserV1 marks ciphertext sealed for one account and one peer.
+// It is not accepted by Open, so an org row cannot be swapped onto a user row.
+const KeyIDUserV1 = "v1-user"
+
 // Vault seals/opens peer credential plaintext with a server-side key.
 type Vault struct {
 	key   []byte
@@ -32,6 +36,15 @@ func New(secret string) (*Vault, error) {
 
 // Seal encrypts plaintext; returns base64 nonce and ciphertext (separate columns).
 func (v *Vault) Seal(plaintext string) (nonceB64, cipherB64, keyID string, err error) {
+	return v.seal(plaintext, nil, KeyIDV1)
+}
+
+// SealAAD encrypts plaintext bound to aad (account id and peer id).
+func (v *Vault) SealAAD(plaintext string, aad []byte) (nonceB64, cipherB64, keyID string, err error) {
+	return v.seal(plaintext, aad, KeyIDUserV1)
+}
+
+func (v *Vault) seal(plaintext string, aad []byte, keyID string) (nonceB64, cipherB64, outKeyID string, err error) {
 	if v == nil || len(v.key) == 0 {
 		return "", "", "", errors.New("peervault: nil vault")
 	}
@@ -47,10 +60,10 @@ func (v *Vault) Seal(plaintext string) (nonceB64, cipherB64, keyID string, err e
 	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
 		return "", "", "", err
 	}
-	sealed := gcm.Seal(nil, nonce, []byte(plaintext), nil)
+	sealed := gcm.Seal(nil, nonce, []byte(plaintext), aad)
 	return base64.RawURLEncoding.EncodeToString(nonce),
 		base64.RawURLEncoding.EncodeToString(sealed),
-		v.keyID,
+		keyID,
 		nil
 }
 
@@ -61,6 +74,24 @@ func (v *Vault) Open(nonceB64, cipherB64, keyID string) (string, error) {
 	}
 	if keyID != "" && keyID != v.keyID {
 		return "", fmt.Errorf("peervault: unsupported key id %q", keyID)
+	}
+	return v.open(nonceB64, cipherB64, nil)
+}
+
+// OpenAAD decrypts a row stored by SealAAD. A different aad fails closed.
+func (v *Vault) OpenAAD(nonceB64, cipherB64, keyID string, aad []byte) (string, error) {
+	if v == nil || len(v.key) == 0 {
+		return "", errors.New("peervault: nil vault")
+	}
+	if keyID != KeyIDUserV1 {
+		return "", fmt.Errorf("peervault: unsupported key id %q", keyID)
+	}
+	return v.open(nonceB64, cipherB64, aad)
+}
+
+func (v *Vault) open(nonceB64, cipherB64 string, aad []byte) (string, error) {
+	if v == nil || len(v.key) == 0 {
+		return "", errors.New("peervault: nil vault")
 	}
 	nonce, err := base64.RawURLEncoding.DecodeString(nonceB64)
 	if err != nil {
@@ -81,7 +112,7 @@ func (v *Vault) Open(nonceB64, cipherB64, keyID string) (string, error) {
 	if len(nonce) != gcm.NonceSize() {
 		return "", errors.New("peervault: bad nonce size")
 	}
-	plain, err := gcm.Open(nil, nonce, ciphertext, nil)
+	plain, err := gcm.Open(nil, nonce, ciphertext, aad)
 	if err != nil {
 		return "", fmt.Errorf("peervault: open: %w", err)
 	}

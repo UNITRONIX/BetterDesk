@@ -98,7 +98,8 @@
     "group_billing": "Rozliczenia",
     "group_developer": "Programista",
     "more": "Więcej",
-    "fewer": "Mniej"
+    "fewer": "Mniej",
+    "saved_passwords": "Zapisane hasła"
   },
   "auth": {
     "login": "Zaloguj",
@@ -1663,7 +1664,7 @@
     "2fa_hint": "Wprowadź 6-cyfrowy kod z aplikacji uwierzytelniającej",
     "2fa_invalid": "Wprowadź prawidłowy 6-cyfrowy kod",
     "verify": "Weryfikuj",
-    "remember_peer_password": "Zapamiętaj hasło urządzenia na tym komputerze",
+    "remember_peer_password": "Zapisz hasło tego urządzenia na moim koncie",
     "save_peer_password": "Zapisz hasło",
     "input_mode_touch": "Dotyk",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nic nie znaleziono. Spróbuj mniej lub innych słów.",
     "count": "Wyniki: {count}",
     "keys": "Strzałki — ruch, Enter — otwórz, Esc — zamknij."
+  },
+  "passwords": {
+    "title": "Zapisane hasła",
+    "intro": "Hasła zapisane tutaj są szyfrowane w bazie serwera i należą tylko do tego konta. RdClient wstawia je przy kolejnej sesji. Zalogowany klient desktopowy RustDesk czyta je z książki Saved passwords.",
+    "device_id": "Identyfikator urządzenia",
+    "password": "Hasło",
+    "set": "Zapisz hasło",
+    "clear": "Usuń",
+    "reveal": "Pokaż",
+    "empty": "Brak zapisanych haseł",
+    "saved": "Hasło zapisane na koncie",
+    "invalid_id": "Podaj identyfikator urządzenia",
+    "load_failed": "Nie udało się wczytać haseł"
   }
 }

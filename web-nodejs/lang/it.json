@@ -98,7 +98,8 @@
     "group_billing": "Fatturazione",
     "group_developer": "Sviluppatore",
     "more": "Altro",
-    "fewer": "Meno"
+    "fewer": "Meno",
+    "saved_passwords": "Password salvate"
   },
   "auth": {
     "login": "Accedi",
@@ -1650,7 +1651,7 @@
     "file_timeout": "Il dispositivo remoto non ha risposto in tempo. Il trasferimento file potrebbe non essere supportato o potrebbe essere disabilitato.",
     "codec": "Codec video",
     "codec_auto": "Automatico (consigliato)",
-    "remember_peer_password": "Ricorda password dispositivo su questo computer",
+    "remember_peer_password": "Salva la password di questo dispositivo nel mio account",
     "save_peer_password": "Salva password",
     "input_mode_touch": "Tocco",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nessun risultato. Prova meno parole o parole diverse.",
     "count": "{count} risultati",
     "keys": "Frecce per spostarsi, Invio per aprire, Esc per chiudere."
+  },
+  "passwords": {
+    "title": "Password salvate",
+    "intro": "Le password salvate qui sono cifrate nel database del server e appartengono solo a questo account. RdClient le inserisce nella sessione successiva. Un client desktop RustDesk connesso le legge dalla rubrica Saved passwords.",
+    "device_id": "ID dispositivo",
+    "password": "Password",
+    "set": "Salva password",
+    "clear": "Rimuovi",
+    "reveal": "Mostra",
+    "empty": "Nessuna password salvata",
+    "saved": "Password salvata nell’account",
+    "invalid_id": "Inserisci un ID dispositivo",
+    "load_failed": "Impossibile caricare le password"
   }
 }

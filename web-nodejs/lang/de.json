@@ -98,7 +98,8 @@
     "group_billing": "Abrechnung",
     "group_developer": "Entwickler",
     "more": "Mehr",
-    "fewer": "Weniger"
+    "fewer": "Weniger",
+    "saved_passwords": "Gespeicherte Passwörter"
   },
   "auth": {
     "login": "Anmelden",
@@ -1650,7 +1651,7 @@
     "file_timeout": "Das entfernte Gerät hat nicht geantwortet. Dateiübertragung wird möglicherweise nicht unterstützt oder ist auf dem entfernten Computer deaktiviert.",
     "codec": "Video-Codec",
     "codec_auto": "Automatisch (empfohlen)",
-    "remember_peer_password": "Gerätepasswort auf diesem Gerät merken",
+    "remember_peer_password": "Gerätepasswort in meinem Konto speichern",
     "save_peer_password": "Passwort speichern",
     "input_mode_touch": "Touch",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nichts gefunden. Weniger oder andere Wörter versuchen.",
     "count": "{count} Ergebnisse",
     "keys": "Pfeiltasten bewegen, Enter öffnet, Esc schließt."
+  },
+  "passwords": {
+    "title": "Gespeicherte Passwörter",
+    "intro": "Hier gespeicherte Passwörter werden in der Serverdatenbank verschlüsselt und gehören nur zu diesem Konto. RdClient trägt sie in der nächsten Sitzung ein. Ein angemeldeter RustDesk-Desktopclient liest sie aus dem Adressbuch Saved passwords.",
+    "device_id": "Geräte-ID",
+    "password": "Passwort",
+    "set": "Passwort speichern",
+    "clear": "Entfernen",
+    "reveal": "Anzeigen",
+    "empty": "Keine gespeicherten Passwörter",
+    "saved": "Passwort im Konto gespeichert",
+    "invalid_id": "Geräte-ID eingeben",
+    "load_failed": "Passwörter konnten nicht geladen werden"
   }
 }

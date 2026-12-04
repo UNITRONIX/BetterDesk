@@ -98,7 +98,8 @@
     "group_billing": "請求",
     "group_developer": "開発者",
     "more": "その他",
-    "fewer": "折りたたむ"
+    "fewer": "折りたたむ",
+    "saved_passwords": "保存したパスワード"
   },
   "auth": {
     "login": "Login",
@@ -1650,7 +1651,7 @@
     "file_timeout": "リモートデバイスが応答しませんでした。ファイル転送がサポートされていないか、リモート マシンで無効になっている可能性があります。",
     "codec": "ビデオコーデック",
     "codec_auto": "自動 (推奨)",
-    "remember_peer_password": "このデバイスでデバイスパスワードを記憶",
+    "remember_peer_password": "このデバイスのパスワードを自分のアカウントに保存",
     "save_peer_password": "パスワードを保存",
     "input_mode_touch": "タッチ",
     "input_mode_touchpad": "タッチパッド",
@@ -5127,5 +5128,18 @@
     "no_results": "見つかりませんでした。語を減らすか別の語をお試しください。",
     "count": "{count} 件",
     "keys": "矢印キーで移動、Enter で開く、Esc で閉じる。"
+  },
+  "passwords": {
+    "title": "保存したパスワード",
+    "intro": "ここで保存したパスワードはサーバーのデータベースに暗号化され、このアカウントだけのものになります。RdClient は次のセッションで入力します。サインインしたデスクトップ版 RustDesk はアドレス帳 Saved passwords から読み取ります。",
+    "device_id": "デバイス ID",
+    "password": "パスワード",
+    "set": "パスワードを保存",
+    "clear": "削除",
+    "reveal": "表示",
+    "empty": "保存されたパスワードはありません",
+    "saved": "パスワードをアカウントに保存しました",
+    "invalid_id": "デバイス ID を入力してください",
+    "load_failed": "パスワードを読み込めませんでした"
   }
 }

@@ -98,7 +98,8 @@
     "group_billing": "計費",
     "group_developer": "開發者",
     "more": "更多",
-    "fewer": "收合"
+    "fewer": "收合",
+    "saved_passwords": "已儲存的密碼"
   },
   "auth": {
     "login": "登錄",
@@ -1663,7 +1664,7 @@
     "2fa_hint": "輸入驗證器應用中的6位數代碼",
     "2fa_invalid": "請輸入有效的6位數代碼",
     "verify": "驗證",
-    "remember_peer_password": "在此裝置上記住裝置密碼",
+    "remember_peer_password": "將此裝置密碼儲存到我的帳戶",
     "save_peer_password": "儲存密碼",
     "input_mode_touch": "觸控",
     "input_mode_touchpad": "觸控板",
@@ -5127,5 +5128,18 @@
     "no_results": "找不到結果。請減少或更換關鍵字。",
     "count": "共 {count} 個結果",
     "keys": "方向鍵移動，Enter 開啟，Esc 關閉。"
+  },
+  "passwords": {
+    "title": "已儲存的密碼",
+    "intro": "在此儲存的密碼會加密存放在伺服器資料庫中，而且只屬於此帳戶。RdClient 會在下一次工作階段填入。已登入的 RustDesk 桌面用戶端會從通訊錄 Saved passwords 讀取。",
+    "device_id": "裝置 ID",
+    "password": "密碼",
+    "set": "儲存密碼",
+    "clear": "移除",
+    "reveal": "顯示",
+    "empty": "沒有已儲存的密碼",
+    "saved": "密碼已儲存到帳戶",
+    "invalid_id": "請輸入裝置 ID",
+    "load_failed": "無法載入密碼"
   }
 }

@@ -511,8 +511,16 @@ func (s *Server) handleClientAddressBookPersonal(w http.ResponseWriter, r *http.
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request body"})
 			return
 		}
-		// RustDesk 1.4.7 probes with an empty POST body; legacy servers return 404 (PR #14813).
+		// RustDesk 1.4.7+ probes with an empty POST. A guid switches the client
+		// out of legacy mode, so it is returned only when the shared profile
+		// API can serve the book. Otherwise 404 keeps the legacy GET /api/ab path.
 		if emptyBody || !abDataFieldPresent(body.Data) {
+			if user, ok := s.currentAccountUser(r); ok {
+				if guid, ok := s.personalABGuid(user); ok {
+					writeJSON(w, http.StatusOK, map[string]string{"guid": guid})
+					return
+				}
+			}
 			http.NotFound(w, r)
 			return
 		}

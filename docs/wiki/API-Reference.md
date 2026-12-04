@@ -101,8 +101,13 @@ WoL only reaches hosts on the **same LAN** as the BetterDesk server (magic packe
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` / `POST` | `/api/ab` | Address book |
-| `GET` | `/api/ab/personal` | Personal AB |
+| `GET` / `POST` | `/api/ab` | Legacy address book (older clients) |
+| `POST` | `/api/ab/personal` | Personal book guid, or save when `data` is sent |
+| `POST` | `/api/ab/settings` | Shared address book limits |
+| `POST` | `/api/ab/shared/profiles` | Read-only org books and the account password book |
+| `POST` | `/api/ab/peers` | Peers for one book guid. Passwords only on shared books |
+| `POST` | `/api/ab/tags/{guid}` | Tags for one book |
+| `GET` / `PUT` / `DELETE` | `/api/account/peer-passwords` | Account device-password vault (no secret in the list) |
 | `GET` / `POST` / `PUT` / `DELETE` | `/api/access-policies`… | Policy inventory (not enforced on punch) |
 | `GET` | `/api/cdap/status` | CDAP gateway |
 | `GET` | `/api/cdap/devices` | CDAP devices |

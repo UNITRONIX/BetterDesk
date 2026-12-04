@@ -412,6 +412,16 @@ func (s *SQLiteDB) Migrate() error {
 			updated_by TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY(org_id, peer_id)
 		)`,
+		// Private per-account device passwords. No sidecar file: same SQLite database.
+		`CREATE TABLE IF NOT EXISTS user_peer_credentials (
+			user_id INTEGER NOT NULL,
+			peer_id TEXT NOT NULL,
+			ciphertext TEXT NOT NULL,
+			nonce TEXT NOT NULL,
+			key_id TEXT NOT NULL DEFAULT 'v1-user',
+			updated_at TEXT DEFAULT (datetime('now')),
+			PRIMARY KEY(user_id, peer_id)
+		)`,
 		`CREATE TABLE IF NOT EXISTS access_policies (
 			peer_id TEXT PRIMARY KEY,
 			unattended_enabled INTEGER DEFAULT 0,

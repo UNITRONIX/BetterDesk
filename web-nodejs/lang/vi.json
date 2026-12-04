@@ -104,7 +104,8 @@
     "group_billing": "Thanh toán",
     "group_developer": "Nhà phát triển",
     "more": "Thêm",
-    "fewer": "Bớt"
+    "fewer": "Bớt",
+    "saved_passwords": "Mật khẩu đã lưu"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Thiết bị từ xa không phản hồi. Truyền tệp có thể không được hỗ trợ hoặc bị tắt trên máy từ xa.",
     "codec": "Bộ giải mã video",
     "codec_auto": "Tự động (được khuyến nghị)",
-    "remember_peer_password": "Ghi nhớ mật khẩu thiết bị trên máy này",
+    "remember_peer_password": "Lưu mật khẩu thiết bị này vào tài khoản của tôi",
     "save_peer_password": "Lưu mật khẩu",
     "input_mode_touch": "Chạm",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Không tìm thấy. Hãy thử ít từ hơn hoặc từ khác.",
     "count": "{count} kết quả",
     "keys": "Phím mũi tên để di chuyển, Enter để mở, Esc để đóng."
+  },
+  "passwords": {
+    "title": "Mật khẩu đã lưu",
+    "intro": "Mật khẩu lưu ở đây được mã hóa trong cơ sở dữ liệu máy chủ và chỉ thuộc về tài khoản này. RdClient điền chúng ở phiên sau. Máy khách RustDesk trên máy tính đã đăng nhập đọc chúng từ sổ địa chỉ Saved passwords.",
+    "device_id": "ID thiết bị",
+    "password": "Mật khẩu",
+    "set": "Lưu mật khẩu",
+    "clear": "Xóa",
+    "reveal": "Hiện",
+    "empty": "Chưa có mật khẩu đã lưu",
+    "saved": "Đã lưu mật khẩu vào tài khoản",
+    "invalid_id": "Nhập ID thiết bị",
+    "load_failed": "Không tải được mật khẩu"
   }
 }

@@ -442,6 +442,16 @@ func (pg *PostgresDB) Migrate() error {
 			updated_by TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY(org_id, peer_id)
 		)`,
+		// Private per-account device passwords. No sidecar file: same PostgreSQL database.
+		`CREATE TABLE IF NOT EXISTS user_peer_credentials (
+			user_id    BIGINT NOT NULL,
+			peer_id    TEXT NOT NULL,
+			ciphertext TEXT NOT NULL,
+			nonce      TEXT NOT NULL,
+			key_id     TEXT NOT NULL DEFAULT 'v1-user',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY(user_id, peer_id)
+		)`,
 		// Role permission overrides (RBAC Phase 52)
 		`CREATE TABLE IF NOT EXISTS role_permissions (
 			id          BIGSERIAL PRIMARY KEY,

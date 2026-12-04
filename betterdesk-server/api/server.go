@@ -80,7 +80,7 @@ type Server struct {
 	auditWriteLimiter *ratelimit.IPLimiter
 	// Short-code pairing: redeem is public and guessable, so it gets its own budget
 	// separate from enrollment (a paired device must not consume the enrollment budget).
-	pairingLimiter *ratelimit.IPLimiter
+	pairingLimiter    *ratelimit.IPLimiter
 	keyPair           *crypto.KeyPair // Ed25519 keypair for signing
 	telemetryPrivate  [32]byte        // X25519 private key for telemetry envelopes
 	telemetryPublic   [32]byte        // X25519 public key for telemetry envelopes
@@ -130,7 +130,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		auditWriteLimiter: ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M6: public audit writes
 		// 10/min per IP: a person redeems once; a script brute-forcing 30 bits would
 		// need ~10^7 minutes at this rate.
-		pairingLimiter: ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
+		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		clientTFASessions: newTFASessionStore(),
 		secureClientKeys:  make(map[string][32]byte),
 		panelNonces:       newPanelNonceCache(),
@@ -436,6 +436,15 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/ab/personal", s.handleClientAddressBookPersonal)
 	mux.HandleFunc("POST /api/ab/personal", s.handleClientAddressBookPersonal)
 	mux.HandleFunc("GET /api/ab/tags", s.handleClientAddressBookTags)
+	mux.HandleFunc("POST /api/ab/settings", s.handleAbSettings)
+	mux.HandleFunc("POST /api/ab/shared/profiles", s.handleAbSharedProfiles)
+	mux.HandleFunc("POST /api/ab/peers", s.handleAbPeers)
+	mux.HandleFunc("POST /api/ab/tags/{guid}", s.handleAbTagsByGuid)
+	mux.HandleFunc("PUT /api/ab/peer/update/{guid}", s.handleRejectAbPeerUpdate)
+	mux.HandleFunc("GET /api/account/peer-passwords", s.requirePermission(auth.PermDeviceConnect, s.handleListUserPeerPasswords))
+	mux.HandleFunc("GET /api/account/peer-passwords/{peerId}", s.requirePermission(auth.PermDeviceConnect, s.handleGetUserPeerPassword))
+	mux.HandleFunc("PUT /api/account/peer-passwords/{peerId}", s.requirePermission(auth.PermDeviceConnect, s.handlePutUserPeerPassword))
+	mux.HandleFunc("DELETE /api/account/peer-passwords/{peerId}", s.requirePermission(auth.PermDeviceConnect, s.handleDeleteUserPeerPassword))
 
 	// RustDesk PRO group endpoint stubs — Flutter clients query these and expect
 	// the {total,data,msg} envelope; without them the device list never finishes

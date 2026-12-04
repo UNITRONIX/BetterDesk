@@ -104,7 +104,8 @@
     "group_billing": "Faturalama",
     "group_developer": "Geliştirici",
     "more": "Daha fazla",
-    "fewer": "Daha az"
+    "fewer": "Daha az",
+    "saved_passwords": "Kayıtlı parolalar"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Uzak aygıt yanıt vermedi. Uzak makinede dosya aktarımı desteklenmiyor veya devre dışı bırakılmış olabilir.",
     "codec": "Video Codec'i",
     "codec_auto": "Otomatik (önerilen)",
-    "remember_peer_password": "Cihaz parolasını bu bilgisayarda hatırla",
+    "remember_peer_password": "Bu aygıtın parolasını hesabıma kaydet",
     "save_peer_password": "Parolayı kaydet",
     "input_mode_touch": "Dokunma",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Hiçbir şey bulunamadı. Daha az veya başka sözcükler deneyin.",
     "count": "{count} sonuç",
     "keys": "Ok tuşları gezinir, Enter açar, Esc kapatır."
+  },
+  "passwords": {
+    "title": "Kayıtlı parolalar",
+    "intro": "Burada kaydedilen parolalar sunucu veritabanında şifrelenir ve yalnızca bu hesaba aittir. RdClient bunları sonraki oturumda doldurur. Oturum açmış masaüstü RustDesk istemcisi onları Saved passwords adres defterinden okur.",
+    "device_id": "Aygıt kimliği",
+    "password": "Parola",
+    "set": "Parolayı kaydet",
+    "clear": "Kaldır",
+    "reveal": "Göster",
+    "empty": "Kayıtlı parola yok",
+    "saved": "Parola hesaba kaydedildi",
+    "invalid_id": "Bir aygıt kimliği girin",
+    "load_failed": "Parolalar yüklenemedi"
   }
 }

@@ -104,7 +104,8 @@
     "group_billing": "Fakturering",
     "group_developer": "Udvikler",
     "more": "Mere",
-    "fewer": "Færre"
+    "fewer": "Færre",
+    "saved_passwords": "Gemte adgangskoder"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Fjernenheden reagerede ikke. Filoverførsel understøttes muligvis ikke eller er deaktiveret på fjernmaskinen.",
     "codec": "Video Codec",
     "codec_auto": "Auto (anbefales)",
-    "remember_peer_password": "Husk enhedsadgangskode på denne computer",
+    "remember_peer_password": "Gem denne enheds adgangskode på min konto",
     "save_peer_password": "Gem adgangskode",
     "input_mode_touch": "Berøring",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Intet fundet. Prøv færre eller andre ord.",
     "count": "{count} resultater",
     "keys": "Piletaster flytter, Enter åbner, Esc lukker."
+  },
+  "passwords": {
+    "title": "Gemte adgangskoder",
+    "intro": "Adgangskoder gemt her krypteres i serverens database og tilhører kun denne konto. RdClient udfylder dem i næste session. En logget ind RustDesk-skrivebordsklient læser dem fra adressebogen Saved passwords.",
+    "device_id": "Enheds-id",
+    "password": "Adgangskode",
+    "set": "Gem adgangskode",
+    "clear": "Fjern",
+    "reveal": "Vis",
+    "empty": "Ingen gemte adgangskoder",
+    "saved": "Adgangskode gemt på kontoen",
+    "invalid_id": "Angiv et enheds-id",
+    "load_failed": "Kunne ikke indlæse adgangskoder"
   }
 }

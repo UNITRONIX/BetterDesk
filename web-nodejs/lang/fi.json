@@ -104,7 +104,8 @@
     "group_billing": "Laskutus",
     "group_developer": "Kehittäjä",
     "more": "Lisää",
-    "fewer": "Vähemmän"
+    "fewer": "Vähemmän",
+    "saved_passwords": "Tallennetut salasanat"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Etälaite ei vastannut. Tiedostonsiirtoa ei ehkä tueta tai se on poistettu käytöstä etäkoneessa.",
     "codec": "Video Codec",
     "codec_auto": "Automaattinen (suositus)",
-    "remember_peer_password": "Muista laitteen salasana tällä tietokoneella",
+    "remember_peer_password": "Tallenna tämän laitteen salasana tililleni",
     "save_peer_password": "Tallenna salasana",
     "input_mode_touch": "Kosketus",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Ei tuloksia. Kokeile vähempiä tai muita sanoja.",
     "count": "{count} tulosta",
     "keys": "Nuolinäppäimet liikkuvat, Enter avaa, Esc sulkee."
+  },
+  "passwords": {
+    "title": "Tallennetut salasanat",
+    "intro": "Tänne tallennetut salasanat salataan palvelimen tietokantaan ja kuuluvat vain tälle tilille. RdClient täyttää ne seuraavassa istunnossa. Kirjautunut RustDesk-työpöytäasiakas lukee ne osoitekirjasta Saved passwords.",
+    "device_id": "Laitteen tunnus",
+    "password": "Salasana",
+    "set": "Tallenna salasana",
+    "clear": "Poista",
+    "reveal": "Näytä",
+    "empty": "Ei tallennettuja salasanoja",
+    "saved": "Salasana tallennettiin tilille",
+    "invalid_id": "Anna laitteen tunnus",
+    "load_failed": "Salasanoja ei voitu ladata"
   }
 }

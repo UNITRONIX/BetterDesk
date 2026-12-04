@@ -98,7 +98,8 @@
     "group_billing": "Billing",
     "group_developer": "Developer",
     "more": "More",
-    "fewer": "Fewer"
+    "fewer": "Fewer",
+    "saved_passwords": "Saved passwords"
   },
   "mobile_nav": {
     "label": "Main navigation",
@@ -1678,7 +1679,7 @@
     "2fa_hint": "Enter the 6-digit code from your authenticator app",
     "2fa_invalid": "Enter a valid 6-digit code",
     "verify": "Verify",
-    "remember_peer_password": "Remember device password on this device",
+    "remember_peer_password": "Save this device password to my account",
     "save_peer_password": "Save password",
     "input_mode_touch": "Touch",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nothing found. Try fewer or other words.",
     "count": "{count} results",
     "keys": "Arrow keys to move, Enter to open, Esc to close."
+  },
+  "passwords": {
+    "title": "Saved passwords",
+    "intro": "Passwords saved here are encrypted in the server database and belong only to this account. RdClient fills them in on the next session. A signed-in desktop RustDesk client reads them from the Saved passwords address book.",
+    "device_id": "Device ID",
+    "password": "Password",
+    "set": "Save password",
+    "clear": "Remove",
+    "reveal": "Show",
+    "empty": "No saved passwords",
+    "saved": "Password saved to your account",
+    "invalid_id": "Enter a device ID",
+    "load_failed": "Could not load passwords"
   }
 }

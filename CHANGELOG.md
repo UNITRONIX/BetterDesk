@@ -1,5 +1,11 @@
 ## [Unreleased]
 
+### Added
+- **Account device-password vault.** Saved passwords in the console are encrypted in the main SQLite or PostgreSQL database (`user_peer_credentials`) and belong to that account. RdClient fills the account password, then the organization preset. A signed-in desktop RustDesk client reads them from a private read-only address book named Saved passwords. The list in the console does not return the secret; showing one password is a separate request. Verify: save a password, open RdClient from another browser on the same account, and confirm the prompt is filled and the old browser copy is cleared.
+
+### Fixed
+- **Organization password vault did not reach stock desktop RustDesk (#562).** Clients on 1.4.7+ treat an empty `POST /api/ab/personal` 404 as a legacy server and then ignore `password` on that book. BetterDesk now returns a personal guid and serves organization contacts on a read-only shared profile, with the vault password only in that response and only for devices the caller can see. The personal book stays without secrets. `PUT /api/ab/peer/update` does not store a password. The Node console probe on port 21121 still returns 404; desktop clients use the Go API. Verify: set an organization contact password, sign RustDesk 1.5.x into a member account, open the organization address book (not the personal book), and connect without typing the password.
+
 ### Changed
 - _(none yet)_
 

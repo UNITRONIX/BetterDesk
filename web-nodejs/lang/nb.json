@@ -104,7 +104,8 @@
     "group_billing": "Fakturering",
     "group_developer": "Utvikler",
     "more": "Mer",
-    "fewer": "Færre"
+    "fewer": "Færre",
+    "saved_passwords": "Lagrede passord"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Ekstern enhet svarte ikke. Filoverføring støttes kanskje ikke eller er deaktivert på den eksterne maskinen.",
     "codec": "Videokodek",
     "codec_auto": "Auto (anbefalt)",
-    "remember_peer_password": "Husk enhetspassord på denne datamaskinen",
+    "remember_peer_password": "Lagre passordet for denne enheten på kontoen min",
     "save_peer_password": "Lagre passord",
     "input_mode_touch": "Berøring",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Ingen treff. Prøv færre eller andre ord.",
     "count": "{count} treff",
     "keys": "Piltaster flytter, Enter åpner, Esc lukker."
+  },
+  "passwords": {
+    "title": "Lagrede passord",
+    "intro": "Passord som lagres her, krypteres i serverdatabasen og tilhører bare denne kontoen. RdClient fyller dem inn i neste økt. En innlogget RustDesk-skrivebordsklient leser dem fra adresseboken Saved passwords.",
+    "device_id": "Enhets-ID",
+    "password": "Passord",
+    "set": "Lagre passord",
+    "clear": "Fjern",
+    "reveal": "Vis",
+    "empty": "Ingen lagrede passord",
+    "saved": "Passord lagret på kontoen",
+    "invalid_id": "Oppgi en enhets-ID",
+    "load_failed": "Kunne ikke laste passord"
   }
 }

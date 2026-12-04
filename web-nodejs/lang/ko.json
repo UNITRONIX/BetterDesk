@@ -98,7 +98,8 @@
     "group_billing": "청구",
     "group_developer": "개발자",
     "more": "더보기",
-    "fewer": "접기"
+    "fewer": "접기",
+    "saved_passwords": "저장된 비밀번호"
   },
   "auth": {
     "login": "Login",
@@ -1650,7 +1651,7 @@
     "file_timeout": "원격 장치가 응답하지 않았습니다. 원격 시스템에서 파일 전송이 지원되지 않거나 비활성화되어 있을 수 있습니다.",
     "codec": "비디오 코덱",
     "codec_auto": "자동(권장)",
-    "remember_peer_password": "이 기기에서 장치 비밀번호 기억",
+    "remember_peer_password": "이 장치의 비밀번호를 내 계정에 저장",
     "save_peer_password": "비밀번호 저장",
     "input_mode_touch": "터치",
     "input_mode_touchpad": "터치패드",
@@ -5127,5 +5128,18 @@
     "no_results": "결과가 없습니다. 단어를 줄이거나 다르게 입력해 보세요.",
     "count": "{count}개 결과",
     "keys": "화살표 키로 이동, Enter로 열기, Esc로 닫기."
+  },
+  "passwords": {
+    "title": "저장된 비밀번호",
+    "intro": "여기에 저장한 비밀번호는 서버 데이터베이스에 암호화되며 이 계정에만 속합니다. RdClient가 다음 세션에서 채웁니다. 로그인한 데스크톱 RustDesk 클라이언트는 Saved passwords 주소록에서 읽습니다.",
+    "device_id": "장치 ID",
+    "password": "비밀번호",
+    "set": "비밀번호 저장",
+    "clear": "제거",
+    "reveal": "표시",
+    "empty": "저장된 비밀번호가 없습니다",
+    "saved": "비밀번호가 계정에 저장되었습니다",
+    "invalid_id": "장치 ID를 입력하세요",
+    "load_failed": "비밀번호를 불러오지 못했습니다"
   }
 }

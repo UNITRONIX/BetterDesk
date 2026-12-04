@@ -98,7 +98,8 @@
     "group_billing": "计费",
     "group_developer": "开发者",
     "more": "更多",
-    "fewer": "收起"
+    "fewer": "收起",
+    "saved_passwords": "已保存的密码"
   },
   "auth": {
     "login": "登录",
@@ -1650,7 +1651,7 @@
     "cdap_fallback_hint": "Open the lightweight JPEG-polling viewer that uses bd-signal/CDAP instead of the RustDesk relay. Useful when the peer is offline on the relay but reachable via the agent management channel.",
     "codec": "视频编解码器",
     "codec_auto": "自动（推荐）",
-    "remember_peer_password": "在此设备上记住设备密码",
+    "remember_peer_password": "将此设备密码保存到我的账户",
     "save_peer_password": "保存密码",
     "input_mode_touch": "触控",
     "input_mode_touchpad": "触控板",
@@ -5127,5 +5128,18 @@
     "no_results": "未找到结果。请减少或更换关键词。",
     "count": "共 {count} 个结果",
     "keys": "方向键移动，Enter 打开，Esc 关闭。"
+  },
+  "passwords": {
+    "title": "已保存的密码",
+    "intro": "在此保存的密码会加密存放在服务器数据库中，并且只属于此账户。RdClient 会在下一次会话中填入。已登录的 RustDesk 桌面客户端从地址簿 Saved passwords 读取它们。",
+    "device_id": "设备 ID",
+    "password": "密码",
+    "set": "保存密码",
+    "clear": "移除",
+    "reveal": "显示",
+    "empty": "没有已保存的密码",
+    "saved": "密码已保存到账户",
+    "invalid_id": "请输入设备 ID",
+    "load_failed": "无法加载密码"
   }
 }

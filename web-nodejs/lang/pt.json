@@ -98,7 +98,8 @@
     "group_billing": "Faturação",
     "group_developer": "Programador",
     "more": "Mais",
-    "fewer": "Menos"
+    "fewer": "Menos",
+    "saved_passwords": "Senhas salvas"
   },
   "auth": {
     "login": "Entrar",
@@ -1650,7 +1651,7 @@
     "file_timeout": "O dispositivo remoto não respondeu. A transferência de arquivos pode não ser compatível ou pode estar desativada no computador remoto.",
     "codec": "Codec de vídeo",
     "codec_auto": "Automático (recomendado)",
-    "remember_peer_password": "Lembrar senha do dispositivo neste computador",
+    "remember_peer_password": "Salvar a senha deste dispositivo na minha conta",
     "save_peer_password": "Guardar senha",
     "input_mode_touch": "Toque",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nada encontrado. Tente menos palavras ou outras palavras.",
     "count": "{count} resultados",
     "keys": "Setas para mover, Enter para abrir, Esc para fechar."
+  },
+  "passwords": {
+    "title": "Senhas salvas",
+    "intro": "As senhas salvas aqui são cifradas no banco do servidor e pertencem só a esta conta. O RdClient as preenche na sessão seguinte. Um cliente desktop RustDesk conectado as lê no livro Saved passwords.",
+    "device_id": "ID do dispositivo",
+    "password": "Senha",
+    "set": "Salvar senha",
+    "clear": "Remover",
+    "reveal": "Mostrar",
+    "empty": "Nenhuma senha salva",
+    "saved": "Senha salva na conta",
+    "invalid_id": "Informe um ID de dispositivo",
+    "load_failed": "Não foi possível carregar as senhas"
   }
 }

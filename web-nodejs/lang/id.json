@@ -104,7 +104,8 @@
     "group_billing": "Penagihan",
     "group_developer": "Pengembang",
     "more": "Lainnya",
-    "fewer": "Lebih sedikit"
+    "fewer": "Lebih sedikit",
+    "saved_passwords": "Kata sandi tersimpan"
   },
   "auth": {
     "login": "Login",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Perangkat jarak jauh tidak merespons. Transfer file mungkin tidak didukung atau dinonaktifkan pada mesin jarak jauh.",
     "codec": "Kodek Video",
     "codec_auto": "Otomatis (disarankan)",
-    "remember_peer_password": "Ingat kata sandi perangkat di komputer ini",
+    "remember_peer_password": "Simpan kata sandi perangkat ini ke akun saya",
     "save_peer_password": "Simpan kata sandi",
     "input_mode_touch": "Sentuh",
     "input_mode_touchpad": "Touchpad",
@@ -5133,5 +5134,18 @@
     "no_results": "Tidak ada hasil. Coba kata yang lebih sedikit atau berbeda.",
     "count": "{count} hasil",
     "keys": "Tombol panah untuk bergerak, Enter untuk membuka, Esc untuk menutup."
+  },
+  "passwords": {
+    "title": "Kata sandi tersimpan",
+    "intro": "Kata sandi yang disimpan di sini dienkripsi di basis data server dan hanya milik akun ini. RdClient mengisinya pada sesi berikutnya. Klien desktop RustDesk yang masuk membacanya dari buku alamat Saved passwords.",
+    "device_id": "ID perangkat",
+    "password": "Kata sandi",
+    "set": "Simpan kata sandi",
+    "clear": "Hapus",
+    "reveal": "Tampilkan",
+    "empty": "Tidak ada kata sandi tersimpan",
+    "saved": "Kata sandi disimpan ke akun",
+    "invalid_id": "Masukkan ID perangkat",
+    "load_failed": "Tidak dapat memuat kata sandi"
   }
 }

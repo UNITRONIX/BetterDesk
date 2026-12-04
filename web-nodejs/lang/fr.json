@@ -98,7 +98,8 @@
     "group_billing": "Facturation",
     "group_developer": "Développeur",
     "more": "Plus",
-    "fewer": "Moins"
+    "fewer": "Moins",
+    "saved_passwords": "Mots de passe enregistrés"
   },
   "auth": {
     "login": "Connexion",
@@ -1663,7 +1664,7 @@
     "2fa_hint": "Enter the 6-digit code from your authenticator app",
     "2fa_invalid": "Enter a valid 6-digit code",
     "verify": "Verify",
-    "remember_peer_password": "Mémoriser le mot de passe de l’appareil sur cet ordinateur",
+    "remember_peer_password": "Enregistrer le mot de passe de cet appareil sur mon compte",
     "save_peer_password": "Enregistrer le mot de passe",
     "input_mode_touch": "Toucher",
     "input_mode_touchpad": "Pavé tactile",
@@ -5127,5 +5128,18 @@
     "no_results": "Aucun résultat. Essayez moins de mots ou d’autres mots.",
     "count": "{count} résultats",
     "keys": "Flèches pour se déplacer, Entrée pour ouvrir, Échap pour fermer."
+  },
+  "passwords": {
+    "title": "Mots de passe enregistrés",
+    "intro": "Les mots de passe enregistrés ici sont chiffrés dans la base du serveur et n’appartiennent qu’à ce compte. RdClient les remplit à la session suivante. Un client RustDesk de bureau connecté les lit dans le carnet Saved passwords.",
+    "device_id": "ID de l’appareil",
+    "password": "Mot de passe",
+    "set": "Enregistrer le mot de passe",
+    "clear": "Retirer",
+    "reveal": "Afficher",
+    "empty": "Aucun mot de passe enregistré",
+    "saved": "Mot de passe enregistré sur le compte",
+    "invalid_id": "Saisissez un ID d’appareil",
+    "load_failed": "Impossible de charger les mots de passe"
   }
 }

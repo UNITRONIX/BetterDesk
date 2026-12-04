@@ -98,7 +98,8 @@
     "group_billing": "Fakturace",
     "group_developer": "Vývojář",
     "more": "Další",
-    "fewer": "Méně"
+    "fewer": "Méně",
+    "saved_passwords": "Uložená hesla"
   },
   "auth": {
     "login": "Přihlášení",
@@ -1650,7 +1651,7 @@
     "file_timeout": "Vzdálené zařízení neodpovědělo. Přenos souborů nemusí být podporován nebo je na vzdáleném zařízení zakázán.",
     "codec": "Kodek videa",
     "codec_auto": "Automaticky (doporučeno)",
-    "remember_peer_password": "Zapamatovat heslo zařízení na tomto počítači",
+    "remember_peer_password": "Uložit heslo tohoto zařízení k mému účtu",
     "save_peer_password": "Uložit heslo",
     "input_mode_touch": "Dotyk",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "Nic nenalezeno. Zkuste méně nebo jiná slova.",
     "count": "{count} výsledků",
     "keys": "Šipky pro pohyb, Enter otevře, Esc zavře."
+  },
+  "passwords": {
+    "title": "Uložená hesla",
+    "intro": "Hesla uložená zde jsou zašifrovaná v databázi serveru a patří jen tomuto účtu. RdClient je doplní v další relaci. Přihlášený desktopový klient RustDesk je čte z adresáře Saved passwords.",
+    "device_id": "ID zařízení",
+    "password": "Heslo",
+    "set": "Uložit heslo",
+    "clear": "Odebrat",
+    "reveal": "Zobrazit",
+    "empty": "Žádná uložená hesla",
+    "saved": "Heslo uloženo k účtu",
+    "invalid_id": "Zadejte ID zařízení",
+    "load_failed": "Hesla se nepodařilo načíst"
   }
 }

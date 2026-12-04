@@ -98,7 +98,8 @@
     "group_billing": "Facturación",
     "group_developer": "Desarrollador",
     "more": "Más",
-    "fewer": "Menos"
+    "fewer": "Menos",
+    "saved_passwords": "Contraseñas guardadas"
   },
   "auth": {
     "login": "Iniciar sesión",
@@ -1650,7 +1651,7 @@
     "file_timeout": "El dispositivo remoto no respondió. Es posible que la transferencia de archivos no sea compatible o esté deshabilitada en el equipo remoto.",
     "codec": "Códec de vídeo",
     "codec_auto": "Automático (recomendado)",
-    "remember_peer_password": "Recordar contraseña del dispositivo en este equipo",
+    "remember_peer_password": "Guardar la contraseña de este dispositivo en mi cuenta",
     "save_peer_password": "Guardar contraseña",
     "input_mode_touch": "Táctil",
     "input_mode_touchpad": "Touchpad",
@@ -5127,5 +5128,18 @@
     "no_results": "No se encontró nada. Prueba con menos palabras o con otras.",
     "count": "{count} resultados",
     "keys": "Flechas para moverse, Enter para abrir, Esc para cerrar."
+  },
+  "passwords": {
+    "title": "Contraseñas guardadas",
+    "intro": "Las contraseñas guardadas aquí se cifran en la base del servidor y pertenecen solo a esta cuenta. RdClient las rellena en la siguiente sesión. Un cliente de escritorio RustDesk con sesión iniciada las lee del libro Saved passwords.",
+    "device_id": "ID del dispositivo",
+    "password": "Contraseña",
+    "set": "Guardar contraseña",
+    "clear": "Quitar",
+    "reveal": "Mostrar",
+    "empty": "No hay contraseñas guardadas",
+    "saved": "Contraseña guardada en la cuenta",
+    "invalid_id": "Introduce un ID de dispositivo",
+    "load_failed": "No se pudieron cargar las contraseñas"
   }
 }
