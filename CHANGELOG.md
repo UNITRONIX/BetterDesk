@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.19] — 2026-12-04
+
 ### Added
 - **Account device-password vault.** Saved passwords in the console are encrypted in the main SQLite or PostgreSQL database (`user_peer_credentials`) and belong to that account. RdClient fills the account password, then the organization preset. A signed-in desktop RustDesk client reads them from a private read-only address book named Saved passwords. The list in the console does not return the secret; showing one password is a separate request. Verify: save a password, open RdClient from another browser on the same account, and confirm the prompt is filled and the old browser copy is cleared.
 
@@ -6064,3 +6071,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.16]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.15...v3.6.16
 [3.6.17]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.16...v3.6.17
 [3.6.18]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.17...v3.6.18
+[3.6.19]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.18...v3.6.19
