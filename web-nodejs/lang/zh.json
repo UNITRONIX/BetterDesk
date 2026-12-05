@@ -98,7 +98,8 @@
     "group_billing": "计费",
     "group_developer": "开发者",
     "more": "更多",
-    "fewer": "收起"
+    "fewer": "收起",
+    "saved_passwords": "已保存的密码"
   },
   "auth": {
     "login": "登录",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "重定向 URL 必须使用 http(s)，并以 /api/auth/oidc/callback（或 /api/oidc/callback）结尾。",
     "oidc_redirect_url_example": "示例：{url}",
     "connection_mode_allow_shared_nat_initiator": "允许共享 NAT 发起端（官方客户端，同一公网 IP 下多台设备）",
-    "connection_mode_allow_shared_nat_initiator_hint": "可选。当多个在线对等端共享同一公网 IP，且客户端没有登录令牌或 udp_port 时，授权为 shared-nat-initiator。不会继承其他设备身份。会削弱该 NAT 的托管注册出站门控——仅在无法使用账户登录的 CGNAT/办公站点启用。",
+    "connection_mode_allow_shared_nat_initiator_hint": "可选，且对整个服务器生效，不限于单个办公室或单个 CGNAT 地址。当两个或更多在线对等端共享同一公网 IP，且客户端没有登录令牌或唯一 udp_port 时，PunchHole 与 RequestRelay 会作为 shared-nat-initiator 被接受。该路径不继承其他设备 ID，跳过已批准设备检查，但仍需要目标密码或接受对话框。在您有两个或更多对等端在线时，同一公网 IP 上的其他主机可以发起会话。在其 IP 上唯一的客户端仍然无法在没有账户的情况下连接。要求发起方进行客户端登录会关闭此快捷方式。",
     "connection_mode_logged_in_only_initiator": "要求发起端客户端登录",
     "connection_mode_logged_in_only_initiator_hint": "可选。标准 RustDesk 客户端必须拥有有效的 BetterDesk 账户会话，才能发起 PunchHole 或 relay 连接。Web Remote 仍可通过面板身份验证使用；目标设备的密码或批准仍然必需。",
     "connection_mode_operator_only_outbound": "????????????????",
@@ -1650,7 +1651,7 @@
     "cdap_fallback_hint": "Open the lightweight JPEG-polling viewer that uses bd-signal/CDAP instead of the RustDesk relay. Useful when the peer is offline on the relay but reachable via the agent management channel.",
     "codec": "视频编解码器",
     "codec_auto": "自动（推荐）",
-    "remember_peer_password": "在此设备上记住设备密码",
+    "remember_peer_password": "将此设备密码保存到我的账户",
     "save_peer_password": "保存密码",
     "input_mode_touch": "触控",
     "input_mode_touchpad": "触控板",
@@ -2051,7 +2052,25 @@
     "metrics_now": "当前",
     "metrics_avg": "平均",
     "metrics_peak": "峰值",
-    "metrics_samples": "采样"
+    "metrics_samples": "采样",
+    "vendor": "厂商",
+    "domain": "域",
+    "read_status": "读取状态",
+    "hardware_refresh_queued": "硬件刷新已排队",
+    "support_agent_mode": "Support Agent 模式",
+    "support_scope": "范围",
+    "support_scope_value": "基本统计和远程桌面",
+    "support_limits": "限制",
+    "support_limits_value": "管理功能不可用",
+    "agent_pending": "读取请求已排队",
+    "agent_pending_hint": "数据将在设备下一次 heartbeat 后出现。",
+    "service_change_queued": "服务变更已排队",
+    "service_command_done": "服务命令已完成",
+    "process_terminate": "结束",
+    "process_terminate_confirm": "结束所选进程？",
+    "process_terminate_queued": "结束进程命令已排队",
+    "download_queued": "下载已排队",
+    "file_data_missing": "缺少文件数据"
   },
   "inventory": {
     "title": "资产清单",
@@ -3241,6 +3260,7 @@
     "link_team_id_hint": "该分组将自动与此组织关联（团队 ID = 组织 ID）。",
     "address_book": "通讯录",
     "address_book_import_devices": "导入组织设备",
+    "address_book_import_hint": "同时导入关联到本组织的设备组中的设备，包括基于标签的设备组。",
     "address_book_save": "保存通讯录",
     "address_book_intro": "管理与此组织成员共享的联系人。个人通讯录条目仍保持私有，并在冲突时优先。",
     "address_book_enabled": "与组织成员共享此通讯录",
@@ -4307,6 +4327,7 @@
     "no_restart_needed": "无需重启",
     "complete": "更新已应用",
     "complete_summary": "更新已成功应用。",
+    "outbound_clients_reregister": "Go 信号服务器已重启并清除了在线设备注册。在每个发起连接的客户端进程或服务重新在 UDP 21116 上注册之前，传出连接可能显示 ID not found。请在发起连接的计算机上重启该客户端服务。仅有 HTTP 心跳不会恢复信号注册。",
     "complete_with_errors": "更新已完成，但某些步骤失败。请查看下方详情。",
     "modal_done_with_errors_title": "更新完成但有错误",
     "console_will_restart": "控制台进程现在将重启…",
@@ -5107,5 +5128,18 @@
     "no_results": "未找到结果。请减少或更换关键词。",
     "count": "共 {count} 个结果",
     "keys": "方向键移动，Enter 打开，Esc 关闭。"
+  },
+  "passwords": {
+    "title": "已保存的密码",
+    "intro": "在此保存的密码会加密存放在服务器数据库中，并且只属于此账户。RdClient 会在下一次会话中填入。已登录的 RustDesk 桌面客户端从地址簿 Saved passwords 读取它们。",
+    "device_id": "设备 ID",
+    "password": "密码",
+    "set": "保存密码",
+    "clear": "移除",
+    "reveal": "显示",
+    "empty": "没有已保存的密码",
+    "saved": "密码已保存到账户",
+    "invalid_id": "请输入设备 ID",
+    "load_failed": "无法加载密码"
   }
 }

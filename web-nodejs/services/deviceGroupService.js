@@ -99,6 +99,18 @@ function buildDeviceGroupUpdateFields(payload) {
     return data;
 }
 
+function addressBookAliasForDevice(device) {
+    if (!device || typeof device !== 'object') return '';
+    const id = String(device.id || '').trim();
+    const candidates = [device.hostname, device.username, device.alias, device.device_name];
+    for (const value of candidates) {
+        const text = String(value || '').trim();
+        if (!text || text === '-' || text === id) continue;
+        return text.slice(0, 120);
+    }
+    return '';
+}
+
 function hasTag(device, tag) {
     const expected = String(tag || '').trim().toLowerCase();
     if (!expected) return false;
@@ -384,6 +396,7 @@ module.exports = {
     normalizeGroupPayload,
     buildDeviceGroupCreateFields,
     buildDeviceGroupUpdateFields,
+    addressBookAliasForDevice,
     folderIdFromGroupGuid,
     getGroupFolderId,
     isProtectedDefaultDeviceGroup,

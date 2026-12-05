@@ -98,7 +98,8 @@
     "group_billing": "Facturación",
     "group_developer": "Desarrollador",
     "more": "Más",
-    "fewer": "Menos"
+    "fewer": "Menos",
+    "saved_passwords": "Contraseñas guardadas"
   },
   "auth": {
     "login": "Iniciar sesión",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "La URL de redirección debe usar http(s) y terminar en /api/auth/oidc/callback (o /api/oidc/callback).",
     "oidc_redirect_url_example": "Ejemplo: {url}",
     "connection_mode_allow_shared_nat_initiator": "Permitir iniciadores shared-NAT (clientes stock, varios dispositivos tras una IP pública)",
-    "connection_mode_allow_shared_nat_initiator_hint": "Opcional. Si varios peers activos comparten una IP pública y el cliente no tiene token de inicio de sesión ni udp_port, autorizar como shared-nat-initiator. No hereda la identidad de otro dispositivo. Debilita la puerta de enrollment saliente gestionada para esa NAT — actívelo solo en sitios CGNAT/oficina sin inicio de sesión.",
+    "connection_mode_allow_shared_nat_initiator_hint": "Opcional y para todo el servidor, no limitado a una oficina ni a una dirección CGNAT. Si dos o más peers activos comparten una IP pública y el cliente no tiene token de inicio de sesión ni un udp_port único, PunchHole y RequestRelay se aceptan como shared-nat-initiator. Esa ruta no hereda el ID de otro dispositivo, omite la comprobación de dispositivo aprobado y sigue exigiendo la contraseña del destino o el diálogo de aceptación. Otros equipos en esa misma IP pública pueden iniciar sesiones mientras dos o más de sus peers están en línea. Un cliente que es el único peer en su IP sigue sin poder conectar sin cuenta. Exigir inicio de sesión del cliente para los iniciadores desactiva este atajo.",
     "connection_mode_logged_in_only_initiator": "Exigir inicio de sesión del cliente para iniciadores",
     "connection_mode_logged_in_only_initiator_hint": "Opcional. Los clientes RustDesk estándar necesitan una sesión válida de cuenta BetterDesk para iniciar conexiones PunchHole o relay. Web Remote sigue disponible mediante la autenticación del panel; la contraseña o aprobación del dispositivo de destino sigue siendo necesaria.",
     "connection_mode_operator_only_outbound": "Permitir sesiones salientes solo para administradores y operadores",
@@ -1650,7 +1651,7 @@
     "file_timeout": "El dispositivo remoto no respondió. Es posible que la transferencia de archivos no sea compatible o esté deshabilitada en el equipo remoto.",
     "codec": "Códec de vídeo",
     "codec_auto": "Automático (recomendado)",
-    "remember_peer_password": "Recordar contraseña del dispositivo en este equipo",
+    "remember_peer_password": "Guardar la contraseña de este dispositivo en mi cuenta",
     "save_peer_password": "Guardar contraseña",
     "input_mode_touch": "Táctil",
     "input_mode_touchpad": "Touchpad",
@@ -2051,7 +2052,25 @@
     "metrics_now": "ahora",
     "metrics_avg": "med.",
     "metrics_peak": "máx.",
-    "metrics_samples": "muestras"
+    "metrics_samples": "muestras",
+    "vendor": "Fabricante",
+    "domain": "Dominio",
+    "read_status": "Estado de lectura",
+    "hardware_refresh_queued": "Actualización de hardware en cola",
+    "support_agent_mode": "Modo Support Agent",
+    "support_scope": "Alcance",
+    "support_scope_value": "Estadísticas básicas y escritorio remoto",
+    "support_limits": "Limitaciones",
+    "support_limits_value": "Las funciones administrativas no están disponibles",
+    "agent_pending": "Lectura en cola",
+    "agent_pending_hint": "Los datos aparecerán tras el próximo heartbeat del dispositivo.",
+    "service_change_queued": "Cambio de servicio en cola",
+    "service_command_done": "Comando de servicio completado",
+    "process_terminate": "Finalizar",
+    "process_terminate_confirm": "¿Finalizar el proceso seleccionado?",
+    "process_terminate_queued": "Comando de finalización del proceso en cola",
+    "download_queued": "Descarga en cola",
+    "file_data_missing": "Faltan los datos del archivo"
   },
   "inventory": {
     "title": "Panel",
@@ -3168,6 +3187,7 @@
     "link_team_id_hint": "El grupo se vinculará automáticamente a esta organización (team ID = ID de organización).",
     "address_book": "Libreta de direcciones",
     "address_book_import_devices": "Importar dispositivos de la organización",
+    "address_book_import_hint": "También importa los dispositivos de los grupos de dispositivos vinculados a esta organización, incluidos los grupos basados en etiquetas.",
     "address_book_save": "Guardar libreta de direcciones",
     "address_book_intro": "Gestiona los contactos compartidos con los miembros de esta organización. Las entradas personales siguen siendo privadas y tienen prioridad en caso de conflicto.",
     "address_book_enabled": "Compartir esta libreta de direcciones con los miembros de la organización",
@@ -4234,6 +4254,7 @@
     "no_restart_needed": "No se requiere reinicio",
     "complete": "Actualización aplicada",
     "complete_summary": "La actualización se aplicó correctamente.",
+    "outbound_clients_reregister": "El servidor de señal Go se reinició y borró los registros de dispositivos en línea. Las conexiones salientes pueden mostrar ID not found hasta que cada proceso o servicio de cliente saliente se registre de nuevo en el puerto UDP 21116. Reinicie ese servicio de cliente en los equipos que inician conexiones. Los latidos HTTP por sí solos no restauran el registro de señal.",
     "complete_with_errors": "La actualización terminó, pero algunos pasos fallaron. Consulta los detalles abajo.",
     "modal_done_with_errors_title": "Actualización terminada con errores",
     "console_will_restart": "El proceso de consola se reiniciará ahora...",
@@ -5107,5 +5128,18 @@
     "no_results": "No se encontró nada. Prueba con menos palabras o con otras.",
     "count": "{count} resultados",
     "keys": "Flechas para moverse, Enter para abrir, Esc para cerrar."
+  },
+  "passwords": {
+    "title": "Contraseñas guardadas",
+    "intro": "Las contraseñas guardadas aquí se cifran en la base del servidor y pertenecen solo a esta cuenta. RdClient las rellena en la siguiente sesión. Un cliente de escritorio RustDesk con sesión iniciada las lee del libro Saved passwords.",
+    "device_id": "ID del dispositivo",
+    "password": "Contraseña",
+    "set": "Guardar contraseña",
+    "clear": "Quitar",
+    "reveal": "Mostrar",
+    "empty": "No hay contraseñas guardadas",
+    "saved": "Contraseña guardada en la cuenta",
+    "invalid_id": "Introduce un ID de dispositivo",
+    "load_failed": "No se pudieron cargar las contraseñas"
   }
 }

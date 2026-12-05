@@ -1654,9 +1654,9 @@ func (s *Server) handleRequestRelay(msg *pb.RequestRelay, raddr *net.UDPAddr) {
 				Uuid:       relayUUID,
 				Id:         msg.Id,
 				// Target validates this against its own relay (see
-				// relayAdvertisedToTarget); prefer what it reported, and fall
-				// back to the shape the initiator's fleet uses.
-				RelayServer:        relayAdvertisedToTarget(target, relayServer, relayHint),
+				// relayAdvertisedToTarget). The dial address may be the server
+				// LAN IP; RustDesk 1.5.x rejects that host (#549).
+				RelayServer:        relayAdvertisedToTarget(target, s.relayAdvertisedFallback(relayServer), relayHint),
 				ControlledContext:  msg.ControlledContext,
 				SwitchCode:         msg.SwitchCode,
 				Secure:             msg.Secure,
@@ -1820,9 +1820,9 @@ func (s *Server) handleRequestRelayTCP(msg *pb.RequestRelay, raddr *net.UDPAddr,
 				Uuid:       relayUUID,
 				Id:         msg.Id,
 				// The target validates this against the relay it configured and
-				// silently drops a mismatch, so prefer the endpoint the target
-				// itself reported before falling back to the server's value.
-				RelayServer:        relayAdvertisedToTarget(target, relayServer, relayHint),
+				// silently drops a mismatch. Prefer the endpoint it reported.
+				// Do not fall back to a LAN-substituted dial address (#549).
+				RelayServer:        relayAdvertisedToTarget(target, s.relayAdvertisedFallback(relayServer), relayHint),
 				ControlledContext:  msg.ControlledContext,
 				SwitchCode:         msg.SwitchCode,
 				Secure:             msg.Secure,
@@ -2356,8 +2356,9 @@ func (s *Server) sendRelayResponse(target *peer.Entry, raddr *net.UDPAddr, msg *
 	// newer clients silently drop the request and leave a relay timeout.
 	//
 	// PunchHoleRequest carries no relay_server field, so this path has no fleet
-	// hint and keeps the proven bare-host fallback.
-	targetRelay := relayAdvertisedToTarget(target, relay, relayShapeInfo{shape: relayShapePortless})
+	// hint and keeps the proven bare-host fallback. The dial address may be the
+	// server LAN IP; the controlled peer must not be given that host (#549).
+	targetRelay := relayAdvertisedToTarget(target, s.relayAdvertisedFallback(relay), relayShapeInfo{shape: relayShapePortless})
 
 	// Sign the target's PK with server's Ed25519 key for E2E verification.
 	// Format: [64-byte Ed25519 signature][serialized IdPk protobuf] — NaCl combined mode.
@@ -3112,6 +3113,61 @@ func (s *Server) getLANRelayServer(defaultRelay string, peers ...*net.UDPAddr) s
 	}
 	// LAN IP unknown — fall back to configured/default relay.
 	return defaultRelay
+}
+
+// relayAdvertisedFallback is the fallback passed to relayAdvertisedToTarget.
+//
+// dialRelay is the address the initiator dials. On a detected LAN that may be
+// the server's LAN IP so the initiator can avoid hairpin NAT. RustDesk 1.5.x
+// rejects RequestRelay when that host was not configured (#549), so the
+// controlled peer receives the configured relay instead. LAN_RELAY=Y restores
+// the legacy substitution for pre-1.5 clients. A dial address that is not this
+// LAN substitution — an org-policy relay, or the configured host itself — is
+// kept, including when RELAY_SERVERS is already the LAN IP.
+func (s *Server) relayAdvertisedFallback(dialRelay string) string {
+	dialRelay = strings.TrimSpace(dialRelay)
+	if s.cfg != nil && s.cfg.LANRelay && dialRelay != "" {
+		return dialRelay
+	}
+	configured := s.getRelayServer()
+	if dialRelay != "" && !s.isLANSubstitutedRelay(dialRelay, configured) {
+		return dialRelay
+	}
+	if configured != "" {
+		return configured
+	}
+	return dialRelay
+}
+
+// isLANSubstitutedRelay reports whether dialRelay is the server LAN IP written
+// in place of a different configured relay host.
+func (s *Server) isLANSubstitutedRelay(dialRelay, configured string) bool {
+	if s == nil {
+		return false
+	}
+	dialHost := relayEndpointHost(dialRelay)
+	if dialHost == "" {
+		return false
+	}
+	lan, _ := s.lanIP.Load().(string)
+	lan = strings.TrimSpace(lan)
+	if lan == "" || !strings.EqualFold(dialHost, lan) {
+		return false
+	}
+	cfgHost := relayEndpointHost(configured)
+	return cfgHost != "" && !strings.EqualFold(dialHost, cfgHost)
+}
+
+func relayEndpointHost(endpoint string) string {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return ""
+	}
+	host, _, err := net.SplitHostPort(endpoint)
+	if err != nil {
+		host = endpoint
+	}
+	return strings.Trim(host, "[]")
 }
 
 func (s *Server) selectPeerRelayServer(defaultRelay string, a, b *net.UDPAddr) (relay string, sameLAN bool, samePublicIP bool) {

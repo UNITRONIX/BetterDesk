@@ -4434,6 +4434,9 @@
             lines.push(`<p>${Utils.escapeHtml(_('updates.restart_timeout'))}</p>`);
             lines.push(`<p>${Utils.escapeHtml(_('updates.refresh_recommended'))}</p>`);
         }
+        if (result?.outboundClientsNeedReregister) {
+            lines.push(`<p>${Utils.escapeHtml(_('updates.outbound_clients_reregister'))}</p>`);
+        }
         if (result?.errorMessage) {
             lines.push(`<p class="update-wizard-error-list">${Utils.escapeHtml(result.errorMessage)}</p>`);
         }
@@ -4738,6 +4741,7 @@
                         servicesRestarted: lr?.servicesRestarted || [],
                         removed: [],
                         needsConsoleRestart: !lr?.consoleRestartBlocked,
+                        outboundClientsNeedReregister: !!hasServerUpdate,
                         consoleRestartBlocked: lr?.consoleRestartBlocked || null,
                         consoleRestartNote: lr?.consoleRestartNote || null,
                         shaSaved: updateShaMatches(lastStatus?.localSHA, targetSha),
@@ -4830,6 +4834,9 @@
         }
         for (const item of (result.servicesFailed || [])) {
             logUpdate(`${item.service}: ${item.error || ''}`);
+        }
+        if (result.outboundClientsNeedReregister) {
+            logUpdate(_('updates.outbound_clients_reregister'));
         }
 
         if (result.needsConsoleRestart && !result.consoleRestartBlocked) {

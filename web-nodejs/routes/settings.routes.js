@@ -1635,7 +1635,12 @@ router.post('/api/settings/updates/install', requireAuth, requirePermission('ser
             if (!svc.success) {
                 svc = updateService.restartService(serviceName);
             }
-            if (svc.success) result.servicesRestarted.push('server');
+            if (svc.success) {
+                result.servicesRestarted.push('server');
+                // In-memory peer map is empty after this restart. Stock clients
+                // can show "ID not found" until UDP RegisterPeer (#547).
+                result.outboundClientsNeedReregister = true;
+            }
             else {
                 const fail = { service: 'server', error: svc.error };
                 if (svc.nonCritical) fail.nonCritical = true;

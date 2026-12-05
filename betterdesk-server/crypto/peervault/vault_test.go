@@ -26,6 +26,31 @@ func TestSealOpenRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSealAADBindsAccountAndPeer(t *testing.T) {
+	v, err := New("test-secret-at-least-16b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	aad := []byte("user:7|peer:123456")
+	n, c, kid, err := v.SealAAD("desk-secret", aad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kid != KeyIDUserV1 {
+		t.Fatalf("key id: %s", kid)
+	}
+	out, err := v.OpenAAD(n, c, kid, aad)
+	if err != nil || out != "desk-secret" {
+		t.Fatalf("open: %q %v", out, err)
+	}
+	if _, err := v.OpenAAD(n, c, kid, []byte("user:8|peer:123456")); err == nil {
+		t.Fatal("swapped user id must not decrypt")
+	}
+	if _, err := v.Open(n, c, kid); err == nil {
+		t.Fatal("org Open must reject a user-vault row")
+	}
+}
+
 func TestNewRejectsShortSecret(t *testing.T) {
 	if _, err := New("short"); err == nil {
 		t.Fatal("expected error")

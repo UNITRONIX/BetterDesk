@@ -24,7 +24,7 @@ import (
 // Stored in server_config table with "ldap." prefix.
 type LDAPConfig struct {
 	Enabled        bool   `json:"enabled"`
-	Host           string `json:"host"`            // e.g. "ldap.example.com"
+	Host           string `json:"host"`             // e.g. "ldap.example.com"
 	Port           int    `json:"port"`             // 389 (LDAP), 636 (LDAPS)
 	UseTLS         bool   `json:"use_tls"`          // true = LDAPS (port 636)
 	StartTLS       bool   `json:"start_tls"`        // true = STARTTLS on plain port
@@ -48,12 +48,14 @@ type LDAPConfig struct {
 
 // LDAPResult represents the outcome of an LDAP authentication attempt.
 type LDAPResult struct {
-	Authenticated bool   // true if bind succeeded
-	Username      string // resolved username
-	DisplayName   string // from LDAP attribute
-	Email         string // from LDAP attribute
-	Role          string // mapped role from group membership
-	DN            string // full distinguished name
+	Authenticated bool     // true if bind succeeded
+	Username      string   // resolved username
+	DisplayName   string   // from LDAP attribute
+	GivenName     string   // givenName, when the directory has it
+	FamilyName    string   // sn, when the directory has it
+	Email         string   // from LDAP attribute
+	Role          string   // mapped role from group membership
+	DN            string   // full distinguished name
 	Groups        []string // list of group DNs the user belongs to
 }
 
@@ -236,11 +238,11 @@ func (p *LDAPProvider) authenticateBindSearch(conn *ldapv3.Conn, cfg *LDAPConfig
 		cfg.BaseDN,
 		ldapv3.ScopeWholeSubtree,
 		ldapv3.NeverDerefAliases,
-		1,    // size limit
-		10,   // time limit (seconds)
+		1,  // size limit
+		10, // time limit (seconds)
 		false,
 		filter,
-		[]string{"dn", attrID, attrEmail, attrName, "memberOf"},
+		ldapSearchAttrs("dn", attrID, attrEmail, attrName, "givenName", "sn", "memberOf"),
 		nil,
 	)
 
@@ -266,11 +268,10 @@ func (p *LDAPProvider) authenticateBindSearch(conn *ldapv3.Conn, cfg *LDAPConfig
 	result := &LDAPResult{
 		Authenticated: true,
 		Username:      username,
-		DisplayName:   entry.GetAttributeValue(attrName),
-		Email:         entry.GetAttributeValue(attrEmail),
 		DN:            userDN,
 		Role:          cfg.DefaultRole,
 	}
+	setLDAPIdentity(entry, attrName, attrEmail, result)
 
 	// Extract memberOf groups from user entry
 	memberOf := entry.GetAttributeValues("memberOf")
@@ -282,6 +283,35 @@ func (p *LDAPProvider) authenticateBindSearch(conn *ldapv3.Conn, cfg *LDAPConfig
 	p.resolveGroups(conn, cfg, result)
 
 	return result, nil
+}
+
+// setLDAPIdentity copies the directory name and email onto the auth result.
+func setLDAPIdentity(entry *ldapv3.Entry, attrName, attrEmail string, result *LDAPResult) {
+	if entry == nil || result == nil {
+		return
+	}
+	result.DisplayName = entry.GetAttributeValue(attrName)
+	result.GivenName = entry.GetAttributeValue("givenName")
+	result.FamilyName = entry.GetAttributeValue("sn")
+	result.Email = entry.GetAttributeValue(attrEmail)
+}
+
+// ldapSearchAttrs returns attribute names once each. A configured name
+// attribute may already be givenName or sn.
+func ldapSearchAttrs(attrs ...string) []string {
+	seen := make(map[string]struct{}, len(attrs))
+	out := make([]string, 0, len(attrs))
+	for _, attr := range attrs {
+		if attr == "" {
+			continue
+		}
+		if _, ok := seen[attr]; ok {
+			continue
+		}
+		seen[attr] = struct{}{}
+		out = append(out, attr)
+	}
+	return out
 }
 
 // fetchUserAttributes reads attributes from the user's DN entry.
@@ -301,7 +331,7 @@ func (p *LDAPProvider) fetchUserAttributes(conn *ldapv3.Conn, cfg *LDAPConfig, d
 		ldapv3.NeverDerefAliases,
 		1, 5, false,
 		"(objectClass=*)",
-		[]string{attrEmail, attrName, "memberOf"},
+		ldapSearchAttrs(attrEmail, attrName, "givenName", "sn", "memberOf"),
 		nil,
 	)
 
@@ -312,8 +342,7 @@ func (p *LDAPProvider) fetchUserAttributes(conn *ldapv3.Conn, cfg *LDAPConfig, d
 	}
 	if len(sr.Entries) > 0 {
 		entry := sr.Entries[0]
-		result.DisplayName = entry.GetAttributeValue(attrName)
-		result.Email = entry.GetAttributeValue(attrEmail)
+		setLDAPIdentity(entry, attrName, attrEmail, result)
 		memberOf := entry.GetAttributeValues("memberOf")
 		if len(memberOf) > 0 {
 			result.Groups = memberOf

@@ -57,7 +57,9 @@ function transformStrings(flat, rules) {
 const plFlat = flatten(JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'lang', 'pl.json'), 'utf8')));
 const keys209 = gap.missingByLocale.it;
 
-// Portuguese: adapt Spanish patch
+// Historical only. Do not regenerate pt.json from Spanish.
+// Portuguese must be translated from English (pt-PT). A thin ES→PT
+// substitution left Spanish articles and verbs in the shipped locale.
 const ptRules = [
     ['Configuración', 'Configuração'],
     ['configuración', 'configuração'],

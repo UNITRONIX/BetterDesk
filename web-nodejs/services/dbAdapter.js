@@ -987,6 +987,7 @@ function createSqliteAdapter(config) {
                 console_url TEXT DEFAULT NULL,
                 server_address TEXT DEFAULT NULL,
                 server_key TEXT DEFAULT NULL,
+                status_secret_hash TEXT DEFAULT NULL,
                 created_at DATETIME DEFAULT (datetime('now')),
                 updated_at DATETIME DEFAULT (datetime('now')),
                 UNIQUE(device_id)
@@ -994,6 +995,14 @@ function createSqliteAdapter(config) {
             CREATE INDEX IF NOT EXISTS idx_pending_reg_status ON pending_registrations (status);
             CREATE INDEX IF NOT EXISTS idx_pending_reg_device ON pending_registrations (device_id);
         `);
+        // Existing installs: add poll-secret hash without recreating the table.
+        try {
+            const cols = new Set(db.prepare('PRAGMA table_info(pending_registrations)').all().map((c) => c.name));
+            if (!cols.has('status_secret_hash')) {
+                db.exec('ALTER TABLE pending_registrations ADD COLUMN status_secret_hash TEXT DEFAULT NULL');
+                console.log('[DB] Migration: added pending_registrations.status_secret_hash');
+            }
+        } catch (_) { /* ignore */ }
     }
 
     // -- Agent installer bundles (Generator Agenta) ------------------------
@@ -2979,6 +2988,7 @@ function createSqliteAdapter(config) {
 
         async createPendingRegistration(data) {
             const db = openMain();
+            const secretHash = data.status_secret_hash || null;
             // Upsert: if device already has a pending/rejected request, update it
             const existing = db.prepare('SELECT id, status FROM pending_registrations WHERE device_id = ?').get(data.device_id);
             if (existing) {
@@ -2989,15 +2999,23 @@ function createSqliteAdapter(config) {
                 db.prepare(`
                     UPDATE pending_registrations
                     SET hostname = ?, platform = ?, version = ?, ip_address = ?, public_key = ?, uuid = ?,
-                        status = 'pending', rejected_reason = '', updated_at = datetime('now')
+                        status = 'pending', rejected_reason = '',
+                        status_secret_hash = COALESCE(?, status_secret_hash),
+                        updated_at = datetime('now')
                     WHERE id = ?
-                `).run(data.hostname || '', data.platform || '', data.version || '', data.ip_address || '', data.public_key || '', data.uuid || '', existing.id);
+                `).run(
+                    data.hostname || '', data.platform || '', data.version || '', data.ip_address || '',
+                    data.public_key || '', data.uuid || '', secretHash, existing.id
+                );
                 return db.prepare('SELECT * FROM pending_registrations WHERE id = ?').get(existing.id);
             }
             const r = db.prepare(`
-                INSERT INTO pending_registrations (device_id, hostname, platform, version, ip_address, public_key, uuid)
-                VALUES (?, ?, ?, ?, ?, ?, ?)
-            `).run(data.device_id, data.hostname || '', data.platform || '', data.version || '', data.ip_address || '', data.public_key || '', data.uuid || '');
+                INSERT INTO pending_registrations (device_id, hostname, platform, version, ip_address, public_key, uuid, status_secret_hash)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+                data.device_id, data.hostname || '', data.platform || '', data.version || '',
+                data.ip_address || '', data.public_key || '', data.uuid || '', secretHash
+            );
             return db.prepare('SELECT * FROM pending_registrations WHERE id = ?').get(r.lastInsertRowid);
         },
 
@@ -3027,6 +3045,17 @@ function createSqliteAdapter(config) {
                 SET status = 'rejected', rejected_reason = ?, updated_at = datetime('now')
                 WHERE id = ? AND status = 'pending'
             `).run(reason, id);
+            return db.prepare('SELECT * FROM pending_registrations WHERE id = ?').get(id) || null;
+        },
+
+        async consumePendingRegistrationConfig(id) {
+            const db = openMain();
+            db.prepare(`
+                UPDATE pending_registrations
+                SET access_token = NULL, console_url = NULL, server_address = NULL, server_key = NULL,
+                    updated_at = datetime('now')
+                WHERE id = ? AND status = 'approved'
+            `).run(id);
             return db.prepare('SELECT * FROM pending_registrations WHERE id = ?').get(id) || null;
         },
 
@@ -4693,12 +4722,14 @@ function createPostgresAdapter() {
                 console_url TEXT DEFAULT NULL,
                 server_address TEXT DEFAULT NULL,
                 server_key TEXT DEFAULT NULL,
+                status_secret_hash TEXT DEFAULT NULL,
                 created_at TIMESTAMPTZ DEFAULT NOW(),
                 updated_at TIMESTAMPTZ DEFAULT NOW()
             )
         `);
         await q('CREATE INDEX IF NOT EXISTS idx_pending_reg_status ON pending_registrations (status)');
         await q('CREATE INDEX IF NOT EXISTS idx_pending_reg_device ON pending_registrations (device_id)');
+        await q('ALTER TABLE pending_registrations ADD COLUMN IF NOT EXISTS status_secret_hash TEXT DEFAULT NULL');
 
         // -- Agent enrollment templates (Registrations → Support Agent token).
         // The SQLite path creates this in auth.db; PostgreSQL keeps everything in
@@ -6783,6 +6814,7 @@ function createPostgresAdapter() {
 
         async createPendingRegistration(data) {
             // Upsert: if already approved, return existing; otherwise update/insert
+            const secretHash = data.status_secret_hash || null;
             const existing = await one('SELECT id, status FROM pending_registrations WHERE device_id = $1', [data.device_id]);
             if (existing) {
                 if (existing.status === 'approved') {
@@ -6791,16 +6823,24 @@ function createPostgresAdapter() {
                 return one(`
                     UPDATE pending_registrations
                     SET hostname = $1, platform = $2, version = $3, ip_address = $4, public_key = $5, uuid = $6,
-                        status = 'pending', rejected_reason = '', updated_at = NOW()
-                    WHERE id = $7
+                        status = 'pending', rejected_reason = '',
+                        status_secret_hash = COALESCE($7, status_secret_hash),
+                        updated_at = NOW()
+                    WHERE id = $8
                     RETURNING *
-                `, [data.hostname || '', data.platform || '', data.version || '', data.ip_address || '', data.public_key || '', data.uuid || '', existing.id]);
+                `, [
+                    data.hostname || '', data.platform || '', data.version || '', data.ip_address || '',
+                    data.public_key || '', data.uuid || '', secretHash, existing.id
+                ]);
             }
             return one(`
-                INSERT INTO pending_registrations (device_id, hostname, platform, version, ip_address, public_key, uuid)
-                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                INSERT INTO pending_registrations (device_id, hostname, platform, version, ip_address, public_key, uuid, status_secret_hash)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
                 RETURNING *
-            `, [data.device_id, data.hostname || '', data.platform || '', data.version || '', data.ip_address || '', data.public_key || '', data.uuid || '']);
+            `, [
+                data.device_id, data.hostname || '', data.platform || '', data.version || '',
+                data.ip_address || '', data.public_key || '', data.uuid || '', secretHash
+            ]);
         },
 
         async approvePendingRegistration(id, approvedBy, serverConfig = {}) {
@@ -6821,6 +6861,16 @@ function createPostgresAdapter() {
                 WHERE id = $2 AND status = 'pending'
                 RETURNING *
             `, [reason, id]);
+        },
+
+        async consumePendingRegistrationConfig(id) {
+            return one(`
+                UPDATE pending_registrations
+                SET access_token = NULL, console_url = NULL, server_address = NULL, server_key = NULL,
+                    updated_at = NOW()
+                WHERE id = $1 AND status = 'approved'
+                RETURNING *
+            `, [id]);
         },
 
         async deletePendingRegistration(id) {

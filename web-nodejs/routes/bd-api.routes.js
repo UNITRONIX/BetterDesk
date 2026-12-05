@@ -1102,16 +1102,21 @@ function sessionUserId(req) {
 }
 
 function helpRequestToNotif(req, readIds) {
+    const deviceId = req.device_id || '';
     return {
         id: req.id,
         title: req.hostname || req.device_id,
         message: req.message || '',
         icon: 'support_agent',
-        link: '/help-requests',
+        // Open device details (connect lives there). Fallback list if id missing.
+        link: deviceId
+            ? (`/devices?device=${encodeURIComponent(deviceId)}`)
+            : '/help-requests',
         read: readIds.has(String(req.id)),
         created_at: new Date(req.created_at).toISOString(),
         kind: 'help_request',
         status: req.status,
+        device_id: deviceId,
     };
 }
 

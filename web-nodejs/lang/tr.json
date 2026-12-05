@@ -104,7 +104,8 @@
     "group_billing": "Faturalama",
     "group_developer": "Geliştirici",
     "more": "Daha fazla",
-    "fewer": "Daha az"
+    "fewer": "Daha az",
+    "saved_passwords": "Kayıtlı parolalar"
   },
   "auth": {
     "login": "Login",
@@ -908,7 +909,7 @@
     "oidc_redirect_url_invalid": "Yönlendirme URL'si http(s) kullanmalı ve /api/auth/oidc/callback (veya /api/oidc/callback) ile bitmelidir.",
     "oidc_redirect_url_example": "Örnek: {url}",
     "connection_mode_allow_shared_nat_initiator": "Paylaşılan NAT başlatıcılarına izin ver (stok istemciler, aynı genel IP arkasında birden fazla cihaz)",
-    "connection_mode_allow_shared_nat_initiator_hint": "İsteğe bağlı. Birden fazla canlı eş aynı genel IP’yi paylaşıyor ve istemcinin oturum açma jetonu veya udp_port’u yoksa shared-nat-initiator olarak yetkilendir. Başka bir cihaz kimliğini devralmaz. Bu NAT için yönetilen enrollment giden kapısını zayıflatır — yalnızca hesap oturumu olmayan CGNAT/ofis sitelerinde etkinleştirin.",
+    "connection_mode_allow_shared_nat_initiator_hint": "İsteğe bağlı ve sunucu genelindedir; tek bir ofis veya tek bir CGNAT adresiyle sınırlı değildir. İki veya daha fazla canlı eş aynı genel IP’yi paylaşıyorsa ve istemcinin oturum açma jetonu veya benzersiz udp_port’u yoksa PunchHole ve RequestRelay shared-nat-initiator olarak kabul edilir. Bu yol başka bir cihaz kimliğini devralmaz, onaylı cihaz denetimini atlar ve yine de hedef parolasını veya kabul iletişim kutusunu ister. Aynı genel IP’deki diğer konaklar, iki veya daha fazla eşiniz çevrimiçiyken oturum başlatabilir. Kendi IP’sinde tek eş olan bir istemci hesapsız hâlâ bağlanamaz. Başlatıcılar için istemci oturumunu zorunlu kılmak bu kısayolu kapatır.",
     "connection_mode_logged_in_only_initiator": "Başlatıcılar için istemci girişini zorunlu kıl",
     "connection_mode_logged_in_only_initiator_hint": "İsteğe bağlı. Standart RustDesk istemcileri PunchHole veya relay bağlantılarını başlatmak için geçerli bir BetterDesk hesap oturumu gerektirir. Web Remote panel kimlik doğrulamasıyla kullanılmaya devam eder; hedef cihazın parolası veya onayı yine gereklidir.",
     "connection_mode_operator_only_outbound": "Yaln?zca y?netici ve operat?rlerin giden oturumlar?na izin ver",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Uzak aygıt yanıt vermedi. Uzak makinede dosya aktarımı desteklenmiyor veya devre dışı bırakılmış olabilir.",
     "codec": "Video Codec'i",
     "codec_auto": "Otomatik (önerilen)",
-    "remember_peer_password": "Cihaz parolasını bu bilgisayarda hatırla",
+    "remember_peer_password": "Bu aygıtın parolasını hesabıma kaydet",
     "save_peer_password": "Parolayı kaydet",
     "input_mode_touch": "Dokunma",
     "input_mode_touchpad": "Touchpad",
@@ -2057,7 +2058,25 @@
     "metrics_now": "şimdi",
     "metrics_avg": "ort.",
     "metrics_peak": "tepe",
-    "metrics_samples": "örnek"
+    "metrics_samples": "örnek",
+    "vendor": "Üretici",
+    "domain": "Etki alanı",
+    "read_status": "Okuma durumu",
+    "hardware_refresh_queued": "Donanım yenilemesi kuyruğa alındı",
+    "support_agent_mode": "Support Agent modu",
+    "support_scope": "Kapsam",
+    "support_scope_value": "Temel istatistikler ve uzak masaüstü",
+    "support_limits": "Sınırlamalar",
+    "support_limits_value": "Yönetim özellikleri kullanılamıyor",
+    "agent_pending": "Okuma kuyruğa alındı",
+    "agent_pending_hint": "Veriler cihazın sonraki heartbeat'inden sonra görünecek.",
+    "service_change_queued": "Hizmet değişikliği kuyruğa alındı",
+    "service_command_done": "Hizmet komutu tamamlandı",
+    "process_terminate": "Sonlandır",
+    "process_terminate_confirm": "Seçili işlem sonlandırılsın mı?",
+    "process_terminate_queued": "İşlem sonlandırma kuyruğa alındı",
+    "download_queued": "İndirme kuyruğa alındı",
+    "file_data_missing": "Dosya verisi eksik"
   },
   "inventory": {
     "title": "Inventory",
@@ -3174,6 +3193,7 @@
     "link_team_id_hint": "Grup otomatik olarak bu kuruluşa bağlanacaktır (ekip ID = kuruluş ID).",
     "address_book": "Adres defteri",
     "address_book_import_devices": "Kuruluş cihazlarını içe aktar",
+    "address_book_import_hint": "Bu kuruluşa bağlı cihaz gruplarındaki cihazları, etiket tabanlı gruplar dahil, ayrıca içe aktarır.",
     "address_book_save": "Adres defterini kaydet",
     "address_book_intro": "Bu kuruluşun üyeleriyle paylaşılan kişileri yönetin. Kişisel adres defteri kayıtları gizli kalır ve çakışma durumunda önceliklidir.",
     "address_book_enabled": "Bu adres defterini kuruluş üyeleriyle paylaş",
@@ -4234,6 +4254,7 @@
     "no_restart_needed": "Yeniden başlatmaya gerek yok",
     "complete": "Güncelleme uygulandı",
     "complete_summary": "Güncelleme başarıyla uygulandı.",
+    "outbound_clients_reregister": "Go sinyal sunucusu yeniden başladı ve canlı cihaz kayıtlarını temizledi. Giden bağlantılar, bağlantı başlatan her istemci işlemi veya hizmeti UDP 21116 üzerinde yeniden kaydolana kadar ID not found gösterebilir. Bağlantı başlatan makinelerde istemci hizmetini yeniden başlatın. Yalnızca HTTP kalp atışları sinyal kaydını geri getirmez.",
     "complete_with_errors": "Güncelleme tamamlandı ancak bazı adımlar başarısız oldu. Aşağıdaki ayrıntılara bakın.",
     "modal_done_with_errors_title": "Güncelleme hatalarla tamamlandı",
     "console_will_restart": "Konsol işlemi şimdi yeniden başlatılacak…",
@@ -5113,5 +5134,18 @@
     "no_results": "Hiçbir şey bulunamadı. Daha az veya başka sözcükler deneyin.",
     "count": "{count} sonuç",
     "keys": "Ok tuşları gezinir, Enter açar, Esc kapatır."
+  },
+  "passwords": {
+    "title": "Kayıtlı parolalar",
+    "intro": "Burada kaydedilen parolalar sunucu veritabanında şifrelenir ve yalnızca bu hesaba aittir. RdClient bunları sonraki oturumda doldurur. Oturum açmış masaüstü RustDesk istemcisi onları Saved passwords adres defterinden okur.",
+    "device_id": "Aygıt kimliği",
+    "password": "Parola",
+    "set": "Parolayı kaydet",
+    "clear": "Kaldır",
+    "reveal": "Göster",
+    "empty": "Kayıtlı parola yok",
+    "saved": "Parola hesaba kaydedildi",
+    "invalid_id": "Bir aygıt kimliği girin",
+    "load_failed": "Parolalar yüklenemedi"
   }
 }

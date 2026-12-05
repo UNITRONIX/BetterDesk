@@ -114,6 +114,14 @@ type Config struct {
 	// times out (issue #121).  Default: enabled.
 	SameNATRelay bool
 
+	// LANRelay restores advertising the server's detected LAN IP inside the
+	// RequestRelay sent to the controlled peer. RustDesk 1.5.x rejects a relay
+	// host it was not configured with (#549), so this is off by default. The
+	// initiator's RelayResponse may still carry the LAN dial address. Set
+	// LAN_RELAY=Y only for pre-1.5 clients that must be told the LAN IP because
+	// hairpin NAT does not work.
+	LANRelay bool
+
 	// AllowSharedNATInitiator authorizes PunchHole/RequestRelay when multiple
 	// live peers share the initiator's public IP and no stronger identity
 	// (token, exact addr, udp_port) is available (#399). Uses synthetic
@@ -306,6 +314,7 @@ func DefaultConfig() *Config {
 		GuacdAddress:              "127.0.0.1:4822",
 		SignalRateLimitPerIP:      IPRateLimitRegistrations,
 		SameNATRelay:              true,  // issue #121: auto-fallback to relay on shared public IP
+		LANRelay:                  false, // issue #549: do not advertise the LAN IP to RustDesk 1.5.x targets
 		AllowSharedNATInitiator:   false, // issue #399: opt-in stock multi-NAT initiator
 		LoggedInOnlyInitiator:     false, // issue #414: require client login for stock initiators
 		OperatorOnlyOutbound:      false, // issue #425: restrict outbound initiation to connected operators
@@ -508,6 +517,18 @@ func (c *Config) LoadEnv() {
 			connection.SameNATRelay = true
 		case "N", "NO", "0", "FALSE", "OFF":
 			connection.SameNATRelay = false
+		}
+	}
+	// Issue #549: RustDesk 1.5.x drops RequestRelay when the relay host is a LAN
+	// IP the client was not configured with. Off by default. LAN_RELAY=Y
+	// restores advertising that LAN IP to the controlled peer (pre-1.5 clients
+	// on a LAN without hairpin NAT).
+	if v := strings.TrimSpace(os.Getenv("LAN_RELAY")); v != "" {
+		switch strings.ToUpper(v) {
+		case "Y", "YES", "1", "TRUE", "ON":
+			c.LANRelay = true
+		case "N", "NO", "0", "FALSE", "OFF":
+			c.LANRelay = false
 		}
 	}
 	// Issue #399: allow PunchHole/RequestRelay from shared public IPs with

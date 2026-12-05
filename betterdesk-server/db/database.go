@@ -353,6 +353,18 @@ type OrgPeerCredential struct {
 	UpdatedBy   string `json:"updated_by,omitempty"`
 }
 
+// UserPeerCredential is one account's encrypted device password.
+// List APIs expose peer id and updated_at only. Ciphertext stays out of JSON.
+type UserPeerCredential struct {
+	UserID      int64  `json:"-"`
+	PeerID      string `json:"peer_id"`
+	Ciphertext  string `json:"-"`
+	Nonce       string `json:"-"`
+	KeyID       string `json:"-"`
+	PasswordSet bool   `json:"password_set"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
+}
+
 // AccessPolicy controls unattended access for a peer device.
 type AccessPolicy struct {
 	PeerID            string `json:"peer_id"`
@@ -613,6 +625,12 @@ type Database interface {
 	RenameUser(id int64, newUsername string) error
 	DeleteUser(id int64) error
 	UpdateUserLogin(id int64) error
+	// FillUserIdentityIfEmpty writes first_name, last_name, and email only
+	// where the stored value is still empty. A blank argument leaves that
+	// column unchanged when it already has text.
+	FillUserIdentityIfEmpty(id int64, firstName, lastName, email string) error
+	// GetUserIdentity returns the profile name and email for a user.
+	GetUserIdentity(id int64) (firstName, lastName, email string, err error)
 	UserCount() (int, error)
 
 	// API Keys
@@ -736,6 +754,12 @@ type Database interface {
 	ListOrgPeerCredentialFlags(orgID string) ([]*OrgPeerCredential, error)
 	SaveOrgPeerCredential(c *OrgPeerCredential) error
 	DeleteOrgPeerCredential(orgID, peerID string) error
+
+	// Per-account device passwords (private vault, not the org preset).
+	GetUserPeerCredential(userID int64, peerID string) (*UserPeerCredential, error)
+	ListUserPeerCredentialFlags(userID int64) ([]*UserPeerCredential, error)
+	SaveUserPeerCredential(c *UserPeerCredential) error
+	DeleteUserPeerCredential(userID int64, peerID string) error
 
 	// Access Policies (unattended access management)
 	GetAccessPolicy(peerID string) (*AccessPolicy, error)

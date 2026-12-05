@@ -105,6 +105,26 @@ func TestDefaultConfig_LegacyOutboundIsSecureByDefault(t *testing.T) {
 	}
 }
 
+func TestLoadEnv_LANRelay(t *testing.T) {
+	if DefaultConfig().LANRelay {
+		t.Fatal("LANRelay must be disabled by default")
+	}
+
+	t.Setenv("LAN_RELAY", "yes")
+	cfg := DefaultConfig()
+	cfg.LoadEnv()
+	if !cfg.LANRelay {
+		t.Fatal("LANRelay = false, want true")
+	}
+
+	t.Setenv("LAN_RELAY", "off")
+	cfg = DefaultConfig()
+	cfg.LoadEnv()
+	if cfg.LANRelay {
+		t.Fatal("LANRelay = true, want false")
+	}
+}
+
 func TestLoadEnv_LoggedInOnlyInitiator(t *testing.T) {
 	t.Setenv("LOGGED_IN_ONLY_INITIATOR", "yes")
 

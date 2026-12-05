@@ -75,6 +75,35 @@ function generateDeviceAccessToken() {
 }
 
 /**
+ * One-time poll secret for register-status. Only the hashing client that
+ * submitted register-request may later read server_key / access_token.
+ */
+function generateStatusSecret() {
+    return crypto.randomBytes(32).toString('hex');
+}
+
+function hashStatusSecret(secret) {
+    return crypto.createHash('sha256').update(String(secret), 'utf8').digest('hex');
+}
+
+function statusSecretsEqual(provided, storedHash) {
+    if (!provided || !storedHash) return false;
+    const left = Buffer.from(hashStatusSecret(provided), 'utf8');
+    const right = Buffer.from(String(storedHash), 'utf8');
+    if (left.length !== right.length) return false;
+    return crypto.timingSafeEqual(left, right);
+}
+
+function extractStatusSecret(req) {
+    const header = req.headers['x-registration-secret'];
+    if (typeof header === 'string' && header.trim()) return header.trim();
+    if (typeof req.query.status_secret === 'string' && req.query.status_secret.trim()) {
+        return req.query.status_secret.trim();
+    }
+    return '';
+}
+
+/**
  * Build the server config payload returned to devices upon approval.
  */
 async function buildServerConfig() {
@@ -98,6 +127,8 @@ async function buildServerConfig() {
  * Body: { device_id, hostname, platform, version, public_key?, uuid? }
  *
  * Called by the desktop client after LAN discovery to request pairing.
+ * Returns a one-time status_secret the client must present on register-status
+ * to receive server_key / access_token after approval.
  */
 router.post('/register-request', async (req, res) => {
     try {
@@ -108,6 +139,7 @@ router.post('/register-request', async (req, res) => {
         }
 
         const ipAddress = getClientIp(req);
+        const statusSecret = generateStatusSecret();
 
         const registration = await db.createPendingRegistration({
             device_id: device_id.trim(),
@@ -117,6 +149,7 @@ router.post('/register-request', async (req, res) => {
             ip_address: ipAddress,
             public_key: (public_key || '').substring(0, 512),
             uuid: (uuid || '').substring(0, 64),
+            status_secret_hash: hashStatusSecret(statusSecret),
         });
 
         if (registration.status === 'pending') {
@@ -135,11 +168,17 @@ router.post('/register-request', async (req, res) => {
             });
         }
 
-        res.json({
+        const payload = {
             success: true,
             status: registration.status,
             id: registration.id,
-        });
+        };
+        // Only hand out a fresh secret when this request created/rotated one.
+        // Already-approved rows are returned unchanged (no secret rotation).
+        if (registration.status === 'pending') {
+            payload.status_secret = statusSecret;
+        }
+        res.json(payload);
     } catch (err) {
         console.error('Register request error:', err);
         res.status(500).json({ success: false, error: 'Internal server error' });
@@ -147,10 +186,12 @@ router.post('/register-request', async (req, res) => {
 });
 
 /**
- * GET /api/bd/register-status?device_id=XXXX
+ * GET /api/bd/register-status?device_id=XXXX&status_secret=...
+ * Header alternative: X-Registration-Secret
  *
  * Polled by the desktop client to check if its registration was approved.
- * Returns the full server config when approved.
+ * Without a matching status_secret only the coarse status is returned.
+ * With a valid secret, approved rows include config once; then token fields clear.
  */
 router.get('/register-status', async (req, res) => {
     try {
@@ -170,19 +211,28 @@ router.get('/register-status', async (req, res) => {
             id: reg.id,
         };
 
-        // When approved, include the server configuration so the client can
-        // auto-configure without manual input.
-        if (reg.status === 'approved') {
-            response.config = {
-                console_url: reg.console_url || '',
-                server_address: reg.server_address || '',
-                server_key: reg.server_key || '',
-                access_token: reg.access_token || '',
-            };
-        }
-
         if (reg.status === 'rejected') {
             response.reason = reg.rejected_reason || '';
+        }
+
+        const providedSecret = extractStatusSecret(req);
+        const secretOk = statusSecretsEqual(providedSecret, reg.status_secret_hash);
+
+        // Config (server_key / access_token) requires the poll secret from register-request.
+        if (reg.status === 'approved' && secretOk) {
+            const hasConfig = !!(reg.access_token || reg.server_key || reg.console_url || reg.server_address);
+            if (hasConfig) {
+                response.config = {
+                    console_url: reg.console_url || '',
+                    server_address: reg.server_address || '',
+                    server_key: reg.server_key || '',
+                    access_token: reg.access_token || '',
+                };
+                // One-shot: clear config so a stolen device_id cannot re-fetch tokens.
+                if (typeof db.consumePendingRegistrationConfig === 'function') {
+                    await db.consumePendingRegistrationConfig(reg.id);
+                }
+            }
         }
 
         res.json(response);

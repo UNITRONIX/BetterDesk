@@ -105,7 +105,8 @@
     "group_billing": "الفوترة",
     "group_developer": "المطور",
     "more": "المزيد",
-    "fewer": "أقل"
+    "fewer": "أقل",
+    "saved_passwords": "كلمات المرور المحفوظة"
   },
   "auth": {
     "login": "Login",
@@ -909,7 +910,7 @@
     "oidc_redirect_url_invalid": "يجب أن يستخدم عنوان إعادة التوجيه http(s) وينتهي بـ /api/auth/oidc/callback (أو /api/oidc/callback).",
     "oidc_redirect_url_example": "مثال: {url}",
     "connection_mode_allow_shared_nat_initiator": "السماح ببادئي shared-NAT (عملاء stock، أجهزة متعددة خلف IP عام واحد)",
-    "connection_mode_allow_shared_nat_initiator_hint": "اختياري. عندما يشارك عدة أقران نشطين نفس الـ IP العام ولا يملك العميل رمز تسجيل دخول أو udp_port، فوّض كـ shared-nat-initiator. لا يرث هوية جهاز آخر. يُضعف بوابة enrollment الصادرة المُدارة لهذا NAT — فعّله فقط لمواقع CGNAT/المكاتب دون تسجيل دخول بالحساب.",
+    "connection_mode_allow_shared_nat_initiator_hint": "اختياري وعلى مستوى الخادم كله، وليس لمكتب واحد أو عنوان CGNAT واحد. عندما يشارك نظيران نشطان أو أكثر نفس عنوان IP العام ولا يملك العميل رمز دخول أو udp_port فريدًا، تُقبل PunchHole وRequestRelay بصفتها shared-nat-initiator. هذا المسار لا يرث معرّف جهاز آخر، ويتخطى فحص الجهاز المعتمد، وما زال يطلب كلمة مرور الهدف أو مربع القبول. يمكن لمضيفين آخرين على نفس IP العام بدء جلسات ما دام اثنان أو أكثر من نظرائك متصلين. العميل الوحيد على عنوان IP الخاص به ما زال غير قادر على الاتصال بلا حساب. طلب تسجيل دخول العميل للمُبادِرين يُوقف هذا الاختصار.",
     "connection_mode_logged_in_only_initiator": "اشتراط تسجيل دخول العميل للبادئين",
     "connection_mode_logged_in_only_initiator_hint": "اختياري. يحتاج عملاء RustDesk الرسميون إلى جلسة حساب BetterDesk صالحة لبدء اتصالات PunchHole أو الترحيل. يظل Web Remote متاحًا عبر مصادقة اللوحة، ولا تزال كلمة مرور الجهاز الهدف أو موافقته مطلوبة.",
     "connection_mode_operator_only_outbound": "?????? ???????? ??????? ????????? ????????? ???",
@@ -1651,7 +1652,7 @@
     "file_timeout": "الجهاز البعيد لم يستجب. قد لا يكون نقل الملفات مدعومًا أو معطلاً على الجهاز البعيد.",
     "codec": "ترميز الفيديو",
     "codec_auto": "تلقائي (مستحسن)",
-    "remember_peer_password": "تذكر كلمة مرور الجهاز على هذا الحاسوب",
+    "remember_peer_password": "حفظ كلمة مرور هذا الجهاز في حسابي",
     "save_peer_password": "حفظ كلمة المرور",
     "input_mode_touch": "لمس",
     "input_mode_touchpad": "لوحة لمس",
@@ -2058,7 +2059,25 @@
     "metrics_now": "الآن",
     "metrics_avg": "المتوسط",
     "metrics_peak": "الأعلى",
-    "metrics_samples": "قياسات"
+    "metrics_samples": "قياسات",
+    "vendor": "الشركة المصنّعة",
+    "domain": "النطاق",
+    "read_status": "حالة القراءة",
+    "hardware_refresh_queued": "تم إدراج تحديث العتاد في قائمة الانتظار",
+    "support_agent_mode": "وضع Support Agent",
+    "support_scope": "النطاق",
+    "support_scope_value": "إحصاءات أساسية وسطح مكتب بعيد",
+    "support_limits": "القيود",
+    "support_limits_value": "ميزات الإدارة غير متاحة",
+    "agent_pending": "تم إدراج طلب القراءة في قائمة الانتظار",
+    "agent_pending_hint": "ستظهر البيانات بعد نبضة heartbeat التالية للجهاز.",
+    "service_change_queued": "تم إدراج تغيير الخدمة في قائمة الانتظار",
+    "service_command_done": "اكتمل أمر الخدمة",
+    "process_terminate": "إنهاء",
+    "process_terminate_confirm": "إنهاء العملية المحددة؟",
+    "process_terminate_queued": "تم إدراج أمر إنهاء العملية في قائمة الانتظار",
+    "download_queued": "تم إدراج التنزيل في قائمة الانتظار",
+    "file_data_missing": "بيانات الملف غير متوفرة"
   },
   "inventory": {
     "title": "Inventory",
@@ -3175,6 +3194,7 @@
     "link_team_id_hint": "ستُربط المجموعة تلقائياً بهذه المنظمة (معرّف الفريق = معرّف المنظمة).",
     "address_book": "دفتر العناوين",
     "address_book_import_devices": "استيراد أجهزة المنظمة",
+    "address_book_import_hint": "يستورد أيضاً الأجهزة من مجموعات الأجهزة المرتبطة بهذه المنظمة، بما في ذلك المجموعات القائمة على الوسوم.",
     "address_book_save": "حفظ دفتر العناوين",
     "address_book_intro": "إدارة جهات الاتصال المشتركة مع أعضاء هذه المنظمة. تبقى إدخالات دفتر العناوين الشخصية خاصة وتتجاوز الإدخالات المشتركة عند التعارض.",
     "address_book_enabled": "مشاركة دفتر العناوين هذا مع أعضاء المنظمة",
@@ -4241,6 +4261,7 @@
     "no_restart_needed": "لا يلزم إعادة التشغيل",
     "complete": "تم تطبيق التحديث",
     "complete_summary": "تم تطبيق التحديث بنجاح.",
+    "outbound_clients_reregister": "أعاد خادم الإشارة Go التشغيل ومسح تسجيلات الأجهزة النشطة. قد تعرض الاتصالات الصادرة ID not found إلى أن يعيد كل عملية أو خدمة عميل صادرة التسجيل على UDP 21116. أعد تشغيل خدمة العميل على الأجهزة التي تبدأ الاتصالات. نبضات HTTP وحدها لا تستعيد تسجيل الإشارة.",
     "complete_with_errors": "انتهى التحديث، لكن فشلت بعض الخطوات. انظر التفاصيل أدناه.",
     "modal_done_with_errors_title": "انتهى التحديث مع وجود أخطاء",
     "console_will_restart": "ستتم إعادة تشغيل عملية وحدة التحكم الآن...",
@@ -5114,5 +5135,18 @@
     "no_results": "لا يوجد شيء. جرّب كلمات أقل أو مختلفة.",
     "count": "{count} نتيجة",
     "keys": "الأسهم للتنقل، Enter للفتح، Esc للإغلاق."
+  },
+  "passwords": {
+    "title": "كلمات المرور المحفوظة",
+    "intro": "كلمات المرور المحفوظة هنا تُشفَّر في قاعدة بيانات الخادم وتنتمي إلى هذا الحساب فقط. يملؤها RdClient في الجلسة التالية. يقرأها عميل RustDesk لسطح المكتب بعد تسجيل الدخول من دفتر Saved passwords.",
+    "device_id": "معرّف الجهاز",
+    "password": "كلمة المرور",
+    "set": "حفظ كلمة المرور",
+    "clear": "إزالة",
+    "reveal": "إظهار",
+    "empty": "لا توجد كلمات مرور محفوظة",
+    "saved": "حُفظت كلمة المرور في الحساب",
+    "invalid_id": "أدخل معرّف الجهاز",
+    "load_failed": "تعذر تحميل كلمات المرور"
   }
 }

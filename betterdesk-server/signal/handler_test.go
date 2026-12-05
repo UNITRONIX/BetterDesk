@@ -1461,6 +1461,76 @@ func putOnlinePeer(srv *Server, id, ip string, port int, connType peer.ConnType)
 	})
 }
 
+func TestPunchHoleAfterPeerMapResetRefusesInitiator(t *testing.T) {
+	// #547: a Go signal restart drops the in-memory peer map. DB rows and a
+	// later HTTP heartbeat do not refill it. PunchHole from that public IP
+	// with zero live peers is initiator_not_registered, which stock clients
+	// show as "ID not found" (PunchHoleResponse_ID_NOT_EXIST).
+	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.SetAuditLogger(audit.NewLogger(""))
+	if err := database.UpsertPeer(&db.Peer{ID: "RESTARTINIT", Status: "ONLINE", IP: "198.51.100.77"}); err != nil {
+		t.Fatalf("UpsertPeer initiator: %v", err)
+	}
+	if err := database.UpsertPeer(&db.Peer{ID: "RESTARTTGT", Status: "ONLINE", IP: "203.0.113.77"}); err != nil {
+		t.Fatalf("UpsertPeer target: %v", err)
+	}
+	putOnlinePeer(srv, "RESTARTINIT", "198.51.100.77", 51000, peer.ConnUDP)
+	putOnlinePeer(srv, "RESTARTTGT", "203.0.113.77", 52000, peer.ConnUDP)
+
+	id, ok := srv.requireAuthorizedInitiator(udpAddr("198.51.100.77", 55001), "RESTARTTGT", "", 0)
+	if !ok || id != "RESTARTINIT" {
+		t.Fatalf("pre-reset auth = (%q, %v), want RESTARTINIT", id, ok)
+	}
+
+	srv.peers = peer.NewMap()
+
+	id, ok = srv.requireAuthorizedInitiator(udpAddr("198.51.100.77", 55001), "RESTARTTGT", "", 0)
+	if ok || id != "" {
+		t.Fatalf("post-reset auth = (%q, %v), want refusal", id, ok)
+	}
+	resp := srv.handlePunchHoleRequestTCP(&pb.PunchHoleRequest{Id: "RESTARTTGT"}, udpAddr("198.51.100.77", 55001))
+	phr := resp.GetPunchHoleResponse()
+	if phr == nil || phr.Failure != pb.PunchHoleResponse_ID_NOT_EXIST {
+		t.Fatalf("post-reset PunchHole = %+v, want ID_NOT_EXIST", resp)
+	}
+
+	foundNotRegistered := false
+	for _, event := range srv.auditLog.RecentByAction(audit.ActionConnectionDenied, 10) {
+		if event.Details["reason"] == "initiator_not_registered" {
+			foundNotRegistered = true
+			break
+		}
+	}
+	if !foundNotRegistered {
+		t.Fatal("expected initiator_not_registered after the peer map reset")
+	}
+}
+
+func TestAmbiguousSameNATAuditsDistinctReason(t *testing.T) {
+	// #547 thread A is initiator_ambiguous_same_nat, not a missing target and
+	// not the empty-map initiator_not_registered path.
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.SetAuditLogger(audit.NewLogger(""))
+	putOnlinePeer(srv, "AMBIG1", "203.0.113.66", 50001, peer.ConnUDP)
+	putOnlinePeer(srv, "AMBIG2", "203.0.113.66", 50002, peer.ConnUDP)
+	putOnlinePeer(srv, "AMBIGTGT", "198.51.100.66", 52000, peer.ConnTCP)
+
+	id, ok := srv.requireAuthorizedInitiator(udpAddr("203.0.113.66", 59999), "AMBIGTGT", "", 0)
+	if ok || id != "" {
+		t.Fatalf("ambiguous same-NAT auth = (%q, %v), want refusal", id, ok)
+	}
+	foundAmbiguous := false
+	for _, event := range srv.auditLog.RecentByAction(audit.ActionConnectionDenied, 10) {
+		if event.Details["reason"] == "initiator_ambiguous_same_nat" {
+			foundAmbiguous = true
+			break
+		}
+	}
+	if !foundAmbiguous {
+		t.Fatal("expected initiator_ambiguous_same_nat")
+	}
+}
+
 func TestAnonymousInitiatorPunchHoleRejected(t *testing.T) {
 	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
 	putOnlinePeer(srv, "TGTANON1", "203.0.113.50", 52000, peer.ConnUDP)
@@ -2709,6 +2779,101 @@ func TestHandleRequestRelayTCPForwardsUDPWhenConnTCP(t *testing.T) {
 	if !decoded.IP.Equal(net.ParseIP("127.0.0.1")) || decoded.Port != 51001 {
 		t.Fatalf("RequestRelay socket_addr = %s, want 127.0.0.1:51001", decoded)
 	}
+}
+
+// Web Remote (::1) plus a hairpin client (router LAN IP) used to advertise the
+// server LAN IP. RustDesk 1.5.x rejects that host (#549). The initiator may
+// still dial it; the controlled peer must see the configured relay.
+func TestHandleRequestRelayTCPKeepsConfiguredRelayForLANTarget(t *testing.T) {
+	srv := newLANRelayFixture(t, false)
+	resp, forwarded := requestLANRelay(t, srv)
+
+	rr := resp.GetRelayResponse()
+	if rr == nil || rr.RefuseReason != "" {
+		t.Fatalf("initiator response = %+v", resp)
+	}
+	if rr.RelayServer != "192.168.1.15:21117" {
+		t.Fatalf("initiator relay = %q, want LAN dial address", rr.RelayServer)
+	}
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "desk.example.com" {
+		t.Fatalf("target relay = %q, want configured host", got)
+	}
+}
+
+func TestHandleRequestRelayTCPLANRelayFlagRestoresLANAdvertisement(t *testing.T) {
+	srv := newLANRelayFixture(t, true)
+	_, forwarded := requestLANRelay(t, srv)
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "192.168.1.15" {
+		t.Fatalf("target relay = %q, want LAN host when LAN_RELAY=Y", got)
+	}
+}
+
+func TestHandleRequestRelayTCPKeepsPeerReportedRelayOnLAN(t *testing.T) {
+	srv := newLANRelayFixture(t, false)
+	if !srv.peers.SetRelayServer("TGT549", "peer.example.com") {
+		t.Fatal("SetRelayServer failed")
+	}
+	_, forwarded := requestLANRelay(t, srv)
+	if got := forwardedRequestRelay(t, forwarded).RelayServer; got != "peer.example.com" {
+		t.Fatalf("target relay = %q, want the peer-reported value", got)
+	}
+}
+
+func TestRelayAdvertisedFallbackKeepsNonLANDialAddress(t *testing.T) {
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.lanIP.Store("192.168.1.15")
+	srv.cfg.RelayServers = "desk.example.com"
+	srv.cfg.RelayPort = 21117
+
+	if got := srv.relayAdvertisedFallback("other.example:21117"); got != "other.example:21117" {
+		t.Fatalf("non-LAN dial = %q, want it unchanged", got)
+	}
+	if got := srv.relayAdvertisedFallback("192.168.1.15:21117"); got != "desk.example.com:21117" {
+		t.Fatalf("LAN substitution fallback = %q, want configured relay", got)
+	}
+
+	srv.cfg.RelayServers = "192.168.1.15"
+	if got := srv.relayAdvertisedFallback("192.168.1.15:21117"); got != "192.168.1.15:21117" {
+		t.Fatalf("configured LAN relay = %q, want the dial address", got)
+	}
+}
+
+func newLANRelayFixture(t *testing.T, lanRelay bool) *Server {
+	t.Helper()
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	srv.localIP.Store("198.51.100.20")
+	srv.lanIP.Store("192.168.1.15")
+	srv.cfg.RelayServers = "desk.example.com"
+	srv.cfg.RelayPort = 21117
+	srv.cfg.LANRelay = lanRelay
+	putOnlinePeer(srv, "TGT549", "192.168.1.1", 52000, peer.ConnUDP)
+	return srv
+}
+
+func requestLANRelay(t *testing.T, srv *Server) (*pb.RendezvousMessage, []*pb.RendezvousMessage) {
+	t.Helper()
+	var forwarded []*pb.RendezvousMessage
+	srv.udpSink = func(msg *pb.RendezvousMessage, _ *net.UDPAddr) {
+		forwarded = append(forwarded, msg)
+	}
+	t.Cleanup(func() { srv.udpSink = nil })
+	resp := srv.handleRequestRelayTCP(&pb.RequestRelay{
+		Id:          "TGT549",
+		Uuid:        "issue-549-relay-uuid",
+		RelayServer: "192.168.1.15:21117",
+	}, udpAddr("::1", 51000), peer.ConnTCP)
+	return resp, forwarded
+}
+
+func forwardedRequestRelay(t *testing.T, msgs []*pb.RendezvousMessage) *pb.RequestRelay {
+	t.Helper()
+	for _, msg := range msgs {
+		if req := msg.GetRequestRelay(); req != nil {
+			return req
+		}
+	}
+	t.Fatalf("no RequestRelay forwarded, got %d UDP messages", len(msgs))
+	return nil
 }
 
 func TestRequestRelayResponseCarriesServerDerivedTargetAddress(t *testing.T) {

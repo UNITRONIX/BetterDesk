@@ -98,7 +98,8 @@
     "group_billing": "Abrechnung",
     "group_developer": "Entwickler",
     "more": "Mehr",
-    "fewer": "Weniger"
+    "fewer": "Weniger",
+    "saved_passwords": "Gespeicherte Passwörter"
   },
   "auth": {
     "login": "Anmelden",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "Die Redirect-URL muss http(s) verwenden und mit /api/auth/oidc/callback (oder /api/oidc/callback) enden.",
     "oidc_redirect_url_example": "Beispiel: {url}",
     "connection_mode_allow_shared_nat_initiator": "Shared-NAT-Initiatoren erlauben (Stock-Clients, mehrere Geräte hinter einer öffentlichen IP)",
-    "connection_mode_allow_shared_nat_initiator_hint": "Optional. Wenn mehrere aktive Peers dieselbe öffentliche IP teilen und der Client kein Login-Token/udp_port hat, als shared-nat-initiator autorisieren. Erbt keine Geräteidentität. Schwächt das Managed-Enrollment-Outbound für dieses NAT — nur für CGNAT/Büros ohne Kontologin aktivieren.",
+    "connection_mode_allow_shared_nat_initiator_hint": "Optional und serverweit, nicht auf ein Büro oder eine CGNAT-Adresse begrenzt. Wenn zwei oder mehr aktive Peers eine öffentliche IP teilen und der Client kein Login-Token oder eindeutiges udp_port hat, werden PunchHole und RequestRelay als shared-nat-initiator akzeptiert. Dieser Pfad erbt keine andere Geräte-ID, überspringt die Prüfung des freigegebenen Geräts und verlangt weiter das Zielpasswort oder den Annahmedialog. Andere Hosts auf derselben öffentlichen IP können Sitzungen starten, solange zwei oder mehr Ihrer Peers online sind. Ein Client, der der einzige Peer auf seiner IP ist, kann ohne Konto weiterhin nicht verbinden. Anmeldung für Initiatoren erforderlich schaltet diesen Weg wieder ab.",
     "connection_mode_logged_in_only_initiator": "Client-Anmeldung für Initiatoren verlangen",
     "connection_mode_logged_in_only_initiator_hint": "Optional. Stock-RustDesk-Clients benötigen eine gültige BetterDesk-Kontositzung, um PunchHole- oder Relay-Verbindungen zu starten. Web Remote bleibt über die Panel-Authentifizierung verfügbar; das Passwort oder die Freigabe des Zielgeräts ist weiterhin erforderlich.",
     "connection_mode_operator_only_outbound": "Ausgehende Sitzungen nur f?r Admins und Operatoren erlauben",
@@ -1650,7 +1651,7 @@
     "file_timeout": "Das entfernte Gerät hat nicht geantwortet. Dateiübertragung wird möglicherweise nicht unterstützt oder ist auf dem entfernten Computer deaktiviert.",
     "codec": "Video-Codec",
     "codec_auto": "Automatisch (empfohlen)",
-    "remember_peer_password": "Gerätepasswort auf diesem Gerät merken",
+    "remember_peer_password": "Gerätepasswort in meinem Konto speichern",
     "save_peer_password": "Passwort speichern",
     "input_mode_touch": "Touch",
     "input_mode_touchpad": "Touchpad",
@@ -2051,7 +2052,25 @@
     "metrics_now": "jetzt",
     "metrics_avg": "Ø",
     "metrics_peak": "Spitze",
-    "metrics_samples": "Messwerte"
+    "metrics_samples": "Messwerte",
+    "vendor": "Hersteller",
+    "domain": "Domäne",
+    "read_status": "Lesestatus",
+    "hardware_refresh_queued": "Hardware-Aktualisierung eingereiht",
+    "support_agent_mode": "Support-Agent-Modus",
+    "support_scope": "Umfang",
+    "support_scope_value": "Basisstatistiken und Remotedesktop",
+    "support_limits": "Einschränkungen",
+    "support_limits_value": "Administrative Funktionen sind nicht verfügbar",
+    "agent_pending": "Lesevorgang eingereiht",
+    "agent_pending_hint": "Die Daten erscheinen nach dem nächsten Heartbeat des Geräts.",
+    "service_change_queued": "Dienständerung eingereiht",
+    "service_command_done": "Dienstbefehl abgeschlossen",
+    "process_terminate": "Beenden",
+    "process_terminate_confirm": "Ausgewählten Prozess beenden?",
+    "process_terminate_queued": "Prozessbeendigung eingereiht",
+    "download_queued": "Download eingereiht",
+    "file_data_missing": "Dateidaten fehlen"
   },
   "inventory": {
     "title": "Dashboard",
@@ -3168,6 +3187,7 @@
     "link_team_id_hint": "Die Gruppe wird automatisch mit dieser Organisation verknüpft (Team-ID = Organisations-ID).",
     "address_book": "Adressbuch",
     "address_book_import_devices": "Organisationsgeräte importieren",
+    "address_book_import_hint": "Importiert auch Geräte aus Gerätegruppen, die mit dieser Organisation verknüpft sind, einschließlich tagbasierter Gruppen.",
     "address_book_save": "Adressbuch speichern",
     "address_book_intro": "Verwalten Sie Kontakte, die mit Mitgliedern dieser Organisation geteilt werden. Persönliche Adressbucheinträge bleiben privat und haben bei Konflikten Vorrang.",
     "address_book_enabled": "Dieses Adressbuch mit Organisationsmitgliedern teilen",
@@ -4234,6 +4254,7 @@
     "no_restart_needed": "Kein Neustart erforderlich",
     "complete": "Update angewendet",
     "complete_summary": "Das Update wurde erfolgreich angewendet.",
+    "outbound_clients_reregister": "Der Go-Signalserver wurde neu gestartet und hat die Live-Geräteregistrierungen gelöscht. Ausgehende Verbindungen können ID not found anzeigen, bis jeder ausgehende Client-Prozess oder -Dienst sich erneut auf UDP 21116 registriert. Starten Sie den Client-Dienst auf Rechnern neu, die Verbindungen starten. HTTP-Heartbeats allein stellen die Signalregistrierung nicht wieder her.",
     "complete_with_errors": "Das Update ist abgeschlossen, aber einige Schritte sind fehlgeschlagen. Details siehe unten.",
     "modal_done_with_errors_title": "Update mit Fehlern abgeschlossen",
     "console_will_restart": "Der Konsolenprozess wird jetzt neu gestartet...",
@@ -5107,5 +5128,18 @@
     "no_results": "Nichts gefunden. Weniger oder andere Wörter versuchen.",
     "count": "{count} Ergebnisse",
     "keys": "Pfeiltasten bewegen, Enter öffnet, Esc schließt."
+  },
+  "passwords": {
+    "title": "Gespeicherte Passwörter",
+    "intro": "Hier gespeicherte Passwörter werden in der Serverdatenbank verschlüsselt und gehören nur zu diesem Konto. RdClient trägt sie in der nächsten Sitzung ein. Ein angemeldeter RustDesk-Desktopclient liest sie aus dem Adressbuch Saved passwords.",
+    "device_id": "Geräte-ID",
+    "password": "Passwort",
+    "set": "Passwort speichern",
+    "clear": "Entfernen",
+    "reveal": "Anzeigen",
+    "empty": "Keine gespeicherten Passwörter",
+    "saved": "Passwort im Konto gespeichert",
+    "invalid_id": "Geräte-ID eingeben",
+    "load_failed": "Passwörter konnten nicht geladen werden"
   }
 }

@@ -261,3 +261,171 @@ func TestEnsureOIDCUserAppliesExplicitGroupRole(t *testing.T) {
 		t.Fatalf("role = %q, want %q", got.Role, auth.RoleAdmin)
 	}
 }
+
+func requireUserIdentity(t *testing.T, database db.Database, username string) (first, last, email string) {
+	t.Helper()
+	user, err := database.GetUser(username)
+	if err != nil || user == nil {
+		t.Fatalf("GetUser(%s): user=%v err=%v", username, user, err)
+	}
+	first, last, email, err = database.GetUserIdentity(user.ID)
+	if err != nil {
+		t.Fatalf("GetUserIdentity: %v", err)
+	}
+	return first, last, email
+}
+
+func TestEnsureOIDCUserStoresNameAndEmail(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "jdoe",
+		DisplayName: "Jane Mary Doe",
+		Email:       "  jane@example.com ",
+		Role:        auth.RoleAdmin,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" || got == nil {
+		t.Fatalf("ensureOIDCUser code=%q user=%v", code, got)
+	}
+	first, last, email := requireUserIdentity(t, database, "jdoe")
+	if first != "Jane Mary" || last != "Doe" || email != "jane@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestEnsureOIDCUserPrefersGivenName(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	_, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "jdoe",
+		GivenName:   "Jane",
+		DisplayName: "Janet Doe",
+		Email:       "jane@example.com",
+		Role:        auth.RoleViewer,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" {
+		t.Fatalf("code = %q", code)
+	}
+	first, last, email := requireUserIdentity(t, database, "jdoe")
+	if first != "Jane" || last != "Doe" || email != "jane@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestEnsureOIDCUserFillsEmptyProfileOnLaterLogin(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.CreateUser(&db.User{
+		Username:     "jdoe",
+		PasswordHash: hash,
+		Role:         auth.RoleAdmin,
+		AuthProvider: db.AuthProviderOIDC,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	_, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "jdoe",
+		DisplayName: "Jane Doe",
+		Email:       "jane@example.com",
+		Role:        auth.RoleViewer,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" {
+		t.Fatalf("code = %q", code)
+	}
+	first, last, email := requireUserIdentity(t, database, "jdoe")
+	if first != "Jane" || last != "Doe" || email != "jane@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestEnsureOIDCUserDoesNotOverwriteManualProfile(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &db.User{
+		Username:     "ada",
+		PasswordHash: hash,
+		Role:         auth.RoleAdmin,
+		AuthProvider: db.AuthProviderOIDC,
+	}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+	created, err := database.GetUser("ada")
+	if err != nil || created == nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	if err := database.FillUserIdentityIfEmpty(created.ID, "Ada", "", "ada@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	_, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "ada",
+		DisplayName: "Jane Doe",
+		Email:       "jane@example.com",
+		Role:        auth.RoleAdmin,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" {
+		t.Fatalf("code = %q", code)
+	}
+	first, last, email := requireUserIdentity(t, database, "ada")
+	if first != "Ada" || last != "Doe" || email != "ada@example.com" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestEnsureOIDCUserSkipsInvalidEmail(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	_, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "jdoe",
+		DisplayName: "Jane Doe",
+		Email:       "not-an-email",
+		Role:        auth.RoleViewer,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" {
+		t.Fatalf("code = %q", code)
+	}
+	first, last, email := requireUserIdentity(t, database, "jdoe")
+	if first != "Jane" || last != "Doe" || email != "" {
+		t.Fatalf("profile = %q %q %q", first, last, email)
+	}
+}
+
+func TestEnsureOIDCUserSignupDisabledCreatesNothing(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:    "jdoe",
+		DisplayName: "Jane Doe",
+		Email:       "jane@example.com",
+	}, &auth.OIDCConfig{AllowSignup: false})
+	if code != "oidc_no_account" || got != nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+	user, err := database.GetUser("jdoe")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if user != nil {
+		t.Fatalf("user created despite signup disabled: %+v", user)
+	}
+}

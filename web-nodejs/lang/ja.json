@@ -98,7 +98,8 @@
     "group_billing": "請求",
     "group_developer": "開発者",
     "more": "その他",
-    "fewer": "折りたたむ"
+    "fewer": "折りたたむ",
+    "saved_passwords": "保存したパスワード"
   },
   "auth": {
     "login": "Login",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "リダイレクト URL は http(s) で、末尾が /api/auth/oidc/callback（または /api/oidc/callback）である必要があります。",
     "oidc_redirect_url_example": "例: {url}",
     "connection_mode_allow_shared_nat_initiator": "共有 NAT イニシエーターを許可（ストッククライアント、同一パブリック IP 上の複数デバイス）",
-    "connection_mode_allow_shared_nat_initiator_hint": "任意。複数の稼働ピアが同一パブリック IP を共有し、クライアントにログイントークンや udp_port がない場合、shared-nat-initiator として認可します。他デバイスの ID は継承しません。その NAT の managed 登録アウトバウンドゲートを弱めます — アカウントログイン不可の CGNAT/オフィスサイトでのみ有効にしてください。",
+    "connection_mode_allow_shared_nat_initiator_hint": "任意で、サーバー全体に適用されます。一つのオフィスや一つの CGNAT アドレスに限りません。稼働中のピアが二つ以上同じパブリック IP を共有し、クライアントにログイントークンや一意の udp_port がない場合、PunchHole と RequestRelay は shared-nat-initiator として受理されます。この経路は他デバイスの ID を継承せず、承認済みデバイスの確認を省略しますが、ターゲットのパスワードまたは承認ダイアログは必要です。自分のピアが二つ以上オンラインの間、同じパブリック IP の別ホストがセッションを開始できます。その IP で唯一のピアであるクライアントは、アカウントなしでは引き続き接続できません。開始側にクライアントログインを必須にすると、この近道は無効になります。",
     "connection_mode_logged_in_only_initiator": "イニシエーターにクライアントログインを要求",
     "connection_mode_logged_in_only_initiator_hint": "任意。標準の RustDesk クライアントは、PunchHole または relay 接続を開始するために有効な BetterDesk アカウントセッションを必要とします。Web Remote はパネル認証経由で引き続き利用でき、対象デバイスのパスワードまたは承認も必要です。",
     "connection_mode_operator_only_outbound": "??????????????????????",
@@ -1650,7 +1651,7 @@
     "file_timeout": "リモートデバイスが応答しませんでした。ファイル転送がサポートされていないか、リモート マシンで無効になっている可能性があります。",
     "codec": "ビデオコーデック",
     "codec_auto": "自動 (推奨)",
-    "remember_peer_password": "このデバイスでデバイスパスワードを記憶",
+    "remember_peer_password": "このデバイスのパスワードを自分のアカウントに保存",
     "save_peer_password": "パスワードを保存",
     "input_mode_touch": "タッチ",
     "input_mode_touchpad": "タッチパッド",
@@ -2051,7 +2052,25 @@
     "metrics_now": "現在",
     "metrics_avg": "平均",
     "metrics_peak": "最大",
-    "metrics_samples": "サンプル"
+    "metrics_samples": "サンプル",
+    "vendor": "ベンダー",
+    "domain": "ドメイン",
+    "read_status": "読み取り状態",
+    "hardware_refresh_queued": "ハードウェア更新をキューに入れました",
+    "support_agent_mode": "Support Agent モード",
+    "support_scope": "範囲",
+    "support_scope_value": "基本統計とリモートデスクトップ",
+    "support_limits": "制限",
+    "support_limits_value": "管理機能は利用できません",
+    "agent_pending": "読み取りをキューに入れました",
+    "agent_pending_hint": "データはデバイスの次の heartbeat の後に表示されます。",
+    "service_change_queued": "サービスの変更をキューに入れました",
+    "service_command_done": "サービスコマンドが完了しました",
+    "process_terminate": "終了",
+    "process_terminate_confirm": "選択したプロセスを終了しますか？",
+    "process_terminate_queued": "プロセス終了をキューに入れました",
+    "download_queued": "ダウンロードをキューに入れました",
+    "file_data_missing": "ファイルデータがありません"
   },
   "inventory": {
     "title": "Inventory",
@@ -3168,6 +3187,7 @@
     "link_team_id_hint": "グループは自動的にこの組織にリンクされます（チーム ID = 組織 ID）。",
     "address_book": "アドレス帳",
     "address_book_import_devices": "組織のデバイスをインポート",
+    "address_book_import_hint": "この組織に関連付けられたデバイスグループのデバイスもインポートします（タグベースのグループを含む）。",
     "address_book_save": "アドレス帳を保存",
     "address_book_intro": "この組織のメンバーと共有する連絡先を管理します。個人のアドレス帳エントリは非公開のままで、競合時には優先されます。",
     "address_book_enabled": "このアドレス帳を組織メンバーと共有する",
@@ -4234,6 +4254,7 @@
     "no_restart_needed": "再起動は必要ありません",
     "complete": "アップデートが適用されました",
     "complete_summary": "アップデートは正常に適用されました。",
+    "outbound_clients_reregister": "Go シグナルサーバーが再起動し、稼働中のデバイス登録が消去されました。発信側の各クライアントプロセスまたはサービスが UDP 21116 に再登録するまで、発信接続は ID not found と表示されることがあります。接続を開始するマシンでそのクライアントサービスを再起動してください。HTTP ハートビートだけではシグナル登録は戻りません。",
     "complete_with_errors": "アップデートは完了しましたが、いくつかの手順が失敗しました。詳細は以下をご覧ください。",
     "modal_done_with_errors_title": "アップデートはエラーで終了しました",
     "console_will_restart": "コンソールプロセスが再起動されます…",
@@ -5107,5 +5128,18 @@
     "no_results": "見つかりませんでした。語を減らすか別の語をお試しください。",
     "count": "{count} 件",
     "keys": "矢印キーで移動、Enter で開く、Esc で閉じる。"
+  },
+  "passwords": {
+    "title": "保存したパスワード",
+    "intro": "ここで保存したパスワードはサーバーのデータベースに暗号化され、このアカウントだけのものになります。RdClient は次のセッションで入力します。サインインしたデスクトップ版 RustDesk はアドレス帳 Saved passwords から読み取ります。",
+    "device_id": "デバイス ID",
+    "password": "パスワード",
+    "set": "パスワードを保存",
+    "clear": "削除",
+    "reveal": "表示",
+    "empty": "保存されたパスワードはありません",
+    "saved": "パスワードをアカウントに保存しました",
+    "invalid_id": "デバイス ID を入力してください",
+    "load_failed": "パスワードを読み込めませんでした"
   }
 }

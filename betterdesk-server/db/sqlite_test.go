@@ -962,9 +962,12 @@ func TestMigrateUsersDropLegacyRoleCheck(t *testing.T) {
 			role TEXT NOT NULL DEFAULT 'viewer',
 			created_at TEXT DEFAULT (datetime('now')),
 			last_login TEXT DEFAULT '',
+			first_name TEXT DEFAULT '',
+			email TEXT DEFAULT '',
 			CHECK (role IN ('admin', 'operator', 'viewer'))
 		);
-		INSERT INTO users (username, password_hash, role) VALUES ('op', 'hash', 'operator');
+		INSERT INTO users (username, password_hash, role, first_name, email)
+		VALUES ('op', 'hash', 'operator', 'Ada', 'ada@example.com');
 	`)
 	if err != nil {
 		raw.Close()
@@ -982,6 +985,20 @@ func TestMigrateUsersDropLegacyRoleCheck(t *testing.T) {
 	}
 	if db.usersHasLegacyRoleCheck() {
 		t.Fatal("legacy role CHECK still present after Migrate")
+	}
+	op, err := db.GetUser("op")
+	if err != nil || op == nil {
+		t.Fatalf("GetUser op: user=%v err=%v", op, err)
+	}
+	first, last, email, err := db.GetUserIdentity(op.ID)
+	if err != nil {
+		t.Fatalf("GetUserIdentity: %v", err)
+	}
+	if first != "Ada" || last != "" || email != "ada@example.com" {
+		t.Fatalf("profile was not preserved: %q %q %q", first, last, email)
+	}
+	if !db.hasColumn("users", "last_name") || !db.hasColumn("users", "phone") {
+		t.Fatal("profile columns missing after Migrate")
 	}
 
 	// Phase 52 roles must insert successfully after migration.

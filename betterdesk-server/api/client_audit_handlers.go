@@ -95,7 +95,8 @@ func queryLimitOffset(r *http.Request) (int, int) {
 // ── Audit: Connections ────────────────────────────────────────────────
 
 // handleAuditConnPost records a connection event reported by a RustDesk client.
-// Public endpoint (no auth) — matches the Node.js behaviour.
+// Requires a verified client proof (Bearer / API key / device token) — anonymous
+// writers previously could flood the audit log and spoof source IPs.
 func (s *Server) handleAuditConnPost(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -107,6 +108,11 @@ func (s *Server) handleAuditConnPost(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "host_id is required"})
 		return
 	}
+	deviceToken := coerceStr(body["device_token"])
+	if !s.publicClientProofOK(r, hostID, false, deviceToken) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Authorization required"})
+		return
+	}
 	connType := 0
 	if v, ok := body["conn_type"].(float64); ok {
 		connType = int(v)
@@ -114,10 +120,6 @@ func (s *Server) handleAuditConnPost(w http.ResponseWriter, r *http.Request) {
 	if !connTypes[connType] {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid conn_type"})
 		return
-	}
-	ip := truncStr(coerceStr(body["ip"]), 64)
-	if ip == "" {
-		ip = s.remoteIP(r)
 	}
 	rec := &db.AuditConnection{
 		HostID:    hostID,
@@ -127,7 +129,7 @@ func (s *Server) handleAuditConnPost(w http.ResponseWriter, r *http.Request) {
 		Action:    truncStr(defaultStr(coerceStr(body["action"]), "connect"), 32),
 		ConnType:  connType,
 		SessionID: truncStr(coerceStr(body["session_id"]), 64),
-		IP:        ip,
+		IP:        s.remoteIP(r),
 	}
 	if err := s.db.InsertAuditConnection(rec); err != nil {
 		writeInternalError(w, err, "InsertAuditConnection")
@@ -161,7 +163,7 @@ func (s *Server) handleAuditConnGet(w http.ResponseWriter, r *http.Request) {
 
 // ── Audit: File Transfers ─────────────────────────────────────────────
 
-// handleAuditFilePost records a file-transfer event. Public endpoint.
+// handleAuditFilePost records a file-transfer event. Requires client proof.
 func (s *Server) handleAuditFilePost(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
@@ -171,6 +173,10 @@ func (s *Server) handleAuditFilePost(w http.ResponseWriter, r *http.Request) {
 	hostID := truncStr(coerceStr(body["host_id"]), maxIDLen)
 	if hostID == "" {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "host_id is required"})
+		return
+	}
+	if !s.publicClientProofOK(r, hostID, false, coerceStr(body["device_token"])) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Authorization required"})
 		return
 	}
 	direction := 0
@@ -202,10 +208,6 @@ func (s *Server) handleAuditFilePost(w http.ResponseWriter, r *http.Request) {
 			filesJSON = string(b)
 		}
 	}
-	ip := truncStr(coerceStr(body["ip"]), 64)
-	if ip == "" {
-		ip = s.remoteIP(r)
-	}
 	rec := &db.AuditFile{
 		HostID:    hostID,
 		HostUUID:  truncStr(coerceStr(body["host_uuid"]), maxIDLen),
@@ -215,7 +217,7 @@ func (s *Server) handleAuditFilePost(w http.ResponseWriter, r *http.Request) {
 		IsFile:    isFile,
 		NumFiles:  numFiles,
 		FilesJSON: filesJSON,
-		IP:        ip,
+		IP:        s.remoteIP(r),
 		PeerName:  truncStr(coerceStr(body["peer_name"]), maxHostnameLen),
 	}
 	if err := s.db.InsertAuditFile(rec); err != nil {
@@ -249,11 +251,16 @@ func (s *Server) handleAuditFileGet(w http.ResponseWriter, r *http.Request) {
 
 // ── Audit: Security Alarms ────────────────────────────────────────────
 
-// handleAuditAlarmPost records a security alarm. Public endpoint.
+// handleAuditAlarmPost records a security alarm. Requires client proof.
 func (s *Server) handleAuditAlarmPost(w http.ResponseWriter, r *http.Request) {
 	var body map[string]any
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	hostID := truncStr(coerceStr(body["host_id"]), maxIDLen)
+	if !s.publicClientProofOK(r, hostID, false, coerceStr(body["device_token"])) {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Authorization required"})
 		return
 	}
 	alarmType := 0
@@ -277,16 +284,12 @@ func (s *Server) handleAuditAlarmPost(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	ip := truncStr(coerceStr(body["ip"]), 64)
-	if ip == "" {
-		ip = s.remoteIP(r)
-	}
 	rec := &db.AuditAlarm{
 		AlarmType: alarmType,
 		AlarmName: truncStr(coerceStr(body["alarm_name"]), 64),
-		HostID:    truncStr(coerceStr(body["host_id"]), maxIDLen),
+		HostID:    hostID,
 		PeerID:    truncStr(coerceStr(body["peer_id"]), maxIDLen),
-		IP:        ip,
+		IP:        s.remoteIP(r),
 		Details:   truncStr(details, 4096),
 	}
 	if err := s.db.InsertAuditAlarm(rec); err != nil {

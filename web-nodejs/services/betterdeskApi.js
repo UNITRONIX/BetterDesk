@@ -1515,6 +1515,66 @@ async function getPeerConnectPassword(id) {
     return data;
 }
 
+function accountPeerPasswordPath(peerId) {
+    const safeId = assertSafeApiId(peerId, 'peerId');
+    return `/api/account/peer-passwords/${encodeURIComponent(safeId)}`;
+}
+
+function accountPeerPasswordClientPath(peerId) {
+    const safeId = assertSafeApiId(peerId, 'peerId');
+    return `/account/peer-passwords/${encodeURIComponent(safeId)}`;
+}
+
+async function listAccountPeerPasswords(req) {
+    const path = '/api/account/peer-passwords';
+    const trust = panelTrustConfigOrError('GET', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.get('/account/peer-passwords', trust.config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 500 };
+    }
+}
+
+async function getAccountPeerPassword(peerId, req) {
+    const path = accountPeerPasswordPath(peerId);
+    const trust = panelTrustConfigOrError('GET', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.get(accountPeerPasswordClientPath(peerId), trust.config);
+        return { success: true, data };
+    } catch (e) {
+        const status = e.response?.status || 500;
+        if (status === 404) return { success: true, data: { password_set: false } };
+        return { success: false, error: e.response?.data?.error || 'failed', status };
+    }
+}
+
+async function setAccountPeerPassword(peerId, password, req) {
+    const path = accountPeerPasswordPath(peerId);
+    const trust = panelTrustConfigOrError('PUT', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.put(accountPeerPasswordClientPath(peerId), { password }, trust.config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || 'failed', status: e.response?.status || 500 };
+    }
+}
+
+async function clearAccountPeerPassword(peerId, req) {
+    const path = accountPeerPasswordPath(peerId);
+    const trust = panelTrustConfigOrError('DELETE', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.delete(accountPeerPasswordClientPath(peerId), trust.config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || 'failed', status: e.response?.status || 500 };
+    }
+}
+
 // ── RBAC: Roles & Permissions (Phase 52) ─────────────────────
 
 /**
@@ -1995,6 +2055,10 @@ module.exports = {
     saveAccessPolicy,
     deleteAccessPolicy,
     getPeerConnectPassword,
+    listAccountPeerPasswords,
+    getAccountPeerPassword,
+    setAccountPeerPassword,
+    clearAccountPeerPassword,
     // RBAC: Roles & Permissions (Phase 52)
     listRoles,
     getRolePermissions,
