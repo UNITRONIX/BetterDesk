@@ -65,6 +65,8 @@ type OIDCResult struct {
 	Authenticated bool
 	Username      string
 	DisplayName   string
+	GivenName     string // standard given_name claim
+	FamilyName    string // standard family_name claim
 	Email         string
 	Role          string
 	RoleFromGroup bool
@@ -606,6 +608,8 @@ func (p *OIDCProvider) ExchangeCode(ctx context.Context, code, state string) (*O
 	result.Username = getStringClaim(claims, claimUsername)
 	result.Email = getStringClaim(claims, claimEmail)
 	result.DisplayName = getStringClaim(claims, claimName)
+	result.GivenName = getStringClaim(claims, "given_name")
+	result.FamilyName = getStringClaim(claims, "family_name")
 	result.Groups = getStringSliceClaim(claims, claimGroups)
 
 	// Fallback: use email prefix as username if preferred_username is empty

@@ -3,6 +3,7 @@
  */
 
 const userScopeService = require('../services/userScopeService');
+const deviceGroupService = require('../services/deviceGroupService');
 
 describe('userScopeService peer grants', () => {
     it('syncUserPeerGrants persists normalized peer ids', async () => {
@@ -46,5 +47,33 @@ describe('userScopeService peer grants', () => {
             'missing'
         );
         warn.mockRestore();
+    });
+});
+
+describe('userScopeService.countEffectiveScope', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('counts every device when scope is unrestricted', async () => {
+        jest.spyOn(deviceGroupService, 'getDeviceScopeForUser').mockResolvedValue(null);
+        const devices = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
+
+        await expect(userScopeService.countEffectiveScope({}, { id: 1 }, devices))
+            .resolves.toEqual({ count: 3, restricted: false });
+    });
+
+    it('counts the restricted scope set', async () => {
+        jest.spyOn(deviceGroupService, 'getDeviceScopeForUser').mockResolvedValue(new Set(['a', 'b']));
+
+        await expect(userScopeService.countEffectiveScope({}, { id: 2 }, [{ id: 'a' }, { id: 'b' }, { id: 'c' }]))
+            .resolves.toEqual({ count: 2, restricted: true });
+    });
+
+    it('treats a missing device list as zero when unrestricted', async () => {
+        jest.spyOn(deviceGroupService, 'getDeviceScopeForUser').mockResolvedValue(null);
+
+        await expect(userScopeService.countEffectiveScope({}, { id: 1 }, null))
+            .resolves.toEqual({ count: 0, restricted: false });
     });
 });

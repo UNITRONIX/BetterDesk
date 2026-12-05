@@ -162,6 +162,12 @@ func (pg *PostgresDB) Migrate() error {
 			totp_secret          TEXT NOT NULL DEFAULT '',
 			totp_enabled         BOOLEAN NOT NULL DEFAULT FALSE,
 			totp_recovery_codes  TEXT DEFAULT NULL,
+			first_name           TEXT NOT NULL DEFAULT '',
+			last_name            TEXT NOT NULL DEFAULT '',
+			email                TEXT NOT NULL DEFAULT '',
+			phone                TEXT NOT NULL DEFAULT '',
+			role_display         TEXT NOT NULL DEFAULT '',
+			avatar_url           TEXT NOT NULL DEFAULT '',
 			created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			last_login           TIMESTAMPTZ
 		)`,
@@ -435,6 +441,16 @@ func (pg *PostgresDB) Migrate() error {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			updated_by TEXT NOT NULL DEFAULT '',
 			PRIMARY KEY(org_id, peer_id)
+		)`,
+		// Private per-account device passwords. No sidecar file: same PostgreSQL database.
+		`CREATE TABLE IF NOT EXISTS user_peer_credentials (
+			user_id    BIGINT NOT NULL,
+			peer_id    TEXT NOT NULL,
+			ciphertext TEXT NOT NULL,
+			nonce      TEXT NOT NULL,
+			key_id     TEXT NOT NULL DEFAULT 'v1-user',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY(user_id, peer_id)
 		)`,
 		// Role permission overrides (RBAC Phase 52)
 		`CREATE TABLE IF NOT EXISTS role_permissions (
@@ -732,6 +748,13 @@ func (pg *PostgresDB) Migrate() error {
 		// peers/users: Pro strategy assignment GUIDs
 		`ALTER TABLE peers ADD COLUMN IF NOT EXISTS guid TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS guid TEXT NOT NULL DEFAULT ''`,
+		// users: operator identity profile (Issue #548). Node adds the same columns.
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS first_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS last_name TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS email TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS role_display TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE billing_packages ADD COLUMN IF NOT EXISTS rounding_minutes INTEGER NOT NULL DEFAULT 10`,
 		`ALTER TABLE billing_contracts ADD COLUMN IF NOT EXISTS current_period_ym TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE billing_period_totals ADD COLUMN IF NOT EXISTS included_limit_snapshot INTEGER NOT NULL DEFAULT 0`,
@@ -1915,6 +1938,32 @@ func (pg *PostgresDB) DeleteUser(id int64) error {
 	}
 	_, err := pg.pool.Exec(pg.ctx, `DELETE FROM users WHERE id = $1`, id)
 	return err
+}
+
+// FillUserIdentityIfEmpty writes directory profile fields that are still empty.
+func (pg *PostgresDB) FillUserIdentityIfEmpty(id int64, firstName, lastName, email string) error {
+	_, err := pg.pool.Exec(pg.ctx, `UPDATE users SET
+		first_name = CASE WHEN TRIM(COALESCE(first_name, '')) = '' THEN $1 ELSE first_name END,
+		last_name = CASE WHEN TRIM(COALESCE(last_name, '')) = '' THEN $2 ELSE last_name END,
+		email = CASE WHEN TRIM(COALESCE(email, '')) = '' THEN $3 ELSE email END
+		WHERE id = $4`, firstName, lastName, email, id)
+	if err != nil {
+		return fmt.Errorf("db: FillUserIdentityIfEmpty: %w", err)
+	}
+	return nil
+}
+
+// GetUserIdentity returns first_name, last_name, and email for a user.
+func (pg *PostgresDB) GetUserIdentity(id int64) (firstName, lastName, email string, err error) {
+	err = pg.pool.QueryRow(pg.ctx, `SELECT COALESCE(first_name, ''), COALESCE(last_name, ''), COALESCE(email, '')
+		FROM users WHERE id = $1`, id).Scan(&firstName, &lastName, &email)
+	if err == pgx.ErrNoRows {
+		return "", "", "", nil
+	}
+	if err != nil {
+		return "", "", "", fmt.Errorf("db: GetUserIdentity: %w", err)
+	}
+	return firstName, lastName, email, nil
 }
 
 // UpdateUserLogin updates the last_login timestamp for a user.

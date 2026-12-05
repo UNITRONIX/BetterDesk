@@ -8,7 +8,19 @@ jest.mock('../services/userSync', () => ({
     resolveGoUserId: jest.fn(),
 }));
 
+jest.mock('../services/database', () => ({
+    getAllDeviceGroups: jest.fn(),
+    getAllUserGroups: jest.fn(),
+    getDeviceGroupMembers: jest.fn(),
+}));
+
+jest.mock('../services/serverBackend', () => ({
+    getAllDevices: jest.fn(),
+}));
+
 const { apiClient } = require('../services/betterdeskApi');
+const db = require('../services/database');
+const serverBackend = require('../services/serverBackend');
 const { createTestApp, withAuth } = require('./helpers');
 const organizationsRoutes = require('../routes/organizations.routes');
 
@@ -113,5 +125,44 @@ describe('Organizations Routes', () => {
 
         expect(res.status).toBe(400);
         expect(res.text).not.toMatch(/foo&lt;bar&gt;/);
+    });
+
+    it('includes linked device-group peers, including tag members, for address book import', async () => {
+        serverBackend.getAllDevices.mockResolvedValue([
+            { id: '100000001', hostname: 'PC-01', tags: ['example-tag'] },
+            { id: '100000002', hostname: 'PC-02', tags: 'example-tag' },
+            { id: '100000003', hostname: '-', username: 'PC-03', tags: [] },
+            { id: '999', hostname: 'Other', tags: ['example-tag'] },
+        ]);
+        db.getAllDeviceGroups.mockResolvedValue([
+            { guid: 'g-tag', name: 'Example Org devices', team_id: 'org-1', source_type: 'tag', tag_filter: 'example-tag', allowed_users: [] },
+            { guid: 'g-manual', name: 'Manual', team_id: 'org-1', source_type: 'manual', tag_filter: '', allowed_users: [] },
+            { guid: 'g-other', name: 'Other org', team_id: 'org-2', source_type: 'tag', tag_filter: 'example-tag', allowed_users: [] },
+            { guid: 'folder_4', name: 'Folder', team_id: 'org-1', source_type: 'manual', allowed_users: [] },
+        ]);
+        db.getDeviceGroupMembers.mockImplementation(async (guid) => (
+            guid === 'g-manual' ? ['100000003'] : []
+        ));
+        db.getAllUserGroups.mockResolvedValue([]);
+
+        const app = createTestApp();
+        withAuth(app);
+        app.use(organizationsRoutes);
+
+        const res = await request(app).get('/api/panel/org/org-1/device-groups');
+
+        expect(res.status).toBe(200);
+        const names = res.body.device_groups.map(group => group.name).sort();
+        expect(names).toEqual(['Example Org devices', 'Manual']);
+        const tagGroup = res.body.device_groups.find(group => group.guid === 'g-tag');
+        expect(tagGroup.peer_ids.sort()).toEqual(['100000001', '100000002', '999']);
+        const manualGroup = res.body.device_groups.find(group => group.guid === 'g-manual');
+        expect(manualGroup.peer_ids).toEqual(['100000003']);
+        expect(res.body.peer_aliases).toEqual({
+            '100000001': 'PC-01',
+            '100000002': 'PC-02',
+            '100000003': 'PC-03',
+            '999': 'Other',
+        });
     });
 });

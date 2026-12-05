@@ -98,7 +98,8 @@
     "group_billing": "計費",
     "group_developer": "開發者",
     "more": "更多",
-    "fewer": "收合"
+    "fewer": "收合",
+    "saved_passwords": "已儲存的密碼"
   },
   "auth": {
     "login": "登錄",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "重新導向 URL 必須使用 http(s)，並以 /api/auth/oidc/callback（或 /api/oidc/callback）結尾。",
     "oidc_redirect_url_example": "範例：{url}",
     "connection_mode_allow_shared_nat_initiator": "允許共用 NAT 發起端（官方用戶端，同一公網 IP 下多台裝置）",
-    "connection_mode_allow_shared_nat_initiator_hint": "選用。當多個線上對等端共用同一公網 IP，且用戶端沒有登入權杖或 udp_port 時，授權為 shared-nat-initiator。不會繼承其他裝置身分。會削弱該 NAT 的受管註冊出站閘道——僅在無法使用帳戶登入的 CGNAT／辦公室站點啟用。",
+    "connection_mode_allow_shared_nat_initiator_hint": "選用，且對整個伺服器生效，不限於單一辦公室或單一 CGNAT 位址。當兩個或更多線上對等端共用同一公網 IP，且用戶端沒有登入權杖或唯一 udp_port 時，PunchHole 與 RequestRelay 會以 shared-nat-initiator 被接受。此路徑不繼承其他裝置 ID，略過已核准裝置檢查，但仍需要目標密碼或接受對話方塊。當您有兩個或更多對等端在線時，同一公網 IP 上的其他主機可以開始工作階段。在其 IP 上唯一的用戶端仍然無法在沒有帳戶的情況下連線。要求發起端進行用戶端登入會關閉此捷徑。",
     "connection_mode_logged_in_only_initiator": "要求發起端用戶端登入",
     "connection_mode_logged_in_only_initiator_hint": "選用。標準 RustDesk 用戶端必須擁有有效的 BetterDesk 帳戶工作階段，才能發起 PunchHole 或 relay 連線。Web Remote 仍可透過面板驗證使用；目標裝置的密碼或核准仍然必要。",
     "connection_mode_operator_only_outbound": "??????????????????",
@@ -1663,7 +1664,7 @@
     "2fa_hint": "輸入驗證器應用中的6位數代碼",
     "2fa_invalid": "請輸入有效的6位數代碼",
     "verify": "驗證",
-    "remember_peer_password": "在此裝置上記住裝置密碼",
+    "remember_peer_password": "將此裝置密碼儲存到我的帳戶",
     "save_peer_password": "儲存密碼",
     "input_mode_touch": "觸控",
     "input_mode_touchpad": "觸控板",
@@ -2064,7 +2065,25 @@
     "metrics_now": "目前",
     "metrics_avg": "平均",
     "metrics_peak": "峰值",
-    "metrics_samples": "取樣"
+    "metrics_samples": "取樣",
+    "vendor": "廠商",
+    "domain": "網域",
+    "read_status": "讀取狀態",
+    "hardware_refresh_queued": "硬體重新整理已排入佇列",
+    "support_agent_mode": "Support Agent 模式",
+    "support_scope": "範圍",
+    "support_scope_value": "基本統計與遠端桌面",
+    "support_limits": "限制",
+    "support_limits_value": "管理功能無法使用",
+    "agent_pending": "讀取要求已排入佇列",
+    "agent_pending_hint": "資料會在裝置下一次 heartbeat 後出現。",
+    "service_change_queued": "服務變更已排入佇列",
+    "service_command_done": "服務命令已完成",
+    "process_terminate": "結束",
+    "process_terminate_confirm": "結束選取的處理程序？",
+    "process_terminate_queued": "結束處理程序命令已排入佇列",
+    "download_queued": "下載已排入佇列",
+    "file_data_missing": "缺少檔案資料"
   },
   "inventory": {
     "title": "資產清單",
@@ -3254,6 +3273,7 @@
     "link_team_id_hint": "群組將自動與此組織連結（團隊 ID = 組織 ID）。",
     "address_book": "通訊錄",
     "address_book_import_devices": "匯入組織裝置",
+    "address_book_import_hint": "同時匯入連結到此組織的裝置群組中的裝置，包括以標籤為依據的群組。",
     "address_book_save": "儲存通訊錄",
     "address_book_intro": "管理與此組織成員共享的聯絡人。個人通訊錄項目仍保持私密，並在衝突時優先。",
     "address_book_enabled": "與組織成員共享此通訊錄",
@@ -4326,6 +4346,7 @@
     "no_restart_needed": "無需重啓",
     "complete": "更新已應用",
     "complete_summary": "更新已成功應用。",
+    "outbound_clients_reregister": "Go 訊號伺服器已重新啟動並清除線上裝置註冊。在每個發起連線的用戶端處理程序或服務重新於 UDP 21116 註冊之前，外連可能顯示 ID not found。請在發起連線的電腦上重新啟動該用戶端服務。僅有 HTTP 心跳不會恢復訊號註冊。",
     "complete_with_errors": "更新已完成，但某些步驟失敗。請查看下方詳情。",
     "modal_done_with_errors_title": "更新完成但有錯誤",
     "console_will_restart": "控制檯進程現在將重啓…",
@@ -5107,5 +5128,18 @@
     "no_results": "找不到結果。請減少或更換關鍵字。",
     "count": "共 {count} 個結果",
     "keys": "方向鍵移動，Enter 開啟，Esc 關閉。"
+  },
+  "passwords": {
+    "title": "已儲存的密碼",
+    "intro": "在此儲存的密碼會加密存放在伺服器資料庫中，而且只屬於此帳戶。RdClient 會在下一次工作階段填入。已登入的 RustDesk 桌面用戶端會從通訊錄 Saved passwords 讀取。",
+    "device_id": "裝置 ID",
+    "password": "密碼",
+    "set": "儲存密碼",
+    "clear": "移除",
+    "reveal": "顯示",
+    "empty": "沒有已儲存的密碼",
+    "saved": "密碼已儲存到帳戶",
+    "invalid_id": "請輸入裝置 ID",
+    "load_failed": "無法載入密碼"
   }
 }

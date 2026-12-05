@@ -32,6 +32,11 @@ const SECTIONS = [
             { page: 'dashboard', section: 'dashboard', href: '/', label: 'nav.dashboard', icon: 'dashboard', core: true, keywords: 'home dashboard start overview pulpit startowa' },
             { page: 'devices', section: 'devices', href: '/devices', label: 'nav.devices', icon: 'devices', core: true, keywords: 'computers peers machines connect list folders groups tags labels katalog foldery grupy tagi urzadzenia urządzenia' },
             {
+                page: 'account-passwords', section: 'devices', perm: 'device.connect', href: '/account/passwords',
+                label: 'nav.saved_passwords', icon: 'password',
+                keywords: 'passwords vault credentials saved device secret hasla hasła menedzer menedżer',
+            },
+            {
                 page: 'registrations', section: 'registrations', href: '/registrations', label: 'nav.registrations',
                 icon: 'how_to_reg', core: true, badgeId: 'reg-sidebar-badge',
                 keywords: 'enrollment approve new device registration pending rejestracja zatwierdzanie',

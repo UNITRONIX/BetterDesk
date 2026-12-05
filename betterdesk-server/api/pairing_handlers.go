@@ -23,7 +23,9 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
+	"net"
 	"sort"
 	"strconv"
 	"strings"
@@ -200,10 +202,14 @@ func (s *Server) connectionEndpoints(r *http.Request) map[string]any {
 		}
 		relayServers = strings.Join(s.cfg.GetRelayServers(), ",")
 	}
+	// Plain HTTP redeem must yield an http:// api URL. Defaulting to https here left
+	// paired clients pointed at https://host:21114 while the API only speaks plaintext.
 	scheme := "https"
 	if r != nil && r.TLS == nil {
 		if proto := strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")); proto != "" {
 			scheme = strings.ToLower(proto)
+		} else {
+			scheme = "http"
 		}
 	}
 	return map[string]any{
@@ -227,22 +233,66 @@ func hostPort(host string, port int) string {
 // publicHost prefers a configured public host over the request host, because behind a
 // reverse proxy the request host may be an internal name. Uses the rendezvous server list,
 // which operators already populate for clients.
+//
+// Loopback / unspecified hosts from the request are never preferred when a non-loopback
+// rendezvous host is configured — otherwise a local redeem (Host: 127.0.0.1) would bake
+// 127.0.0.1 into the connection bundle sent to remote Support Agents.
 func (s *Server) publicHost(r *http.Request) string {
+	var configured []string
 	if s.cfg != nil {
 		for _, candidate := range strings.Split(s.cfg.RendezvousServers, ",") {
-			if value := strings.TrimSpace(candidate); value != "" {
-				return stripHostPort(value)
+			if value := stripHostPort(candidate); value != "" {
+				configured = append(configured, value)
+			}
+		}
+		// Operators often set -relay-servers 78.x.x.x while leaving RendezvousServers
+		// empty; prefer that public host over a loopback request Host.
+		for _, candidate := range s.cfg.GetRelayServers() {
+			if value := stripHostPort(candidate); value != "" {
+				configured = append(configured, value)
 			}
 		}
 	}
-	if r == nil {
-		return ""
+	for _, host := range configured {
+		if !isLoopbackOrUnspecifiedHost(host) {
+			return host
+		}
 	}
-	host := r.Host
-	if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" {
-		host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+
+	requestHost := ""
+	if r != nil {
+		host := r.Host
+		if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" {
+			host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+		}
+		requestHost = stripHostPort(host)
+		if requestHost != "" && !isLoopbackOrUnspecifiedHost(requestHost) {
+			return requestHost
+		}
 	}
-	return stripHostPort(host)
+
+	for _, host := range configured {
+		if host != "" {
+			return host
+		}
+	}
+	return requestHost
+}
+
+func isLoopbackOrUnspecifiedHost(host string) bool {
+	host = strings.TrimSpace(host)
+	if host == "" {
+		return true
+	}
+	lower := strings.ToLower(strings.Trim(host, "[]"))
+	if lower == "localhost" || strings.HasSuffix(lower, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(lower)
+	if ip == nil {
+		return false
+	}
+	return ip.IsLoopback() || ip.IsUnspecified() || ip.IsLinkLocalUnicast()
 }
 
 func stripHostPort(value string) string {
@@ -564,7 +614,18 @@ func (s *Server) enrollPairedDevice(r *http.Request, req *EnrollmentRequest) Enr
 			syncMode = "standard"
 		}
 		displayName, _ := s.db.GetConfig("device_display_name_" + req.DeviceID)
-		return s.buildEnrollmentResponse("approved", req.DeviceID, syncMode, displayName)
+		resp := s.buildEnrollmentResponse("approved", req.DeviceID, syncMode, displayName)
+		// Pairing code is a one-shot operator credential: issue a device token when the
+		// peer has none yet so help-request / heartbeat work without a second register hop.
+		// Do not rotate an existing bound token here — the plaintext is only available at issue time.
+		if existingToken, err := s.db.GetDeviceTokenByPeerID(req.DeviceID); err != nil || existingToken == nil {
+			if token, err := s.issueEnrollmentDeviceToken(req.DeviceID); err == nil {
+				resp.DeviceToken = token
+			} else {
+				log.Printf("[API] Failed to issue pairing device token for %s: %v", req.DeviceID, err)
+			}
+		}
+		return resp
 	}
 
 	if mode != "open" {
@@ -594,6 +655,11 @@ func (s *Server) enrollPairedDevice(r *http.Request, req *EnrollmentRequest) Enr
 		}
 	}
 	resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
+	if token, err := s.issueEnrollmentDeviceToken(req.DeviceID); err == nil {
+		resp.DeviceToken = token
+	} else {
+		log.Printf("[API] Failed to issue pairing device token for %s: %v", req.DeviceID, err)
+	}
 	if s.auditLog != nil {
 		s.auditLog.Log("device_enrolled", s.remoteIP(r), req.DeviceID, map[string]string{
 			"mode": "pairing", "hostname": req.Hostname,

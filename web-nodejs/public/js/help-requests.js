@@ -128,8 +128,12 @@
     }
 
     function connectToDevice(deviceId) {
-        // Open RustDesk URI to connect
-        window.open(`rustdesk://${encodeURIComponent(deviceId)}`, '_blank');
+        if (!deviceId) return;
+        if (typeof DeviceDetail !== 'undefined' && typeof DeviceDetail.open === 'function') {
+            DeviceDetail.open(deviceId);
+            return;
+        }
+        window.location.href = `/devices?device=${encodeURIComponent(deviceId)}`;
     }
 
     // ---- Render ----

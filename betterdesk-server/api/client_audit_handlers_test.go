@@ -42,7 +42,6 @@ func TestAuditConnEndpoint(t *testing.T) {
 	defer cleanup()
 	base := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIPort)
 
-	// POST is public (no auth) — client reports a connection event.
 	payload := map[string]any{
 		"host_id":   1340238749, // numeric host_id (RustDesk client behaviour)
 		"peer_id":   "PEER01",
@@ -51,7 +50,24 @@ func TestAuditConnEndpoint(t *testing.T) {
 		"conn_type": 0,
 	}
 	body, _ := json.Marshal(payload)
-	resp, err := http.Post(base+"/api/audit/conn", "application/json", bytes.NewReader(body))
+
+	// Anonymous POST must be rejected.
+	anon, err := http.Post(base+"/api/audit/conn", "application/json", bytes.NewReader(body))
+	if err != nil {
+		t.Fatalf("anon POST /api/audit/conn: %v", err)
+	}
+	if anon.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("anon POST status: %d", anon.StatusCode)
+	}
+	anon.Body.Close()
+
+	// Authenticated client reports a connection event.
+	req, err := http.NewRequest(http.MethodPost, base+"/api/audit/conn", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(testAuthReq(req))
 	if err != nil {
 		t.Fatalf("POST /api/audit/conn: %v", err)
 	}
@@ -90,7 +106,12 @@ func TestAuditConnRequiresHostID(t *testing.T) {
 	base := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIPort)
 
 	body, _ := json.Marshal(map[string]any{"peer_id": "P1"})
-	resp, err := http.Post(base+"/api/audit/conn", "application/json", bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, base+"/api/audit/conn", bytes.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(testAuthReq(req))
 	if err != nil {
 		t.Fatal(err)
 	}

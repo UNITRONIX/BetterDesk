@@ -104,7 +104,8 @@
     "group_billing": "Penagihan",
     "group_developer": "Pengembang",
     "more": "Lainnya",
-    "fewer": "Lebih sedikit"
+    "fewer": "Lebih sedikit",
+    "saved_passwords": "Kata sandi tersimpan"
   },
   "auth": {
     "login": "Login",
@@ -908,7 +909,7 @@
     "oidc_redirect_url_invalid": "URL redirect harus memakai http(s) dan berakhir dengan /api/auth/oidc/callback (atau /api/oidc/callback).",
     "oidc_redirect_url_example": "Contoh: {url}",
     "connection_mode_allow_shared_nat_initiator": "Izinkan initiator shared-NAT (klien stock, beberapa perangkat di belakang satu IP publik)",
-    "connection_mode_allow_shared_nat_initiator_hint": "Opsional. Jika beberapa peer aktif berbagi satu IP publik dan klien tidak punya token login atau udp_port, otorisasi sebagai shared-nat-initiator. Tidak mewarisi identitas perangkat lain. Melemahkan gerbang enrollment outbound terkelola untuk NAT itu — aktifkan hanya untuk situs CGNAT/kantor tanpa login akun.",
+    "connection_mode_allow_shared_nat_initiator_hint": "Opsional dan berlaku untuk seluruh server, tidak terbatas pada satu kantor atau satu alamat CGNAT. Jika dua peer aktif atau lebih berbagi satu IP publik dan klien tidak punya token login atau udp_port unik, PunchHole dan RequestRelay diterima sebagai shared-nat-initiator. Jalur ini tidak mewarisi ID perangkat lain, melewati pemeriksaan perangkat yang disetujui, dan tetap memerlukan kata sandi target atau dialog terima. Host lain pada IP publik yang sama dapat memulai sesi selama dua peer Anda atau lebih sedang online. Klien yang menjadi satu-satunya peer di IP-nya tetap tidak bisa tersambung tanpa akun. Mewajibkan login klien untuk pemrakarsa mematikan jalan pintas ini.",
     "connection_mode_logged_in_only_initiator": "Wajibkan login klien untuk initiator",
     "connection_mode_logged_in_only_initiator_hint": "Opsional. Klien RustDesk standar memerlukan sesi akun BetterDesk yang valid untuk memulai koneksi PunchHole atau relay. Web Remote tetap tersedia melalui autentikasi panel; kata sandi atau persetujuan perangkat tujuan tetap diperlukan.",
     "connection_mode_operator_only_outbound": "Izinkan sesi keluar hanya untuk admin dan operator",
@@ -1656,7 +1657,7 @@
     "file_timeout": "Perangkat jarak jauh tidak merespons. Transfer file mungkin tidak didukung atau dinonaktifkan pada mesin jarak jauh.",
     "codec": "Kodek Video",
     "codec_auto": "Otomatis (disarankan)",
-    "remember_peer_password": "Ingat kata sandi perangkat di komputer ini",
+    "remember_peer_password": "Simpan kata sandi perangkat ini ke akun saya",
     "save_peer_password": "Simpan kata sandi",
     "input_mode_touch": "Sentuh",
     "input_mode_touchpad": "Touchpad",
@@ -2057,7 +2058,25 @@
     "metrics_now": "sekarang",
     "metrics_avg": "rata",
     "metrics_peak": "puncak",
-    "metrics_samples": "sampel"
+    "metrics_samples": "sampel",
+    "vendor": "Vendor",
+    "domain": "Domain",
+    "read_status": "Status pembacaan",
+    "hardware_refresh_queued": "Penyegaran perangkat keras diantrekan",
+    "support_agent_mode": "Mode Support Agent",
+    "support_scope": "Cakupan",
+    "support_scope_value": "Statistik dasar dan desktop jarak jauh",
+    "support_limits": "Batasan",
+    "support_limits_value": "Fitur administratif tidak tersedia",
+    "agent_pending": "Permintaan pembacaan diantrekan",
+    "agent_pending_hint": "Data akan muncul setelah heartbeat perangkat berikutnya.",
+    "service_change_queued": "Perubahan layanan diantrekan",
+    "service_command_done": "Perintah layanan selesai",
+    "process_terminate": "Akhiri",
+    "process_terminate_confirm": "Akhiri proses yang dipilih?",
+    "process_terminate_queued": "Perintah pengakhiran proses diantrekan",
+    "download_queued": "Unduhan diantrekan",
+    "file_data_missing": "Data berkas tidak ada"
   },
   "inventory": {
     "title": "Inventory",
@@ -3174,6 +3193,7 @@
     "link_team_id_hint": "Grup akan otomatis ditautkan ke organisasi ini (team ID = ID organisasi).",
     "address_book": "Buku alamat",
     "address_book_import_devices": "Impor perangkat organisasi",
+    "address_book_import_hint": "Juga mengimpor perangkat dari grup perangkat yang tertaut ke organisasi ini, termasuk grup berbasis tag.",
     "address_book_save": "Simpan buku alamat",
     "address_book_intro": "Kelola kontak yang dibagikan dengan anggota organisasi ini. Entri buku alamat pribadi tetap privat dan diprioritaskan saat terjadi konflik.",
     "address_book_enabled": "Bagikan buku alamat ini dengan anggota organisasi",
@@ -4240,6 +4260,7 @@
     "no_restart_needed": "Tidak perlu memulai ulang",
     "complete": "Pembaruan diterapkan",
     "complete_summary": "Pembaruan telah berhasil diterapkan.",
+    "outbound_clients_reregister": "Server sinyal Go dimulai ulang dan menghapus pendaftaran perangkat yang hidup. Koneksi keluar dapat menampilkan ID not found sampai setiap proses atau layanan klien keluar mendaftar lagi di UDP 21116. Mulai ulang layanan klien itu di mesin yang memulai koneksi. Heartbeat HTTP saja tidak memulihkan pendaftaran sinyal.",
     "complete_with_errors": "Pembaruan selesai, tetapi beberapa langkah gagal. Lihat detailnya di bawah.",
     "modal_done_with_errors_title": "Pembaruan selesai dengan kesalahan",
     "console_will_restart": "Proses konsol akan dimulai ulang sekarang…",
@@ -5113,5 +5134,18 @@
     "no_results": "Tidak ada hasil. Coba kata yang lebih sedikit atau berbeda.",
     "count": "{count} hasil",
     "keys": "Tombol panah untuk bergerak, Enter untuk membuka, Esc untuk menutup."
+  },
+  "passwords": {
+    "title": "Kata sandi tersimpan",
+    "intro": "Kata sandi yang disimpan di sini dienkripsi di basis data server dan hanya milik akun ini. RdClient mengisinya pada sesi berikutnya. Klien desktop RustDesk yang masuk membacanya dari buku alamat Saved passwords.",
+    "device_id": "ID perangkat",
+    "password": "Kata sandi",
+    "set": "Simpan kata sandi",
+    "clear": "Hapus",
+    "reveal": "Tampilkan",
+    "empty": "Tidak ada kata sandi tersimpan",
+    "saved": "Kata sandi disimpan ke akun",
+    "invalid_id": "Masukkan ID perangkat",
+    "load_failed": "Tidak dapat memuat kata sandi"
   }
 }

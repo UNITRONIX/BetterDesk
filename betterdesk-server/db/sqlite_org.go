@@ -770,3 +770,77 @@ func (s *SQLiteDB) DeleteOrgPeerCredential(orgID, peerID string) error {
 	_, err := s.db.Exec(`DELETE FROM org_peer_credentials WHERE org_id = ? AND peer_id = ?`, orgID, peerID)
 	return err
 }
+
+func (s *SQLiteDB) GetUserPeerCredential(userID int64, peerID string) (*UserPeerCredential, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var c UserPeerCredential
+	err := s.db.QueryRow(
+		`SELECT user_id, peer_id, ciphertext, nonce, key_id, COALESCE(updated_at,'')
+		 FROM user_peer_credentials WHERE user_id = ? AND peer_id = ?`,
+		userID, peerID,
+	).Scan(&c.UserID, &c.PeerID, &c.Ciphertext, &c.Nonce, &c.KeyID, &c.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	c.PasswordSet = c.Ciphertext != ""
+	return &c, nil
+}
+
+func (s *SQLiteDB) ListUserPeerCredentialFlags(userID int64) ([]*UserPeerCredential, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(
+		`SELECT user_id, peer_id, COALESCE(updated_at,'')
+		 FROM user_peer_credentials WHERE user_id = ? ORDER BY peer_id`,
+		userID,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []*UserPeerCredential
+	for rows.Next() {
+		var c UserPeerCredential
+		if err := rows.Scan(&c.UserID, &c.PeerID, &c.UpdatedAt); err != nil {
+			return nil, err
+		}
+		c.PasswordSet = true
+		out = append(out, &c)
+	}
+	return out, rows.Err()
+}
+
+func (s *SQLiteDB) SaveUserPeerCredential(c *UserPeerCredential) error {
+	if c == nil {
+		return errors.New("nil user peer credential")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(
+		`INSERT INTO user_peer_credentials (user_id, peer_id, ciphertext, nonce, key_id, updated_at)
+		 VALUES (?, ?, ?, ?, ?, datetime('now'))
+		 ON CONFLICT(user_id, peer_id) DO UPDATE SET
+		   ciphertext = excluded.ciphertext,
+		   nonce = excluded.nonce,
+		   key_id = excluded.key_id,
+		   updated_at = excluded.updated_at`,
+		c.UserID, c.PeerID, c.Ciphertext, c.Nonce, c.KeyID,
+	)
+	return err
+}
+
+func (s *SQLiteDB) DeleteUserPeerCredential(userID int64, peerID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(`DELETE FROM user_peer_credentials WHERE user_id = ? AND peer_id = ?`, userID, peerID)
+	return err
+}

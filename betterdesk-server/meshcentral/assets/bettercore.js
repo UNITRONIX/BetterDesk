@@ -281,6 +281,16 @@ function onTunnelData(data) {
 
     if (this.httprequest.protocol === 1 || this.httprequest.protocol === 6 ||
         this.httprequest.protocol === 8 || this.httprequest.protocol === 9) {
+        // Text frames are control (termsize, webrtc). Keystrokes arrive as binary.
+        // terminalReady() drops the pipe listener, so dataTypeSkip no longer filters these.
+        if (typeof data === 'string' && data.length > 3 && data.charAt(0) === '{') {
+            var ctrl = null;
+            try { ctrl = JSON.parse(data); } catch (ex) { ctrl = null; }
+            if (ctrl && ctrl.ctrlChannel === CTRL) {
+                onTunnelControlData(ctrl, this);
+                return;
+            }
+        }
         if (this.httprequest.process && this.httprequest.process.stdin) {
             this.httprequest.process.stdin.write(data);
         } else if (this.httprequest._term) {
@@ -309,6 +319,9 @@ function onTunnelControlData(data, ws) {
                 ws.httprequest.process.tcsetsize(obj.rows, obj.cols);
             } else if (ws.httprequest._term && ws.httprequest._term.tcsetsize) {
                 ws.httprequest._term.tcsetsize(obj.rows, obj.cols);
+            } else if (ws.httprequest._term && ws.httprequest._term.resizeTerminal) {
+                // vendored win-terminal exposes resizeTerminal(cols, rows), not tcsetsize
+                ws.httprequest._term.resizeTerminal(obj.cols, obj.rows);
             }
             break;
         case 'webrtc0':
@@ -399,19 +412,26 @@ function onTunnelControlData(data, ws) {
 
 function spawnWinTerminal(ws, protocol, cols, rows) {
     var wt = require('win-terminal');
-    if (protocol === 6 || protocol === 9) {
-        if (!wt.PowerShellCapable || !wt.PowerShellCapable()) {
-            ws.write(ctrlMsg('console', { msg: 'PowerShell is not supported on this Windows version', msgid: 2 }));
-            ws.end();
-            return false;
+    try {
+        if (protocol === 6 || protocol === 9) {
+            if (!wt.PowerShellCapable || !wt.PowerShellCapable()) {
+                ws.write(ctrlMsg('console', { msg: 'PowerShell is not supported on this Windows version', msgid: 2 }));
+                ws.end();
+                return false;
+            }
+            ws.httprequest._term = wt.StartPowerShell(cols, rows);
+        } else {
+            ws.httprequest._term = wt.Start(cols, rows);
         }
-        ws.httprequest._term = wt.StartPowerShell(cols, rows);
-    } else {
-        ws.httprequest._term = wt.Start(cols, rows);
+        ws.httprequest._term.pipe(ws, { dataTypeSkip: 1 });
+        ws.pipe(ws.httprequest._term, { dataTypeSkip: 1, end: false });
+        return true;
+    } catch (ex) {
+        // Legacy win-terminal allows one session. Surface that instead of an uncaught exception.
+        ws.write(ctrlMsg('console', { msg: ex.toString(), msgid: 2 }));
+        ws.end();
+        return false;
     }
-    ws.httprequest._term.pipe(ws, { dataTypeSkip: 1 });
-    ws.pipe(ws.httprequest._term, { dataTypeSkip: 1, end: false });
-    return true;
 }
 
 function terminalReady(ws) {

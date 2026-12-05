@@ -145,6 +145,7 @@ router.use('/', chatRoutes);                             // admin-facing: /chat,
 router.use('/', tokensRoutes);                          // admin-facing: /tokens, /api/panel/tokens/*
 router.use('/api/desktop', desktopRoutes);               // admin-facing: /api/desktop/layout, /api/desktop/wallpapers
 router.use('/', organizationsRoutes);                    // admin-facing: /organizations, /api/panel/org/*
+router.use('/', require('./account-passwords.routes'));  // /account/passwords, /api/account/peer-passwords
 router.use('/', policiesRoutes);                         // admin-facing: /policies, /api/panel/policies/*, /api/bd/device-policy, /api/bd/attestation
 router.use('/api/bd', policiesRoutes);                   // device-facing: /api/bd/device-policy, /api/bd/attestation
 router.use('/', fleetRoutes);                            // admin-facing: /fleet, /api/panel/fleet/*

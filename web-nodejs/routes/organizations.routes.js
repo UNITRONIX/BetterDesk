@@ -240,7 +240,30 @@ router.get('/api/panel/org/:id/device-groups', requireAuth, async (req, res) => 
             .filter(group => deviceGroupService.folderIdFromGroupGuid(group.guid) === null)
             .filter(group => String(group.team_id || '').trim() === orgId);
 
-        const deviceGroups = await deviceGroupService.enrichGroups(db, allGroups, devices);
+        const enriched = await deviceGroupService.enrichGroups(db, allGroups, devices);
+        const deviceById = new Map();
+        for (const device of devices || []) {
+            const id = String(device && device.id || '').trim();
+            if (id && id.length <= 128) deviceById.set(id, device);
+        }
+        const deviceGroups = [];
+        const peerAliases = {};
+        for (const group of enriched) {
+            const peerIds = [];
+            const seen = new Set();
+            const ids = await deviceGroupService.getGroupPeerIds(db, group, devices);
+            for (const raw of ids) {
+                const id = String(raw || '').trim();
+                if (!id || id.length > 128 || seen.has(id)) continue;
+                seen.add(id);
+                peerIds.push(id);
+                if (!Object.prototype.hasOwnProperty.call(peerAliases, id)) {
+                    const alias = deviceGroupService.addressBookAliasForDevice(deviceById.get(id));
+                    if (alias) peerAliases[id] = alias;
+                }
+            }
+            deviceGroups.push({ ...group, peer_ids: peerIds });
+        }
         const userGroups = (await db.getAllUserGroups())
             .filter(group => String(group.team_id || '').trim() === orgId)
             .map(group => ({
@@ -253,7 +276,8 @@ router.get('/api/panel/org/:id/device-groups', requireAuth, async (req, res) => 
         res.json({
             org_id: orgId,
             device_groups: deviceGroups,
-            user_groups: userGroups
+            user_groups: userGroups,
+            peer_aliases: peerAliases
         });
     } catch (err) {
         if (err.message && /^Invalid /.test(err.message)) {

@@ -753,6 +753,18 @@ router.post('/api/heartbeat', async (req, res) => {
         return res.json({ error: 'BANNED' });
     }
 
+    // Liveness for stock clients stays public; metrics / sysinfo prompts need proof.
+    const proofOK = !!(await authenticateRequest(req));
+    try {
+        await db.updatePeerOnlineStatus(deviceId);
+    } catch (err) {
+        console.warn('[API:HEARTBEAT] Failed to update online status:', err.message);
+    }
+
+    if (!proofOK) {
+        return res.json({ modified_at: new Date().toISOString() });
+    }
+
     // Parse metric data from heartbeat payload
     const cpuUsage = typeof body.cpu === 'number' ? Math.min(100, Math.max(0, body.cpu)) : 0;
     const memoryUsage = typeof body.memory === 'number' ? Math.min(100, Math.max(0, body.memory)) : 0;
@@ -760,7 +772,6 @@ router.post('/api/heartbeat', async (req, res) => {
 
     try {
         await db.insertPeerMetric(deviceId, cpuUsage, memoryUsage, diskUsage);
-        await db.updatePeerOnlineStatus(deviceId);
     } catch (err) {
         console.warn('[API:HEARTBEAT] Failed to store metrics:', err.message);
     }
@@ -810,6 +821,12 @@ router.post('/api/sysinfo', async (req, res) => {
     const deviceId = sanitizeStr(body.id || body.uuid || '', MAX_ID_LEN);
     if (!deviceId || !isValidDeviceId(deviceId)) {
         console.log('[API:SYSINFO] Invalid device ID:', deviceId);
+        return res.type('text/plain').send('ID_NOT_FOUND');
+    }
+
+    // Anonymous callers must not overwrite inventory for a known device ID.
+    const proofUser = await authenticateRequest(req);
+    if (!proofUser) {
         return res.type('text/plain').send('ID_NOT_FOUND');
     }
 
@@ -920,6 +937,11 @@ router.post('/api/sysinfo_ver', async (req, res) => {
     const deviceId = sanitizeStr(body.id || body.uuid || '', MAX_ID_LEN);
 
     if (!deviceId || !isValidDeviceId(deviceId)) {
+        return res.type('text/plain').send('');
+    }
+
+    // Without proof, never leak whether stored sysinfo exists / its hash.
+    if (!(await authenticateRequest(req))) {
         return res.type('text/plain').send('');
     }
 
@@ -1663,6 +1685,10 @@ router.get('/api/server-key/fingerprint', async (req, res) => {
 router.post('/api/audit/conn', async (req, res) => {
     try {
         const body = req.body || {};
+        const user = await authenticateRequest(req);
+        if (!user) {
+            return res.status(401).json({ error: 'Authorization required' });
+        }
 
         // Validate required fields (host_id may be string or number from RustDesk client)
         const hostId = body.host_id != null ? String(body.host_id) : '';
@@ -1684,7 +1710,7 @@ router.post('/api/audit/conn', async (req, res) => {
             action: sanitizeStr(body.action || 'connect', 32),
             conn_type: connType,
             session_id: sanitizeStr(body.session_id || '', 64),
-            ip: sanitizeStr(body.ip || getClientIp(req), 64)
+            ip: sanitizeStr(getClientIp(req), 64)
         });
 
         return res.json({});
@@ -1744,6 +1770,10 @@ router.get('/api/audit/conn', async (req, res) => {
 router.post('/api/audit/file', async (req, res) => {
     try {
         const body = req.body || {};
+        const user = await authenticateRequest(req);
+        if (!user) {
+            return res.status(401).json({ error: 'Authorization required' });
+        }
 
         if (!body.host_id || typeof body.host_id !== 'string') {
             return res.status(400).json({ error: 'host_id is required' });
@@ -1761,7 +1791,7 @@ router.post('/api/audit/file', async (req, res) => {
                 name: sanitizeStr(typeof f === 'object' && f !== null ? (f.name || '') : String(f || ''), MAX_PATH_LEN),
                 size: typeof f === 'object' && f !== null && typeof f.size === 'number' ? Math.max(0, f.size) : 0
             })) : [],
-            ip: sanitizeStr(body.ip || getClientIp(req), 64),
+            ip: sanitizeStr(getClientIp(req), 64),
             peer_name: sanitizeStr(body.peer_name || '', MAX_HOSTNAME_LEN)
         });
 
@@ -1808,6 +1838,10 @@ router.get('/api/audit/file', requireAuth, async (req, res) => {
 router.post('/api/audit/alarm', async (req, res) => {
     try {
         const body = req.body || {};
+        const user = await authenticateRequest(req);
+        if (!user) {
+            return res.status(401).json({ error: 'Authorization required' });
+        }
 
         const alarmType = typeof body.alarm_type === 'number' ? body.alarm_type : 0;
         if (!ALARM_TYPES.includes(alarmType)) {
@@ -1819,7 +1853,7 @@ router.post('/api/audit/alarm', async (req, res) => {
             alarm_name: sanitizeStr(body.alarm_name || '', MAX_STRING_LEN),
             host_id: sanitizeStr(body.host_id || '', MAX_ID_LEN),
             peer_id: sanitizeStr(body.peer_id || '', MAX_ID_LEN),
-            ip: sanitizeStr(body.ip || getClientIp(req), 64),
+            ip: sanitizeStr(getClientIp(req), 64),
             details: body.details || {}
         });
 

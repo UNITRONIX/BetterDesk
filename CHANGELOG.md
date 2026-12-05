@@ -5,7 +5,69 @@
 
 ---
 
-## [3.6.7] — 2026-12-02
+## [3.6.19] — 2026-12-04
+
+### Added
+- **Account device-password vault.** Saved passwords in the console are encrypted in the main SQLite or PostgreSQL database (`user_peer_credentials`) and belong to that account. RdClient fills the account password, then the organization preset. A signed-in desktop RustDesk client reads them from a private read-only address book named Saved passwords. The list in the console does not return the secret; showing one password is a separate request. Verify: save a password, open RdClient from another browser on the same account, and confirm the prompt is filled and the old browser copy is cleared.
+
+### Fixed
+- **Organization password vault did not reach stock desktop RustDesk (#562).** Clients on 1.4.7+ treat an empty `POST /api/ab/personal` 404 as a legacy server and then ignore `password` on that book. BetterDesk now returns a personal guid and serves organization contacts on a read-only shared profile, with the vault password only in that response and only for devices the caller can see. The personal book stays without secrets. `PUT /api/ab/peer/update` does not store a password. The Node console probe on port 21121 still returns 404; desktop clients use the Go API. Verify: set an organization contact password, sign RustDesk 1.5.x into a member account, open the organization address book (not the personal book), and connect without typing the password.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.18] — 2026-12-03
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.17] — 2026-12-03
+
+### Fixed
+- **Device detail used hardcoded Polish labels (#559).** System, Support Agent, services, processes and file actions now follow the active language. Verify: open a device with a non-Polish UI and confirm Refresh, Domain and process terminate are translated.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.16] — 2026-12-03
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.15] — 2026-12-03
+
+### Fixed
+- **Organization address book import skipped devices that only belong to the organization's device groups (#560).** Import now adds peers from device groups linked to the organization (`team_id`), including tag-based groups, as well as devices assigned directly. Verify: link a tag group to an organization, open Address Book → Import org devices, and confirm those peers appear before saving.
+- **Users page always showed "0 devices visible" (#558).** The Scope column read `resp.data.count` after `Utils.api` had already unwrapped `{ success, data }`, so the count was always 0 even when `GET /api/users/:id/effective-scope` returned the real number. Verify: Users → Scope shows the same count as that API for a user with devices.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.14] — 2026-12-03
+
+### Changed
+- **Outbound “ID not found” after a Go server restart (#547).** A panel or CLI update that restarts `betterdesk-server` clears the in-memory peer map. Stock clients often keep HTTP heartbeats while UDP registration on port 21116 stays stale, so PunchHole is refused as `initiator_not_registered` and the client shows “ID not found” until the outbound client service is restarted. The update dialog and `scripts/update-cli.js` now say to restart those clients. Shared-NAT initiator behavior is unchanged and still off by default. Verify: before the client restart, `journalctl -u betterdesk-server` shows `Rejected outbound ... reason=initiator_not_registered` (several live peers on one IP without a login token is `initiator_ambiguous_same_nat` instead). After the client service restart, the log shows `New peer registered` and outbound connect works. A fresh HTTP last-seen with `live_online` false is the same gap.
+
+---
+
+## [3.6.13] — 2026-12-03
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.12] — 2026-12-02
 
 ### Fixed
 - **WebSocket memory exhaustion (GHSA-37g9-w4hg-h9qr).** The console and the
@@ -19,13 +81,72 @@
 
 ---
 
-## [3.6.6] — 2026-12-02
+## [3.6.11] — 2026-12-02
 
 ### Fixed
 - **Mesh core size check (CodeQL allocation-size-overflow).** Loading BetterCore
   rejects a script whose framed size would overflow an `int`, instead of
   allocating a wrapped buffer. One-off i18n patch scripts refuse `__proto__`,
   `constructor`, and `prototype` property names (CodeQL prototype-pollution-utility).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.10] — 2026-12-01
+
+### Fixed
+- **Mesh terminal follow-up (#530).** Text control frames such as `termsize` are
+  no longer typed into the remote shell. Windows consoles resize through
+  `resizeTerminal`. A second Windows terminal session reports the legacy
+  single-session limit instead of failing silently. The panel loads
+  `@xterm/addon-fit@0.10.0`, and the mesh terminal, files, and port-forward
+  requests send `X-CSRF-Token`. Verify on a stock Windows MeshAgent service:
+  one terminal opens without JSON at the prompt, a second session shows the
+  limit message, and the fit add-on loads.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.9] — 2026-12-01
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.8] — 2026-12-01
+
+### Fixed
+- **LAN relay substitution rejected by RustDesk 1.5.x (#549).** Web Remote and
+  other force-relay sessions on the same LAN no longer put the server's LAN IP
+  into `RequestRelay` sent to the controlled peer. That peer keeps the
+  configured relay host (`RELAY_SERVERS`). The initiator may still dial the LAN
+  address. `LAN_RELAY=Y` restores the old substitution for pre-1.5 clients
+  without hairpin NAT. Ships via Go signal restart / panel update. Verify: Web
+  Remote to a client configured with the relay hostname connects, and the
+  signal log `relay_to_target` shows that hostname rather than `192.168.1.x`.
+- **OIDC and LDAP profile names (#548).** Auto-provisioned SSO users now get
+  `first_name`, `last_name`, and `email` from the identity provider. Later
+  sign-ins fill only fields that are still empty, so a name edited in the
+  panel is kept.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.7] — 2026-12-01
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.6] — 2026-11-30
 
 ### Changed
 - _(none yet)_
@@ -5939,3 +6060,15 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.5]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.4...v3.6.5
 [3.6.6]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.5...v3.6.6
 [3.6.7]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.6...v3.6.7
+[3.6.8]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.7...v3.6.8
+[3.6.9]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.8...v3.6.9
+[3.6.10]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.9...v3.6.10
+[3.6.11]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.10...v3.6.11
+[3.6.12]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.11...v3.6.12
+[3.6.13]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.12...v3.6.13
+[3.6.14]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.13...v3.6.14
+[3.6.15]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.14...v3.6.15
+[3.6.16]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.15...v3.6.16
+[3.6.17]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.16...v3.6.17
+[3.6.18]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.17...v3.6.18
+[3.6.19]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.18...v3.6.19

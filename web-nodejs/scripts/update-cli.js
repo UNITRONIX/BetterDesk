@@ -133,8 +133,10 @@ async function main() {
     if (result.needsServerRestart) {
         const serviceName = process.platform === 'win32' ? 'BetterDeskServer' : 'betterdesk-server';
         const restart = updateService.restartService(serviceName);
-        if (restart.success) console.log(`  - ${serviceName}: restarted`);
-        else {
+        if (restart.success) {
+            console.log(`  - ${serviceName}: restarted`);
+            console.log('  - Outbound clients may show "ID not found" until they register again on UDP 21116. Restart the client service on machines that start connections.');
+        } else {
             console.log(`  - ${serviceName}: restart failed (${restart.error})`);
             process.exitCode = 1;
         }

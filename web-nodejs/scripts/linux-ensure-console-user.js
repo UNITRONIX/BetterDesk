@@ -183,12 +183,12 @@ function runPrivilegedArgv(binary, args, opts = {}) {
     return execFileSync(binary, args, runOpts);
 }
 
-function readServiceFile() {
+function readServiceFile(serviceName = CONSOLE_SERVICE) {
     try {
         const fragment = runPrivilegedArgv(resolveSystemctlPath(), [
-            'show', CONSOLE_SERVICE, '--property=FragmentPath', '--value',
+            'show', serviceName, '--property=FragmentPath', '--value',
         ]).trim();
-        const servicePath = fragment || `/etc/systemd/system/${CONSOLE_SERVICE}.service`;
+        const servicePath = fragment || `/etc/systemd/system/${serviceName}.service`;
         if (!fs.existsSync(servicePath)) return { servicePath: null, content: '' };
         const content = isAllowedSystemdUnitPath(servicePath)
             ? readSystemdUnitPrivileged(servicePath, CONSOLE_PATH)
@@ -201,7 +201,7 @@ function readServiceFile() {
     }
 }
 
-function writeServiceFile(servicePath, content) {
+function writeServiceFile(servicePath, content, serviceName = CONSOLE_SERVICE) {
     if (isAllowedSystemdUnitPath(servicePath)) {
         writeSystemdUnitPrivileged(servicePath, content, CONSOLE_PATH);
         return;
@@ -209,7 +209,7 @@ function writeServiceFile(servicePath, content) {
     if (isRoot()) {
         fs.writeFileSync(servicePath, content, 'utf8');
     } else {
-        const tmp = `/tmp/${CONSOLE_SERVICE}.${Date.now()}.service`;
+        const tmp = `/tmp/${serviceName}.${Date.now()}.service`;
         fs.writeFileSync(tmp, content, 'utf8');
         runPrivilegedArgv('cp', [tmp, servicePath]);
         try { fs.unlinkSync(tmp); } catch (_) { /* ok */ }
@@ -710,6 +710,42 @@ function serviceUserLineIsValid(content) {
  * @param {string} [wantUser]
  * @returns {{ content: string, changed: boolean }}
  */
+/**
+ * Move a unit from implicit/root execution onto the console account.
+ * A custom User= other than root is left untouched.
+ * @param {string} content
+ * @param {string} [wantUser]
+ * @returns {{ content: string, changed: boolean, user?: string, skipped?: boolean, reason?: string }}
+ */
+function migrateServiceUserFromRoot(content, wantUser = SVC_USER) {
+    const unit = String(content || '');
+    if (!unit.trim()) {
+        return { content: unit, changed: false, skipped: true, reason: 'empty unit' };
+    }
+    const matches = unit.match(/^User=(.*)$/gm) || [];
+    if (matches.length > 1) {
+        return { content: unit, changed: false, skipped: true, reason: 'ambiguous User=' };
+    }
+    if (matches.length === 0) {
+        const updated = /^\[Service\]/m.test(unit)
+            ? unit.replace(/^\[Service\]/m, `[Service]\nUser=${wantUser}`)
+            : `User=${wantUser}\n${unit}`;
+        return { content: updated, changed: true, user: wantUser };
+    }
+    const user = matches[0].replace(/^User=/, '').trim();
+    if (user === wantUser) {
+        return { content: unit, changed: false, reason: 'already service account' };
+    }
+    if (user !== 'root') {
+        return { content: unit, changed: false, skipped: true, reason: `custom User=${user}` };
+    }
+    return {
+        content: unit.replace(/^User=root/m, `User=${wantUser}`),
+        changed: true,
+        user: wantUser,
+    };
+}
+
 function repairInvalidServiceUserLine(content, wantUser = SVC_USER) {
     const unit = String(content || '');
     if (!unit.trim()) {
@@ -762,7 +798,7 @@ function patchServiceUserLine() {
         return { changed: false, reason: 'service unit already current' };
     }
 
-    writeServiceFile(servicePath, updated);
+    writeServiceFile(servicePath, updated, CONSOLE_SERVICE);
     runPrivilegedArgv(resolveSystemctlPath(), ['daemon-reload']);
     const result = { changed: true, user: SVC_USER, servicePath };
     if (userRepair.changed) {
@@ -772,6 +808,20 @@ function patchServiceUserLine() {
         result.bindCapability = true;
     }
     return result;
+}
+
+function patchServerServiceUserLine() {
+    const { servicePath, content } = readServiceFile(SERVER_SERVICE);
+    if (!servicePath || !content) {
+        return { changed: false, reason: 'server unit not found' };
+    }
+    const migrated = migrateServiceUserFromRoot(content, SVC_USER);
+    if (!migrated.changed) {
+        return { changed: false, skipped: migrated.skipped === true, reason: migrated.reason || 'server unit already current' };
+    }
+    writeServiceFile(servicePath, migrated.content, SERVER_SERVICE);
+    runPrivilegedArgv(resolveSystemctlPath(), ['daemon-reload']);
+    return { changed: true, user: migrated.user, servicePath };
 }
 
 /**
@@ -858,6 +908,15 @@ function ensureLinuxConsoleServiceUser() {
             } else if (patch.reason) {
                 result.changes.push(patch.reason);
             }
+            const serverPatch = patchServerServiceUserLine();
+            if (serverPatch.changed) {
+                result.changed = true;
+                result.changes.push(`server service User=${serverPatch.user}`);
+            } else if (serverPatch.skipped) {
+                result.changes.push(`server service user left unchanged (${serverPatch.reason})`);
+            } else if (serverPatch.reason && serverPatch.reason !== 'server unit already current' && serverPatch.reason !== 'already service account') {
+                result.changes.push(serverPatch.reason);
+            }
         } else if (!result.permissionsOk && !result.fatal) {
             result.changes.push('skipped service User= patch until permissions are fixed');
         }
@@ -895,6 +954,8 @@ module.exports = {
     resolveSystemctlPath,
     resolveEnsureConsoleUserScriptPath,
     patchServiceUserLine,
+    patchServerServiceUserLine,
+    migrateServiceUserFromRoot,
     repairInvalidServiceUserLine,
     serviceUserLineIsValid,
     readEnvFileValue,

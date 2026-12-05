@@ -104,7 +104,8 @@
     "group_billing": "बिलिंग",
     "group_developer": "डेवलपर",
     "more": "अधिक",
-    "fewer": "कम"
+    "fewer": "कम",
+    "saved_passwords": "सहेजे गए पासवर्ड"
   },
   "auth": {
     "login": "Login",
@@ -908,7 +909,7 @@
     "oidc_redirect_url_invalid": "Redirect URL में http(s) होना चाहिए और अंत /api/auth/oidc/callback (या /api/oidc/callback) होना चाहिए।",
     "oidc_redirect_url_example": "उदाहरण: {url}",
     "connection_mode_allow_shared_nat_initiator": "shared-NAT आरंभकर्ता अनुमति दें (stock क्लाइंट, एक सार्वजनिक IP पर कई डिवाइस)",
-    "connection_mode_allow_shared_nat_initiator_hint": "वैकल्पिक। जब कई जीवित पीयर एक सार्वजनिक IP साझा करें और क्लाइंट के पास लॉगिन टोकन या udp_port न हो, तो shared-nat-initiator के रूप में अधिकृत करें। किसी अन्य डिवाइस की पहचान नहीं लेता। उस NAT के लिए managed enrollment आउटबाउंड गेट कमज़ोर करता है — केवल CGNAT/ऑफ़िस साइटों पर खाता लॉगिन के बिना सक्षम करें।",
+    "connection_mode_allow_shared_nat_initiator_hint": "वैकल्पिक और पूरे सर्वर पर लागू, एक कार्यालय या एक CGNAT पते तक सीमित नहीं। जब दो या अधिक जीवित पीयर एक सार्वजनिक IP साझा करें और क्लाइंट के पास लॉगिन टोकन या अद्वितीय udp_port न हो, तो PunchHole और RequestRelay को shared-nat-initiator के रूप में स्वीकार किया जाता है। यह पथ किसी अन्य डिवाइस की ID नहीं लेता, अनुमोदित डिवाइस जाँच छोड़ता है, और फिर भी लक्ष्य पासवर्ड या स्वीकृति संवाद माँगता है। जब आपके दो या अधिक पीयर ऑनलाइन हों, उसी सार्वजनिक IP पर अन्य होस्ट सत्र शुरू कर सकते हैं। अपनी IP पर अकेला पीयर वाला क्लाइंट बिना खाते के अब भी नहीं जुड़ सकता। आरंभकर्ताओं के लिए क्लाइंट लॉगिन अनिवार्य करने से यह शॉर्टकट बंद हो जाता है।",
     "connection_mode_logged_in_only_initiator": "आरंभकर्ताओं के लिए क्लाइंट लॉगिन आवश्यक करें",
     "connection_mode_logged_in_only_initiator_hint": "वैकल्पिक। मानक RustDesk क्लाइंट को PunchHole या relay कनेक्शन शुरू करने के लिए मान्य BetterDesk खाता सत्र चाहिए। Web Remote पैनल प्रमाणीकरण के माध्यम से उपलब्ध रहेगा; लक्ष्य डिवाइस का पासवर्ड या अनुमोदन अभी भी आवश्यक है।",
     "connection_mode_operator_only_outbound": "???? ????? ?? ?????? ?? ???????? ?????? ?? ?????? ???",
@@ -1656,7 +1657,7 @@
     "file_timeout": "रिमोट डिवाइस ने प्रतिक्रिया नहीं दी. फ़ाइल स्थानांतरण समर्थित नहीं हो सकता है या रिमोट मशीन पर अक्षम है।",
     "codec": "वीडियो कोडेक",
     "codec_auto": "ऑटो (अनुशंसित)",
-    "remember_peer_password": "इस डिवाइस पर डिवाइस पासवर्ड याद रखें",
+    "remember_peer_password": "इस डिवाइस का पासवर्ड मेरे खाते में सहेजें",
     "save_peer_password": "पासवर्ड सहेजें",
     "input_mode_touch": "टच",
     "input_mode_touchpad": "टचपैड",
@@ -2057,7 +2058,25 @@
     "metrics_now": "अभी",
     "metrics_avg": "औसत",
     "metrics_peak": "शिखर",
-    "metrics_samples": "नमूने"
+    "metrics_samples": "नमूने",
+    "vendor": "निर्माता",
+    "domain": "डोमेन",
+    "read_status": "पठन स्थिति",
+    "hardware_refresh_queued": "हार्डवेयर रिफ्रेश कतार में है",
+    "support_agent_mode": "Support Agent मोड",
+    "support_scope": "दायरा",
+    "support_scope_value": "बुनियादी आँकड़े और रिमोट डेस्कटॉप",
+    "support_limits": "सीमाएँ",
+    "support_limits_value": "प्रशासनिक सुविधाएँ उपलब्ध नहीं हैं",
+    "agent_pending": "पठन अनुरोध कतार में है",
+    "agent_pending_hint": "डेटा डिवाइस की अगली heartbeat के बाद दिखाई देगा।",
+    "service_change_queued": "सेवा परिवर्तन कतार में है",
+    "service_command_done": "सेवा आदेश पूरा हुआ",
+    "process_terminate": "समाप्त करें",
+    "process_terminate_confirm": "चयनित प्रक्रिया समाप्त करें?",
+    "process_terminate_queued": "प्रक्रिया समाप्ति कतार में है",
+    "download_queued": "डाउनलोड कतार में है",
+    "file_data_missing": "फ़ाइल डेटा मौजूद नहीं है"
   },
   "inventory": {
     "title": "Inventory",
@@ -3174,6 +3193,7 @@
     "link_team_id_hint": "समूह स्वचालित रूप से इस संगठन से जुड़ जाएगा (टीम ID = संगठन ID)।",
     "address_book": "पता पुस्तिका",
     "address_book_import_devices": "संगठन डिवाइस आयात करें",
+    "address_book_import_hint": "इस संगठन से जुड़े डिवाइस समूहों के डिवाइस भी आयात करता है, टैग-आधारित समूहों सहित।",
     "address_book_save": "पता पुस्तिका सहेजें",
     "address_book_intro": "इस संगठन के सदस्यों के साथ साझा संपर्क प्रबंधित करें। व्यक्तिगत पता पुस्तिका प्रविष्टियां निजी रहती हैं और टकराव होने पर प्राथमिकता रखती हैं।",
     "address_book_enabled": "यह पता पुस्तिका संगठन सदस्यों के साथ साझा करें",
@@ -4240,6 +4260,7 @@
     "no_restart_needed": "पुनरारंभ की आवश्यकता नहीं है",
     "complete": "अद्यतन लागू किया गया",
     "complete_summary": "अद्यतन सफलतापूर्वक लागू कर दिया गया है.",
+    "outbound_clients_reregister": "Go सिग्नल सर्वर पुनः शुरू हुआ और लाइव डिवाइस पंजीकरण साफ हो गए। बाहर जाने वाले कनेक्शन ID not found दिखा सकते हैं जब तक प्रत्येक आउटबाउंड क्लाइंट प्रक्रिया या सेवा UDP पोर्ट 21116 पर फिर से पंजीकरण न करे। कनेक्शन शुरू करने वाली मशीनों पर उस क्लाइंट सेवा को पुनः शुरू करें। केवल HTTP हार्टबीट सिग्नल पंजीकरण बहाल नहीं करते।",
     "complete_with_errors": "अद्यतन समाप्त हो गया, लेकिन कुछ चरण विफल रहे। नीचे विवरण देखें.",
     "modal_done_with_errors_title": "अद्यतन त्रुटियों के साथ समाप्त हुआ",
     "console_will_restart": "कंसोल प्रक्रिया अब पुनः प्रारंभ होगी...",
@@ -5113,5 +5134,18 @@
     "no_results": "कुछ नहीं मिला। कम या दूसरे शब्द आज़माएँ।",
     "count": "{count} परिणाम",
     "keys": "एरो कुंजियाँ चलने के लिए, Enter खोलने के लिए, Esc बंद करने के लिए।"
+  },
+  "passwords": {
+    "title": "सहेजे गए पासवर्ड",
+    "intro": "यहाँ सहेजे गए पासवर्ड सर्वर डेटाबेस में एन्क्रिप्ट होते हैं और केवल इस खाते के हैं। RdClient उन्हें अगले सत्र में भरता है। साइन-इन किया डेस्कटॉप RustDesk क्लाइंट उन्हें Saved passwords पता पुस्तिका से पढ़ता है।",
+    "device_id": "डिवाइस आईडी",
+    "password": "पासवर्ड",
+    "set": "पासवर्ड सहेजें",
+    "clear": "हटाएँ",
+    "reveal": "दिखाएँ",
+    "empty": "कोई सहेजा पासवर्ड नहीं",
+    "saved": "पासवर्ड खाते में सहेजा गया",
+    "invalid_id": "डिवाइस आईडी दर्ज करें",
+    "load_failed": "पासवर्ड लोड नहीं हो सके"
   }
 }

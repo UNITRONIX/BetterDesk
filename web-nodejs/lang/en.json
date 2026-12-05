@@ -98,7 +98,8 @@
     "group_billing": "Billing",
     "group_developer": "Developer",
     "more": "More",
-    "fewer": "Fewer"
+    "fewer": "Fewer",
+    "saved_passwords": "Saved passwords"
   },
   "mobile_nav": {
     "label": "Main navigation",
@@ -936,7 +937,7 @@
     "oidc_redirect_url_invalid": "Redirect URL must use http(s) and end with /api/auth/oidc/callback (or /api/oidc/callback).",
     "oidc_redirect_url_example": "Example: {url}",
     "connection_mode_allow_shared_nat_initiator": "Allow shared-NAT initiators (stock clients, multiple devices on one public IP)",
-    "connection_mode_allow_shared_nat_initiator_hint": "Opt-in. When several live peers share one public IP and the client has no login token or udp_port, authorize as shared-nat-initiator. Does not inherit another device identity. Weakens managed enrollment outbound gate for that NAT — enable only for CGNAT/office sites that cannot use account login.",
+    "connection_mode_allow_shared_nat_initiator_hint": "Opt-in and server-wide, not limited to one office or one CGNAT address. When two or more live peers share a public IP and the client has no login token or unique udp_port, PunchHole and RequestRelay are accepted as shared-nat-initiator. That path does not inherit another device ID, skips the approved-device check, and still requires the target password or accept dialog. Other people on that same public IP can start sessions while two or more of your peers are online. A client that is the only peer on its IP still cannot connect without an account. Require client login for initiators turns this shortcut off.",
     "connection_mode_logged_in_only_initiator": "Require client login for initiators",
     "connection_mode_logged_in_only_initiator_hint": "Opt-in. Stock RustDesk clients need a valid BetterDesk account session to start PunchHole or relay connections. Web Remote keeps its panel-authenticated path; the target password or approval is still required.",
     "connection_mode_operator_only_outbound": "Allow Admin/Operator outbound sessions only",
@@ -1678,7 +1679,7 @@
     "2fa_hint": "Enter the 6-digit code from your authenticator app",
     "2fa_invalid": "Enter a valid 6-digit code",
     "verify": "Verify",
-    "remember_peer_password": "Remember device password on this device",
+    "remember_peer_password": "Save this device password to my account",
     "save_peer_password": "Save password",
     "input_mode_touch": "Touch",
     "input_mode_touchpad": "Touchpad",
@@ -2110,7 +2111,25 @@
     "metrics_now": "now",
     "metrics_avg": "avg",
     "metrics_peak": "peak",
-    "metrics_samples": "samples"
+    "metrics_samples": "samples",
+    "vendor": "Vendor",
+    "domain": "Domain",
+    "read_status": "Read status",
+    "hardware_refresh_queued": "Hardware refresh queued",
+    "support_agent_mode": "Support Agent mode",
+    "support_scope": "Scope",
+    "support_scope_value": "Basic stats and remote desktop",
+    "support_limits": "Limitations",
+    "support_limits_value": "Administrative features are unavailable",
+    "agent_pending": "Read request queued",
+    "agent_pending_hint": "Data will appear after the device's next heartbeat.",
+    "service_change_queued": "Service change queued",
+    "service_command_done": "Service command completed",
+    "process_terminate": "Terminate",
+    "process_terminate_confirm": "Terminate the selected process?",
+    "process_terminate_queued": "Process terminate command queued",
+    "download_queued": "Download queued",
+    "file_data_missing": "File data missing"
   },
   "inventory": {
     "title": "Inventory",
@@ -3300,6 +3319,7 @@
     "link_team_id_hint": "The group will be linked to this organization automatically (team ID = organization ID).",
     "address_book": "Address Book",
     "address_book_import_devices": "Import org devices",
+    "address_book_import_hint": "Also imports devices from device groups linked to this organization, including tag-based groups.",
     "address_book_save": "Save address book",
     "address_book_intro": "Manage contacts shared with members of this organization. Personal address book entries still stay private and override shared entries on conflict.",
     "address_book_password_vault_hint": "Preset unattended passwords are stored encrypted in the BetterDesk database (AES-GCM), not in address-book JSON. Set the same permanent password on each workstation. Anyone who can see a contact may receive the preset for connect (RustDesk AB sync / Web Remote).",
@@ -4389,6 +4409,7 @@
     "no_restart_needed": "No restart required",
     "complete": "Update applied",
     "complete_summary": "The update has been applied successfully.",
+    "outbound_clients_reregister": "The Go signal server restarted and cleared live device registrations. Outgoing connections can show ID not found until each outbound client process or service registers again on UDP port 21116. Restart that client service on machines that start connections. HTTP heartbeats alone do not restore signal registration.",
     "complete_with_errors": "The update finished, but some steps failed. See details below.",
     "modal_done_with_errors_title": "Update finished with errors",
     "console_will_restart": "Console process will restart now…",
@@ -5107,5 +5128,18 @@
     "no_results": "Nothing found. Try fewer or other words.",
     "count": "{count} results",
     "keys": "Arrow keys to move, Enter to open, Esc to close."
+  },
+  "passwords": {
+    "title": "Saved passwords",
+    "intro": "Passwords saved here are encrypted in the server database and belong only to this account. RdClient fills them in on the next session. A signed-in desktop RustDesk client reads them from the Saved passwords address book.",
+    "device_id": "Device ID",
+    "password": "Password",
+    "set": "Save password",
+    "clear": "Remove",
+    "reveal": "Show",
+    "empty": "No saved passwords",
+    "saved": "Password saved to your account",
+    "invalid_id": "Enter a device ID",
+    "load_failed": "Could not load passwords"
   }
 }

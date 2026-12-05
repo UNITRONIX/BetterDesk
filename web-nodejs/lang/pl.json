@@ -98,7 +98,8 @@
     "group_billing": "Rozliczenia",
     "group_developer": "Programista",
     "more": "Więcej",
-    "fewer": "Mniej"
+    "fewer": "Mniej",
+    "saved_passwords": "Zapisane hasła"
   },
   "auth": {
     "login": "Zaloguj",
@@ -902,7 +903,7 @@
     "oidc_redirect_url_invalid": "Redirect URL musi używać http(s) i kończyć się na /api/auth/oidc/callback (lub /api/oidc/callback).",
     "oidc_redirect_url_example": "Przykład: {url}",
     "connection_mode_allow_shared_nat_initiator": "Zezwalaj na initiatorów shared-NAT (stock klienci, wiele urządzeń na jednym publicznym IP)",
-    "connection_mode_allow_shared_nat_initiator_hint": "Opcjonalne. Gdy kilka żywych peerów dzieli jeden publiczny IP, a klient nie ma tokenu logowania ani udp_port, autoryzuj jako shared-nat-initiator. Nie dziedziczy tożsamości innego urządzenia. Osłabia bramkę enrollment outbound dla tego NAT — włącz tylko dla CGNAT/biur bez logowania kontem.",
+    "connection_mode_allow_shared_nat_initiator_hint": "Opcjonalne i globalne dla całego serwera, nie tylko dla jednego biura lub jednego adresu CGNAT. Gdy co najmniej dwa żywe peery dzielą publiczny IP, a klient nie ma tokenu logowania ani unikalnego udp_port, PunchHole i RequestRelay są przyjmowane jako shared-nat-initiator. Ta ścieżka nie dziedziczy ID innego urządzenia, pomija sprawdzenie zatwierdzonego urządzenia i nadal wymaga hasła celu albo okna akceptacji. Inne hosty na tym samym publicznym IP mogą zaczynać sesje, gdy co najmniej dwa Twoje peery są online. Klient będący jedynym peerem na swoim IP nadal nie połączy się bez konta. Wymaganie logowania klienta dla inicjatorów wyłącza ten skrót.",
     "connection_mode_logged_in_only_initiator": "Wymagaj logowania klienta dla inicjatorów",
     "connection_mode_logged_in_only_initiator_hint": "Opcjonalne. Standardowe klienty RustDesk potrzebują ważnej sesji konta BetterDesk, aby rozpoczynać połączenia PunchHole lub relay. Web Remote pozostaje dostępny przez uwierzytelnienie panelu; hasło albo akceptacja urządzenia docelowego nadal są wymagane.",
     "connection_mode_operator_only_outbound": "Zezwalaj na sesje wychodzące tylko administratorom i operatorom",
@@ -1663,7 +1664,7 @@
     "2fa_hint": "Wprowadź 6-cyfrowy kod z aplikacji uwierzytelniającej",
     "2fa_invalid": "Wprowadź prawidłowy 6-cyfrowy kod",
     "verify": "Weryfikuj",
-    "remember_peer_password": "Zapamiętaj hasło urządzenia na tym komputerze",
+    "remember_peer_password": "Zapisz hasło tego urządzenia na moim koncie",
     "save_peer_password": "Zapisz hasło",
     "input_mode_touch": "Dotyk",
     "input_mode_touchpad": "Touchpad",
@@ -2064,7 +2065,25 @@
     "metrics_now": "teraz",
     "metrics_avg": "śr.",
     "metrics_peak": "szczyt",
-    "metrics_samples": "próbek"
+    "metrics_samples": "próbek",
+    "vendor": "Producent",
+    "domain": "Domena",
+    "read_status": "Status odczytu",
+    "hardware_refresh_queued": "Odświeżenie sprzętu zostało zlecone",
+    "support_agent_mode": "Tryb Support Agent",
+    "support_scope": "Zakres",
+    "support_scope_value": "Podstawowe statystyki i pulpit zdalny",
+    "support_limits": "Ograniczenia",
+    "support_limits_value": "Funkcje administracyjne są niedostępne",
+    "agent_pending": "Odczyt został zlecony",
+    "agent_pending_hint": "Dane pojawią się po kolejnym heartbeat urządzenia.",
+    "service_change_queued": "Zmiana usługi została zlecona",
+    "service_command_done": "Polecenie usługi wykonane",
+    "process_terminate": "Zakończ",
+    "process_terminate_confirm": "Zakończyć wybrany proces?",
+    "process_terminate_queued": "Polecenie zakończenia procesu zostało zlecone",
+    "download_queued": "Pobieranie zostało zlecone",
+    "file_data_missing": "Brak danych pliku"
   },
   "inventory": {
     "title": "Inwentaryzacja",
@@ -3254,6 +3273,7 @@
     "link_team_id_hint": "Grupa zostanie automatycznie powiązana z tą organizacją (team ID = ID organizacji).",
     "address_book": "Książka adresowa",
     "address_book_import_devices": "Importuj urządzenia organizacji",
+    "address_book_import_hint": "Importuje też urządzenia z grup urządzeń powiązanych z tą organizacją, w tym grup opartych na tagach.",
     "address_book_save": "Zapisz książkę adresową",
     "address_book_intro": "Zarządzaj kontaktami udostępnianymi członkom tej organizacji. Osobiste wpisy książki adresowej pozostają prywatne i mają pierwszeństwo przy konflikcie.",
     "address_book_enabled": "Udostępniaj tę książkę adresową członkom organizacji",
@@ -4326,6 +4346,7 @@
     "no_restart_needed": "Restart nie jest wymagany",
     "complete": "Aktualizacja zastosowana",
     "complete_summary": "Aktualizacja została zastosowana pomyślnie.",
+    "outbound_clients_reregister": "Serwer sygnałowy Go został uruchomiony ponownie i wyczyścił rejestracje urządzeń na żywo. Połączenia wychodzące mogą pokazywać ID not found, dopóki każdy proces lub usługa klienta wychodzącego nie zarejestruje się ponownie na UDP 21116. Uruchom ponownie usługę klienta na komputerach, które rozpoczynają połączenia. Same heartbeaty HTTP nie przywracają rejestracji sygnałowej.",
     "complete_with_errors": "Aktualizacja zakończona, ale niektóre kroki się nie powiodły. Szczegóły poniżej.",
     "modal_done_with_errors_title": "Aktualizacja zakończona z błędami",
     "console_will_restart": "Proces konsoli zostanie teraz zrestartowany…",
@@ -5107,5 +5128,18 @@
     "no_results": "Nic nie znaleziono. Spróbuj mniej lub innych słów.",
     "count": "Wyniki: {count}",
     "keys": "Strzałki — ruch, Enter — otwórz, Esc — zamknij."
+  },
+  "passwords": {
+    "title": "Zapisane hasła",
+    "intro": "Hasła zapisane tutaj są szyfrowane w bazie serwera i należą tylko do tego konta. RdClient wstawia je przy kolejnej sesji. Zalogowany klient desktopowy RustDesk czyta je z książki Saved passwords.",
+    "device_id": "Identyfikator urządzenia",
+    "password": "Hasło",
+    "set": "Zapisz hasło",
+    "clear": "Usuń",
+    "reveal": "Pokaż",
+    "empty": "Brak zapisanych haseł",
+    "saved": "Hasło zapisane na koncie",
+    "invalid_id": "Podaj identyfikator urządzenia",
+    "load_failed": "Nie udało się wczytać haseł"
   }
 }

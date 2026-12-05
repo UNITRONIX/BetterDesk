@@ -5,9 +5,11 @@
     'use strict';
 
     var XTERM_VERSION = '5.5.0';
+    // addon-fit is versioned separately from @xterm/xterm (5.5.0 is a 404).
+    var XTERM_FIT_VERSION = '0.10.0';
     var XTERM_CSS_URL = 'https://cdn.jsdelivr.net/npm/@xterm/xterm@' + XTERM_VERSION + '/css/xterm.min.css';
     var XTERM_JS_URL = 'https://cdn.jsdelivr.net/npm/@xterm/xterm@' + XTERM_VERSION + '/lib/xterm.min.js';
-    var XTERM_FIT_URL = 'https://cdn.jsdelivr.net/npm/@xterm/addon-fit@' + XTERM_VERSION + '/lib/addon-fit.min.js';
+    var XTERM_FIT_URL = 'https://cdn.jsdelivr.net/npm/@xterm/addon-fit@' + XTERM_FIT_VERSION + '/lib/addon-fit.min.js';
     var CTRL = '102938';
     var PROTOCOL = '1';
 
@@ -133,12 +135,15 @@
 
         try {
             var relayBase = window.location.origin + '/';
+            var csrf = (window.BetterDesk && window.BetterDesk.csrfToken) || '';
+            var headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+            if (csrf) headers['X-CSRF-Token'] = csrf;
             var resp = await fetch(
                 '/api/mesh/devices/' + encodeURIComponent(deviceId) + '/terminal?relay_base=' + encodeURIComponent(relayBase),
                 {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    headers: headers,
                 }
             );
             if (!resp.ok) {

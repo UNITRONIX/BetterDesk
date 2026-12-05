@@ -78,10 +78,13 @@
             try {
                 const path = udp ? 'udp' : 'tcp';
                 const relayBase = encodeURIComponent(window.location.origin + '/');
+                const csrf = (window.BetterDesk && window.BetterDesk.csrfToken) || '';
+                const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+                if (csrf) headers['X-CSRF-Token'] = csrf;
                 const resp = await fetch('/api/mesh/devices/' + encodeURIComponent(deviceId) + '/' + path + '?relay_base=' + relayBase, {
                     method: 'POST',
                     credentials: 'same-origin',
-                    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                    headers,
                     body: JSON.stringify({ host, port }),
                 });
                 if (!resp.ok) {

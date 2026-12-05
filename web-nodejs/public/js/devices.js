@@ -146,7 +146,21 @@
         scheduleLoad(loadUserGroups, 1);
         scheduleLoad(loadDeviceGroups, 2);
         scheduleLoad(loadTags, 3);
-        scheduleLoad(loadDevices, 4);
+        scheduleLoad(async () => {
+            await loadDevices();
+            let pendingDevice = new URLSearchParams(window.location.search).get('device');
+            if (!pendingDevice) {
+                try {
+                    pendingDevice = sessionStorage.getItem('betterdesk-open-device');
+                    if (pendingDevice) sessionStorage.removeItem('betterdesk-open-device');
+                } catch {
+                    pendingDevice = null;
+                }
+            }
+            if (pendingDevice && typeof DeviceDetail !== 'undefined') {
+                DeviceDetail.open(pendingDevice);
+            }
+        }, 4);
         
         // Event listeners
         initSearch();

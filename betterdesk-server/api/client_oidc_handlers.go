@@ -194,6 +194,7 @@ func (s *Server) ensureOIDCUser(result *auth.OIDCResult, cfg *auth.OIDCConfig) (
 		if user == nil {
 			return nil, "oidc_error"
 		}
+		s.fillDirectoryProfile(user.ID, result.GivenName, result.FamilyName, result.DisplayName, result.Email)
 		log.Printf("[OIDC] Auto-provisioned user %s with role %s", result.Username, role)
 		return user, ""
 	}
@@ -214,6 +215,7 @@ func (s *Server) ensureOIDCUser(result *auth.OIDCResult, cfg *auth.OIDCConfig) (
 	if changed {
 		_ = s.db.UpdateUser(user)
 	}
+	s.fillDirectoryProfile(user.ID, result.GivenName, result.FamilyName, result.DisplayName, result.Email)
 	return user, ""
 }
 

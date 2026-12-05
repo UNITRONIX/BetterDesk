@@ -1003,6 +1003,11 @@
                 }
                 if (isActive(session)) session.passwordInput.focus();
             };
+            var accountPromise = (session.deviceId && window.Utils)
+                ? window.Utils.api('/api/account/peer-passwords/' + encodeURIComponent(session.deviceId))
+                    .then(function (body) { return (body && body.password) ? String(body.password) : ''; })
+                    .catch(function () { return ''; })
+                : Promise.resolve('');
             var localPromise = (window.RdClientSecureStore && session.deviceId)
                 ? window.RdClientSecureStore.loadPeerPassword(session.deviceId).catch(function () { return ''; })
                 : Promise.resolve('');
@@ -1017,8 +1022,24 @@
                     });
                 }).catch(function () { return ''; })
                 : Promise.resolve('');
-            Promise.all([localPromise, orgPromise]).then(function (pair) {
-                applySaved(pair[0] || pair[1] || '');
+            Promise.all([accountPromise, orgPromise, localPromise]).then(function (triple) {
+                var account = triple[0] || '';
+                var org = triple[1] || '';
+                var local = triple[2] || '';
+                if (account && local && window.RdClientSecureStore) {
+                    window.RdClientSecureStore.clearPeerPassword(session.deviceId).catch(function () { /* ignore */ });
+                }
+                if (!account && local && session.deviceId && window.Utils) {
+                    window.Utils.api('/api/account/peer-passwords/' + encodeURIComponent(session.deviceId), {
+                        method: 'PUT',
+                        body: { password: local }
+                    }).then(function () {
+                        if (window.RdClientSecureStore) {
+                            return window.RdClientSecureStore.clearPeerPassword(session.deviceId);
+                        }
+                    }).catch(function () { /* keep the browser copy until the server accepts it */ });
+                }
+                applySaved(account || local || org || '');
             });
             if (isActive(session)) setToolbarChromeVisible(false);
         });
@@ -1080,12 +1101,25 @@
             session.passwordOverlay.style.display = 'none';
             session.tfaOverlay.style.display = 'none';
             session.passwordInput.blur();
-            if (window.RdClientSecureStore && session.rememberPeerCheckbox) {
+            if (session.rememberPeerCheckbox && session.deviceId && window.Utils) {
                 var pw = session.passwordInput.value;
+                var clearLocal = function () {
+                    if (window.RdClientSecureStore) {
+                        return window.RdClientSecureStore.clearPeerPassword(session.deviceId);
+                    }
+                };
                 if (session.rememberPeerCheckbox.checked && pw) {
-                    window.RdClientSecureStore.savePeerPassword(session.deviceId, pw).catch(function () { /* ignore */ });
+                    window.Utils.api('/api/account/peer-passwords/' + encodeURIComponent(session.deviceId), {
+                        method: 'PUT',
+                        body: { password: pw }
+                    }).then(clearLocal).catch(function () { /* server rejected; do not keep a new browser copy */ });
                 } else if (!session.rememberPeerCheckbox.checked) {
-                    window.RdClientSecureStore.clearPeerPassword(session.deviceId).catch(function () { /* ignore */ });
+                    window.Utils.api('/api/account/peer-passwords/' + encodeURIComponent(session.deviceId), {
+                        method: 'DELETE'
+                    }).catch(function () { /* already empty */ });
+                    if (window.RdClientSecureStore) {
+                        window.RdClientSecureStore.clearPeerPassword(session.deviceId).catch(function () { /* ignore */ });
+                    }
                 }
             }
         });

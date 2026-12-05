@@ -69,8 +69,13 @@ const (
 	ActionOrgPeerCredentialSet   Action = "org_peer_credential_set"
 	ActionOrgPeerCredentialClear Action = "org_peer_credential_clear"
 	ActionOrgPeerCredentialFetch Action = "org_peer_credential_fetch"
-	ActionGuestSessionOpened     Action = "guest_session_opened"
-	ActionGuestSessionClosed     Action = "guest_session_closed"
+	// Per-account device password vault. Details never include the secret.
+	ActionUserPeerCredentialSet    Action = "user_peer_credential_set"
+	ActionUserPeerCredentialClear  Action = "user_peer_credential_clear"
+	ActionUserPeerCredentialFetch  Action = "user_peer_credential_fetch"
+	ActionUserPeerCredentialExport Action = "user_peer_credential_export"
+	ActionGuestSessionOpened       Action = "guest_session_opened"
+	ActionGuestSessionClosed       Action = "guest_session_closed"
 )
 
 // Event represents a single audit log entry.
