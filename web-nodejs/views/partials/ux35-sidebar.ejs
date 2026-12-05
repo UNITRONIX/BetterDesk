@@ -53,7 +53,7 @@
         </div>
 
         <!-- Management -->
-        <% if (hasSectionAccess('devices') || hasSectionAccess('tickets') || hasSectionAccess('automation') || hasSectionAccess('network') || hasSectionAccess('activity') || hasSectionAccess('cdap') || hasSectionAccess('fleet') || hasSectionAccess('scaling') || hasSectionAccess('cross-platform') || hasSectionAccess('chat')) { %>
+        <% if (hasSectionAccess('devices') || hasSectionAccess('tickets') || hasSectionAccess('automation')) { %>
         <div class="ux35-sidebar-section" data-panel="management">
             <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="true"><span><%= _('nav.management') || 'Management' %></span><span class="material-icons ux35-section-chevron" aria-hidden="true">expand_less</span></button>
             <% if (hasPermission('device.view')) { %>
@@ -76,52 +76,11 @@
                 <span><%= _('nav.automation') %></span>
             </a>
             <% } %>
-            <% if (hasSectionAccess('network')) { %>
-            <a href="/network" class="ux35-sidebar-item <%= currentPage === 'network' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">lan</span>
-                <span><%= _('nav.network') %></span>
-            </a>
-            <% } %>
-            <% if (hasSectionAccess('activity')) { %>
-            <a href="/activity" class="ux35-sidebar-item <%= currentPage === 'activity' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">timeline</span>
-                <span><%= _('nav.activity') %></span>
-            </a>
-            <% } %>
-            <% if (hasSectionAccess('cdap')) { %>
-            <a href="/cdap" class="ux35-sidebar-item <%= currentPage === 'cdap' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">developer_board</span>
-                <span><%= _('nav.cdap') %></span>
-            </a>
-            <% } %>
-            <% if (hasSectionAccess('fleet')) { %>
-            <a href="/fleet" class="ux35-sidebar-item <%= currentPage === 'fleet' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">hub</span>
-                <span><%= _('nav.fleet') || 'Fleet' %></span>
-            </a>
-            <% } %>
-            <% if (hasSectionAccess('scaling')) { %>
-            <a href="/scaling" class="ux35-sidebar-item <%= currentPage === 'scaling' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">cell_tower</span>
-                <span><%= _('nav.scaling') || 'Scaling' %></span>
-            </a>
-            <% } %>
-            <% /* Cross-platform page kept; intentionally hidden from UX35 nav (see consoleNav navHidden). */ %>
-            <% if (false && hasSectionAccess('cross-platform')) { %>
-            <a href="/cross-platform" class="ux35-sidebar-item <%= currentPage === 'cross-platform' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">devices</span>
-                <span><%= _('nav.cross_platform') || 'Cross-Platform' %></span>
-            </a>
-            <% } %>
-            <a href="/chat" class="ux35-sidebar-item <%= currentPage === 'chat' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">chat</span>
-                <span><%= _('nav.chat') %></span>
-            </a>
         </div>
         <% } %>
 
         <!-- Tools -->
-        <% if (hasSectionAccess('reports') || hasSectionAccess('settings') || hasSectionAccess('remote') || hasSectionAccess('toolkit') || hasSectionAccess('cdap')) { %>
+        <% if (hasSectionAccess('reports') || hasSectionAccess('settings') || hasSectionAccess('remote') || hasSectionAccess('toolkit')) { %>
         <div class="ux35-sidebar-section" data-panel="tools">
             <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="true"><span><%= _('nav.tools') %></span><span class="material-icons ux35-section-chevron" aria-hidden="true">expand_less</span></button>
             <% if (hasSectionAccess('reports')) { %>
@@ -149,12 +108,6 @@
             <a href="/toolkit" class="ux35-sidebar-item <%= currentPage === 'toolkit' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">handyman</span>
                 <span><%= _('nav.toolkit') || 'Toolkit' %></span>
-            </a>
-            <% } %>
-            <% if (hasSectionAccess('cdap')) { %>
-            <a href="/cdap-studio" class="ux35-sidebar-item <%= currentPage === 'cdap-studio' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">account_tree</span>
-                <span><%= _('nav.sdk_studio') || 'SDK Studio' %></span>
             </a>
             <% } %>
         </div>
@@ -188,19 +141,11 @@
                 <span><%= _('devices.strategies_title') %></span>
             </a>
             <% } %>
-            <% if (hasSectionAccess('settings')) { %>
-            <% if (hasSectionAccess('server-attestation')) { %>
+            <% if (hasSectionAccess('settings') && hasSectionAccess('server-attestation')) { %>
             <a href="/attestation" class="ux35-sidebar-item <%= currentPage === 'attestation' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">fingerprint</span>
                 <span><%= _('nav.attestation') || 'Attestation' %></span>
             </a>
-            <% } %>
-            <% if (hasSectionAccess('dataguard')) { %>
-            <a href="/dataguard" class="ux35-sidebar-item <%= currentPage === 'dataguard' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">shield</span>
-                <span><%= _('nav.dataguard') %></span>
-            </a>
-            <% } %>
             <% } %>
             <% if (hasSectionAccess('users')) { %>
             <a href="/users" class="ux35-sidebar-item <%= currentPage === 'users' ? 'active' : '' %>">
@@ -225,20 +170,73 @@
                 <span class="material-icons" aria-hidden="true">translate</span>
                 <span><%= _('nav.languages') %></span>
             </a>
-            <% if (hasSectionAccess('resource-control')) { %>
+            <% } %>
+        </div>
+        <% } %>
+
+        <!-- Lab (secondary / experimental console pages) -->
+        <% if (hasSectionAccess('scaling') || hasSectionAccess('network') || hasSectionAccess('activity') || hasSectionAccess('cdap') || hasSectionAccess('fleet') || hasSectionAccess('chat') || hasSectionAccess('dataguard') || hasSectionAccess('resource-control') || hasSectionAccess('settings')) { %>
+        <div class="ux35-sidebar-section is-collapsed" data-panel="lab" data-default-collapsed="true">
+            <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="false">
+                <span class="ux35-sidebar-heading-label">
+                    <span class="material-icons ux35-sidebar-heading-icon" aria-hidden="true">science</span>
+                    <span><%= _('nav.lab') || 'Lab' %></span>
+                </span>
+                <span class="material-icons ux35-section-chevron" aria-hidden="true">expand_more</span>
+            </button>
+            <% if (hasSectionAccess('scaling')) { %>
+            <a href="/scaling" class="ux35-sidebar-item <%= currentPage === 'scaling' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">cell_tower</span>
+                <span><%= _('nav.scaling') || 'Scaling' %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('network')) { %>
+            <a href="/network" class="ux35-sidebar-item <%= currentPage === 'network' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">lan</span>
+                <span><%= _('nav.network') %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('activity')) { %>
+            <a href="/activity" class="ux35-sidebar-item <%= currentPage === 'activity' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">timeline</span>
+                <span><%= _('nav.activity') %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('cdap')) { %>
+            <a href="/cdap" class="ux35-sidebar-item <%= currentPage === 'cdap' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">developer_board</span>
+                <span><%= _('nav.cdap') %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('fleet')) { %>
+            <a href="/fleet" class="ux35-sidebar-item <%= currentPage === 'fleet' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">hub</span>
+                <span><%= _('nav.fleet') || 'Fleet' %></span>
+            </a>
+            <% } %>
+            <a href="/chat" class="ux35-sidebar-item <%= currentPage === 'chat' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">chat</span>
+                <span><%= _('nav.chat') %></span>
+            </a>
+            <% if (hasSectionAccess('cdap')) { %>
+            <a href="/cdap-studio" class="ux35-sidebar-item <%= currentPage === 'cdap-studio' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">account_tree</span>
+                <span><%= _('nav.sdk_studio') || 'SDK Studio' %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('settings') && hasSectionAccess('dataguard')) { %>
+            <a href="/dataguard" class="ux35-sidebar-item <%= currentPage === 'dataguard' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">shield</span>
+                <span><%= _('nav.dataguard') %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('languages') && hasSectionAccess('resource-control')) { %>
             <a href="/resource-control" class="ux35-sidebar-item <%= currentPage === 'resource-control' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">tune</span>
                 <span><%= _('nav.resource_control') %></span>
             </a>
             <% } %>
-            <% } %>
-        </div>
-        <% } %>
-
-        <!-- Server Management -->
-        <% if (hasSectionAccess('settings')) { %>
-        <div class="ux35-sidebar-section" data-panel="server-mgmt">
-            <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="true"><span><%= _('nav.server_management') || 'Server Management' %></span><span class="material-icons ux35-section-chevron" aria-hidden="true">expand_less</span></button>
+            <% if (hasSectionAccess('settings')) { %>
             <a href="/server-management?tab=overview" class="ux35-sidebar-item <%= currentPage === 'server-management' && ux35ServerTab === 'overview' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">monitoring</span>
                 <span><%= _('server_mgmt.tab_overview') || 'Overview' %></span>
@@ -256,6 +254,7 @@
                 <span><%= _('server_mgmt.tab_services') || 'Services' %></span>
                 <span class="badge-sidebar" style="background:linear-gradient(135deg,#ff7b72,#d29922);color:#fff;">BETA</span>
             </a>
+            <% } %>
         </div>
         <% } %>
 

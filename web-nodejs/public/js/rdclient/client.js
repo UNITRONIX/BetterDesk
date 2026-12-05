@@ -2996,8 +2996,8 @@ class RDClient {
     }
 
     /**
-     * Set scale mode
-     * @param {'fit'|'fill'|'1:1'|'stretch'} mode
+     * Set scale mode (`fit` | `fill` | `1:1` | `stretch` | `zoom-150` …)
+     * @param {string} mode
      */
     setScaleMode(mode) {
         this.renderer.setScaleMode(mode);

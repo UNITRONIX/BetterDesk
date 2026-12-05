@@ -176,6 +176,9 @@ class RDInput {
     _handleMouseMove(e) {
         if (!this.enabled) return;
 
+        // Zoom follow-cursor pan must update even when mouse sends are throttled.
+        this._updateFollowCursor(e);
+
         const now = performance.now();
         if (now - this._lastMouseSendTime < this._mouseThrottleMs) return;
         this._lastMouseSendTime = now;
@@ -203,6 +206,7 @@ class RDInput {
         e.preventDefault();
         this.canvas.focus();
 
+        this._updateFollowCursor(e);
         const pos = this._getRemotePosition(e);
         if (!pos) return;
 
@@ -473,6 +477,18 @@ class RDInput {
 
     _handlePointerLockChange() {
         this.pointerLocked = document.pointerLockElement === this.canvas;
+    }
+
+    _updateFollowCursor(e) {
+        if (!this.renderer || typeof this.renderer.setFollowCursor !== 'function') return;
+        if (this.renderer.scaleMode !== 'zoom') return;
+        const rect = this.canvas.getBoundingClientRect();
+        this.renderer.setFollowCursor(
+            e.clientX - rect.left,
+            e.clientY - rect.top,
+            rect.width,
+            rect.height
+        );
     }
 
     _getRemotePosition(e) {

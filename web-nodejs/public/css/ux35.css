@@ -464,6 +464,17 @@ body.app-page.ux35-page {
     cursor: pointer;
     text-align: left;
 }
+.ux35-sidebar-heading-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.ux35-sidebar-heading-icon {
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0.85;
+}
 .ux35-sidebar-heading-toggle .ux35-section-chevron {
     font-size: 16px;
     line-height: 1;

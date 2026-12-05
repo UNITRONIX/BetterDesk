@@ -162,13 +162,15 @@
         }
         setScaleMode(mode) {
             this.scaleMode = mode;
+            // CDAP paints with CSS object-fit; zoom-follow is RdClient-only.
+            const key = (String(mode || '').indexOf('zoom') === 0) ? '1:1' : mode;
             const map = {
                 'fit': 'contain',
                 'fill': 'cover',
                 '1:1': 'none',
                 'stretch': 'fill',
             };
-            this.canvas.style.objectFit = map[mode] || 'contain';
+            this.canvas.style.objectFit = map[key] || 'contain';
         }
         // Subset of RDRenderer used elsewhere — left as no-ops so the
         // shared toolbar code does not throw when wired against CDAP.

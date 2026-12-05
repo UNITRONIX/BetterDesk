@@ -23,8 +23,16 @@ class RDRenderer {
         /** @type {number} Remote display height */
         this.remoteHeight = 0;
 
-        /** @type {string} Scale mode: fit | fill | 1:1 | stretch */
+        /** @type {string} Scale mode: fit | fill | 1:1 | stretch | zoom */
         this.scaleMode = 'fit';
+        /** @type {number} Zoom percent when scaleMode is zoom (relative to 1:1) */
+        this.zoomPercent = 150;
+        /** @type {number} Follow-cursor pan X as 0..1 of overflow */
+        this._followFx = 0.5;
+        /** @type {number} Follow-cursor pan Y as 0..1 of overflow */
+        this._followFy = 0.5;
+        /** @type {HTMLCanvasElement|null} Last frame bitmap for pan redraws without a new peer frame */
+        this._frameCache = null;
 
         /** @type {Object} Current scale/offset applied */
         this.transform = { scale: 1, offsetX: 0, offsetY: 0 };
@@ -162,12 +170,59 @@ class RDRenderer {
     }
 
     /**
-     * Set scale mode
-     * @param {'fit'|'fill'|'1:1'|'stretch'} mode
+     * Set scale mode. Zoom modes may be passed as `zoom`, `zoom-150`, etc.
+     * @param {string} mode
      */
     setScaleMode(mode) {
-        this.scaleMode = mode;
+        const parsed = this._parseScaleMode(mode);
+        this.scaleMode = parsed.mode;
+        if (parsed.zoomPercent != null) this.zoomPercent = parsed.zoomPercent;
+        if (this.scaleMode !== 'zoom') {
+            this._followFx = 0.5;
+            this._followFy = 0.5;
+        }
         this._updateTransform();
+        this._repaintFromCache();
+    }
+
+    /**
+     * @param {string} mode
+     * @returns {{ mode: string, zoomPercent: number|null }}
+     * @private
+     */
+    _parseScaleMode(mode) {
+        const raw = String(mode || 'fit');
+        if (raw === 'zoom' || raw.indexOf('zoom-') === 0 || raw.indexOf('zoom:') === 0) {
+            const match = raw.match(/(\d{2,3})/);
+            const pct = match ? parseInt(match[1], 10) : this.zoomPercent || 150;
+            return {
+                mode: 'zoom',
+                zoomPercent: (pct >= 100 && pct <= 400) ? pct : 150
+            };
+        }
+        return { mode: raw, zoomPercent: null };
+    }
+
+    /**
+     * Pan a zoomed view so overflow tracks the local pointer (0..1 of canvas).
+     * @param {number} cssX
+     * @param {number} cssY
+     * @param {number} cssW
+     * @param {number} cssH
+     */
+    setFollowCursor(cssX, cssY, cssW, cssH) {
+        if (this.scaleMode !== 'zoom') return;
+        const w = cssW > 0 ? cssW : 1;
+        const h = cssH > 0 ? cssH : 1;
+        const fx = Math.max(0, Math.min(1, cssX / w));
+        const fy = Math.max(0, Math.min(1, cssY / h));
+        if (Math.abs(fx - this._followFx) < 0.001 && Math.abs(fy - this._followFy) < 0.001) {
+            return;
+        }
+        this._followFx = fx;
+        this._followFy = fy;
+        this._updateTransform();
+        this._repaintFromCache();
     }
 
     /**
@@ -206,6 +261,18 @@ class RDRenderer {
             offsetY = (ch - rh * scale) / 2;
             break;
         }
+        case 'zoom': {
+            // Magnify relative to 1:1; pan overflow with follow-cursor fractions
+            const dpr = window.devicePixelRatio || 1;
+            scale = dpr * ((this.zoomPercent || 150) / 100);
+            const scaledW = rw * scale;
+            const scaledH = rh * scale;
+            const maxPanX = Math.max(0, scaledW - cw);
+            const maxPanY = Math.max(0, scaledH - ch);
+            offsetX = -maxPanX * this._followFx;
+            offsetY = -maxPanY * this._followFy;
+            break;
+        }
         case 'stretch': {
             // Stretch to fill canvas (ignores aspect ratio)
             // Handled separately in render
@@ -221,6 +288,57 @@ class RDRenderer {
         }
 
         this.transform = { scale, offsetX, offsetY };
+    }
+
+    /**
+     * Redraw the last cached frame after a pan/scale change.
+     * @private
+     */
+    _repaintFromCache() {
+        if (this._mosaicMode) {
+            this._mosaicDirty = true;
+            return;
+        }
+        if (!this._frameCache || !this.remoteWidth || !this.remoteHeight) return;
+        const ctx = this.ctx;
+        const cw = this.canvas.width;
+        const ch = this.canvas.height;
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, cw, ch);
+        if (this.scaleMode === 'stretch') {
+            ctx.drawImage(this._frameCache, 0, 0, cw, ch);
+        } else {
+            const { scale, offsetX, offsetY } = this.transform;
+            ctx.drawImage(this._frameCache, offsetX, offsetY,
+                this.remoteWidth * scale, this.remoteHeight * scale);
+        }
+        if (this.showCursor && this.cursorImage) {
+            this._drawCursor(ctx);
+        }
+    }
+
+    /**
+     * @param {CanvasImageSource} source
+     * @param {number} width
+     * @param {number} height
+     * @private
+     */
+    _storeFrameCache(source, width, height) {
+        if (!width || !height) return;
+        if (!this._frameCache) {
+            this._frameCache = document.createElement('canvas');
+        }
+        if (this._frameCache.width !== width || this._frameCache.height !== height) {
+            this._frameCache.width = width;
+            this._frameCache.height = height;
+        }
+        try {
+            const cacheCtx = this._frameCache.getContext('2d');
+            if (!cacheCtx) return;
+            cacheCtx.drawImage(source, 0, 0, width, height);
+        } catch (_) {
+            /* source may already be closed */
+        }
     }
 
     /**
@@ -600,6 +718,8 @@ class RDRenderer {
         ctx.fillStyle = '#000000';
         ctx.fillRect(0, 0, cw, ch);
 
+        this._storeFrameCache(drawSource, this.remoteWidth, this.remoteHeight);
+
         if (this.scaleMode === 'stretch') {
             ctx.drawImage(drawSource, 0, 0, cw, ch);
         } else {
@@ -744,6 +864,7 @@ class RDRenderer {
             canvasWidth: this.canvas.width,
             canvasHeight: this.canvas.height,
             scaleMode: this.scaleMode,
+            zoomPercent: this.zoomPercent,
             scale: this.transform.scale
         };
     }
@@ -759,6 +880,7 @@ class RDRenderer {
         }
         this._mosaicMode = false;
         this._releaseMosaicTiles();
+        this._frameCache = null;
         if (this.cursorImage) {
             this.cursorImage.close();
             this.cursorImage = null;

@@ -60,6 +60,34 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
         assert.match(shellJs, /sidebar\.inert/);
     });
 
+    it('parks secondary console pages under a default-collapsed Lab section', () => {
+        assert.match(sidebar, /data-panel="lab"/);
+        assert.match(sidebar, /data-default-collapsed="true"/);
+        assert.match(sidebar, /nav\.lab/);
+        assert.match(sidebar, /ux35-sidebar-heading-icon/);
+        assert.match(sidebar, />science</);
+        assert.doesNotMatch(sidebar, /data-panel="server-mgmt"/);
+        assert.match(shellJs, /data-default-collapsed/);
+        assert.match(ux35Css, /\.ux35-sidebar-heading-icon/);
+        [
+            '/scaling',
+            '/network',
+            '/activity',
+            '/cdap',
+            '/fleet',
+            '/chat',
+            '/cdap-studio',
+            '/dataguard',
+            '/resource-control',
+            '/server-management?tab=overview',
+            '/server-management?tab=terminal',
+            '/server-management?tab=files',
+            '/server-management?tab=services',
+        ].forEach((href) => {
+            assert.match(sidebar, new RegExp(`href="${href.replace(/[.?]/g, '\\$&')}"`));
+        });
+    });
+
     it('only renders aria-current for the active bottom navigation item', () => {
         assert.doesNotMatch(bottomNav, /aria-current="<%= .*: 'false' %>"/);
         assert.match(bottomNav, /aria-current="page"/);

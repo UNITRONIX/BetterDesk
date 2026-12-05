@@ -1672,7 +1672,7 @@
                     </div>
                     <div class="form-group">
                         <label>${remoteText('devices.remote_platform', 'Operating system')}</label>
-                        <input class="form-input" name="platform" maxlength="80" placeholder="Windows / Linux" value="${escape(device?.platform || '')}">
+                        <input class="form-input" name="platform" maxlength="80" placeholder="${remoteText('devices.remote_platform_placeholder', 'Windows / Linux')}" value="${escape(device?.platform || '')}">
                     </div>
                 </div>
                 <div class="form-row">
@@ -1713,7 +1713,7 @@
                 </div>
                 <div class="form-group">
                     <label>${remoteText('devices.remote_fingerprint', 'Trusted certificate fingerprint')}</label>
-                    <input class="form-input" name="cert_fingerprint" maxlength="128" placeholder="SHA-256 fingerprint" value="${escape(device?.cert_fingerprint || '')}">
+                    <input class="form-input" name="cert_fingerprint" maxlength="128" placeholder="${remoteText('devices.remote_fingerprint_placeholder', 'SHA-256 fingerprint')}" value="${escape(device?.cert_fingerprint || '')}">
                     <small class="form-help">${remoteText('devices.remote_fingerprint_hint', 'Leave empty to require confirmation on first connection.')}</small>
                 </div>
                 <label class="toggle-row">
