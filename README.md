@@ -22,12 +22,14 @@
 > [`github.com/UNITRONIX/BetterDesk`](https://github.com/UNITRONIX/BetterDesk).
 > Prefer this repo, its releases, and GHCR images (`ghcr.io/unitronix/betterdesk`).
 > Other similarly named projects are not this product.
+>
+> **Official websites:** [betterdesk.eu](https://betterdesk.eu) · [betterdesk.pl](https://betterdesk.pl) · [betterdesk.com.pl](https://betterdesk.com.pl)
 
 BetterDesk is a **self-hosted RustDesk-compatible server in Go** (one binary instead of `hbbs` + `hbbr`) **plus a Node.js web console** for devices, users, updates, and browser remote.
 
 Your data stays on **your** server — the project does not run vendor analytics ([PRIVACY.md](PRIVACY.md)).
 
-[Wiki](https://github.com/UNITRONIX/BetterDesk/wiki) · [Privacy](PRIVACY.md) · [Sponsors](SPONSORS.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/MPp9hyyG97)
+[Website](https://betterdesk.eu) · [Wiki](https://github.com/UNITRONIX/BetterDesk/wiki) · [Privacy](PRIVACY.md) · [Sponsors](SPONSORS.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/MPp9hyyG97)
 
 ---
 
