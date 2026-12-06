@@ -10,6 +10,16 @@ The current runtime uses one selected database. On SQLite this is
 
 ## Upgrade an existing SQLite installation
 
+**Requires betterdesk-server ≥ 3.6.0.** Earlier builds used a dry-run that
+could pass while the real merge failed, and they do not define
+`-migrate-sqlite-auth-prefer-target-credentials`. Confirm before you start:
+
+```sh
+betterdesk-server -h | grep prefer-target
+```
+
+If that line is missing, upgrade the server binary first, then continue.
+
 Stop the BetterDesk server and console first. Do not run the migration while
 either process may write to either database.
 
