@@ -530,7 +530,7 @@
     "reset_identity_title": "Apparaatidentiteit resetten",
     "reset_identity_confirm": "Apparaat {id} resetten zodat het zich na een herinstallatie opnieuw kan registreren? Het serverrecord wordt permanent verwijderd.",
     "reset_identity_success": "Apparaatidentiteit gereset; opnieuw registreren is mogelijk",
-    "address_book_alias_unavailable": "Adresboeknamen zijn niet beschikbaar omdat de console de Go-adresboekservice niet veilig kan bereiken. Configureer PANEL_TRUST_SECRET en PANEL_TRUST_ALLOWED_HOSTS voor gesplitste implementaties.",
+    "address_book_alias_unavailable": "Adresboeknamen zijn niet beschikbaar omdat de console de Go-adresboekservice niet kon bereiken. Zorg dat PANEL_TRUST_SECRET in de console-.env staat en door de Go-server wordt geladen, en herstart Go. Stel PANEL_TRUST_ALLOWED_HOSTS alleen in als het panel niet via loopback met Go verbonden is.",
     "key_approve_failed": "De nieuwe sleutel kon niet worden goedgekeurd.",
     "key_reject_failed": "De nieuwe sleutel kon niet worden geweigerd.",
     "remote_add_title": "RDP/VNC-doel toevoegen",

@@ -536,7 +536,7 @@
     "reset_identity_title": "Resetează identitatea dispozitivului",
     "reset_identity_confirm": "Resetezi dispozitivul {id} pentru a se putea înregistra din nou după reinstalare? Înregistrarea de pe server va fi ștearsă definitiv.",
     "reset_identity_success": "Identitatea dispozitivului a fost resetată; se poate înregistra din nou",
-    "address_book_alias_unavailable": "Numele din agenda de adrese nu sunt disponibile deoarece consola nu poate accesa în siguranță serviciul Go pentru agenda de adrese. Configurați PANEL_TRUST_SECRET și PANEL_TRUST_ALLOWED_HOSTS pentru implementări separate.",
+    "address_book_alias_unavailable": "Numele din agenda de adrese nu sunt disponibile deoarece consola nu a putut accesa serviciul Go pentru agenda de adrese. Asigurați-vă că PANEL_TRUST_SECRET este setat în .env-ul consolei și încărcat de serverul Go, apoi reporniți Go. Setați PANEL_TRUST_ALLOWED_HOSTS doar când panoul nu este pe loopback față de Go.",
     "key_approve_failed": "Cheia nouă nu a putut fi aprobată.",
     "key_reject_failed": "Cheia nouă nu a putut fi respinsă.",
     "remote_add_title": "Adaugă țintă RDP/VNC",

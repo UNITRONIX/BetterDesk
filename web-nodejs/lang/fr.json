@@ -530,7 +530,7 @@
     "reset_identity_title": "Réinitialiser l'identité de l'appareil",
     "reset_identity_confirm": "Réinitialiser l'appareil {id} pour permettre une nouvelle inscription après une réinstallation ? L'enregistrement serveur sera supprimé définitivement.",
     "reset_identity_success": "Identité de l'appareil réinitialisée ; nouvelle inscription possible",
-    "address_book_alias_unavailable": "Les noms du carnet d'adresses sont indisponibles, car la console ne peut pas joindre le service de carnet d'adresses Go de manière sécurisée. Configurez PANEL_TRUST_SECRET et PANEL_TRUST_ALLOWED_HOSTS pour les déploiements séparés.",
+    "address_book_alias_unavailable": "Les noms du carnet d'adresses sont indisponibles, car la console n'a pas pu joindre le service de carnet d'adresses Go. Vérifiez que PANEL_TRUST_SECRET est défini dans le .env de la console et chargé par le serveur Go, puis redémarrez Go. Définissez PANEL_TRUST_ALLOWED_HOSTS uniquement si le panneau n'est pas en loopback par rapport à Go.",
     "key_approve_failed": "La nouvelle clé n’a pas pu être approuvée.",
     "key_reject_failed": "La nouvelle clé n’a pas pu être refusée.",
     "remote_add_title": "Ajouter une cible RDP/VNC",

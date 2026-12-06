@@ -536,7 +536,7 @@
     "reset_identity_title": "Đặt lại danh tính thiết bị",
     "reset_identity_confirm": "Đặt lại thiết bị {id} để thiết bị có thể đăng ký lại sau khi cài đặt lại? Bản ghi máy chủ sẽ bị xóa vĩnh viễn.",
     "reset_identity_success": "Đã đặt lại danh tính; thiết bị có thể đăng ký lại",
-    "address_book_alias_unavailable": "Tên trong sổ địa chỉ không khả dụng vì bảng điều khiển không thể kết nối an toàn tới dịch vụ sổ địa chỉ Go. Hãy cấu hình PANEL_TRUST_SECRET và PANEL_TRUST_ALLOWED_HOSTS cho triển khai tách rời.",
+    "address_book_alias_unavailable": "Tên trong sổ địa chỉ không khả dụng vì bảng điều khiển không thể kết nối tới dịch vụ sổ địa chỉ Go. Đảm bảo PANEL_TRUST_SECRET có trong .env của bảng điều khiển và được máy chủ Go tải, rồi khởi động lại Go. Chỉ đặt PANEL_TRUST_ALLOWED_HOSTS khi bảng điều khiển không ở loopback so với Go.",
     "key_approve_failed": "Không thể phê duyệt khóa mới.",
     "key_reject_failed": "Không thể từ chối khóa mới.",
     "remote_add_title": "Thêm đích RDP/VNC",

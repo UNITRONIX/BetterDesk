@@ -536,7 +536,7 @@
     "reset_identity_title": "Nollaa laitteen identiteetti",
     "reset_identity_confirm": "Nollataanko laite {id}, jotta se voi rekisteröityä uudelleen uudelleenasennuksen jälkeen? Palvelintietue poistetaan pysyvästi.",
     "reset_identity_success": "Laitteen identiteetti nollattiin; se voi rekisteröityä uudelleen",
-    "address_book_alias_unavailable": "Osoitekirjan nimet eivät ole käytettävissä, koska konsoli ei saa turvallista yhteyttä Gon osoitekirjapalveluun. Määritä erillisissä asennuksissa PANEL_TRUST_SECRET ja PANEL_TRUST_ALLOWED_HOSTS.",
+    "address_book_alias_unavailable": "Osoitekirjan nimet eivät ole käytettävissä, koska konsoli ei saanut yhteyttä Gon osoitekirjapalveluun. Varmista, että PANEL_TRUST_SECRET on konsolin .env-tiedostossa ja Go-palvelin lataa sen, ja käynnistä Go uudelleen. Aseta PANEL_TRUST_ALLOWED_HOSTS vain, jos paneeli ei ole loopbackissa suhteessa Gohon.",
     "key_approve_failed": "Uutta avainta ei voitu hyväksyä.",
     "key_reject_failed": "Uutta avainta ei voitu hylätä.",
     "remote_add_title": "Lisää RDP/VNC-kohde",

@@ -530,7 +530,7 @@
     "reset_identity_title": "Reset identity zařízení",
     "reset_identity_confirm": "Resetovat zařízení {id}, aby se po přeinstalaci mohlo znovu zaregistrovat? Záznam na serveru bude trvale odstraněn.",
     "reset_identity_success": "Identita zařízení byla resetována; zařízení se může znovu zaregistrovat",
-    "address_book_alias_unavailable": "Názvy z adresáře nejsou dostupné, protože konzole se nemůže bezpečně připojit ke službě adresáře Go. U samostatných nasazení nastavte PANEL_TRUST_SECRET a PANEL_TRUST_ALLOWED_HOSTS.",
+    "address_book_alias_unavailable": "Názvy z adresáře nejsou dostupné, protože konzole se nemohla připojit ke službě adresáře Go. Ověřte, že PANEL_TRUST_SECRET je v .env konzole a načítá ho server Go, poté Go restartujte. PANEL_TRUST_ALLOWED_HOSTS nastavte pouze tehdy, když panel není vůči Go na loopbacku.",
     "key_approve_failed": "Nový klíč se nepodařilo schválit.",
     "key_reject_failed": "Nový klíč se nepodařilo odmítnout.",
     "remote_add_title": "Přidat cíl RDP/VNC",

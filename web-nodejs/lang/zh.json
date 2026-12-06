@@ -530,7 +530,7 @@
     "reset_identity_title": "重置设备身份",
     "reset_identity_confirm": "要重置设备 {id}，使其在重新安装后可以再次注册吗？服务器记录将被永久删除且无法撤销。",
     "reset_identity_success": "设备身份已重置，可以再次注册",
-    "address_book_alias_unavailable": "地址簿名称不可用，因为控制台无法安全访问 Go 地址簿服务。对于拆分部署，请配置 PANEL_TRUST_SECRET 和 PANEL_TRUST_ALLOWED_HOSTS。",
+    "address_book_alias_unavailable": "地址簿名称不可用，因为控制台无法访问 Go 地址簿服务。请确认控制台 .env 中已设置 PANEL_TRUST_SECRET 且由 Go 服务器加载，然后重启 Go。仅当控制台相对 Go 不在 loopback 上时，才设置 PANEL_TRUST_ALLOWED_HOSTS。",
     "key_approve_failed": "无法批准新密钥。",
     "key_reject_failed": "无法拒绝新密钥。",
     "remote_add_title": "添加 RDP/VNC 目标",

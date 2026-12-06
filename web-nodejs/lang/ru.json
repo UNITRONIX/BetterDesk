@@ -545,7 +545,7 @@
     "group_commercialization_create_new": "Создайте новый пакет и назначьте его.",
     "group_commercialization_saved": "Пакет, назначенный группе",
     "group_one_only": "Устройство может принадлежать только к одной группе.",
-    "address_book_alias_unavailable": "Имена адресной книги недоступны, поскольку консоль не может безопасно связаться со службой адресной книги Go. Настройте параметры PANEL_TRUST_SECRET и PANEL_TRUST_ALLOWED_HOSTS для раздельного развертывания.",
+    "address_book_alias_unavailable": "Имена адресной книги недоступны, поскольку консоль не смогла связаться со службой адресной книги Go. Убедитесь, что PANEL_TRUST_SECRET задан в .env консоли и загружается сервером Go, затем перезапустите Go. PANEL_TRUST_ALLOWED_HOSTS задавайте только если панель не на loopback относительно Go.",
     "key_approve_failed": "Новый ключ не удалось утвердить.",
     "key_reject_failed": "Новый ключ не удалось отклонить.",
     "remote_add_title": "Добавить цель RDP/VNC",

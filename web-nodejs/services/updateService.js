@@ -1084,6 +1084,12 @@ const BILLING_ENV_KEYS = [
     'BILLING_TIMEZONE',
 ];
 
+/** Keys the Windows Go service must mirror from console .env for panel-trust (#567). */
+const PANEL_TRUST_ENV_KEYS = [
+    'PANEL_TRUST_SECRET',
+    'PANEL_TRUST_ALLOWED_HOSTS',
+];
+
 function parseEnvFileKeys(content, keys) {
     const out = {};
     if (!content || typeof content !== 'string') return out;
@@ -1100,7 +1106,14 @@ function parseEnvFileKeys(content, keys) {
     return out;
 }
 
-function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
+/**
+ * Merge selected KEY=VALUE pairs into an NSSM AppEnvironmentExtra blob.
+ * Preserves unrelated keys; only updates keys present in `vars`.
+ */
+function mergeEnvVarsIntoWindowsServiceExtra(existingExtra, vars) {
+    if (!vars || typeof vars !== 'object') {
+        return { text: existingExtra, changed: false };
+    }
     const lines = (existingExtra || '')
         .replace(/\r\n/g, '\n')
         .split('\n')
@@ -1113,9 +1126,8 @@ function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
         map.set(line.slice(0, eq), line.slice(eq + 1));
     }
     let changed = false;
-    for (const key of BILLING_ENV_KEYS) {
-        if (billingVars[key] === undefined) continue;
-        const nextVal = billingVars[key];
+    for (const [key, nextVal] of Object.entries(vars)) {
+        if (nextVal === undefined) continue;
         if (map.get(key) !== nextVal) {
             map.set(key, nextVal);
             changed = true;
@@ -1126,18 +1138,53 @@ function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
     return { text: merged, changed: true };
 }
 
-function syncBillingEnvToWindowsGoServer() {
+function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
+    return mergeEnvVarsIntoWindowsServiceExtra(existingExtra, billingVars);
+}
+
+function syncEnvKeysToWindowsGoServer(keys) {
     const envPath = path.join(ROOT_DIR, '.env');
     if (!fs.existsSync(envPath)) return { changed: false };
-    const billingVars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), BILLING_ENV_KEYS);
-    if (!Object.keys(billingVars).length) return { changed: false };
+    const vars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), keys);
+    if (!Object.keys(vars).length) return { changed: false };
 
     const serviceName = COMPONENTS.server.service;
     const serverEnvRaw = execSync(`nssm get "${serviceName}" AppEnvironmentExtra 2>nul`, {
         timeout: 5000,
         stdio: 'pipe'
     }).toString();
-    const patch = mergeBillingEnvIntoWindowsServiceExtra(serverEnvRaw, billingVars);
+    const patch = mergeEnvVarsIntoWindowsServiceExtra(serverEnvRaw, vars);
+    if (!patch.changed) return { changed: false };
+    execFileSync('nssm', ['set', serviceName, 'AppEnvironmentExtra', patch.text], {
+        timeout: 5000,
+        stdio: 'pipe'
+    });
+    return { changed: true };
+}
+
+function syncBillingEnvToWindowsGoServer() {
+    return syncEnvKeysToWindowsGoServer(BILLING_ENV_KEYS);
+}
+
+/**
+ * Mirror panel-trust keys from console .env into Go NSSM env (#567).
+ * Skip blank PANEL_TRUST_SECRET so an empty .env line cannot wipe a good NSSM value.
+ */
+function syncPanelTrustEnvToWindowsGoServer() {
+    const envPath = path.join(ROOT_DIR, '.env');
+    if (!fs.existsSync(envPath)) return { changed: false };
+    const trustVars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), PANEL_TRUST_ENV_KEYS);
+    if (trustVars.PANEL_TRUST_SECRET !== undefined && !String(trustVars.PANEL_TRUST_SECRET).trim()) {
+        delete trustVars.PANEL_TRUST_SECRET;
+    }
+    if (!Object.keys(trustVars).length) return { changed: false };
+
+    const serviceName = COMPONENTS.server.service;
+    const serverEnvRaw = execSync(`nssm get "${serviceName}" AppEnvironmentExtra 2>nul`, {
+        timeout: 5000,
+        stdio: 'pipe'
+    }).toString();
+    const patch = mergeEnvVarsIntoWindowsServiceExtra(serverEnvRaw, trustVars);
     if (!patch.changed) return { changed: false };
     execFileSync('nssm', ['set', serviceName, 'AppEnvironmentExtra', patch.text], {
         timeout: 5000,
@@ -1155,11 +1202,39 @@ function ensureMeshEnabledInServiceEnv(envText) {
 }
 
 /**
- * Ensure Go server systemd unit loads console .env (NTP / billing keys for timesync).
+ * True when the unit already loads the console .env (optional `-` prefix allowed).
+ * Any other EnvironmentFile= alone is not enough (#567).
+ */
+function unitLoadsConsoleEnvironmentFile(unitText, envFilePath) {
+    if (!unitText || !envFilePath) return false;
+    let want;
+    try {
+        want = path.resolve(String(envFilePath).trim());
+    } catch (_e) {
+        return false;
+    }
+    const re = /^EnvironmentFile=(-?)\s*(.+?)\s*$/gm;
+    let match;
+    while ((match = re.exec(unitText)) !== null) {
+        const candidateRaw = String(match[2] || '').trim();
+        if (!candidateRaw) continue;
+        try {
+            if (path.resolve(candidateRaw) === want) return true;
+        } catch (_e) { /* ignore bad paths */ }
+    }
+    return false;
+}
+
+/**
+ * Ensure Go server systemd unit loads console .env (panel-trust / NTP / billing).
+ * Adds EnvironmentFile for the console .env when missing or pointing elsewhere (#567).
  */
 function ensureGoServerEnvironmentFile(unitText, envFilePath) {
     if (!unitText || typeof unitText !== 'string') return { text: unitText, changed: false };
-    if (/^EnvironmentFile=/m.test(unitText)) return { text: unitText, changed: false };
+    if (!envFilePath) return { text: unitText, changed: false };
+    if (unitLoadsConsoleEnvironmentFile(unitText, envFilePath)) {
+        return { text: unitText, changed: false };
+    }
     const envLine = `EnvironmentFile=-${envFilePath}`;
     if (/^Environment=AUTH_DB_PATH=/m.test(unitText)) {
         return {
@@ -1252,6 +1327,15 @@ function sanitizeGoServerServiceConfig() {
                     result.changed = true;
                     result.needsRestart = true;
                     result.changes.push('synced billing/NTP env to BetterDesk Go Server NSSM environment');
+                }
+            } catch (_e) { /* server service may not exist */ }
+
+            try {
+                const trustPatch = syncPanelTrustEnvToWindowsGoServer();
+                if (trustPatch.changed) {
+                    result.changed = true;
+                    result.needsRestart = true;
+                    result.changes.push('synced PANEL_TRUST_* env to BetterDesk Go Server NSSM environment');
                 }
             } catch (_e) { /* server service may not exist */ }
 
@@ -3126,7 +3210,16 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
     if (criticalFailures.length === 0) {
         try {
             const merged = mergeConsoleEnvAfterUpdate();
-            if (merged) results.envMerged = merged.added || [];
+            if (merged) {
+                results.envMerged = merged.added || [];
+                results.envFilled = merged.filled || [];
+                const trustTouched = [...(merged.added || []), ...(merged.filled || [])]
+                    .includes('PANEL_TRUST_SECRET');
+                if (trustTouched) {
+                    // Go reads PANEL_TRUST_SECRET only at startup (#567).
+                    results.needsServerRestart = true;
+                }
+            }
         } catch (err) {
             console.warn(`[UPDATE] .env merge skipped: ${err.message}`);
         }
@@ -3137,6 +3230,9 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             results.linuxPrivilegeSyncFinal = syncLinuxPanelUpdatePrivileges();
         }
         results.servicePatch = patchServiceDefinitions();
+        if (results.servicePatch && results.servicePatch.needsRestart) {
+            results.needsServerRestart = true;
+        }
     }
 
     if (results.needsConsoleRestart && criticalFailures.length === 0) {
@@ -3796,7 +3892,12 @@ module.exports = {
     getUpdateBrokerMaintenanceStatus,
     sanitizeGoServerServiceConfig,
     syncBillingEnvToWindowsGoServer,
+    syncPanelTrustEnvToWindowsGoServer,
+    mergeEnvVarsIntoWindowsServiceExtra,
+    mergeBillingEnvIntoWindowsServiceExtra,
+    unitLoadsConsoleEnvironmentFile,
     BILLING_ENV_KEYS,
+    PANEL_TRUST_ENV_KEYS,
     restartService,
     stopService,
     daemonReload,

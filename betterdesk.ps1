@@ -2216,6 +2216,20 @@ function Setup-Services {
     # queued for operator approval. Existing installs are left untouched.
     if ($script:FRESH_INSTALL) { $serverEnvExtra += "ENROLLMENT_MODE=managed" }
     $serverEnvExtra += "MESH_ENABLED=Y"
+    # Panel trust bridge: Go must see the same secret as the Node console (#567).
+    $panelTrustEnvFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $panelTrustEnvFile) {
+        $trustSecretLine = Get-Content $panelTrustEnvFile | Where-Object { $_ -like 'PANEL_TRUST_SECRET=*' } | Select-Object -First 1
+        if ($trustSecretLine) {
+            $trustSecret = ($trustSecretLine -split '=', 2)[1].Trim()
+            if ($trustSecret) { $serverEnvExtra += "PANEL_TRUST_SECRET=$trustSecret" }
+        }
+        $trustHostsLine = Get-Content $panelTrustEnvFile | Where-Object { $_ -like 'PANEL_TRUST_ALLOWED_HOSTS=*' } | Select-Object -First 1
+        if ($trustHostsLine) {
+            $trustHosts = ($trustHostsLine -split '=', 2)[1].Trim()
+            if ($trustHosts) { $serverEnvExtra += "PANEL_TRUST_ALLOWED_HOSTS=$trustHosts" }
+        }
+    }
     & $nssm set $script:SERVER_SERVICE AppEnvironmentExtra $serverEnvExtra
     
     # Privilege separation: drop the Go server to its low-privilege virtual account.
@@ -2295,7 +2309,9 @@ function Get-GoBillingEnvLauncherLines {
         'NTP_SERVERS',
         'BILLING_MAX_CLOCK_SKEW_MS',
         'BILLING_REQUIRE_SYNCED_CLOCK',
-        'BILLING_TRUST_OS_NTP'
+        'BILLING_TRUST_OS_NTP',
+        'PANEL_TRUST_SECRET',
+        'PANEL_TRUST_ALLOWED_HOSTS'
     )
     if (-not $EnvFilePath -or -not (Test-Path $EnvFilePath)) {
         return $lines
@@ -2308,6 +2324,7 @@ function Get-GoBillingEnvLauncherLines {
         $key = $parts[0].Trim()
         if ($keys -notcontains $key) { continue }
         $value = $parts[1].Trim()
+        if (-not $value -and $key -eq 'PANEL_TRUST_SECRET') { continue }
         $lines += "set `"$key=$value`""
     }
     return $lines

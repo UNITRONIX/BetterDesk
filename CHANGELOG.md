@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+### Fixed
+- **Panel trust bridge on baremetal (#567):** updates now sync `PANEL_TRUST_SECRET`
+  (and optional `PANEL_TRUST_ALLOWED_HOSTS`) from the console `.env` into the Windows
+  Go NSSM environment, ensure the Linux Go unit’s `EnvironmentFile` points at that
+  `.env` (not any other file), and restart Go when the secret is newly filled. Fresh
+  Windows installs also inject the secret into `BetterDeskServer`. Co-located
+  localhost still needs no allowlist. Verify: after update, Go log shows
+  `[panel-trust] enabled for panel-originated requests` and Devices address-book
+  names load without the bridge warning.
+
 ### Changed
 - _(none yet)_
 

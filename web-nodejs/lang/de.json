@@ -530,7 +530,7 @@
     "reset_identity_title": "Geräteidentität zurücksetzen",
     "reset_identity_confirm": "Gerät {id} zurücksetzen, damit es sich nach einer Neuinstallation erneut registrieren kann? Der Serverdatensatz wird dauerhaft gelöscht und kann nicht wiederhergestellt werden.",
     "reset_identity_success": "Geräteidentität zurückgesetzt; erneute Registrierung möglich",
-    "address_book_alias_unavailable": "Adressbuchnamen sind nicht verfügbar, weil die Konsole den Go-Adressbuchdienst nicht sicher erreichen kann. Konfigurieren Sie für getrennte Bereitstellungen PANEL_TRUST_SECRET und PANEL_TRUST_ALLOWED_HOSTS.",
+    "address_book_alias_unavailable": "Adressbuchnamen sind nicht verfügbar, weil die Konsole den Go-Adressbuchdienst nicht erreichen konnte. Stellen Sie sicher, dass PANEL_TRUST_SECRET in der Konsolen-.env gesetzt und vom Go-Server geladen wird, und starten Sie Go neu. PANEL_TRUST_ALLOWED_HOSTS nur setzen, wenn das Panel nicht über Loopback mit Go verbunden ist.",
     "key_approve_failed": "Der neue Schlüssel konnte nicht bestätigt werden.",
     "key_reject_failed": "Der neue Schlüssel konnte nicht abgelehnt werden.",
     "remote_add_title": "RDP/VNC-Ziel hinzufügen",

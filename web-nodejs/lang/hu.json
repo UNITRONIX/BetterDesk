@@ -536,7 +536,7 @@
     "reset_identity_title": "Eszközazonosító visszaállítása",
     "reset_identity_confirm": "Visszaállítja a(z) {id} eszközt, hogy újratelepítés után ismét regisztrálhasson? A szerverrekord végleg törlődik.",
     "reset_identity_success": "Az eszközazonosító visszaállítva; az eszköz újra regisztrálható",
-    "address_book_alias_unavailable": "A címjegyzék nevei nem érhetők el, mert a konzol nem tud biztonságosan kapcsolódni a Go címjegyzék-szolgáltatásához. Megosztott telepítésnél állítsa be a PANEL_TRUST_SECRET és PANEL_TRUST_ALLOWED_HOSTS értéket.",
+    "address_book_alias_unavailable": "A címjegyzék nevei nem érhetők el, mert a konzol nem tudott kapcsolódni a Go címjegyzék-szolgáltatásához. Győződjön meg arról, hogy a PANEL_TRUST_SECRET a konzol .env fájljában van, és a Go szerver betölti, majd indítsa újra a Go-t. A PANEL_TRUST_ALLOWED_HOSTS értéket csak akkor állítsa be, ha a panel nem loopbacken keresztül éri el a Go-t.",
     "key_approve_failed": "Az új kulcsot nem sikerült jóváhagyni.",
     "key_reject_failed": "Az új kulcsot nem sikerült elutasítani.",
     "remote_add_title": "RDP/VNC-cél hozzáadása",

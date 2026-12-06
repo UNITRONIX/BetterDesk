@@ -62,4 +62,12 @@ describe('fillEmptyGeneratedSecrets', () => {
         expect(keep.filled).toEqual([]);
         expect(keep.content).toContain('PANEL_TRUST_SECRET=keep-me');
     });
+
+    it('reports filled so updates can restart Go after trust secret creation (#567)', () => {
+        const filled = fillEmptyGeneratedSecrets('PORT=5000\nPANEL_TRUST_SECRET=\n');
+        expect(filled.filled.includes('PANEL_TRUST_SECRET')).toBe(true);
+        // applyUpdate maps this filled list onto needsServerRestart.
+        const trustTouched = [...[], ...filled.filled].includes('PANEL_TRUST_SECRET');
+        expect(trustTouched).toBe(true);
+    });
 });

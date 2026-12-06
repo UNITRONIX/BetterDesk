@@ -530,7 +530,7 @@
     "reset_identity_title": "Resetowanie tożsamości urządzenia",
     "reset_identity_confirm": "Zresetować urządzenie {id}, aby mogło zarejestrować się po ponownej instalacji? Spowoduje to trwałe usunięcie rekordu serwera i nie można tego cofnąć.",
     "reset_identity_success": "Tożsamość urządzenia zresetowana; urządzenie może zarejestrować się ponownie",
-    "address_book_alias_unavailable": "Nazwy z książki adresowej są niedostępne, ponieważ konsola nie może bezpiecznie połączyć się z usługą książki adresowej Go. W konfiguracji rozdzielonego wdrożenia ustaw PANEL_TRUST_SECRET i PANEL_TRUST_ALLOWED_HOSTS.",
+    "address_book_alias_unavailable": "Nazwy z książki adresowej są niedostępne, ponieważ konsola nie mogła połączyć się z usługą książki adresowej Go. Upewnij się, że PANEL_TRUST_SECRET jest w .env konsoli i jest ładowany przez serwer Go, a następnie zrestartuj Go. PANEL_TRUST_ALLOWED_HOSTS ustawiaj tylko, gdy panel nie łączy się z Go przez loopback.",
     "key_approve_failed": "Nie udało się zatwierdzić nowego klucza.",
     "key_reject_failed": "Nie udało się odrzucić nowego klucza.",
     "remote_add_title": "Dodaj cel RDP/VNC",

@@ -530,7 +530,7 @@
     "reset_identity_title": "Repor identidade do dispositivo",
     "reset_identity_confirm": "Repor o dispositivo {id} para que possa registar-se novamente após uma reinstalação? O registo do servidor será eliminado permanentemente.",
     "reset_identity_success": "Identidade reposta; o dispositivo pode registar-se novamente",
-    "address_book_alias_unavailable": "Os nomes do livro de endereços não estão disponíveis porque a consola não consegue alcançar com segurança o serviço de livro de endereços Go. Configure PANEL_TRUST_SECRET e PANEL_TRUST_ALLOWED_HOSTS em implementações separadas.",
+    "address_book_alias_unavailable": "Os nomes do livro de endereços não estão disponíveis porque a consola não conseguiu alcançar o serviço de livro de endereços Go. Garanta que PANEL_TRUST_SECRET está no .env da consola e é carregado pelo servidor Go; depois reinicie o Go. Defina PANEL_TRUST_ALLOWED_HOSTS apenas quando o painel não estiver em loopback relativamente ao Go.",
     "key_approve_failed": "Não foi possível aprovar a nova chave.",
     "key_reject_failed": "Não foi possível rejeitar a nova chave.",
     "remote_add_title": "Adicionar destino RDP/VNC",

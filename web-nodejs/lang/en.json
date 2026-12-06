@@ -538,7 +538,7 @@
     "group_commercialization_create_new": "Create new package and assign",
     "group_commercialization_saved": "Package assigned to group",
     "group_one_only": "A device can belong to only one group",
-    "address_book_alias_unavailable": "Address-book names are unavailable because the console cannot securely reach the Go address-book service. Configure PANEL_TRUST_SECRET and PANEL_TRUST_ALLOWED_HOSTS for split deployments.",
+    "address_book_alias_unavailable": "Address-book names are unavailable because the console could not reach the Go address-book service. Ensure PANEL_TRUST_SECRET is set in the console .env and loaded by the Go server, then restart Go. Set PANEL_TRUST_ALLOWED_HOSTS only when the panel is not on loopback relative to Go.",
     "key_approve_failed": "The new key could not be approved.",
     "key_reject_failed": "The new key could not be rejected.",
     "remote_add_title": "Add RDP/VNC target",

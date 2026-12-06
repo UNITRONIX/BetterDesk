@@ -530,7 +530,7 @@
     "reset_identity_title": "重設裝置身分",
     "reset_identity_confirm": "要重設裝置 {id}，讓它在重新安裝後可以再次註冊嗎？伺服器記錄將永久刪除且無法復原。",
     "reset_identity_success": "裝置身分已重設，可以再次註冊",
-    "address_book_alias_unavailable": "通訊錄名稱無法使用，因為主控台無法安全連線至 Go 通訊錄服務。對於分離部署，請設定 PANEL_TRUST_SECRET 和 PANEL_TRUST_ALLOWED_HOSTS。",
+    "address_book_alias_unavailable": "通訊錄名稱無法使用，因為主控台無法連線至 Go 通訊錄服務。請確認主控台 .env 已設定 PANEL_TRUST_SECRET 且由 Go 伺服器載入，然後重新啟動 Go。僅當主控台相對於 Go 不在 loopback 時，才設定 PANEL_TRUST_ALLOWED_HOSTS。",
     "key_approve_failed": "無法核准新金鑰。",
     "key_reject_failed": "無法拒絕新金鑰。",
     "remote_add_title": "新增 RDP/VNC 目標",

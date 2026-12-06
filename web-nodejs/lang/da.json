@@ -536,7 +536,7 @@
     "reset_identity_title": "Nulstil enhedsidentitet",
     "reset_identity_confirm": "Nulstil enhed {id}, så den kan registreres igen efter en geninstallation? Serverposten slettes permanent.",
     "reset_identity_success": "Enhedsidentiteten er nulstillet; enheden kan registreres igen",
-    "address_book_alias_unavailable": "Navne fra adressebogen er ikke tilgængelige, fordi konsollen ikke kan nå Go-adressebogstjenesten sikkert. Konfigurer PANEL_TRUST_SECRET og PANEL_TRUST_ALLOWED_HOSTS ved opdelt installation.",
+    "address_book_alias_unavailable": "Navne fra adressebogen er ikke tilgængelige, fordi konsollen ikke kunne nå Go-adressebogstjenesten. Sørg for at PANEL_TRUST_SECRET er sat i konsollens .env og indlæses af Go-serveren, og genstart derefter Go. Sæt kun PANEL_TRUST_ALLOWED_HOSTS, når panelet ikke er på loopback i forhold til Go.",
     "key_approve_failed": "Den nye nøgle kunne ikke godkendes.",
     "key_reject_failed": "Den nye nøgle kunne ikke afvises.",
     "remote_add_title": "Tilføj RDP/VNC-mål",

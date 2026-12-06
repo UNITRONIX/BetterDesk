@@ -537,7 +537,7 @@
     "reset_identity_title": "إعادة تعيين هوية الجهاز",
     "reset_identity_confirm": "هل تريد إعادة تعيين الجهاز {id} ليتمكن من التسجيل بعد إعادة التثبيت؟ سيُحذف سجل الخادم نهائيًا ولا يمكن التراجع.",
     "reset_identity_success": "تمت إعادة تعيين هوية الجهاز ويمكنه التسجيل مجددًا",
-    "address_book_alias_unavailable": "أسماء دفتر العناوين غير متاحة لأن وحدة التحكم لا تستطيع الوصول بأمان إلى خدمة دفتر عناوين Go. اضبط PANEL_TRUST_SECRET وPANEL_TRUST_ALLOWED_HOSTS في عمليات النشر المنفصلة.",
+    "address_book_alias_unavailable": "أسماء دفتر العناوين غير متاحة لأن وحدة التحكم لم تتمكن من الوصول إلى خدمة دفتر عناوين Go. تأكد من تعيين PANEL_TRUST_SECRET في ملف .env لوحدة التحكم وتحميله بواسطة خادم Go، ثم أعد تشغيل Go. عيّن PANEL_TRUST_ALLOWED_HOSTS فقط عندما لا تكون اللوحة على loopback بالنسبة إلى Go.",
     "key_approve_failed": "تعذّرت الموافقة على المفتاح الجديد.",
     "key_reject_failed": "تعذّر رفض المفتاح الجديد.",
     "remote_add_title": "إضافة هدف RDP/VNC",

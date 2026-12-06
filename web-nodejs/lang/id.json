@@ -536,7 +536,7 @@
     "reset_identity_title": "Atur ulang identitas perangkat",
     "reset_identity_confirm": "Atur ulang perangkat {id} agar dapat mendaftar lagi setelah instalasi ulang? Catatan server akan dihapus permanen.",
     "reset_identity_success": "Identitas perangkat diatur ulang; perangkat dapat mendaftar lagi",
-    "address_book_alias_unavailable": "Nama buku alamat tidak tersedia karena konsol tidak dapat menjangkau layanan buku alamat Go dengan aman. Konfigurasikan PANEL_TRUST_SECRET dan PANEL_TRUST_ALLOWED_HOSTS untuk deployment terpisah.",
+    "address_book_alias_unavailable": "Nama buku alamat tidak tersedia karena konsol tidak dapat menjangkau layanan buku alamat Go. Pastikan PANEL_TRUST_SECRET ada di .env konsol dan dimuat oleh server Go, lalu mulai ulang Go. Atur PANEL_TRUST_ALLOWED_HOSTS hanya jika panel tidak berada di loopback relatif terhadap Go.",
     "key_approve_failed": "Kunci baru tidak dapat disetujui.",
     "key_reject_failed": "Kunci baru tidak dapat ditolak.",
     "remote_add_title": "Tambahkan target RDP/VNC",

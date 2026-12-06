@@ -530,7 +530,7 @@
     "reset_identity_title": "デバイス ID をリセット",
     "reset_identity_confirm": "再インストール後に再登録できるよう、デバイス {id} をリセットしますか？サーバーの記録は完全に削除され、元に戻せません。",
     "reset_identity_success": "デバイス ID をリセットしました。再登録できます",
-    "address_book_alias_unavailable": "アドレス帳名を利用できません。コンソールが Go アドレス帳サービスに安全に接続できないためです。分離構成では PANEL_TRUST_SECRET と PANEL_TRUST_ALLOWED_HOSTS を設定してください。",
+    "address_book_alias_unavailable": "アドレス帳名を利用できません。コンソールが Go アドレス帳サービスに接続できなかったためです。コンソールの .env に PANEL_TRUST_SECRET があり、Go サーバーがそれを読み込んでいることを確認してから Go を再起動してください。PANEL_TRUST_ALLOWED_HOSTS は、パネルが Go に対して loopback でない場合にのみ設定してください。",
     "key_approve_failed": "新しいキーを承認できませんでした。",
     "key_reject_failed": "新しいキーを拒否できませんでした。",
     "remote_add_title": "RDP/VNC ターゲットを追加",

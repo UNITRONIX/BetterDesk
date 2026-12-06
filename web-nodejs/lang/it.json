@@ -530,7 +530,7 @@
     "reset_identity_title": "Reimposta identità del dispositivo",
     "reset_identity_confirm": "Reimpostare il dispositivo {id} per consentire una nuova registrazione dopo la reinstallazione? Il record del server verrà eliminato definitivamente.",
     "reset_identity_success": "Identità reimpostata; il dispositivo può registrarsi di nuovo",
-    "address_book_alias_unavailable": "I nomi della rubrica non sono disponibili perché la console non può raggiungere in modo sicuro il servizio rubrica Go. Configura PANEL_TRUST_SECRET e PANEL_TRUST_ALLOWED_HOSTS nelle installazioni separate.",
+    "address_book_alias_unavailable": "I nomi della rubrica non sono disponibili perché la console non ha raggiunto il servizio rubrica Go. Assicurati che PANEL_TRUST_SECRET sia impostato nel .env della console e caricato dal server Go, poi riavvia Go. Imposta PANEL_TRUST_ALLOWED_HOSTS solo se il pannello non è in loopback rispetto a Go.",
     "key_approve_failed": "Impossibile approvare la nuova chiave.",
     "key_reject_failed": "Impossibile rifiutare la nuova chiave.",
     "remote_add_title": "Aggiungi destinazione RDP/VNC",
