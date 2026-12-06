@@ -82,4 +82,83 @@ describe('privileged update broker client', () => {
         expect(src).toContain('ALLOW_SHARED_NAT_INITIATOR');
         expect(src).toContain('50-betterdesk-connection.conf');
     });
+
+    test('reports missing and stale root broker maintenance status', () => {
+        const helperPath = require.resolve('../lib/privilegedUpdateHelper');
+        const originalPlatform = Object.getOwnPropertyDescriptor(process, 'platform');
+        const originalGetuid = process.getuid;
+
+        function withBrokerCheck(versionPayload, assertFn) {
+            jest.resetModules();
+            jest.doMock('child_process', () => ({
+                execFileSync: () => JSON.stringify(versionPayload),
+            }));
+            try {
+                Object.defineProperty(process, 'platform', { value: 'linux' });
+                process.getuid = () => 1000;
+                const helper = require(helperPath);
+                assertFn(helper);
+            } finally {
+                jest.dontMock('child_process');
+                jest.resetModules();
+                if (originalPlatform) Object.defineProperty(process, 'platform', originalPlatform);
+                if (originalGetuid) process.getuid = originalGetuid;
+                else delete process.getuid;
+            }
+        }
+
+        withBrokerCheck({ success: true, action: 'check', version: 5 }, (helper) => {
+            const status = helper.getRootBrokerMaintenanceStatus({
+                consoleRoot: '/opt/BetterDeskConsole',
+            });
+            expect(status).toMatchObject({
+                applicable: true,
+                required: false,
+                reason: null,
+                version: 5,
+                expectedVersion: 5,
+                helperPath: PRIVILEGED_UPDATE_HELPER_PATH,
+            });
+            expect(status.command).toMatch(/^sudo node .+linux-ensure-console-user\.js$/);
+            expect(status.command).toContain('BetterDeskConsole');
+        });
+
+        withBrokerCheck({ success: true, action: 'check', version: 3 }, (helper) => {
+            const status = helper.getRootBrokerMaintenanceStatus({
+                consoleRoot: '/opt/BetterDeskConsole',
+            });
+            expect(status).toMatchObject({
+                applicable: true,
+                required: true,
+                reason: 'stale',
+                version: 3,
+                expectedVersion: 5,
+            });
+            expect(status.command).toContain('linux-ensure-console-user.js');
+        });
+
+        jest.resetModules();
+        jest.doMock('child_process', () => ({
+            execFileSync: () => { throw new Error('sudo denied'); },
+        }));
+        try {
+            Object.defineProperty(process, 'platform', { value: 'linux' });
+            process.getuid = () => 1000;
+            const helper = require(helperPath);
+            expect(helper.getRootBrokerMaintenanceStatus({
+                consoleRoot: '/opt/BetterDeskConsole',
+            })).toMatchObject({
+                applicable: true,
+                required: true,
+                reason: 'missing',
+                version: null,
+            });
+        } finally {
+            jest.dontMock('child_process');
+            jest.resetModules();
+            if (originalPlatform) Object.defineProperty(process, 'platform', originalPlatform);
+            if (originalGetuid) process.getuid = originalGetuid;
+            else delete process.getuid;
+        }
+    });
 });

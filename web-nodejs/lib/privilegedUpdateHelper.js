@@ -178,14 +178,99 @@ function inspectServerBinaryDeployViaBroker() {
     }
 }
 
+/**
+ * Absolute one-time root command that refreshes the fixed update broker.
+ * Prefer the installed console path so operators can paste it without guessing.
+ *
+ * @param {string} [consoleRoot]
+ * @returns {string}
+ */
+function buildEnsureConsoleUserCommand(consoleRoot) {
+    const path = require('path');
+    const root = String(consoleRoot || '').trim() || process.cwd();
+    return `sudo node ${path.join(path.resolve(root), 'scripts', 'linux-ensure-console-user.js')}`;
+}
+
+/**
+ * Report whether a Linux host needs a one-time root broker refresh before the
+ * panel can safely finish updates (service restart / Go binary deploy).
+ *
+ * The broker file is root-owned and is never updated by the writable console
+ * tree, so a protocol bump leaves existing hosts on a stale copy until an
+ * operator runs linux-ensure-console-user.js as root.
+ *
+ * @param {{ consoleRoot?: string, docker?: boolean }} [options]
+ * @returns {{
+ *   applicable: boolean,
+ *   required: boolean,
+ *   reason: null|'missing'|'stale',
+ *   version: number|null,
+ *   expectedVersion: number,
+ *   command: string|null,
+ *   helperPath: string
+ * }}
+ */
+function getRootBrokerMaintenanceStatus(options = {}) {
+    const expectedVersion = BROKER_PROTOCOL_VERSION;
+    const helperPath = PRIVILEGED_UPDATE_HELPER_PATH;
+    const command = buildEnsureConsoleUserCommand(options.consoleRoot);
+
+    if (process.platform !== 'linux' || options.docker === true || isRoot()) {
+        return {
+            applicable: false,
+            required: false,
+            reason: null,
+            version: null,
+            expectedVersion,
+            command: null,
+            helperPath,
+        };
+    }
+
+    const broker = getBrokerVersion();
+    if (!broker.available) {
+        return {
+            applicable: true,
+            required: true,
+            reason: 'missing',
+            version: null,
+            expectedVersion,
+            command,
+            helperPath,
+        };
+    }
+    if (broker.stale) {
+        return {
+            applicable: true,
+            required: true,
+            reason: 'stale',
+            version: broker.version,
+            expectedVersion,
+            command,
+            helperPath,
+        };
+    }
+    return {
+        applicable: true,
+        required: false,
+        reason: null,
+        version: broker.version,
+        expectedVersion,
+        command,
+        helperPath,
+    };
+}
+
 module.exports = {
     PRIVILEGED_UPDATE_HELPER_PATH,
     ALLOWED_SERVICES,
     BROKER_PROTOCOL_VERSION,
+    buildEnsureConsoleUserCommand,
     canUsePrivilegedUpdate,
     daemonReload,
     deployServerBinaryViaBroker,
     getBrokerVersion,
+    getRootBrokerMaintenanceStatus,
     inspectServerBinaryDeployViaBroker,
     invokePrivilegedUpdate,
     isRoot,

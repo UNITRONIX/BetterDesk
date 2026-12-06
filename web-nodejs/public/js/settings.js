@@ -3505,7 +3505,7 @@
     
     // ==================== Self-Update ====================
     
-    let _updateState = { remoteSHA: null, changedData: null };
+    let _updateState = { remoteSHA: null, changedData: null, dockerMode: false };
     let _updateChannelSaved = null;
     let _updateChannelBusy = false;
     let _updatePreflight = { ready: null, issues: [], warnings: [] };
@@ -3571,6 +3571,10 @@
         const rebuildBtn = document.getElementById('update-rebuild-server-btn');
         rebuildBtn?.addEventListener('click', rebuildServerBinary);
         loadServerBinaryStatus();
+
+        const brokerRecheckBtn = document.getElementById('update-broker-recheck-btn');
+        brokerRecheckBtn?.addEventListener('click', () => loadBrokerMaintenanceStatus({ notifyOk: true }));
+        loadBrokerMaintenanceStatus();
 
         loadUpdateChannel();
         const channelSelect = document.getElementById('update-channel-select');
@@ -3734,6 +3738,79 @@
         }
     }
 
+    function renderBrokerMaintenanceBanner(status) {
+        const banner = document.getElementById('update-broker-maintenance');
+        if (!banner) return;
+        const required = !!(status && status.applicable && status.required);
+        if (!required) {
+            banner.style.display = 'none';
+            return;
+        }
+
+        const detailEl = document.getElementById('update-broker-maintenance-detail');
+        const commandEl = document.getElementById('update-broker-maintenance-command');
+        const titleEl = document.getElementById('update-broker-maintenance-title');
+        if (titleEl) titleEl.textContent = _('updates.broker_maintenance_title');
+        if (detailEl) {
+            if (status.reason === 'stale') {
+                detailEl.textContent = updateI18n(
+                    'updates.broker_maintenance_stale',
+                    'The installed root update broker is older than this panel (v{installed} < v{required}). Run the one-time root command below, then click Recheck.'
+                )
+                    .replace('{installed}', String(status.version ?? '?'))
+                    .replace('{required}', String(status.expectedVersion ?? '?'));
+            } else {
+                detailEl.textContent = updateI18n(
+                    'updates.broker_maintenance_missing',
+                    'The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.'
+                );
+            }
+        }
+        if (commandEl) {
+            commandEl.textContent = status.command || '';
+            commandEl.style.display = status.command ? '' : 'none';
+        }
+        banner.style.display = '';
+    }
+
+    async function loadBrokerMaintenanceStatus(opts = {}) {
+        const btn = document.getElementById('update-broker-recheck-btn');
+        const original = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="material-icons spinning">sync</span> ${updateI18n('updates.broker_maintenance_recheck', 'Recheck broker')}`;
+        }
+        try {
+            const status = await Utils.api('/api/settings/updates/broker-status');
+            renderBrokerMaintenanceBanner(status);
+            if (opts.notifyOk && status && status.applicable && !status.required) {
+                Notifications.success(updateI18n(
+                    'updates.broker_maintenance_ok',
+                    'Root update broker is ready'
+                ));
+            }
+            if (_updateState.remoteSHA) {
+                await refreshUpdatePreflight(!!_updateState.dockerMode);
+            } else {
+                applyInstallButtonState(!!_updateState.dockerMode);
+            }
+            return status;
+        } catch (error) {
+            if (opts.notifyOk) {
+                Notifications.error(error.message || updateI18n(
+                    'updates.broker_maintenance_recheck_failed',
+                    'Could not recheck the root update broker'
+                ));
+            }
+            return null;
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }
+        }
+    }
+
     async function rebuildServerBinary() {
         const btn = document.getElementById('update-rebuild-server-btn');
         if (!btn) return;
@@ -3774,20 +3851,48 @@
         const installBtn = document.getElementById('update-install-btn');
         const hint = document.getElementById('update-install-blocked-hint');
         if (!installBtn || dockerMode) return;
-        const blocked = _updatePreflight.ready === false;
+        const brokerBlocked = !!(_updatePreflight?.brokerMaintenance?.required);
+        const blocked = _updatePreflight.ready === false || brokerBlocked;
         installBtn.disabled = blocked;
         if (hint) hint.hidden = !blocked;
         if (hint && blocked) {
-            hint.textContent = updateI18n(
-                'updates.install_blocked_hint',
-                'Install is disabled until the issues above are resolved.'
-            );
+            hint.textContent = brokerBlocked
+                ? updateI18n(
+                    'updates.broker_maintenance_blocked',
+                    'Install is blocked until the root update broker is refreshed.'
+                )
+                : updateI18n(
+                    'updates.install_blocked_hint',
+                    'Install is disabled until the issues above are resolved.'
+                );
         }
     }
 
     function updateI18n(key, fallback) {
         const value = _(key);
         return (typeof value === 'string' && value !== key) ? value : fallback;
+    }
+
+    function formatPreflightIssue(message) {
+        const text = String(message || '');
+        const staleMatch = text.match(
+            /root update broker is older than this panel\s*\(v([^<\s]+)\s*<\s*v([^)]+)\)/i
+        );
+        if (staleMatch) {
+            return updateI18n(
+                'updates.broker_maintenance_stale',
+                'The installed root update broker is older than this panel (v{installed} < v{required}). Run the one-time root command below, then click Recheck.'
+            )
+                .replace('{installed}', staleMatch[1])
+                .replace('{required}', staleMatch[2]);
+        }
+        if (/root update broker is not installed/i.test(text)) {
+            return updateI18n(
+                'updates.broker_maintenance_missing',
+                'The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.'
+            );
+        }
+        return text;
     }
 
     function formatPreflightWarning(message) {
@@ -3843,6 +3948,13 @@
             host.insertBefore(banner, host.firstChild);
         }
 
+        const brokerMaint = pf.brokerMaintenance && pf.brokerMaintenance.required
+            ? pf.brokerMaintenance
+            : null;
+        if (brokerMaint) {
+            renderBrokerMaintenanceBanner(brokerMaint);
+        }
+
         const blocked = !pf.ready && issues.length > 0;
         banner.className = blocked
             ? 'update-stale-warning win11-updates-alert update-preflight-blocked'
@@ -3852,7 +3964,7 @@
         if (blocked) {
             parts.push(`<strong>${Utils.escapeHtml(updateI18n('updates.preflight_blocked_title', 'Update install blocked'))}</strong>`);
             parts.push(`<ul style="margin:8px 0 0 0;padding-left:18px;font-size:12px;">${
-                issues.map((item) => `<li>${Utils.escapeHtml(item)}</li>`).join('')
+                issues.map((item) => `<li>${Utils.escapeHtml(formatPreflightIssue(item))}</li>`).join('')
             }</ul>`);
         }
         if (allWarnings.length) {
@@ -3963,6 +4075,7 @@
         try {
             const data = await Utils.api('/api/settings/updates/check');
             const dockerMode = renderDockerUpdatePanel(data);
+            _updateState.dockerMode = !!dockerMode;
             
             // Show commit SHA + message
             if (remoteEl) {

@@ -344,12 +344,25 @@ function checkServiceControl() {
             error: ready ? undefined : 'Administrator/NSSM service control unavailable',
         };
     }
-    const broker = canUsePrivilegedBroker();
+    let brokerReady = canUsePrivilegedBroker();
+    let brokerError = brokerReady ? undefined : 'Root update broker is not available';
+    if (brokerReady) {
+        try {
+            const helper = require('./privilegedUpdateHelper');
+            const maintenance = helper.getRootBrokerMaintenanceStatus();
+            if (maintenance.required) {
+                brokerReady = false;
+                brokerError = maintenance.reason === 'stale'
+                    ? `Root update broker is older than this panel (v${maintenance.version} < v${maintenance.expectedVersion})`
+                    : 'Root update broker is not available';
+            }
+        } catch (_) { /* keep prior brokerReady */ }
+    }
     return {
         id: 'restart',
-        ready: broker && commandExists('systemctl'),
-        method: broker ? 'root-broker' : 'unavailable',
-        error: broker ? undefined : 'Root update broker is not available',
+        ready: brokerReady && commandExists('systemctl'),
+        method: brokerReady ? 'root-broker' : 'unavailable',
+        error: brokerReady ? undefined : brokerError,
     };
 }
 

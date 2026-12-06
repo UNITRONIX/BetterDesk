@@ -35,6 +35,7 @@ const {
     daemonReload: privilegedDaemonReload,
     deployServerBinaryViaBroker,
     getBrokerVersion,
+    getRootBrokerMaintenanceStatus,
     inspectServerBinaryDeployViaBroker,
     isRoot: brokerIsRoot,
     restartService: privilegedRestartService,
@@ -3671,11 +3672,22 @@ async function runUpdatePreflight(opts = {}) {
         warnings.push(`Console npm cache is not writable under ${config.dataDir}/npm-cache`);
     }
 
+    let brokerMaintenance = null;
     if (process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() !== 0) {
-        if (!canUsePrivilegedUpdate()) {
-            warnings.push(
-                'The fixed root update broker is not installed — run linux-ensure-console-user.js as root once'
-            );
+        brokerMaintenance = getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR });
+        if (brokerMaintenance.required) {
+            if (brokerMaintenance.reason === 'stale') {
+                issues.push(
+                    `The installed root update broker is older than this panel `
+                    + `(v${brokerMaintenance.version} < v${brokerMaintenance.expectedVersion}). `
+                    + `Run once as root: ${brokerMaintenance.command}`
+                );
+            } else {
+                issues.push(
+                    `The fixed root update broker is not installed. `
+                    + `Run once as root: ${brokerMaintenance.command}`
+                );
+            }
         }
     }
     const binaryPath = detectServerBinaryPath();
@@ -3745,12 +3757,26 @@ async function runUpdatePreflight(opts = {}) {
         ready: issues.length === 0,
         issues,
         warnings,
+        brokerMaintenance,
         capabilities: managementCapabilities.getCapabilityReport(),
         go: goInfo,
         canBuildServer,
         disk,
         remoteSHA
     };
+}
+
+/**
+ * Linux bare-metal: whether the fixed root update broker must be refreshed
+ * before panel install/restart/deploy can finish safely.
+ *
+ * @returns {ReturnType<typeof getRootBrokerMaintenanceStatus>}
+ */
+function getUpdateBrokerMaintenanceStatus() {
+    if (isImageBasedDockerDeployment()) {
+        return getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR, docker: true });
+    }
+    return getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR });
 }
 
 module.exports = {
@@ -3767,6 +3793,7 @@ module.exports = {
     spawnPromise,
     buildEnvWithGo,
     runUpdatePreflight,
+    getUpdateBrokerMaintenanceStatus,
     sanitizeGoServerServiceConfig,
     syncBillingEnvToWindowsGoServer,
     BILLING_ENV_KEYS,

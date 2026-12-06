@@ -1340,6 +1340,21 @@ router.get('/api/settings/updates/preflight', requireAuth, requirePermission('se
 });
 
 /**
+ * GET /api/settings/updates/broker-status
+ *
+ * Lightweight status for the Updates banner: whether the fixed root update
+ * broker is missing or older than this panel and needs a one-time root refresh.
+ */
+router.get('/api/settings/updates/broker-status', requireAuth, requirePermission('server.config'), (_req, res) => {
+    try {
+        res.json({ success: true, data: updateService.getUpdateBrokerMaintenanceStatus() });
+    } catch (err) {
+        console.error('Update broker status error:', err);
+        res.status(500).json({ success: false, error: err.message || 'broker_status_failed' });
+    }
+});
+
+/**
  * GET /api/settings/management/capabilities
  *
  * Read-only host capability report used by the panel and repair tools.
@@ -1610,6 +1625,19 @@ router.post('/api/settings/updates/install', requireAuth, requirePermission('ser
                 error: `In-app updates are disabled in Docker image deployments. Run: ${dockerUpdate.commands.join(' && ')}`,
                 dockerImageMode: true,
                 dockerUpdate
+            });
+        }
+
+        const brokerMaintenance = updateService.getUpdateBrokerMaintenanceStatus();
+        if (brokerMaintenance && brokerMaintenance.required) {
+            const detail = brokerMaintenance.reason === 'stale'
+                ? `The installed root update broker is older than this panel `
+                    + `(v${brokerMaintenance.version} < v${brokerMaintenance.expectedVersion}).`
+                : 'The fixed root update broker is not installed.';
+            return res.status(409).json({
+                success: false,
+                error: `${detail} Run once as root: ${brokerMaintenance.command}`,
+                brokerMaintenance,
             });
         }
 
