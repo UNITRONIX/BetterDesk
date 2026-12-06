@@ -341,10 +341,9 @@ repair_management_permissions() {
     if [ -d "$RUSTDESK_PATH" ]; then
         mkdir -p "$RUSTDESK_PATH/ssl"
         chown root:betterdesk "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        # Group write is needed for .env/blocklist/audit files, NOT for the
-        # directory entry list — 2775 let the console user replace the server
-        # binary (audit C3, 2026-11-13). Keep the file-level permissions below.
-        chmod 2750 "$RUSTDESK_PATH" 2>/dev/null || true
+        # 2770: SQLite needs directory write for WAL/SHM when User=betterdesk (#568).
+        # Binary stays at /usr/local/bin (root:root). SSL stays group rx only.
+        chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
         chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
         if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
             chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
@@ -352,8 +351,13 @@ repair_management_permissions() {
         fi
         for f in "$RUSTDESK_PATH/.env" "$RUSTDESK_PATH/.api_key" \
                  "$RUSTDESK_PATH/db_v2.sqlite3" "$RUSTDESK_PATH/db_v2.sqlite3-wal" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3-shm" "$RUSTDESK_PATH/ssl/betterdesk.crt" \
-                 "$RUSTDESK_PATH/ssl/betterdesk.key"; do
+                 "$RUSTDESK_PATH/db_v2.sqlite3-shm"; do
+            if [ -e "$f" ]; then
+                chown root:betterdesk "$f" 2>/dev/null || true
+                chmod g+rw "$f" 2>/dev/null || true
+            fi
+        done
+        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key"; do
             if [ -e "$f" ]; then
                 chown root:betterdesk "$f" 2>/dev/null || true
                 chmod 640 "$f" 2>/dev/null || true
@@ -4501,11 +4505,9 @@ _sync_betterdesk_console_user_permissions() {
     mkdir -p /var/lib/betterdesk "$CONSOLE_PATH/data" "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl"
     chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
     chown root:"$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
-    # 2750 (not 2775): the console user must not be able to add or replace
-    # entries in the data dir, otherwise it can swap the root-run server binary
-    # (audit C3, 2026-11-13). File-level group write below stays for the files
-    # the console legitimately updates.
-    chmod 2750 "$RUSTDESK_PATH" 2>/dev/null || true
+    # 2770: setgid + group write so SQLite can create WAL/SHM as betterdesk (#568).
+    # Server binary remains /usr/local/bin/betterdesk-server (root:root).
+    chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
     if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
         chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
         chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true

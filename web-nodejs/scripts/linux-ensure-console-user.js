@@ -41,16 +41,15 @@ const PRIVILEGED_MANIFEST_SOURCE = path.join(
     'management-capabilities.json',
 );
 /**
- * setgid + group rx on the shared Go data dir.
+ * setgid + group rwx on the shared Go data dir.
  *
- * SECURITY (audit C3, 2026-11-13): this used to be 2775. Group write on the
- * directory lets the console service user add or replace entries there, which
- * includes the root-run server binary — that made any panel compromise a host
- * root compromise. The console still writes the individual files it owns
- * (`blocklist.txt`, `audit.jsonl`, `.env`), which keep group write below, but
- * it can no longer rename anything into place.
+ * Audit C3 (2026-11-13) used 2750 so the console could not create/replace
+ * entries next to a root-run binary in this tree. The binary now lives at
+ * `/usr/local/bin/betterdesk-server` (root:root), and both services run as
+ * `betterdesk`, so SQLite needs directory write to create `-wal`/`-shm`
+ * sidecars (#568 / earlier #206). Keep world bits off; ssl stays tighter.
  */
-const SHARED_GO_DATA_DIR_MODE = '2750';
+const SHARED_GO_DATA_DIR_MODE = '2770';
 /** setgid + group rx — console reads TLS material written by root */
 const SHARED_GO_SSL_DIR_MODE = '2750';
 
@@ -648,9 +647,9 @@ function verifyDirWritableByUser(dirPath, label = 'directory') {
 }
 
 /**
- * Verify the console service user against the hardened shared-data layout.
- * The Go data directory is deliberately not writable by the console user
- * (mode 2750); only selected files inside it remain group-writable.
+ * Verify the console service user against the shared-data layout.
+ * Go data dir must be group-writable (2770) so SQLite can create WAL/SHM
+ * sidecars when services run as betterdesk (#568). SSL stays read/traverse.
  */
 function verifyConsoleUserAccess(options = {}) {
     const svcUser = options.svcUser || SVC_USER;
@@ -669,11 +668,13 @@ function verifyConsoleUserAccess(options = {}) {
     const dataCheck = verifyAccess(dataDir, fs.constants.W_OK, 'console data', 'write');
     if (!dataCheck.ok) return dataCheck;
 
+    // Directory write is required for SQLite sidecars; do not migrate User=
+    // when this fails (ensureLinuxConsoleServiceUser gates on permissionsOk).
     const dataDirCheck = verifyAccess(
         rustdeskPath,
-        fs.constants.R_OK | fs.constants.X_OK,
+        fs.constants.W_OK,
         'Go server data',
-        'access'
+        'write'
     );
     if (!dataDirCheck.ok) return dataDirCheck;
 

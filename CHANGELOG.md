@@ -8,6 +8,18 @@
 ## [3.6.26] — 2026-12-06
 
 ### Fixed
+- **SQLite read-only after User=betterdesk migrate (#568):** hosts updated to 3.6.20+
+  that flipped systemd `User=root` → `User=betterdesk` could fail with a read-only
+  `db_v2.sqlite3` even when the file was `root:betterdesk` group-writable. The Go
+  data directory was still `2750` (no group write), so SQLite could not create
+  WAL/SHM sidecars. Installer/ensure now use **`2770`** on `$RUSTDESK_PATH` (ssl
+  stays `2750`; binary remains `/usr/local/bin`), verify directory write before
+  migrating `User=`, and repair no longer forces DB files to `640`. **Already
+  broken host:** as root run
+  `node web-nodejs/scripts/linux-ensure-console-user.js`, confirm
+  `ls -ld /opt/rustdesk` shows `2770`, then restart both services. Do **not** add
+  `betterdesk` to the root group. Verify: both units `active`; journal has no
+  SQLITE_READONLY.
 - **Panel trust bridge on baremetal (#567):** updates now sync `PANEL_TRUST_SECRET`
   (and optional `PANEL_TRUST_ALLOWED_HOSTS`) from the console `.env` into the Windows
   Go NSSM environment, ensure the Linux Go unit’s `EnvironmentFile` points at that

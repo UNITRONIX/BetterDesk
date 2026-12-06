@@ -67,7 +67,7 @@ describe('linux-ensure-console-user helpers', () => {
             { bin: 'chown', args: [`root:${SVC_USER}`, path.join(rustdeskPath, 'ssl')] },
             { bin: 'chmod', args: [SHARED_GO_SSL_DIR_MODE, path.join(rustdeskPath, 'ssl')] },
         ]));
-        expect(SHARED_GO_DATA_DIR_MODE).toBe('2750');
+        expect(SHARED_GO_DATA_DIR_MODE).toBe('2770');
         expect(SHARED_GO_SSL_DIR_MODE).toBe('2750');
     });
 
@@ -100,7 +100,7 @@ describe('linux-ensure-console-user helpers', () => {
         }
     });
 
-    test('verifies hardened Go data directory as readable and shared files as writable (#535)', () => {
+    test('verifies Go data directory as writable for SQLite sidecars (#568)', () => {
         const accesses = [];
         const result = verifyConsoleUserAccess({
             userExistsCheck: () => true,
@@ -127,9 +127,9 @@ describe('linux-ensure-console-user helpers', () => {
             },
             {
                 targetPath: '/opt/rustdesk',
-                mode: fs.constants.R_OK | fs.constants.X_OK,
+                mode: fs.constants.W_OK,
                 label: 'Go server data',
-                verb: 'access',
+                verb: 'write',
             },
             {
                 targetPath: '/opt/rustdesk/blocklist.txt',
@@ -144,6 +144,27 @@ describe('linux-ensure-console-user helpers', () => {
                 verb: 'read',
             },
         ]);
+    });
+
+    test('fails verify when Go data directory is not writable (#568)', () => {
+        const result = verifyConsoleUserAccess({
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [],
+            fileExists: () => false,
+            verifyAccess: (targetPath, mode, label, verb) => {
+                if (label === 'Go server data') {
+                    return {
+                        ok: false,
+                        error: `${SVC_USER} cannot ${verb} ${label} (${targetPath})`,
+                    };
+                }
+                return { ok: true };
+            },
+        });
+        expect(result.ok).toBe(false);
+        expect(result.error).toMatch(/cannot write Go server data/);
     });
 
     test('applies group write to console-managed Go files (#535)', () => {
