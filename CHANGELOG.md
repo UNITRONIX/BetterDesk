@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.26] — 2026-12-06
+
 ### Fixed
 - **Panel trust bridge on baremetal (#567):** updates now sync `PANEL_TRUST_SECRET`
   (and optional `PANEL_TRUST_ALLOWED_HOSTS`) from the console `.env` into the Windows
@@ -6134,3 +6141,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.23]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.22...v3.6.23
 [3.6.24]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.23...v3.6.24
 [3.6.25]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.24...v3.6.25
+[3.6.26]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.25...v3.6.26
