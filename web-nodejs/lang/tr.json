@@ -5186,5 +5186,29 @@
     "saved": "Parola hesaba kaydedildi",
     "invalid_id": "Bir aygıt kimliği girin",
     "load_failed": "Parolalar yüklenemedi"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite cihaz sınırına ulaşıldı",
+    "sqlite_limit_message": "Bu sunucu SQLite etkin cihaz sınırına ulaştı. PostgreSQL’e geçiş yapana kadar yeni cihaz kayıtları engellendi.",
+    "migrate_button": "PostgreSQL’e taşı",
+    "migrate_title": "Veritabanını PostgreSQL’e taşı",
+    "migrate_intro": "Hedef PostgreSQL bağlantısını girin. BetterDesk, taşıma öncesinde zaman damgalı bir SQLite yedeği oluşturur. Boş bir hedef veritabanı kullanın.",
+    "migrate_host": "Sunucu",
+    "migrate_port": "Bağlantı noktası",
+    "migrate_user": "Kullanıcı adı",
+    "migrate_password": "Parola",
+    "migrate_database": "Veritabanı",
+    "migrate_sslmode": "SSL modu",
+    "ssl_disable": "TLS’yi devre dışı bırak",
+    "ssl_require": "TLS gerektir",
+    "ssl_verify_full": "TLS sertifikasını doğrula",
+    "migrate_start": "Taşımayı başlat",
+    "migrate_cancel": "İptal",
+    "migrate_busy": "Taşıma sürüyor. Lütfen bu sayfayı açık tutun.",
+    "migrate_success": "Taşıma tamamlandı. Sunucu ve konsol yeniden başlatılıyor.",
+    "migrate_failed": "Taşıma başarısız oldu. SQLite yapılandırması korundu; sunucu günlüklerini kontrol edip yeniden deneyin.",
+    "migrate_target_not_empty": "Hedef veritabanında zaten BetterDesk verileri var. Boş bir veritabanı kullanın.",
+    "migrate_unavailable": "Bu kurulumda taşıma kullanılamıyor. Taşıma aracını yükleyip ayrıcalıklı hizmet yardımcısını güncelleyin.",
+    "migrate_session_note": "Mevcut konsol oturumları kapatılacak; yeniden başlatmanın ardından tekrar oturum açmanız gerekebilir."
   }
 }

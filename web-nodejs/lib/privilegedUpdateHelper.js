@@ -14,9 +14,11 @@ const ALLOWED_SERVICES = new Set(['betterdesk-console', 'betterdesk-server']);
  * (the sudoers rule does not allow extra argv). Version 2 is the first one
  * that reports its version and whose managed-key manifest no longer contains
  * database/session/update secrets. Version 3 adds the gated
- * `deploy_server_binary` action.
+ * `deploy_server_binary` action. Version 4 adds the database migration
+ * environment commit and allowlisted service stop operation. Version 5 adds
+ * the restricted SQLite database backup operation.
  */
-const BROKER_PROTOCOL_VERSION = 3;
+const BROKER_PROTOCOL_VERSION = 5;
 
 function isRoot() {
     return typeof process.getuid === 'function' && process.getuid() === 0;
@@ -128,6 +130,13 @@ function restartService(service) {
     return invokePrivilegedUpdate({ action: 'restart', service });
 }
 
+function stopService(service) {
+    if (!ALLOWED_SERVICES.has(service)) {
+        throw new Error('Service is not allowlisted');
+    }
+    return invokePrivilegedUpdate({ action: 'stop', service });
+}
+
 function daemonReload() {
     return invokePrivilegedUpdate({ action: 'daemon_reload' });
 }
@@ -181,4 +190,5 @@ module.exports = {
     invokePrivilegedUpdate,
     isRoot,
     restartService,
+    stopService,
 };

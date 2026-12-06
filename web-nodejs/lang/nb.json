@@ -5186,5 +5186,29 @@
     "saved": "Passord lagret på kontoen",
     "invalid_id": "Oppgi en enhets-ID",
     "load_failed": "Kunne ikke laste passord"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite-grensen for enheter er nådd",
+    "sqlite_limit_message": "Denne serveren har nådd grensen for aktive enheter i SQLite. Nye enheter kan ikke registreres før du migrerer til PostgreSQL.",
+    "migrate_button": "Migrer til PostgreSQL",
+    "migrate_title": "Migrer database til PostgreSQL",
+    "migrate_intro": "Oppgi tilkoblingen til PostgreSQL-måldatabasen. BetterDesk oppretter en tidsstemplet SQLite-sikkerhetskopi før migreringen. Bruk en tom måldatabase.",
+    "migrate_host": "Vert",
+    "migrate_port": "Port",
+    "migrate_user": "Brukernavn",
+    "migrate_password": "Passord",
+    "migrate_database": "Database",
+    "migrate_sslmode": "SSL-modus",
+    "ssl_disable": "Deaktiver TLS",
+    "ssl_require": "Krev TLS",
+    "ssl_verify_full": "Bekreft TLS-sertifikat",
+    "migrate_start": "Start migrering",
+    "migrate_cancel": "Avbryt",
+    "migrate_busy": "Migreringen pågår. La denne siden være åpen.",
+    "migrate_success": "Migreringen er fullført. Serveren og konsollen startes på nytt.",
+    "migrate_failed": "Migreringen mislyktes. SQLite-konfigurasjonen ble beholdt; kontroller serverloggene og prøv igjen.",
+    "migrate_target_not_empty": "Måldatabasen inneholder allerede BetterDesk-data. Bruk en tom database.",
+    "migrate_unavailable": "Migrering er ikke tilgjengelig i denne installasjonen. Installer migreringsverktøyet og oppdater den privilegerte tjenestehjelperen.",
+    "migrate_session_note": "Eksisterende konsolløkter avsluttes; du må kanskje logge inn på nytt etter omstart."
   }
 }

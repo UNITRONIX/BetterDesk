@@ -18,6 +18,7 @@ const mockDb = {
     setUserGroupMemberships: jest.fn(),
     updateUserProfile: jest.fn().mockResolvedValue(undefined),
     updateUserRole: jest.fn().mockResolvedValue(undefined),
+    updateUserPassword: jest.fn().mockResolvedValue(undefined),
     createUser: jest.fn(),
     deleteUser: jest.fn().mockResolvedValue(undefined),
     countAdmins: jest.fn().mockResolvedValue(2),
@@ -39,10 +40,18 @@ const mockUserSync = {
 };
 
 const mockApiClient = jest.fn();
+const mockPanelUserApi = {
+    apiClient: mockApiClient,
+    listPanelUsers: jest.fn(),
+    createPanelUser: jest.fn(),
+    updatePanelUser: jest.fn(),
+    deletePanelUser: jest.fn(),
+    setPanelUserGrants: jest.fn(),
+};
 
 jest.mock('../services/database', () => mockDb);
 jest.mock('../services/userSync', () => mockUserSync);
-jest.mock('../services/betterdeskApi', () => ({ apiClient: mockApiClient }));
+jest.mock('../services/betterdeskApi', () => mockPanelUserApi);
 jest.mock('../services/authService', () => ({
     validatePasswordStrength: jest.fn(() => ({ strength: 'strong', feedback: [] })),
     hashPassword: jest.fn().mockResolvedValue('hashed'),
@@ -64,6 +73,7 @@ const usersRoutes = require('../routes/users.routes');
 describe('Users Routes', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        Object.values(mockPanelUserApi).forEach((fn) => fn.mockReset());
         mockDb.getAllUsers.mockResolvedValue([
             { id: 1, username: 'admin', role: 'super_admin', created_at: '2026-05-01', last_login: null },
             { id: 12, username: 'operator1', role: 'operator', created_at: '2026-05-02', last_login: null },
@@ -197,6 +207,85 @@ describe('Users Routes', () => {
         expect(mockDb.setUserGroupMemberships).toHaveBeenCalledWith(22, ['volunteers']);
     });
 
+    it('writes create to Go first without scheduling the legacy mirror', async () => {
+        const previousOwner = process.env.BACKEND_PANEL_USERS;
+        process.env.BACKEND_PANEL_USERS = 'go';
+        mockPanelUserApi.createPanelUser.mockResolvedValue({
+            success: true,
+            data: { id: 82, username: 'viewer1', role: 'viewer' },
+        });
+        mockPanelUserApi.setPanelUserGrants.mockResolvedValue({
+            success: true,
+            data: { peers: ['1234567'] },
+        });
+
+        try {
+            const app = createTestApp();
+            withAuth(app, { id: 1, username: 'admin', role: 'global_admin' });
+            app.use(usersRoutes);
+
+            const res = await request(app)
+                .post('/api/users')
+                .send({
+                    username: 'viewer1',
+                    password: 'StrongPass123!',
+                    role: 'viewer',
+                    peerIds: ['1234567'],
+                });
+
+            expect(res.status).toBe(200);
+            expect(mockPanelUserApi.createPanelUser).toHaveBeenCalledWith({
+                username: 'viewer1',
+                password: 'StrongPass123!',
+                role: 'viewer',
+            }, undefined);
+            expect(mockDb.createUser).toHaveBeenCalledWith('viewer1', 'hashed', 'viewer');
+            expect(mockPanelUserApi.setPanelUserGrants).toHaveBeenCalledWith(82, ['1234567'], undefined);
+            expect(mockUserSync.mirrorCreate).not.toHaveBeenCalled();
+        } finally {
+            if (previousOwner === undefined) delete process.env.BACKEND_PANEL_USERS;
+            else process.env.BACKEND_PANEL_USERS = previousOwner;
+        }
+    });
+
+    it('updates Go with plaintext password and skips userSync after Go succeeds', async () => {
+        const previousOwner = process.env.BACKEND_PANEL_USERS;
+        process.env.BACKEND_PANEL_USERS = 'go';
+        mockDb.getUserById.mockResolvedValue({
+            id: 12,
+            username: 'operator1',
+            role: 'viewer',
+            auth_provider: 'local',
+        });
+        mockPanelUserApi.listPanelUsers.mockResolvedValue({
+            success: true,
+            data: [{ id: 88, username: 'operator1', role: 'viewer' }],
+        });
+        mockPanelUserApi.updatePanelUser.mockResolvedValue({ success: true, data: { status: 'updated' } });
+
+        try {
+            const app = createTestApp();
+            withAuth(app, { id: 1, username: 'admin', role: 'super_admin' });
+            app.use(usersRoutes);
+
+            const res = await request(app)
+                .patch('/api/users/12')
+                .send({ role: 'operator', password: 'StrongPass123!' });
+
+            expect(res.status).toBe(200);
+            expect(mockPanelUserApi.updatePanelUser).toHaveBeenCalledWith(
+                88,
+                { role: 'operator', password: 'StrongPass123!' },
+                undefined
+            );
+            expect(mockDb.updateUserPassword).toHaveBeenCalledWith(12, 'hashed');
+            expect(mockUserSync.mirrorUpdate).not.toHaveBeenCalled();
+        } finally {
+            if (previousOwner === undefined) delete process.env.BACKEND_PANEL_USERS;
+            else process.env.BACKEND_PANEL_USERS = previousOwner;
+        }
+    });
+
     it('persists peerIds when creating a user (Issue #380)', async () => {
         mockDb.getUserPeerGrants.mockResolvedValue(['1234567']);
 
@@ -310,7 +399,10 @@ describe('Users Routes', () => {
 
     it('returns 500 when peer grant setter is unavailable (no silent no-op)', async () => {
         const previous = mockDb.setUserPeerGrants;
+        const previousGrouping = process.env.BACKEND_PANEL_GROUPING;
         mockDb.setUserPeerGrants = undefined;
+        // Force Node writer so the missing facade method is still fail-closed (#380).
+        process.env.BACKEND_PANEL_GROUPING = 'node';
 
         try {
             const app = createTestApp();
@@ -332,6 +424,8 @@ describe('Users Routes', () => {
             expect(mockDb.createUser).not.toHaveBeenCalled();
         } finally {
             mockDb.setUserPeerGrants = previous;
+            if (previousGrouping === undefined) delete process.env.BACKEND_PANEL_GROUPING;
+            else process.env.BACKEND_PANEL_GROUPING = previousGrouping;
         }
     });
 
@@ -522,6 +616,38 @@ describe('Users Routes', () => {
         expect(mockUserSync.assertGoAllowsSuperAdminDelete).toHaveBeenCalledWith('admin');
         expect(mockUserSync.mirrorDelete).toHaveBeenCalledWith('admin');
         expect(mockDb.deleteUser).toHaveBeenCalledWith(2);
+    });
+
+    it('deletes through Go without issuing the legacy userSync mirror', async () => {
+        const previousOwner = process.env.BACKEND_PANEL_USERS;
+        process.env.BACKEND_PANEL_USERS = 'go';
+        mockDb.getUserById.mockResolvedValue({
+            id: 2,
+            username: 'operator1',
+            role: 'operator',
+        });
+        mockPanelUserApi.listPanelUsers.mockResolvedValue({
+            success: true,
+            data: [{ id: 17, username: 'operator1', role: 'operator' }],
+        });
+        mockPanelUserApi.deletePanelUser.mockResolvedValue({ success: true, data: { status: 'deleted' } });
+
+        try {
+            const app = createTestApp();
+            withAuth(app, { id: 99, username: 'admin', role: 'super_admin' });
+            app.use(usersRoutes);
+
+            const res = await request(app).delete('/api/users/2');
+
+            expect(res.status).toBe(200);
+            expect(mockPanelUserApi.deletePanelUser).toHaveBeenCalledWith(17, undefined);
+            expect(mockUserSync.mirrorDelete).not.toHaveBeenCalled();
+            expect(mockUserSync.assertGoAllowsSuperAdminDelete).not.toHaveBeenCalled();
+            expect(mockDb.deleteUser).toHaveBeenCalledWith(2);
+        } finally {
+            if (previousOwner === undefined) delete process.env.BACKEND_PANEL_USERS;
+            else process.env.BACKEND_PANEL_USERS = previousOwner;
+        }
     });
 
     it('refuses delete when Go still has only one Super Admin (Issue #315)', async () => {

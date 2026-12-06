@@ -36,6 +36,15 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { getAdapter } = require('../services/dbAdapter');
 const { uploadLimiter, fileAccessLimiter } = require('../middleware/rateLimiter');
+const panelTickets = require('../services/panelTickets');
+
+function respondTicketError(res, err, label) {
+    if (err && err.fromGo) {
+        return res.status(err.status || 502).json({ error: err.message || 'Ticket service request failed' });
+    }
+    console.error(`[Tickets] ${label}:`, err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+}
 
 // ---------------------------------------------------------------------------
 //  Config
@@ -110,7 +119,6 @@ function requireAdminOrOperator(req, res, next) {
  */
 router.get('/', requireAuth, async (req, res) => {
     try {
-        const adapter = getAdapter();
         const filters = {};
         for (const key of ['status', 'priority', 'category', 'assigned_to', 'device_id', 'search']) {
             if (req.query[key]) filters[key] = req.query[key];
@@ -119,11 +127,15 @@ router.get('/', requireAuth, async (req, res) => {
         if (req.session.user.role === 'viewer') {
             filters.assigned_to = req.session.user.username;
         }
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.listTicketsFromGo(filters, req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
+        const adapter = getAdapter();
         const tickets = await adapter.getAllTickets(filters);
         res.json({ tickets, total: tickets.length });
     } catch (err) {
-        console.error('[Tickets] List error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'List error');
     }
 });
 
@@ -132,12 +144,15 @@ router.get('/', requireAuth, async (req, res) => {
  */
 router.get('/stats', requireAuth, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.getTicketStatsFromGo(req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
         const adapter = getAdapter();
         const stats = await adapter.getTicketStats();
         res.json(stats);
     } catch (err) {
-        console.error('[Tickets] Stats error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Stats error');
     }
 });
 
@@ -158,21 +173,37 @@ router.post('/', uploadLimiter, requireAdminOrOperator, async (req, res) => {
             return res.status(400).json({ error: `Invalid category. Valid: ${VALID_CATEGORIES.join(', ')}` });
         }
 
-        const adapter = getAdapter();
         const effectivePriority = priority || 'medium';
-        const ticket = await adapter.createTicket({
+        const payload = {
             title: title.trim(),
             description: description || '',
             priority: effectivePriority,
             category: category || 'general',
-            deviceId: device_id || null,
-            createdBy: req.session.user.username,
-            assignedTo: assigned_to || null,
-            slaDueAt: calculateSlaDue(effectivePriority),
-        });
-
+            device_id: device_id || null,
+            assigned_to: assigned_to || null,
+            sla_due_at: calculateSlaDue(effectivePriority),
+        };
+        let adapter = null;
+        let ticket = null;
+        if (panelTickets.writesGoToGo()) {
+            ticket = await panelTickets.createTicketInGo(payload, req);
+        }
+        if (ticket === null) {
+            adapter = getAdapter();
+            ticket = await adapter.createTicket({
+                title: payload.title,
+                description: payload.description,
+                priority: payload.priority,
+                category: payload.category,
+                deviceId: payload.device_id,
+                createdBy: req.session.user.username,
+                assignedTo: payload.assigned_to,
+                slaDueAt: payload.sla_due_at,
+            });
+        }
         // Log audit
         try {
+            adapter = adapter || getAdapter();
             await adapter.logAction(
                 req.session.user.id,
                 'ticket_created',
@@ -184,8 +215,7 @@ router.post('/', uploadLimiter, requireAdminOrOperator, async (req, res) => {
         console.log(`[Tickets] #${ticket.id} created by ${req.session.user.username}: ${title}`);
         res.status(201).json({ success: true, ticket });
     } catch (err) {
-        console.error('[Tickets] Create error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Create error');
     }
 });
 
@@ -194,6 +224,15 @@ router.post('/', uploadLimiter, requireAdminOrOperator, async (req, res) => {
  */
 router.get('/:id(\\d+)', requireAuth, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.getTicketFromGo(+req.params.id, req);
+            if (fromGo !== null) {
+                if (req.session.user.role === 'viewer') {
+                    fromGo.comments = (fromGo.comments || []).filter(c => !c.is_internal);
+                }
+                return res.json(fromGo);
+            }
+        }
         const adapter = getAdapter();
         const ticket = await adapter.getTicketById(+req.params.id);
         if (!ticket) {
@@ -221,8 +260,7 @@ router.get('/:id(\\d+)', requireAuth, async (req, res) => {
             })),
         });
     } catch (err) {
-        console.error('[Tickets] Detail error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Detail error');
     }
 });
 
@@ -231,6 +269,20 @@ router.get('/:id(\\d+)', requireAuth, async (req, res) => {
  */
 router.patch('/:id(\\d+)', requireAdminOrOperator, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.updateTicketInGo(+req.params.id, req.body || {}, req);
+            if (fromGo !== null) {
+                try {
+                    await getAdapter().logAction(
+                        req.session.user.id,
+                        'ticket_updated',
+                        `Ticket #${req.params.id} updated: ${Object.keys(req.body || {}).join(', ')}`,
+                        req.ip
+                    );
+                } catch (_) { /* audit is best-effort, as on the Node writer */ }
+                return res.json({ success: true });
+            }
+        }
         const adapter = getAdapter();
         const ticket = await adapter.getTicketById(+req.params.id);
         if (!ticket) {
@@ -271,8 +323,7 @@ router.patch('/:id(\\d+)', requireAdminOrOperator, async (req, res) => {
         console.log(`[Tickets] #${ticket.id} updated by ${req.session.user.username}`);
         res.json({ success: true });
     } catch (err) {
-        console.error('[Tickets] Update error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Update error');
     }
 });
 
@@ -281,8 +332,33 @@ router.patch('/:id(\\d+)', requireAdminOrOperator, async (req, res) => {
  */
 router.delete('/:id(\\d+)', uploadLimiter, requireAdminOrOperator, async (req, res) => {
     try {
+        const id = +req.params.id;
+        if (panelTickets.writesGoToGo()) {
+            const goTicket = await panelTickets.getTicketFromGo(id, req);
+            if (goTicket !== null) {
+                const adapter = getAdapter();
+                const attachments = await adapter.getTicketAttachments(id);
+                for (const att of attachments) {
+                    try {
+                        fs.unlinkSync(confinedAttachmentPath(att.storage_path));
+                    } catch (_) { /* ignore */ }
+                }
+                const deleted = await panelTickets.deleteTicketInGo(id, req);
+                if (deleted !== null) {
+                    try {
+                        await adapter.logAction(
+                            req.session.user.id,
+                            'ticket_deleted',
+                            `Ticket #${id}: ${goTicket.title}`,
+                            req.ip
+                        );
+                    } catch (_) { /* ignore */ }
+                    return res.json({ success: true });
+                }
+            }
+        }
         const adapter = getAdapter();
-        const ticket = await adapter.getTicketById(+req.params.id);
+        const ticket = await adapter.getTicketById(id);
         if (!ticket) {
             return res.status(404).json({ error: 'Ticket not found' });
         }
@@ -304,8 +380,7 @@ router.delete('/:id(\\d+)', uploadLimiter, requireAdminOrOperator, async (req, r
         console.log(`[Tickets] #${ticket.id} deleted by ${req.session.user.username}`);
         res.json({ success: true });
     } catch (err) {
-        console.error('[Tickets] Delete error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Delete error');
     }
 });
 
@@ -318,20 +393,26 @@ router.delete('/:id(\\d+)', uploadLimiter, requireAdminOrOperator, async (req, r
  */
 router.post('/:id(\\d+)/comments', uploadLimiter, requireAuth, async (req, res) => {
     try {
+        const { body, is_internal } = req.body;
+        if (!body || !body.trim()) {
+            return res.status(400).json({ error: 'Comment body is required' });
+        }
+        const internal = req.session.user.role === 'viewer' ? false : !!is_internal;
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.createCommentInGo(
+                +req.params.id,
+                { body: body.trim(), is_internal: internal },
+                req,
+            );
+            if (fromGo !== null) return res.status(201).json(fromGo);
+        }
         const adapter = getAdapter();
         const ticket = await adapter.getTicketById(+req.params.id);
         if (!ticket) {
             return res.status(404).json({ error: 'Ticket not found' });
         }
 
-        const { body, is_internal } = req.body;
-        if (!body || !body.trim()) {
-            return res.status(400).json({ error: 'Comment body is required' });
-        }
-
         // Viewers cannot post internal comments
-        const internal = req.session.user.role === 'viewer' ? false : !!is_internal;
-
         const comment = await adapter.addTicketComment(
             ticket.id,
             req.session.user.username,
@@ -341,8 +422,7 @@ router.post('/:id(\\d+)/comments', uploadLimiter, requireAuth, async (req, res) 
 
         res.status(201).json({ success: true, comment });
     } catch (err) {
-        console.error('[Tickets] Comment error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Comment error');
     }
 });
 
@@ -351,6 +431,10 @@ router.post('/:id(\\d+)/comments', uploadLimiter, requireAuth, async (req, res) 
  */
 router.get('/:id(\\d+)/comments', requireAuth, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.listCommentsFromGo(+req.params.id, req);
+            if (fromGo !== null) return res.json({ comments: fromGo });
+        }
         const adapter = getAdapter();
         const comments = await adapter.getTicketComments(+req.params.id);
         const filtered = req.session.user.role === 'viewer'
@@ -358,8 +442,7 @@ router.get('/:id(\\d+)/comments', requireAuth, async (req, res) => {
             : comments;
         res.json({ comments: filtered });
     } catch (err) {
-        console.error('[Tickets] Comments list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Comments list error');
     }
 });
 
@@ -373,9 +456,18 @@ router.get('/:id(\\d+)/comments', requireAuth, async (req, res) => {
  * For simplicity, accepts base64-encoded body: { filename, data }
  */
 router.post('/:id(\\d+)/attachments', uploadLimiter, requireAdminOrOperator, async (req, res) => {
+    let pendingFilePath = null;
     try {
-        const adapter = getAdapter();
-        const ticket = await adapter.getTicketById(+req.params.id);
+        const id = +req.params.id;
+        let adapter = null;
+        let ticket = null;
+        if (panelTickets.writesGoToGo()) {
+            ticket = await panelTickets.getTicketFromGo(id, req);
+        }
+        if (ticket === null) {
+            adapter = getAdapter();
+            ticket = await adapter.getTicketById(id);
+        }
         if (!ticket) {
             return res.status(404).json({ error: 'Ticket not found' });
         }
@@ -394,22 +486,43 @@ router.post('/:id(\\d+)/attachments', uploadLimiter, requireAdminOrOperator, asy
         const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
         const uniqueName = `${ticket.id}_${crypto.randomBytes(8).toString('hex')}_${safeName}`;
         const storagePath = resolveChildPath(UPLOAD_DIR, uniqueName);
+        pendingFilePath = storagePath;
 
         fs.writeFileSync(storagePath, buffer);
 
-        const att = await adapter.addTicketAttachment(ticket.id, {
+        const metadata = {
             filename: safeName,
             mimetype: mimetype || 'application/octet-stream',
-            sizeBytes: buffer.length,
-            storagePath,
-            uploadedBy: req.session.user.username,
-        });
+            size_bytes: buffer.length,
+            storage_path: storagePath,
+            uploaded_by: req.session.user.username,
+        };
+        let att = null;
+        if (panelTickets.writesGoToGo()) {
+            att = await panelTickets.createAttachmentInGo(ticket.id, metadata, req);
+        }
+        if (att === null) {
+            adapter = adapter || getAdapter();
+            att = await adapter.addTicketAttachment(ticket.id, {
+                filename: metadata.filename,
+                mimetype: metadata.mimetype,
+                sizeBytes: metadata.size_bytes,
+                storagePath: metadata.storage_path,
+                uploadedBy: metadata.uploaded_by,
+            });
+        }
+        pendingFilePath = null;
 
         console.log(`[Tickets] Attachment ${safeName} uploaded to ticket #${ticket.id}`);
-        res.status(201).json({ success: true, attachment: { id: att.id, filename: safeName, size_bytes: buffer.length } });
+        res.status(201).json({
+            success: true,
+            attachment: { id: att.id, filename: safeName, size_bytes: buffer.length },
+        });
     } catch (err) {
-        console.error('[Tickets] Attachment upload error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        if (pendingFilePath) {
+            try { fs.unlinkSync(confinedAttachmentPath(pendingFilePath)); } catch (_) { /* ignore */ }
+        }
+        respondTicketError(res, err, 'Attachment upload error');
     }
 });
 
@@ -418,6 +531,21 @@ router.post('/:id(\\d+)/attachments', uploadLimiter, requireAdminOrOperator, asy
  */
 router.get('/:id(\\d+)/attachments', fileAccessLimiter, requireAuth, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.listAttachmentsFromGo(+req.params.id, req);
+            if (fromGo !== null) {
+                return res.json({
+                    attachments: fromGo.map(a => ({
+                        id: a.id,
+                        filename: a.filename,
+                        mimetype: a.mimetype,
+                        size_bytes: a.size_bytes,
+                        uploaded_by: a.uploaded_by,
+                        created_at: a.created_at,
+                    })),
+                });
+            }
+        }
         const adapter = getAdapter();
         const attachments = await adapter.getTicketAttachments(+req.params.id);
         res.json({
@@ -431,8 +559,7 @@ router.get('/:id(\\d+)/attachments', fileAccessLimiter, requireAuth, async (req,
             })),
         });
     } catch (err) {
-        console.error('[Tickets] Attachments list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Attachments list error');
     }
 });
 
@@ -441,8 +568,21 @@ router.get('/:id(\\d+)/attachments', fileAccessLimiter, requireAuth, async (req,
  */
 router.get('/attachments/:aid(\\d+)', fileAccessLimiter, requireAuth, async (req, res) => {
     try {
-        const adapter = getAdapter();
-        const att = await adapter.getAttachmentById(+req.params.aid);
+        let att = null;
+        if (panelTickets.writesGoToGo()) {
+            att = await panelTickets.getAttachmentFromGo(+req.params.aid, req);
+            if (att !== null) {
+                // Go owns the metadata; Node reads the local storage path only
+                // to stream the existing file without exposing host paths.
+                const localMetadata = await getAdapter().getAttachmentById(+req.params.aid);
+                if (!localMetadata) return res.status(404).json({ error: 'Attachment file missing' });
+                att.storage_path = localMetadata.storage_path;
+            }
+        }
+        if (att === null) {
+            const adapter = getAdapter();
+            att = await adapter.getAttachmentById(+req.params.aid);
+        }
         if (!att) {
             return res.status(404).json({ error: 'Attachment not found' });
         }
@@ -454,8 +594,7 @@ router.get('/attachments/:aid(\\d+)', fileAccessLimiter, requireAuth, async (req
         res.setHeader('Content-Type', att.mimetype);
         res.sendFile(filePath);
     } catch (err) {
-        console.error('[Tickets] Attachment download error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Attachment download error');
     }
 });
 
@@ -480,23 +619,38 @@ router.post('/bd', requireDeviceToken, async (req, res) => {
         const effectivePriority = VALID_PRIORITIES.includes(priority) ? priority : 'medium';
         const effectiveCategory = VALID_CATEGORIES.includes(category) ? category : 'general';
 
-        const adapter = getAdapter();
-        const ticket = await adapter.createTicket({
+        const payload = {
             title: title.trim(),
             description: description || '',
             priority: effectivePriority,
             category: effectiveCategory,
-            deviceId: req.deviceId,
-            createdBy: `agent:${req.deviceId}`,
-            assignedTo: null,
-            slaDueAt: calculateSlaDue(effectivePriority),
-        });
+            device_id: req.deviceId,
+            created_by: `agent:${req.deviceId}`,
+            assigned_to: null,
+            sla_due_at: calculateSlaDue(effectivePriority),
+        };
+        let ticket = null;
+        if (panelTickets.writesGoToGo()) {
+            ticket = await panelTickets.createTicketInGo(payload);
+        }
+        if (ticket === null) {
+            const adapter = getAdapter();
+            ticket = await adapter.createTicket({
+                title: payload.title,
+                description: payload.description,
+                priority: payload.priority,
+                category: payload.category,
+                deviceId: payload.device_id,
+                createdBy: payload.created_by,
+                assignedTo: null,
+                slaDueAt: payload.sla_due_at,
+            });
+        }
 
         console.log(`[Tickets] #${ticket.id} created by agent ${req.deviceId}: ${title}`);
         res.status(201).json({ success: true, ticket_id: ticket.id });
     } catch (err) {
-        console.error('[Tickets] Agent create error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Agent create error');
     }
 });
 
@@ -505,12 +659,15 @@ router.post('/bd', requireDeviceToken, async (req, res) => {
  */
 router.get('/bd', requireDeviceToken, async (req, res) => {
     try {
+        if (panelTickets.writesGoToGo()) {
+            const fromGo = await panelTickets.listTicketsFromGo({ device_id: req.deviceId });
+            if (fromGo !== null) return res.json(fromGo);
+        }
         const adapter = getAdapter();
         const tickets = await adapter.getAllTickets({ device_id: req.deviceId });
         res.json({ tickets, total: tickets.length });
     } catch (err) {
-        console.error('[Tickets] Agent list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondTicketError(res, err, 'Agent list error');
     }
 });
 

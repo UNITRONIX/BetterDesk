@@ -67,7 +67,7 @@ describe('updateService gated server binary deploy', () => {
             daemonReload: jest.fn(),
             restartService: jest.fn(),
             isRoot: () => false,
-            getBrokerVersion: () => ({ available: true, version: 3, stale: false }),
+            getBrokerVersion: () => ({ available: true, version: 5, stale: false }),
             deployServerBinaryViaBroker: jest.fn(),
             inspectServerBinaryDeployViaBroker: () => ({ allowed: true }),
             ...overrides,

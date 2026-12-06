@@ -27,6 +27,15 @@ const router = express.Router();
 const { getAdapter } = require('../services/dbAdapter');
 const { generateReport, listReportTypes, toCsv } = require('../services/reportEngine');
 const { isSuperAdminRole } = require('../middleware/auth');
+const panelReports = require('../services/panelReports');
+
+function respondReportsError(res, err, label) {
+    if (err && err.fromGo) {
+        return res.status(err.status || 502).json({ error: err.message || 'Reports service request failed' });
+    }
+    console.error(`[Reports] ${label}:`, err.message);
+    return res.status(500).json({ error: 'Failed to process report request' });
+}
 
 // ---------------------------------------------------------------------------
 //  Auth middleware
@@ -123,12 +132,15 @@ router.post('/generate/csv', requireSession, async (req, res) => {
  */
 router.get('/saved', requireSession, async (req, res) => {
     try {
+        if (panelReports.useGo()) {
+            const fromGo = await panelReports.listFromGo(req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
         const db = getAdapter();
         const reports = await db.getSavedReports();
         res.json(reports);
     } catch (err) {
-        console.error('[Reports] get saved error:', err.message);
-        res.status(500).json({ error: 'Failed to fetch saved reports' });
+        respondReportsError(res, err, 'get saved error');
     }
 });
 
@@ -137,16 +149,19 @@ router.get('/saved', requireSession, async (req, res) => {
  */
 router.get('/saved/:id', requireSession, async (req, res) => {
     try {
-        const db = getAdapter();
-        const report = await db.getSavedReportById(Number(req.params.id));
+        let report = null;
+        if (panelReports.useGo()) report = await panelReports.getFromGo(Number(req.params.id), req);
+        if (report === null) {
+            const db = getAdapter();
+            report = await db.getSavedReportById(Number(req.params.id));
+        }
         if (!report) return res.status(404).json({ error: 'Saved report not found' });
         // Parse payload
         report.payload = typeof report.payload === 'string'
             ? JSON.parse(report.payload) : (report.payload || {});
         res.json(report);
     } catch (err) {
-        console.error('[Reports] get saved/:id error:', err.message);
-        res.status(500).json({ error: 'Failed to fetch report' });
+        respondReportsError(res, err, 'get saved/:id error');
     }
 });
 
@@ -161,19 +176,77 @@ router.post('/save', requireAdmin, async (req, res) => {
         if (!type) return res.status(400).json({ error: 'Report type is required' });
         const report = await generateReport(type, { from, to, device_id, limit });
 
-        const db = getAdapter();
-        const saved = await db.createSavedReport({
+        const payload = {
             title: title || `${report.label} — ${report.generated_at}`,
             report_type: type,
             filters: JSON.stringify(report.filters || {}),
             payload: JSON.stringify(report.data),
             created_by: req.session.user.username,
-        });
+        };
+        let saved = null;
+        if (panelReports.useGo()) saved = await panelReports.createInGo(payload, req);
+        if (saved === null) {
+            const db = getAdapter();
+            saved = await db.createSavedReport(payload);
+        }
+        if (!saved || !saved.id) {
+            const error = new Error('Reports service returned an invalid save response');
+            error.status = 502;
+            error.fromGo = true;
+            throw error;
+        }
 
         res.status(201).json(saved);
     } catch (err) {
-        console.error('[Reports] save error:', err.message);
-        res.status(500).json({ error: 'Failed to save report' });
+        respondReportsError(res, err, 'save error');
+    }
+});
+
+/**
+ * PATCH /api/reports/saved/:id — Update a saved report snapshot.
+ */
+router.patch('/saved/:id', requireAdmin, async (req, res) => {
+    try {
+        const id = Number(req.params.id);
+        if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid report id' });
+        const payload = {};
+        for (const key of ['title', 'report_type', 'filters', 'payload']) {
+            if (req.body && req.body[key] !== undefined) {
+                const value = req.body[key];
+                if (key === 'title' || key === 'report_type') {
+                    if (typeof value !== 'string' || !value.trim() || value.length > (key === 'title' ? 200 : 100)) {
+                        return res.status(400).json({ error: `${key} is invalid` });
+                    }
+                    payload[key] = value.trim();
+                } else {
+                    try {
+                        const serialized = typeof value === 'string' ? value : JSON.stringify(value);
+                        JSON.parse(serialized);
+                        payload[key] = serialized;
+                    } catch (_) {
+                        return res.status(400).json({ error: `${key} must contain valid JSON` });
+                    }
+                }
+            }
+        }
+        if (!Object.keys(payload).length) return res.status(400).json({ error: 'At least one field is required' });
+        if (panelReports.useGo()) {
+            const fromGo = await panelReports.updateInGo(id, payload, req);
+            if (fromGo !== null) return res.json({ ok: true });
+        }
+        const db = getAdapter();
+        const current = await db.getSavedReportById(id);
+        if (!current) return res.status(404).json({ error: 'Saved report not found' });
+        // Keep the rollback writer restricted to the same explicit fields.
+        if (typeof db.updateSavedReport === 'function') {
+            const updated = await db.updateSavedReport(id, payload);
+            if (!updated) return res.status(404).json({ error: 'Saved report not found' });
+        } else {
+            return res.status(501).json({ error: 'Saved report updates are not supported by this database adapter' });
+        }
+        res.json({ ok: true });
+    } catch (err) {
+        respondReportsError(res, err, 'update saved report error');
     }
 });
 
@@ -182,13 +255,19 @@ router.post('/save', requireAdmin, async (req, res) => {
  */
 router.delete('/saved/:id', requireAdmin, async (req, res) => {
     try {
+        if (panelReports.useGo()) {
+            const fromGo = await panelReports.deleteInGo(Number(req.params.id), req);
+            if (fromGo !== null) {
+                if (fromGo && fromGo.success === false) return res.status(500).json({ error: 'Failed to delete report' });
+                return res.json({ ok: true });
+            }
+        }
         const db = getAdapter();
         const ok = await db.deleteSavedReport(Number(req.params.id));
         if (!ok) return res.status(404).json({ error: 'Report not found' });
         res.json({ ok: true });
     } catch (err) {
-        console.error('[Reports] delete saved error:', err.message);
-        res.status(500).json({ error: 'Failed to delete report' });
+        respondReportsError(res, err, 'delete saved error');
     }
 });
 

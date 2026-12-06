@@ -80,29 +80,37 @@ type Server struct {
 	auditWriteLimiter *ratelimit.IPLimiter
 	// Short-code pairing: redeem is public and guessable, so it gets its own budget
 	// separate from enrollment (a paired device must not consume the enrollment budget).
-	pairingLimiter    *ratelimit.IPLimiter
-	keyPair           *crypto.KeyPair // Ed25519 keypair for signing
-	telemetryPrivate  [32]byte        // X25519 private key for telemetry envelopes
-	telemetryPublic   [32]byte        // X25519 public key for telemetry envelopes
-	telemetryReady    bool
-	secureClientsMu   sync.RWMutex
-	secureClientKeys  map[string][32]byte
-	cdapGw            *cdap.Gateway        // CDAP gateway (nil if CDAP disabled)
-	meshGw            *meshcentral.Gateway // MeshCentral compat (nil if disabled)
-	ldapProvider      ldapAuthProvider     // LDAP auth provider (nil if not configured)
-	oidcProvider      *auth.OIDCProvider   // OIDC/OAuth2 auth provider (nil if not configured)
-	clientTFASessions *tfaSessionStore
-	panelStore        db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
-	panelTrustSecret  []byte            // HMAC key for panel-originated requests (nil = bridge off)
-	panelNonces       *panelNonceCache  // replay window for verified panel statements
-	addressBookMu     sync.Mutex        // serializes legacy AB read/modify/write operations
-	timeSync          *timesync.Service
-	billing           *billing.Service
-	peerVault         *peervault.Vault // AES-GCM for org peer credentials (#367)
-	remoteTargetVault *peervault.Vault // Dedicated AES-GCM vault for RDP/VNC credentials
-	httpSrv           *http.Server
-	wg                sync.WaitGroup
-	version           string
+	pairingLimiter             *ratelimit.IPLimiter
+	keyPair                    *crypto.KeyPair // Ed25519 keypair for signing
+	telemetryPrivate           [32]byte        // X25519 private key for telemetry envelopes
+	telemetryPublic            [32]byte        // X25519 public key for telemetry envelopes
+	telemetryReady             bool
+	secureClientsMu            sync.RWMutex
+	secureClientKeys           map[string][32]byte
+	cdapGw                     *cdap.Gateway        // CDAP gateway (nil if CDAP disabled)
+	meshGw                     *meshcentral.Gateway // MeshCentral compat (nil if disabled)
+	ldapProvider               ldapAuthProvider     // LDAP auth provider (nil if not configured)
+	oidcProvider               *auth.OIDCProvider   // OIDC/OAuth2 auth provider (nil if not configured)
+	clientTFASessions          *tfaSessionStore
+	panelStore                 db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
+	panelTicketStore           db.PanelTicketStore
+	panelTicketStoreConfigured bool
+	panelActivityStore         db.PanelActivityStore
+	panelActivityConfigured    bool
+	panelAutomationStore       db.PanelAutomationStore
+	panelAutomationConfigured  bool
+	panelReportsStore          db.PanelReportsStore
+	panelReportsConfigured     bool
+	panelTrustSecret           []byte           // HMAC key for panel-originated requests (nil = bridge off)
+	panelNonces                *panelNonceCache // replay window for verified panel statements
+	addressBookMu              sync.Mutex       // serializes legacy AB read/modify/write operations
+	timeSync                   *timesync.Service
+	billing                    *billing.Service
+	peerVault                  *peervault.Vault // AES-GCM for org peer credentials (#367)
+	remoteTargetVault          *peervault.Vault // Dedicated AES-GCM vault for RDP/VNC credentials
+	httpSrv                    *http.Server
+	wg                         sync.WaitGroup
+	version                    string
 }
 
 // SetPanelStore attaches the panel data source for RustDesk group/folder sync.
@@ -115,19 +123,51 @@ func (s *Server) SetConsoleAuth(c *db.ConsoleAuthDB) {
 	s.panelStore = c
 }
 
+// SetPanelTicketStore attaches the ticket writer selected for this deployment.
+// Passing nil deliberately disables ticket storage rather than silently
+// switching to a different database.
+func (s *Server) SetPanelTicketStore(store db.PanelTicketStore) {
+	s.panelTicketStore = store
+	s.panelTicketStoreConfigured = true
+}
+
+// SetPanelActivityStore attaches the activity read store selected for this deployment.
+func (s *Server) SetPanelActivityStore(store db.PanelActivityStore) {
+	s.panelActivityStore = store
+	s.panelActivityConfigured = true
+}
+
+// SetPanelAutomationStore attaches the alert-rule/history store selected for this deployment.
+func (s *Server) SetPanelAutomationStore(store db.PanelAutomationStore) {
+	s.panelAutomationStore = store
+	s.panelAutomationConfigured = true
+}
+
+// SetPanelReportsStore attaches the saved-report store selected for this deployment.
+func (s *Server) SetPanelReportsStore(store db.PanelReportsStore) {
+	s.panelReportsStore = store
+	s.panelReportsConfigured = true
+}
+
 // New creates a new API server.
 func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *relay.Server, version string) *Server {
+	activityStore, _ := database.(db.PanelActivityStore)
+	automationStore, _ := database.(db.PanelAutomationStore)
+	reportsStore, _ := database.(db.PanelReportsStore)
 	return &Server{
-		cfg:               cfg,
-		db:                database,
-		peers:             peerMap,
-		relay:             relaySrv,
-		version:           version,
-		loginLimiter:      ratelimit.NewIPLimiter(5, 5*time.Minute, 10*time.Minute),
-		heartbeatLimiter:  ratelimit.NewIPLimiter(20, 60*time.Second, 5*time.Minute), // BD-2026-001: 20 req/min per IP
-		enrollmentLimiter: ratelimit.NewIPLimiter(20, 1*time.Minute, 5*time.Minute),  // M-07: 20/min per IP, 5-min block
-		brandingLimiter:   ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M-07: 60/min per IP
-		auditWriteLimiter: ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M6: public audit writes
+		cfg:                  cfg,
+		db:                   database,
+		panelActivityStore:   activityStore,
+		panelAutomationStore: automationStore,
+		panelReportsStore:    reportsStore,
+		peers:                peerMap,
+		relay:                relaySrv,
+		version:              version,
+		loginLimiter:         ratelimit.NewIPLimiter(5, 5*time.Minute, 10*time.Minute),
+		heartbeatLimiter:     ratelimit.NewIPLimiter(20, 60*time.Second, 5*time.Minute), // BD-2026-001: 20 req/min per IP
+		enrollmentLimiter:    ratelimit.NewIPLimiter(20, 1*time.Minute, 5*time.Minute),  // M-07: 20/min per IP, 5-min block
+		brandingLimiter:      ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M-07: 60/min per IP
+		auditWriteLimiter:    ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M6: public audit writes
 		// 10/min per IP: a person redeems once; a script brute-forcing 30 bits would
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
@@ -298,6 +338,14 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/health/detail", s.metricsGuard(s.handleHealthDetail))
 	mux.HandleFunc("GET /api/server/stats", s.metricsGuard(s.handleServerStats))
 	mux.HandleFunc("GET /api/server/pubkey", s.rateLimitPublic(s.brandingLimiter, s.handlePubKey))
+	mux.HandleFunc("GET /api/system/database-status", s.requirePermission(auth.PermServerConfig, s.handleDatabaseStatus))
+	mux.HandleFunc("GET /api/system/control-plane/status", s.requirePermission(auth.PermServerConfig, s.handleControlPlaneStatus))
+	mux.HandleFunc("POST /api/system/backup/create", s.requirePermission(auth.PermServerConfig, s.handleBackupCreate))
+	mux.HandleFunc("GET /api/system/backup/list", s.requirePermission(auth.PermServerConfig, s.handleBackupList))
+	// Database migration remains owned by the Node panel orchestrator for now.
+	mux.HandleFunc("POST /api/system/database/migrate-postgres", s.requireRole(auth.RoleAdmin, s.handleDatabaseMigratePostgres))
+	// Native Go updater ownership is deferred until deployment and rollback parity exists.
+	mux.HandleFunc("POST /api/system/updater/check", s.requirePermission(auth.PermServerConfig, s.handleUpdaterCheck))
 
 	// Peers (permission-based access control)
 	mux.HandleFunc("GET /api/peers", s.requirePermission(auth.PermDeviceView, s.handleListPeers))
@@ -550,6 +598,11 @@ func (s *Server) Start(ctx context.Context) error {
 	// Go owns these writes (strangler stage P2); the RustDesk client reads the
 	// same tables through /api/device-group/accessible and /api/peers/list.
 	s.registerPanelGroupRoutes(mux)
+
+	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
+	s.registerPanelTicketRoutes(mux)
+	// Activity, automation rules/history and saved reports (strangler P5).
+	s.registerPanelOpsRoutes(mux)
 
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal

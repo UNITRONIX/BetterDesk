@@ -5186,5 +5186,29 @@
     "saved": "A jelszó a fiókba került",
     "invalid_id": "Adjon meg egy eszközazonosítót",
     "load_failed": "A jelszavak betöltése nem sikerült"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Elérte az SQLite-eszközkorlátot",
+    "sqlite_limit_message": "A szerver elérte az SQLite aktív eszközökre vonatkozó korlátját. Új eszközök regisztrációja a PostgreSQL-re történő migrálásig le van tiltva.",
+    "migrate_button": "Migrálás PostgreSQL-re",
+    "migrate_title": "Adatbázis migrálása PostgreSQL-re",
+    "migrate_intro": "Adja meg a PostgreSQL célkapcsolatot. A BetterDesk időbélyeggel ellátott SQLite-biztonsági mentést készít a migrálás előtt. A céladatbázis legyen üres.",
+    "migrate_host": "Kiszolgáló",
+    "migrate_port": "Port",
+    "migrate_user": "Felhasználónév",
+    "migrate_password": "Jelszó",
+    "migrate_database": "Adatbázis",
+    "migrate_sslmode": "SSL-mód",
+    "ssl_disable": "TLS letiltása",
+    "ssl_require": "TLS megkövetelése",
+    "ssl_verify_full": "TLS-tanúsítvány ellenőrzése",
+    "migrate_start": "Migrálás indítása",
+    "migrate_cancel": "Mégse",
+    "migrate_busy": "A migrálás folyamatban van. Hagyja nyitva ezt az oldalt.",
+    "migrate_success": "A migrálás befejeződött. A kiszolgáló és a konzol újraindul.",
+    "migrate_failed": "A migrálás nem sikerült. Az SQLite-konfiguráció megmaradt; ellenőrizze a kiszolgáló naplóit, majd próbálja újra.",
+    "migrate_target_not_empty": "A céladatbázis már tartalmaz BetterDesk-adatokat. Használjon üres adatbázist.",
+    "migrate_unavailable": "A migrálás ezen a telepítésen nem érhető el. Telepítse a migrációs eszközt, és frissítse a privilegizált szolgáltatássegédet.",
+    "migrate_session_note": "A meglévő konzolmunkamenetek törlődnek; az újraindítás után lehet, hogy ismét be kell jelentkeznie."
   }
 }

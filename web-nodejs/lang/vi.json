@@ -5186,5 +5186,29 @@
     "saved": "Đã lưu mật khẩu vào tài khoản",
     "invalid_id": "Nhập ID thiết bị",
     "load_failed": "Không tải được mật khẩu"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Đã đạt giới hạn thiết bị SQLite",
+    "sqlite_limit_message": "Máy chủ này đã đạt giới hạn thiết bị đang hoạt động của SQLite. Việc đăng ký thiết bị mới bị chặn cho đến khi bạn chuyển sang PostgreSQL.",
+    "migrate_button": "Chuyển sang PostgreSQL",
+    "migrate_title": "Chuyển cơ sở dữ liệu sang PostgreSQL",
+    "migrate_intro": "Nhập kết nối PostgreSQL đích. BetterDesk sẽ tạo bản sao lưu SQLite có dấu thời gian trước khi chuyển. Hãy dùng cơ sở dữ liệu đích trống.",
+    "migrate_host": "Máy chủ",
+    "migrate_port": "Cổng",
+    "migrate_user": "Tên người dùng",
+    "migrate_password": "Mật khẩu",
+    "migrate_database": "Cơ sở dữ liệu",
+    "migrate_sslmode": "Chế độ SSL",
+    "ssl_disable": "Tắt TLS",
+    "ssl_require": "Yêu cầu TLS",
+    "ssl_verify_full": "Xác minh chứng chỉ TLS",
+    "migrate_start": "Bắt đầu chuyển đổi",
+    "migrate_cancel": "Hủy",
+    "migrate_busy": "Đang chuyển đổi. Vui lòng giữ trang này mở.",
+    "migrate_success": "Đã chuyển đổi xong. Máy chủ và bảng điều khiển đang khởi động lại.",
+    "migrate_failed": "Chuyển đổi thất bại. Cấu hình SQLite đã được giữ nguyên; hãy kiểm tra nhật ký máy chủ rồi thử lại.",
+    "migrate_target_not_empty": "Cơ sở dữ liệu đích đã có dữ liệu BetterDesk. Hãy dùng cơ sở dữ liệu trống.",
+    "migrate_unavailable": "Không thể chuyển đổi trong bản cài đặt này. Hãy cài công cụ chuyển đổi và cập nhật trình trợ giúp dịch vụ đặc quyền.",
+    "migrate_session_note": "Các phiên bảng điều khiển hiện tại sẽ bị xóa; bạn có thể cần đăng nhập lại sau khi khởi động lại."
   }
 }

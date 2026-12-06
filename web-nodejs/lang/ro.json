@@ -5186,5 +5186,29 @@
     "saved": "Parola a fost salvată în cont",
     "invalid_id": "Introduceți un ID de dispozitiv",
     "load_failed": "Parolele nu au putut fi încărcate"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Limita de dispozitive SQLite a fost atinsă",
+    "sqlite_limit_message": "Acest server a atins limita de dispozitive active pentru SQLite. Înregistrarea dispozitivelor noi este blocată până la migrarea la PostgreSQL.",
+    "migrate_button": "Migrează la PostgreSQL",
+    "migrate_title": "Migrează baza de date la PostgreSQL",
+    "migrate_intro": "Introduceți conexiunea PostgreSQL de destinație. BetterDesk va crea o copie SQLite cu marcaj temporal înainte de migrare. Folosiți o bază de date de destinație goală.",
+    "migrate_host": "Gazdă",
+    "migrate_port": "Port",
+    "migrate_user": "Nume de utilizator",
+    "migrate_password": "Parolă",
+    "migrate_database": "Bază de date",
+    "migrate_sslmode": "Mod SSL",
+    "ssl_disable": "Dezactivează TLS",
+    "ssl_require": "Solicită TLS",
+    "ssl_verify_full": "Verifică certificatul TLS",
+    "migrate_start": "Începe migrarea",
+    "migrate_cancel": "Anulează",
+    "migrate_busy": "Migrarea este în curs. Lăsați această pagină deschisă.",
+    "migrate_success": "Migrarea s-a încheiat. Serverul și consola se repornesc.",
+    "migrate_failed": "Migrarea a eșuat. Configurația SQLite a fost păstrată; verificați jurnalele serverului și încercați din nou.",
+    "migrate_target_not_empty": "Baza de date de destinație conține deja date BetterDesk. Folosiți o bază de date goală.",
+    "migrate_unavailable": "Migrarea nu este disponibilă în această instalare. Instalați instrumentul de migrare și actualizați serviciul privilegiat.",
+    "migrate_session_note": "Sesiunile curente ale consolei vor fi închise; este posibil să fie nevoie să vă autentificați din nou după repornire."
   }
 }

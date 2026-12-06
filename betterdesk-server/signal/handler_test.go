@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,25 @@ func TestRelayAdvertisedAddrUsesWSClientIPWithoutProxyPort(t *testing.T) {
 	}
 	if got.Port != 0 {
 		t.Fatalf("advertised port = %d, want 0 instead of proxy port", got.Port)
+	}
+}
+
+func TestRegisterPkRejectsNewPeerAtSQLiteDeviceLimit(t *testing.T) {
+	t.Setenv("SQLITE_MAX_ACTIVE_DEVICES", "50")
+	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
+	for i := 0; i < 50; i++ {
+		if err := database.UpsertPeer(&db.Peer{ID: fmt.Sprintf("LIMIT%02d", i)}); err != nil {
+			t.Fatalf("insert peer %d: %v", i, err)
+		}
+	}
+
+	if got := registerPkResult(srv.processRegisterPk(newRegisterPk("LIMIT50"), "203.0.113.10:50123")); got != pb.RegisterPkResponse_NOT_DEPLOYED {
+		t.Fatalf("RegisterPk result = %v, want %v", got, pb.RegisterPkResponse_NOT_DEPLOYED)
+	}
+	if peer, err := database.GetPeer("LIMIT50"); err != nil {
+		t.Fatal(err)
+	} else if peer != nil {
+		t.Fatalf("peer was persisted despite device limit: %#v", peer)
 	}
 }
 

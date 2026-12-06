@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <title>BetterDesk Console (Go)</title>
+    <link rel="stylesheet" href="/assets/app.css">
+    <script defer src="/assets/app.js"></script>
+  </head>
+  <body>
+    <main class="shell">
+      <header class="brand">
+        <span class="brand-mark" aria-hidden="true">B</span>
+        <div>
+          <p class="eyebrow">BetterDesk</p>
+          <h1>Console <span>(Go)</span></h1>
+        </div>
+      </header>
+
+      <section class="status-card" aria-labelledby="status-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">System overview</p>
+            <h2 id="status-title">Database status</h2>
+          </div>
+          <span id="status-indicator" class="indicator" aria-hidden="true"></span>
+        </div>
+        <p id="status-message" class="status-message" role="status" aria-live="polite">
+          Loading database status…
+        </p>
+        <dl class="facts">
+          <div>
+            <dt>Engine</dt>
+            <dd id="engine">—</dd>
+          </div>
+          <div>
+            <dt>Devices</dt>
+            <dd id="devices">—</dd>
+          </div>
+        </dl>
+      </section>
+
+      <section class="status-card" aria-labelledby="api-title">
+        <div class="card-heading">
+          <div>
+            <p class="eyebrow">Panel API v1</p>
+            <h2 id="api-title">Thin client probes</h2>
+          </div>
+        </div>
+        <p id="control-plane" class="status-message">Loading control-plane status…</p>
+        <p id="catalog-hint" class="status-message">Loading panel catalog…</p>
+      </section>
+      <p class="footnote">Experimental embedded console — data comes only from Go Panel API routes.</p>
+    </main>
+  </body>
+</html>

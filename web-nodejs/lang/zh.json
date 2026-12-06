@@ -5180,5 +5180,29 @@
     "saved": "密码已保存到账户",
     "invalid_id": "请输入设备 ID",
     "load_failed": "无法加载密码"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "已达到 SQLite 设备上限",
+    "sqlite_limit_message": "此服务器已达到 SQLite 活动设备上限。在迁移到 PostgreSQL 前，新设备注册将被阻止。",
+    "migrate_button": "迁移到 PostgreSQL",
+    "migrate_title": "将数据库迁移到 PostgreSQL",
+    "migrate_intro": "请输入目标 PostgreSQL 连接信息。BetterDesk 会在迁移前创建带时间戳的 SQLite 备份。请使用空的目标数据库。",
+    "migrate_host": "主机",
+    "migrate_port": "端口",
+    "migrate_user": "用户名",
+    "migrate_password": "密码",
+    "migrate_database": "数据库",
+    "migrate_sslmode": "SSL 模式",
+    "ssl_disable": "禁用 TLS",
+    "ssl_require": "要求 TLS",
+    "ssl_verify_full": "验证 TLS 证书",
+    "migrate_start": "开始迁移",
+    "migrate_cancel": "取消",
+    "migrate_busy": "正在迁移，请保持此页面打开。",
+    "migrate_success": "迁移完成。服务器和控制台正在重启。",
+    "migrate_failed": "迁移失败，SQLite 配置已保留；请检查服务器日志后重试。",
+    "migrate_target_not_empty": "目标数据库中已有 BetterDesk 数据。请使用空数据库。",
+    "migrate_unavailable": "此安装暂不支持迁移。请安装迁移工具并更新特权服务助手后重试。",
+    "migrate_session_note": "现有控制台会话将被清除；重启后您可能需要重新登录。"
   }
 }

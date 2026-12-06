@@ -11,7 +11,7 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
-const betterdeskApi = require('../services/betterdeskApi');
+const panelBranding = require('../services/panelBranding');
 
 const largeJson = express.json({ limit: '2mb' });
 
@@ -32,17 +32,11 @@ router.get(
     requirePermission('branding.edit'),
     async (req, res) => {
         try {
-            const result = await betterdeskApi.getBranding();
-            if (!result.success) {
-                return res.status(502).json({
-                    success: false,
-                    error: result.error || 'Failed to load branding from BetterDesk server',
-                });
-            }
-            return res.json({ success: true, data: result.data });
+            const data = await panelBranding.loadClientBranding(req);
+            return res.json({ success: true, data });
         } catch (err) {
             console.error('[client-branding] GET failed:', err.message);
-            return res.status(500).json({ success: false, error: err.message });
+            return res.status(err.status || 500).json({ success: false, error: err.message });
         }
     }
 );
@@ -70,21 +64,15 @@ router.post(
                 payload.logo = body.logo;
             }
 
-            const result = await betterdeskApi.saveBranding(payload);
-            if (!result.success) {
-                return res.status(502).json({
-                    success: false,
-                    error: result.error || 'Failed to save branding on BetterDesk server',
-                });
-            }
+            const result = await panelBranding.saveClientBranding(payload, req);
             return res.json({
                 success: true,
-                data: result.data,
-                revision: result.data?.revision || result.revision,
+                data: result,
+                revision: result?.revision,
             });
         } catch (err) {
             console.error('[client-branding] POST failed:', err.message);
-            return res.status(500).json({ success: false, error: err.message });
+            return res.status(err.status || 500).json({ success: false, error: err.message });
         }
     }
 );

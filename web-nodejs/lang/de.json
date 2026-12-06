@@ -5180,5 +5180,29 @@
     "saved": "Passwort im Konto gespeichert",
     "invalid_id": "Geräte-ID eingeben",
     "load_failed": "Passwörter konnten nicht geladen werden"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite-Gerätelimit erreicht",
+    "sqlite_limit_message": "Dieser Server hat das Limit aktiver Geräte für SQLite erreicht. Neue Geräte können erst registriert werden, wenn Sie zu PostgreSQL migrieren.",
+    "migrate_button": "Zu PostgreSQL migrieren",
+    "migrate_title": "Datenbank zu PostgreSQL migrieren",
+    "migrate_intro": "Geben Sie die Verbindung zur PostgreSQL-Zieldatenbank ein. BetterDesk erstellt vor der Migration eine SQLite-Sicherung mit Zeitstempel. Die Zieldatenbank muss leer sein.",
+    "migrate_host": "Host",
+    "migrate_port": "Port",
+    "migrate_user": "Benutzername",
+    "migrate_password": "Passwort",
+    "migrate_database": "Datenbank",
+    "migrate_sslmode": "SSL-Modus",
+    "ssl_disable": "TLS deaktivieren",
+    "ssl_require": "TLS erzwingen",
+    "ssl_verify_full": "TLS-Zertifikat prüfen",
+    "migrate_start": "Migration starten",
+    "migrate_cancel": "Abbrechen",
+    "migrate_busy": "Migration läuft. Bitte lassen Sie diese Seite geöffnet.",
+    "migrate_success": "Migration abgeschlossen. Server und Konsole werden neu gestartet.",
+    "migrate_failed": "Migration fehlgeschlagen. Die SQLite-Konfiguration blieb erhalten; prüfen Sie die Serverprotokolle und versuchen Sie es erneut.",
+    "migrate_target_not_empty": "Die Zieldatenbank enthält bereits BetterDesk-Daten. Verwenden Sie eine leere Datenbank.",
+    "migrate_unavailable": "Die Migration ist in dieser Installation nicht verfügbar. Installieren Sie das Migrationstool und aktualisieren Sie den privilegierten Diensthelfer.",
+    "migrate_session_note": "Bestehende Konsolensitzungen werden beendet. Nach dem Neustart müssen Sie sich möglicherweise erneut anmelden."
   }
 }

@@ -5186,5 +5186,29 @@
     "saved": "पासवर्ड खाते में सहेजा गया",
     "invalid_id": "डिवाइस आईडी दर्ज करें",
     "load_failed": "पासवर्ड लोड नहीं हो सके"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite डिवाइस सीमा पूरी हो गई",
+    "sqlite_limit_message": "इस सर्वर ने SQLite की सक्रिय डिवाइस सीमा पूरी कर ली है। PostgreSQL में माइग्रेट करने तक नए डिवाइस का पंजीकरण अवरुद्ध रहेगा।",
+    "migrate_button": "PostgreSQL में माइग्रेट करें",
+    "migrate_title": "डेटाबेस को PostgreSQL में माइग्रेट करें",
+    "migrate_intro": "लक्ष्य PostgreSQL कनेक्शन दर्ज करें। माइग्रेशन से पहले BetterDesk समय-मुद्रित SQLite बैकअप बनाएगा। लक्ष्य डेटाबेस खाली होना चाहिए।",
+    "migrate_host": "होस्ट",
+    "migrate_port": "पोर्ट",
+    "migrate_user": "उपयोगकर्ता नाम",
+    "migrate_password": "पासवर्ड",
+    "migrate_database": "डेटाबेस",
+    "migrate_sslmode": "SSL मोड",
+    "ssl_disable": "TLS बंद करें",
+    "ssl_require": "TLS आवश्यक करें",
+    "ssl_verify_full": "TLS प्रमाणपत्र सत्यापित करें",
+    "migrate_start": "माइग्रेशन शुरू करें",
+    "migrate_cancel": "रद्द करें",
+    "migrate_busy": "माइग्रेशन जारी है। कृपया यह पृष्ठ खुला रखें।",
+    "migrate_success": "माइग्रेशन पूरा हुआ। सर्वर और कंसोल पुनः आरंभ हो रहे हैं।",
+    "migrate_failed": "माइग्रेशन विफल हुआ। SQLite कॉन्फ़िगरेशन सुरक्षित रखा गया है; सर्वर लॉग देखें और फिर प्रयास करें।",
+    "migrate_target_not_empty": "लक्ष्य डेटाबेस में पहले से BetterDesk डेटा है। खाली डेटाबेस का उपयोग करें।",
+    "migrate_unavailable": "इस इंस्टॉलेशन में माइग्रेशन उपलब्ध नहीं है। माइग्रेशन टूल इंस्टॉल करें और privileged service helper अपडेट करें।",
+    "migrate_session_note": "मौजूदा पैनल सत्र समाप्त हो जाएंगे; पुनः आरंभ के बाद आपको फिर से साइन इन करना पड़ सकता है।"
   }
 }

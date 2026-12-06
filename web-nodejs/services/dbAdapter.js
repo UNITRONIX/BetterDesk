@@ -2871,6 +2871,19 @@ function createSqliteAdapter(config) {
             `).run(data.title, data.report_type, data.filters || '{}', data.payload || '{}', data.created_by || 'admin');
             return this.getSavedReportById(r.lastInsertRowid);
         },
+        async updateSavedReport(id, data) {
+            const sets = [];
+            const params = [];
+            for (const key of ['title', 'report_type', 'filters', 'payload']) {
+                if (data[key] !== undefined) { sets.push(`${key} = ?`); params.push(data[key]); }
+            }
+            if (!sets.length) return false;
+            params.push(id);
+            const result = openMain().prepare(
+                `UPDATE saved_reports SET ${sets.join(', ')} WHERE id = ?`
+            ).run(...params);
+            return result.changes > 0;
+        },
         async deleteSavedReport(id) {
             const r = openMain().prepare('DELETE FROM saved_reports WHERE id = ?').run(id);
             return r.changes > 0;
@@ -6694,6 +6707,24 @@ function createPostgresAdapter() {
                 VALUES ($1, $2, $3, $4, $5)
                 RETURNING *
             `, [data.title, data.report_type, data.filters || '{}', data.payload || '{}', data.created_by || 'admin']);
+        },
+        async updateSavedReport(id, data) {
+            const sets = [];
+            const params = [];
+            let idx = 1;
+            for (const key of ['title', 'report_type', 'filters', 'payload']) {
+                if (data[key] === undefined) continue;
+                const expression = ['filters', 'payload'].includes(key) ? `$${idx++}::jsonb` : `$${idx++}`;
+                sets.push(`${key} = ${expression}`);
+                params.push(data[key]);
+            }
+            if (!sets.length) return false;
+            params.push(id);
+            const result = await q(
+                `UPDATE saved_reports SET ${sets.join(', ')} WHERE id = $${idx}`,
+                params,
+            );
+            return result.rowCount > 0;
         },
         async deleteSavedReport(id) {
             const { rowCount } = await q('DELETE FROM saved_reports WHERE id = $1', [id]);

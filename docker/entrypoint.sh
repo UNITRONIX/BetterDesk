@@ -3,6 +3,18 @@
 # Runs Go server + Node.js console via supervisord
 set -e
 
+# Keep Node.js as the safe default. In Go-UI mode supervisord skips the Node
+# listener so the Go server can bind the existing console port without a clash.
+CONSOLE_UI_VALUE="$(printf '%s' "${CONSOLE_UI:-node}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+if [ "$CONSOLE_UI_VALUE" = "go" ]; then
+    export CONSOLE_UI=go
+    export CONSOLE_UI_NODE=false
+else
+    export CONSOLE_UI=node
+    export CONSOLE_UI_NODE=true
+fi
+export CONSOLE_UI_PORT="${CONSOLE_UI_PORT:-5000}"
+
 # shellcheck source=/dev/null
 . /ensure-app-user.sh
 ensure_betterdesk_user

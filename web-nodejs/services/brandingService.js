@@ -805,7 +805,7 @@ async function updateProfile(id, updates = {}) {
  * Apply a saved profile to active branding_config.
  * @param {number} id
  */
-async function applyProfile(id) {
+async function applyProfile(id, importFn = importPreset) {
     const profile = await db.getBrandingProfile(id);
     if (!profile) return false;
     let preset;
@@ -814,7 +814,7 @@ async function applyProfile(id) {
     } catch (_) {
         return false;
     }
-    const ok = await importPreset(preset);
+    const ok = await importFn(preset);
     if (!ok) return false;
     await db.setActiveBrandingProfile(id);
     return true;
@@ -1382,7 +1382,7 @@ function exportPreset() {
  * @param {Object} preset - Preset object with version + branding fields
  * @returns {boolean} Success
  */
-async function importPreset(preset) {
+async function importPreset(preset, saveFn = saveBranding) {
     if (!preset || preset.type !== 'betterdesk-theme' || (!preset.branding && !preset.appearance)) {
         return false;
     }
@@ -1421,7 +1421,7 @@ async function importPreset(preset) {
         }
     }
     
-    await saveBranding(sanitized);
+    await saveFn(sanitized);
     return true;
 }
 

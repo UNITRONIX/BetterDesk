@@ -11,6 +11,7 @@ const config = require('../config/config');
 const keyService = require('../services/keyService');
 const db = require('../services/database');
 const brandingService = require('../services/brandingService');
+const panelBranding = require('../services/panelBranding');
 const fontService = require('../services/fontService');
 const serverBackend = require('../services/serverBackend');
 const backupService = require('../services/backupService');
@@ -370,9 +371,11 @@ router.get('/api/settings/audit', requireAuth, async (req, res) => {
 /**
  * GET /api/settings/branding - Get current branding configuration
  */
-router.get('/api/settings/branding', requireAuth, (req, res) => {
+router.get('/api/settings/branding', requireAuth, async (req, res) => {
     try {
-        const branding = brandingService.getBranding();
+        const localBranding = brandingService.getBranding();
+        const goBranding = await panelBranding.loadBrandingFromGo(req);
+        const branding = panelBranding.mergeGoBranding(localBranding, goBranding);
         res.json({
             success: true,
             data: branding,
@@ -382,16 +385,21 @@ router.get('/api/settings/branding', requireAuth, (req, res) => {
         });
     } catch (err) {
         console.error('Get branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
 /**
  * GET /api/settings/appearance - Versioned appearance model for the settings UI
  */
-router.get('/api/settings/appearance', requireAuth, (req, res) => {
+router.get('/api/settings/appearance', requireAuth, async (req, res) => {
     try {
-        const branding = brandingService.getBranding();
+        const localBranding = brandingService.getBranding();
+        const goBranding = await panelBranding.loadBrandingFromGo(req);
+        const branding = panelBranding.mergeGoBranding(localBranding, goBranding);
         res.json({
             success: true,
             data: brandingService.getAppearanceModel(branding),
@@ -401,7 +409,10 @@ router.get('/api/settings/appearance', requireAuth, (req, res) => {
         });
     } catch (err) {
         console.error('Get appearance error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -415,7 +426,7 @@ router.post('/api/settings/branding', requireAuth, requirePermission('branding.e
             return res.status(400).json({ success: false, error: 'Invalid branding data' });
         }
         
-        await brandingService.saveBranding(updates);
+        await panelBranding.saveBranding(updates, req);
         const savedBranding = brandingService.getBranding();
         const readability = brandingService.assessAppearanceReadability(savedBranding);
 
@@ -438,7 +449,10 @@ router.post('/api/settings/branding', requireAuth, requirePermission('branding.e
         });
     } catch (err) {
         console.error('Save branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -595,7 +609,7 @@ router.post('/api/settings/branding/upload-background', requireAuth, requirePerm
                 [target]: url,
                 [targetMap[target]]: 'image'
             };
-            await brandingService.saveBranding(updates);
+            await panelBranding.saveBranding(updates, req);
             branding = brandingService.getBranding();
         }
 
@@ -622,14 +636,17 @@ router.post('/api/settings/branding/upload-background', requireAuth, requirePerm
  */
 router.post('/api/settings/branding/reset', requireAuth, requirePermission('branding.edit'), async (req, res) => {
     try {
-        await brandingService.resetBranding();
+        await panelBranding.resetBranding(req);
         
         await db.logAction(req.session?.userId, 'branding_reset', 'Reset branding to defaults', req.ip);
         
         res.json({ success: true, message: 'Branding reset to defaults' });
     } catch (err) {
         console.error('Reset branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -654,7 +671,7 @@ router.get('/api/settings/branding/export', requireAuth, requirePermission('bran
 router.post('/api/settings/branding/import', requireAuth, requirePermission('branding.edit'), async (req, res) => {
     try {
         const preset = req.body;
-        const success = await brandingService.importPreset(preset);
+        const success = await panelBranding.importPreset(preset, req);
         
         if (!success) {
             return res.status(400).json({ success: false, error: 'Invalid theme preset file' });
@@ -665,7 +682,10 @@ router.post('/api/settings/branding/import', requireAuth, requirePermission('bra
         res.json({ success: true, message: 'Theme imported successfully' });
     } catch (err) {
         console.error('Import branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -739,7 +759,7 @@ router.post('/api/settings/branding/profiles/:id/apply', requireAuth, requirePer
         if (!Number.isFinite(id)) {
             return res.status(400).json({ success: false, error: 'Invalid profile id' });
         }
-        const ok = await brandingService.applyProfile(id);
+        const ok = await panelBranding.applyProfile(id, req);
         if (!ok) {
             return res.status(404).json({ success: false, error: 'Profile not found or invalid' });
         }
@@ -747,7 +767,10 @@ router.post('/api/settings/branding/profiles/:id/apply', requireAuth, requirePer
         res.json({ success: true, data: brandingService.getBranding(), revision: brandingService.getBrandingRevision() });
     } catch (err) {
         console.error('Apply branding profile error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -839,7 +862,7 @@ router.post('/api/settings/themes/:id/apply', requireAuth, requirePermission('br
         }
 
         const preset = JSON.parse(fs.readFileSync(themeFile, 'utf8'));
-        const success = await brandingService.importPreset(preset);
+        const success = await panelBranding.importPreset(preset, req);
 
         if (!success) {
             return res.status(400).json({ success: false, error: 'Invalid theme format' });
@@ -851,7 +874,10 @@ router.post('/api/settings/themes/:id/apply', requireAuth, requirePermission('br
         res.json({ success: true, message: `Theme "${req.params.id}" applied` });
     } catch (err) {
         console.error('Apply theme error:', err);
-        res.status(500).json({ success: false, error: 'Failed to apply theme' });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : 'Failed to apply theme'
+        });
     }
 });
 

@@ -710,6 +710,7 @@ function syncExistingAuthFromGo(authDb, goUsers, localUsers) {
 module.exports = {
     findGoUserByUsername,
     resolveGoUserId,
+    usesSharedUserStore,
     isSuperAdminRole,
     listGoUsers,
     assertGoAllowsSuperAdminDelete,

@@ -1,0 +1,70 @@
+<% if (typeof hasPermission === 'function' && hasPermission('server.config')) { %>
+<section id="sqlite-limit-banner" class="sqlite-limit-banner" role="alert" hidden>
+    <span class="material-icons sqlite-limit-banner-icon" aria-hidden="true">storage</span>
+    <div class="sqlite-limit-banner-copy">
+        <strong><%= _('database_migration.sqlite_limit_title') %></strong>
+        <p><%= _('database_migration.sqlite_limit_message') %></p>
+    </div>
+    <button type="button" class="btn btn-primary sqlite-limit-banner-action" id="sqlite-migration-open">
+        <%= _('database_migration.migrate_button') %>
+    </button>
+</section>
+
+<div id="sqlite-migration-modal" class="sqlite-migration-overlay" hidden>
+    <section class="sqlite-migration-dialog" role="dialog" aria-modal="true"
+             aria-labelledby="sqlite-migration-title" aria-describedby="sqlite-migration-intro" tabindex="-1">
+        <header class="sqlite-migration-header">
+            <div>
+                <h2 id="sqlite-migration-title"><%= _('database_migration.migrate_title') %></h2>
+                <p id="sqlite-migration-intro"><%= _('database_migration.migrate_intro') %></p>
+                <p><%= _('database_migration.migrate_session_note') %></p>
+            </div>
+            <button type="button" class="sqlite-migration-close" id="sqlite-migration-close"
+                    aria-label="<%= _('common.close') %>">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </header>
+        <form id="sqlite-migration-form" autocomplete="off">
+            <label>
+                <span><%= _('database_migration.migrate_host') %></span>
+                <input name="host" type="text" required maxlength="253" autocomplete="off">
+            </label>
+            <div class="sqlite-migration-row">
+                <label>
+                    <span><%= _('database_migration.migrate_port') %></span>
+                    <input name="port" type="number" min="1" max="65535" value="5432" required>
+                </label>
+                <label>
+                    <span><%= _('database_migration.migrate_database') %></span>
+                    <input name="database" type="text" required maxlength="128" autocomplete="off">
+                </label>
+            </div>
+            <label>
+                <span><%= _('database_migration.migrate_user') %></span>
+                <input name="user" type="text" required maxlength="128" autocomplete="off">
+            </label>
+            <label>
+                <span><%= _('database_migration.migrate_password') %></span>
+                <input name="password" type="password" maxlength="512" autocomplete="new-password">
+            </label>
+            <label>
+                <span><%= _('database_migration.migrate_sslmode') %></span>
+                <select name="sslmode">
+                    <option value="require"><%= _('database_migration.ssl_require') %></option>
+                    <option value="verify-full"><%= _('database_migration.ssl_verify_full') %></option>
+                    <option value="disable"><%= _('database_migration.ssl_disable') %></option>
+                </select>
+            </label>
+            <p id="sqlite-migration-status" class="sqlite-migration-status" role="status" aria-live="polite" hidden></p>
+            <footer class="sqlite-migration-footer">
+                <button type="button" class="btn btn-secondary" id="sqlite-migration-cancel">
+                    <%= _('database_migration.migrate_cancel') %>
+                </button>
+                <button type="submit" class="btn btn-primary" id="sqlite-migration-submit">
+                    <%= _('database_migration.migrate_start') %>
+                </button>
+            </footer>
+        </form>
+    </section>
+</div>
+<% } %>

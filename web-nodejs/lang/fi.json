@@ -5186,5 +5186,29 @@
     "saved": "Salasana tallennettiin tilille",
     "invalid_id": "Anna laitteen tunnus",
     "load_failed": "Salasanoja ei voitu ladata"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite-laiteraja saavutettu",
+    "sqlite_limit_message": "Tämä palvelin on saavuttanut SQLiten aktiivisten laitteiden rajan. Uusien laitteiden rekisteröinti on estetty, kunnes siirrät tietokannan PostgreSQL:ään.",
+    "migrate_button": "Siirrä PostgreSQL:ään",
+    "migrate_title": "Siirrä tietokanta PostgreSQL:ään",
+    "migrate_intro": "Anna PostgreSQL-kohdetietokannan yhteystiedot. BetterDesk luo aikaleimatun SQLite-varmuuskopion ennen siirtoa. Käytä tyhjää kohdetietokantaa.",
+    "migrate_host": "Palvelin",
+    "migrate_port": "Portti",
+    "migrate_user": "Käyttäjätunnus",
+    "migrate_password": "Salasana",
+    "migrate_database": "Tietokanta",
+    "migrate_sslmode": "SSL-tila",
+    "ssl_disable": "Poista TLS käytöstä",
+    "ssl_require": "Vaadi TLS",
+    "ssl_verify_full": "Tarkista TLS-varmenne",
+    "migrate_start": "Aloita siirto",
+    "migrate_cancel": "Peruuta",
+    "migrate_busy": "Siirto on käynnissä. Pidä tämä sivu avoinna.",
+    "migrate_success": "Siirto valmis. Palvelin ja konsoli käynnistyvät uudelleen.",
+    "migrate_failed": "Siirto epäonnistui. SQLite-asetukset säilytettiin; tarkista palvelimen lokit ja yritä uudelleen.",
+    "migrate_target_not_empty": "Kohdetietokanta sisältää jo BetterDesk-tietoja. Käytä tyhjää tietokantaa.",
+    "migrate_unavailable": "Siirto ei ole käytettävissä tässä asennuksessa. Asenna siirtotyökalu ja päivitä etuoikeutettu palveluavustin.",
+    "migrate_session_note": "Nykyiset paneeli-istunnot päätetään; sinun on ehkä kirjauduttava uudelleen sisään uudelleenkäynnistyksen jälkeen."
   }
 }

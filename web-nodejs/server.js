@@ -39,6 +39,7 @@ const {
 const authService = require('./services/authService');
 const serverBackend = require('./services/serverBackend');
 const db = require('./services/database');
+const databaseMigrationService = require('./services/databaseMigrationService');
 const scheduledBackupService = require('./services/scheduledBackupService');
 const { DatabaseSessionStore } = require('./services/databaseSessionStore');
 const userSync = require('./services/userSync');
@@ -258,6 +259,21 @@ for (const p of getPanelReadMountPaths()) {
 app.use('/api/panel', widgetLimiter);
 app.use('/api/desktop/layout', panelPreferenceLimiter);
 app.use('/api/', apiLimiter);
+app.use((req, res, next) => {
+    if (!databaseMigrationService.isMigrationInProgress()
+        || ['GET', 'HEAD', 'OPTIONS'].includes(req.method)
+        || req.path === '/api/settings/database/migrate-postgres') {
+        return next();
+    }
+    if (req.path.startsWith('/api/')) {
+        return res.status(503).json({
+            success: false,
+            code: 'database_migration_in_progress',
+            error: req.t('database_migration.migrate_busy'),
+        });
+    }
+    return res.status(503).send(req.t('database_migration.migrate_busy'));
+});
 
 // RustDesk Client API lives ONLY on the dedicated WAN port (:21121), not on the
 // operator console. Mounting it here previously exposed GET /api/server-key and

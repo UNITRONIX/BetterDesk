@@ -24,13 +24,13 @@ describe('privileged update broker client', () => {
         jest.doMock('child_process', () => ({
             execFileSync: (command, args, opts) => {
                 calls.push({ command, args, input: opts && opts.input });
-                return JSON.stringify({ success: true, action: 'check', version: 3 });
+                return JSON.stringify({ success: true, action: 'check', version: 5 });
             },
         }));
         try {
             const helper = require(helperPath);
             const result = helper.getBrokerVersion();
-            expect(result).toEqual({ available: true, version: 3, stale: false });
+            expect(result).toEqual({ available: true, version: 5, stale: false });
             expect(calls).toHaveLength(1);
             expect(calls[0].args).not.toContain('--check');
             expect(calls[0].args[calls[0].args.length - 1]).toBe(PRIVILEGED_UPDATE_HELPER_PATH);

@@ -109,7 +109,14 @@ describe('i18n System', () => {
                 'backup.smb_test_success',
                 'languages.upload',
                 'languages.badge_custom',
-                'languages.custom_survives_update'
+                'languages.custom_survives_update',
+                'database_migration.sqlite_limit_title',
+                'database_migration.sqlite_limit_message',
+                'database_migration.migrate_title',
+                'database_migration.migrate_session_note',
+                'database_migration.migrate_start',
+                'database_migration.migrate_failed',
+                'database_migration.migrate_unavailable'
             ];
             files.forEach(file => {
                 const content = JSON.parse(fs.readFileSync(path.join(langDir, file), 'utf8'));

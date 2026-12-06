@@ -5187,5 +5187,29 @@
     "saved": "حُفظت كلمة المرور في الحساب",
     "invalid_id": "أدخل معرّف الجهاز",
     "load_failed": "تعذر تحميل كلمات المرور"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "تم بلوغ حد الأجهزة في SQLite",
+    "sqlite_limit_message": "وصل هذا الخادم إلى الحد الأقصى للأجهزة النشطة في SQLite. تم إيقاف تسجيل أجهزة جديدة حتى الترحيل إلى PostgreSQL.",
+    "migrate_button": "الترحيل إلى PostgreSQL",
+    "migrate_title": "ترحيل قاعدة البيانات إلى PostgreSQL",
+    "migrate_intro": "أدخل بيانات اتصال PostgreSQL الهدف. سينشئ BetterDesk نسخة احتياطية مؤرخة من SQLite قبل الترحيل. استخدم قاعدة بيانات هدف فارغة.",
+    "migrate_host": "المضيف",
+    "migrate_port": "المنفذ",
+    "migrate_user": "اسم المستخدم",
+    "migrate_password": "كلمة المرور",
+    "migrate_database": "قاعدة البيانات",
+    "migrate_sslmode": "وضع SSL",
+    "ssl_disable": "تعطيل TLS",
+    "ssl_require": "اشتراط TLS",
+    "ssl_verify_full": "التحقق من شهادة TLS",
+    "migrate_start": "بدء الترحيل",
+    "migrate_cancel": "إلغاء",
+    "migrate_busy": "جارٍ الترحيل. يُرجى إبقاء هذه الصفحة مفتوحة.",
+    "migrate_success": "اكتمل الترحيل. تتم الآن إعادة تشغيل الخادم ولوحة التحكم.",
+    "migrate_failed": "فشل الترحيل. تم الاحتفاظ بإعداد SQLite؛ تحقّق من سجلات الخادم وحاول مرة أخرى.",
+    "migrate_target_not_empty": "تحتوي قاعدة البيانات الهدف بالفعل على بيانات BetterDesk. استخدم قاعدة بيانات فارغة.",
+    "migrate_unavailable": "الترحيل غير متاح في هذا التثبيت. ثبّت أداة الترحيل وحدّث مساعد الخدمات المميّز ثم أعد المحاولة.",
+    "migrate_session_note": "سيتم إنهاء جلسات لوحة التحكم الحالية؛ قد تحتاج إلى تسجيل الدخول مرة أخرى بعد إعادة التشغيل."
   }
 }

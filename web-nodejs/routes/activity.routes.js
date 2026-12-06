@@ -25,6 +25,15 @@ const express = require('express');
 const router = express.Router();
 const db = require('../services/database');
 const { getAdapter } = require('../services/dbAdapter');
+const panelActivity = require('../services/panelActivity');
+
+function respondActivityError(res, err) {
+    if (err && err.fromGo) {
+        return res.status(err.status || 502).json({ error: err.message || 'Activity service request failed' });
+    }
+    console.error('[Activity] Request error:', err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+}
 
 const { requireAuth, requirePermission } = require('../middleware/auth');
 
@@ -112,6 +121,10 @@ router.get('/', requireAuth, requirePermission('audit.view'), async (req, res) =
     try {
         const adapter = getAdapter();
         const { from, to } = req.query;
+        if (panelActivity.useGo()) {
+            const fromGo = await panelActivity.listFromGo({ from, to }, req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
         const summaries = await adapter.getAllActivitySummaries({ from, to });
 
         // Enrich with peer info
@@ -139,8 +152,7 @@ router.get('/', requireAuth, requirePermission('audit.view'), async (req, res) =
 
         res.json({ summaries: enriched, total: enriched.length });
     } catch (err) {
-        console.error('[Activity] List error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondActivityError(res, err);
     }
 });
 
@@ -153,6 +165,11 @@ router.get('/:id', requireAuth, requirePermission('audit.view'), async (req, res
         const adapter = getAdapter();
         const deviceId = req.params.id;
         const { from, to, limit } = req.query;
+
+        if (panelActivity.useGo()) {
+            const fromGo = await panelActivity.deviceFromGo(deviceId, { from, to, limit }, req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
 
         const [sessions, summaries] = await Promise.all([
             adapter.getActivitySessions(deviceId, {
@@ -181,8 +198,7 @@ router.get('/:id', requireAuth, requirePermission('audit.view'), async (req, res
             session_count: sessions.length,
         });
     } catch (err) {
-        console.error('[Activity] Detail error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondActivityError(res, err);
     }
 });
 
@@ -196,6 +212,11 @@ router.get('/:id/top', requireAuth, requirePermission('audit.view'), async (req,
         const deviceId = req.params.id;
         const { from, to, limit } = req.query;
 
+        if (panelActivity.useGo()) {
+            const fromGo = await panelActivity.topFromGo(deviceId, { from, to, limit }, req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
+
         const topApps = await adapter.getTopApps(deviceId, {
             from,
             to,
@@ -204,8 +225,7 @@ router.get('/:id/top', requireAuth, requirePermission('audit.view'), async (req,
 
         res.json({ device_id: deviceId, top_apps: topApps });
     } catch (err) {
-        console.error('[Activity] Top apps error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondActivityError(res, err);
     }
 });
 

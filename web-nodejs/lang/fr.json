@@ -5180,5 +5180,29 @@
     "saved": "Mot de passe enregistré sur le compte",
     "invalid_id": "Saisissez un ID d’appareil",
     "load_failed": "Impossible de charger les mots de passe"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Limite d’appareils SQLite atteinte",
+    "sqlite_limit_message": "Ce serveur a atteint la limite d’appareils actifs de SQLite. Les nouvelles inscriptions sont bloquées jusqu’à la migration vers PostgreSQL.",
+    "migrate_button": "Migrer vers PostgreSQL",
+    "migrate_title": "Migrer la base de données vers PostgreSQL",
+    "migrate_intro": "Saisissez la connexion PostgreSQL cible. BetterDesk créera une sauvegarde SQLite horodatée avant la migration. Utilisez une base de données cible vide.",
+    "migrate_host": "Hôte",
+    "migrate_port": "Port",
+    "migrate_user": "Nom d’utilisateur",
+    "migrate_password": "Mot de passe",
+    "migrate_database": "Base de données",
+    "migrate_sslmode": "Mode SSL",
+    "ssl_disable": "Désactiver TLS",
+    "ssl_require": "Exiger TLS",
+    "ssl_verify_full": "Vérifier le certificat TLS",
+    "migrate_start": "Démarrer la migration",
+    "migrate_cancel": "Annuler",
+    "migrate_busy": "Migration en cours. Veuillez laisser cette page ouverte.",
+    "migrate_success": "Migration terminée. Le serveur et la console redémarrent.",
+    "migrate_failed": "Échec de la migration. La configuration SQLite a été conservée ; vérifiez les journaux du serveur et réessayez.",
+    "migrate_target_not_empty": "La base de données cible contient déjà des données BetterDesk. Utilisez une base de données vide.",
+    "migrate_unavailable": "La migration n’est pas disponible sur cette installation. Installez l’outil de migration et mettez à jour le service privilégié.",
+    "migrate_session_note": "Les sessions actuelles de la console seront fermées ; vous devrez peut-être vous reconnecter après le redémarrage."
   }
 }

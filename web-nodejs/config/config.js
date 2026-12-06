@@ -183,6 +183,20 @@ module.exports = {
     // 'node' — the console keeps its own writer (rollback switch).
     backendPanelGrouping: (process.env.BACKEND_PANEL_GROUPING || 'go').toLowerCase(),
 
+    // Panel ticket owner (strangler stage P5). Go is the default writer;
+    // set BACKEND_PANEL_TICKETS=node to roll back to the console DB writer.
+    backendPanelTickets: (process.env.BACKEND_PANEL_TICKETS || 'go').toLowerCase(),
+
+    // Panel operations owners (strangler stage P5); Node remains the rollback target.
+    backendPanelActivity: (process.env.BACKEND_PANEL_ACTIVITY || 'go').toLowerCase(),
+    backendPanelAutomation: (process.env.BACKEND_PANEL_AUTOMATION || 'go').toLowerCase(),
+    backendPanelReports: (process.env.BACKEND_PANEL_REPORTS || 'go').toLowerCase(),
+
+    // Panel user and branding owners (strangler stages P3/P4).
+    // 'node' is the rollback switch for each domain.
+    backendPanelUsers: (process.env.BACKEND_PANEL_USERS || 'go').toLowerCase(),
+    backendPanelBranding: (process.env.BACKEND_PANEL_BRANDING || 'go').toLowerCase(),
+
     // HTTPS / SSL
     httpsEnabled: (process.env.HTTPS_ENABLED || 'false').toLowerCase() === 'true',
     httpsPort: parseInt(process.env.HTTPS_PORT, 10) || 5443,

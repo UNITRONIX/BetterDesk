@@ -5180,5 +5180,29 @@
     "saved": "Wachtwoord opgeslagen in het account",
     "invalid_id": "Voer een apparaat-ID in",
     "load_failed": "Wachtwoorden laden mislukt"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite-apparatenlimiet bereikt",
+    "sqlite_limit_message": "Deze server heeft de limiet voor actieve apparaten in SQLite bereikt. Nieuwe apparaten kunnen pas worden geregistreerd nadat u naar PostgreSQL migreert.",
+    "migrate_button": "Migreren naar PostgreSQL",
+    "migrate_title": "Database migreren naar PostgreSQL",
+    "migrate_intro": "Voer de verbinding met de PostgreSQL-doeldatabase in. BetterDesk maakt vóór de migratie een SQLite-back-up met tijdstempel. Gebruik een lege doeldatabase.",
+    "migrate_host": "Host",
+    "migrate_port": "Poort",
+    "migrate_user": "Gebruikersnaam",
+    "migrate_password": "Wachtwoord",
+    "migrate_database": "Database",
+    "migrate_sslmode": "SSL-modus",
+    "ssl_disable": "TLS uitschakelen",
+    "ssl_require": "TLS vereisen",
+    "ssl_verify_full": "TLS-certificaat controleren",
+    "migrate_start": "Migratie starten",
+    "migrate_cancel": "Annuleren",
+    "migrate_busy": "De migratie wordt uitgevoerd. Laat deze pagina geopend.",
+    "migrate_success": "Migratie voltooid. De server en console worden opnieuw gestart.",
+    "migrate_failed": "Migratie mislukt. De SQLite-configuratie is behouden; controleer de serverlogboeken en probeer het opnieuw.",
+    "migrate_target_not_empty": "De doeldatabase bevat al BetterDesk-gegevens. Gebruik een lege database.",
+    "migrate_unavailable": "Migratie is niet beschikbaar in deze installatie. Installeer de migratietool en werk de geprivilegieerde servicehelper bij.",
+    "migrate_session_note": "Bestaande consolesessies worden beëindigd; na het herstarten moet u mogelijk opnieuw aanmelden."
   }
 }

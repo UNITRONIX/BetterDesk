@@ -11,6 +11,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	osSignal "os/signal"
 	"path/filepath"
@@ -37,6 +41,7 @@ import (
 	"github.com/unitronix/betterdesk-server/security"
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
+	"github.com/unitronix/betterdesk-server/ui"
 )
 
 var (
@@ -592,6 +597,11 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
+		stopConsoleUI, err := startConsoleUI(cfg)
+		if err != nil {
+			log.Fatalf("Failed to start Go console UI: %v", err)
+		}
+		defer stopConsoleUI()
 
 		if cdapGw != nil {
 			if err := cdapGw.Start(ctx); err != nil {
@@ -655,6 +665,11 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
+		stopConsoleUI, err := startConsoleUI(cfg)
+		if err != nil {
+			log.Fatalf("Failed to start Go console UI: %v", err)
+		}
+		defer stopConsoleUI()
 
 		adminSrv.SetPeerMap(sig.PeerMap())
 		if err := adminSrv.Start(ctx); err != nil {
@@ -688,6 +703,55 @@ func main() {
 	log.Printf("Received signal %v, shutting down...", sig)
 	cancel()
 	log.Printf("Server stopped")
+}
+
+// startConsoleUI is opt-in. The embedded shell and same-origin API proxy run
+// on CONSOLE_UI_PORT, independently from the Go API listener.
+func startConsoleUI(cfg *config.Config) (func(), error) {
+	if cfg == nil || cfg.ConsoleUI != "go" {
+		return func() {}, nil
+	}
+
+	scheme := "http"
+	if cfg.APITLSEnabled() {
+		scheme = "https"
+	}
+	apiTarget := &url.URL{
+		Scheme: scheme,
+		Host:   net.JoinHostPort("127.0.0.1", fmt.Sprintf("%d", cfg.APIPort)),
+	}
+	apiProxy := httputil.NewSingleHostReverseProxy(apiTarget)
+	apiProxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		log.Printf("[console-ui] API proxy failed: %v", err)
+		http.Error(w, "API unavailable", http.StatusBadGateway)
+	}
+
+	addr := fmt.Sprintf(":%d", cfg.ConsoleUIPort)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", addr, err)
+	}
+	server := &http.Server{
+		Addr:              addr,
+		Handler:           ui.Handler(apiProxy),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			log.Printf("[console-ui] server error: %v", err)
+		}
+	}()
+	log.Printf("[console-ui] Go console listening on %s (API proxy → %s)", addr, apiTarget)
+
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			log.Printf("[console-ui] shutdown: %v", err)
+			_ = server.Close()
+		}
+	}, nil
 }
 
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {
@@ -1021,7 +1085,9 @@ func attachPanelTrust(apiSrv *api.Server) {
 // attachPanelSync wires RustDesk group/folder sync to PostgreSQL, the
 // consolidated SQLite store, or a legacy auth.db during the migration window.
 func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database db.Database, primaryDBPath, authDBPath string) func() {
+	apiSrv.SetPanelTicketStore(nil)
 	if pg, ok := database.(*db.PostgresDB); ok {
+		apiSrv.SetPanelTicketStore(pg)
 		apiSrv.SetPanelStore(pg)
 		if billingSvc != nil {
 			billingSvc.SetPanelSyncStore(pg)
@@ -1030,12 +1096,42 @@ func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database d
 		return func() {}
 	}
 	if _, ok := database.(*db.SQLiteDB); ok {
-		consolidated, err := db.SQLiteAuthConsolidated(primaryDBPath)
+		authMode := strings.ToLower(strings.TrimSpace(os.Getenv("SQLITE_AUTH_DB_MODE")))
+		consolidated := authMode == "consolidated"
+		var err error
+		if authMode != "legacy" && authMode != "consolidated" {
+			_, legacyErr := os.Stat(authDBPath)
+			if strings.TrimSpace(authDBPath) == "" || os.IsNotExist(legacyErr) {
+				// Match the console's auto mode: without a legacy auth.db, its
+				// auth tables (including tickets) live in the primary database.
+				consolidated = true
+			} else if legacyErr != nil {
+				err = legacyErr
+			} else {
+				consolidated, err = db.SQLiteAuthConsolidated(primaryDBPath)
+			}
+		}
 		if err != nil {
 			log.Printf("WARN: cannot determine SQLite consolidation state: %v", err)
 		} else if consolidated {
+			if ticketStore, ok := database.(db.PanelTicketStore); ok {
+				apiSrv.SetPanelTicketStore(ticketStore)
+			}
 			authDBPath = primaryDBPath
 			log.Printf("RustDesk panel sync: consolidated SQLite database")
+		} else if strings.TrimSpace(authDBPath) != "" {
+			apiSrv.SetPanelAutomationStore(nil)
+			ticketStore, ticketErr := db.OpenConsoleTickets(authDBPath)
+			if ticketErr != nil {
+				log.Printf("WARN: Go ticket store not opened (%s): %v", authDBPath, ticketErr)
+			} else {
+				apiSrv.SetPanelTicketStore(ticketStore)
+				apiSrv.SetPanelAutomationStore(ticketStore)
+				log.Printf("Panel tickets: Go writes to legacy auth.db at %s", authDBPath)
+				// The panel sync store below is read-only and has a separate handle.
+				// Keep the ticket handle alive for the API server's lifetime.
+				return attachLegacyPanelStores(apiSrv, billingSvc, authDBPath, ticketStore)
+			}
 		}
 	}
 	if strings.TrimSpace(authDBPath) == "" {
@@ -1053,6 +1149,23 @@ func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database d
 	}
 	log.Printf("RustDesk panel sync: legacy auth.db at %s", authDBPath)
 	return func() { _ = consoleAuth.Close() }
+}
+
+func attachLegacyPanelStores(apiSrv *api.Server, billingSvc *billing.Service, authDBPath string, ticketStore *db.ConsoleTicketDB) func() {
+	consoleAuth, err := db.OpenConsoleAuth(authDBPath)
+	if err != nil {
+		log.Printf("WARN: console auth.db not opened (%s): %v — RustDesk groups from panel may be missing", authDBPath, err)
+		return func() { _ = ticketStore.Close() }
+	}
+	apiSrv.SetPanelStore(consoleAuth)
+	if billingSvc != nil {
+		billingSvc.SetPanelSyncStore(consoleAuth)
+	}
+	log.Printf("RustDesk panel sync: legacy auth.db at %s", authDBPath)
+	return func() {
+		_ = consoleAuth.Close()
+		_ = ticketStore.Close()
+	}
 }
 
 func parseFlags() *config.Config {

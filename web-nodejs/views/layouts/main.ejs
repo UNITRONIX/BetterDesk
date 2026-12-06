@@ -31,6 +31,7 @@
     <link rel="stylesheet" href="/css/ux35-tokens.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/ux35.css?v=<%= cacheVersion %>">
     <% if (!embed) { %>
+    <link rel="stylesheet" href="/css/database-migration.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/mobile-shell.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/help-panel.css?v=<%= cacheVersion %>">
     <% } %>
@@ -43,6 +44,7 @@
 <body class="app-page ux35-page<%= embed ? ' embed-mode' : '' %>">
     <div class="ux35-shell<%= embed ? ' embed-mode' : '' %>" id="app">
         <% if (!embed) { %>
+        <%- include('../partials/database-migration-banner') %>
         <%- include('../partials/ux35-topbar') %>
         <% } %>
         <div class="ux35-body">
@@ -105,6 +107,7 @@
     <script defer src="/js/ui-shell.js?v=<%= cacheVersion %>"></script>
     <% if (!embed) { %>
     <script defer src="/js/ux35-shell.js?v=<%= cacheVersion %>"></script>
+    <script defer src="/js/database-migration.js?v=<%= cacheVersion %>"></script>
     <script defer src="/js/ui-search.js?v=<%= cacheVersion %>"></script>
     <script defer src="/js/mobile-nav.js?v=<%= cacheVersion %>"></script>
     <script defer src="/js/help-panel.js?v=<%= cacheVersion %>"></script>

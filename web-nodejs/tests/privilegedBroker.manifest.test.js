@@ -37,6 +37,7 @@ describe('privileged broker manifest', () => {
     it('keeps the specific keys from the audit finding out of the manifest', () => {
         const forbidden = [
             'DATABASE_URL',
+            'DB_URL',
             'SESSION_SECRET',
             'DEFAULT_ADMIN_PASSWORD',
             'UPDATE_GITHUB_TOKEN',
@@ -95,5 +96,22 @@ describe('privileged broker protocol', () => {
     it('does not accept arbitrary action names', () => {
         const source = fs.readFileSync(BROKER_PATH, 'utf8');
         expect(source).toMatch(/Privileged update action is not allowlisted/);
+    });
+
+    it('keeps database credentials out of the generic manifest and migration-only', () => {
+        const source = fs.readFileSync(BROKER_PATH, 'utf8');
+        const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+        expect(source).toContain("case 'migrate-database-to-postgres'");
+        expect(source).toContain("DB_TYPE: 'postgres'");
+        expect(source).toContain("DATABASE_URL: databaseUrl");
+        expect(source).toContain("DB_URL: databaseUrl");
+        expect(source).toContain("case 'stop':");
+        expect(source).toContain("const STOPPABLE_SERVICES = new Set(['betterdesk-server'])");
+        expect(source).toContain("case 'backup-sqlite-database':");
+        expect(source).toContain('validateMigrationSourcePath(payload)');
+        expect(source).toContain("crypto.createHmac('sha256'");
+        expect(source).toContain('crypto.timingSafeEqual');
+        expect(manifest.environmentKeys).not.toContain('DATABASE_URL');
+        expect(manifest.environmentKeys).not.toContain('DB_URL');
     });
 });

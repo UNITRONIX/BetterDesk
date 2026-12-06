@@ -1,7 +1,11 @@
 ## [Unreleased]
 
+### Added
+- **SQLite active-device limit (50)** with `GET /api/system/database-status`, enrollment block (`sqlite_device_limit`), persistent console banner, and one-click SQLite→PostgreSQL migration wizard (Linux/systemd via privileged broker). Override for labs: `SQLITE_MAX_ACTIVE_DEVICES`.
+- **Strangler progress toward a single Go binary:** folders/grants/users/branding/tickets/activity/automation/reports prefer Go writers (`BACKEND_PANEL_*=go` with Node rollback). Experimental Go-hosted console (`CONSOLE_UI=go`) + `Dockerfile.single` / `docker-compose.single-go.yml`. Control-plane stubs: backup list/create (SQLite), updater/migrate native ownership markers. See `docs/important/panel-api-v1.md`.
+
 ### Changed
-- _(none yet)_
+- Panel folder CRUD and per-user device grants route through Go by default (`BACKEND_PANEL_GROUPING=go`).
 
 ---
 

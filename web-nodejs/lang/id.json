@@ -5186,5 +5186,29 @@
     "saved": "Kata sandi disimpan ke akun",
     "invalid_id": "Masukkan ID perangkat",
     "load_failed": "Tidak dapat memuat kata sandi"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Batas perangkat SQLite tercapai",
+    "sqlite_limit_message": "Server ini telah mencapai batas perangkat aktif SQLite. Pendaftaran perangkat baru diblokir sampai Anda bermigrasi ke PostgreSQL.",
+    "migrate_button": "Migrasikan ke PostgreSQL",
+    "migrate_title": "Migrasikan database ke PostgreSQL",
+    "migrate_intro": "Masukkan koneksi PostgreSQL tujuan. BetterDesk akan membuat cadangan SQLite bertanggal sebelum migrasi. Gunakan database tujuan yang kosong.",
+    "migrate_host": "Host",
+    "migrate_port": "Port",
+    "migrate_user": "Nama pengguna",
+    "migrate_password": "Kata sandi",
+    "migrate_database": "Database",
+    "migrate_sslmode": "Mode SSL",
+    "ssl_disable": "Nonaktifkan TLS",
+    "ssl_require": "Wajibkan TLS",
+    "ssl_verify_full": "Verifikasi sertifikat TLS",
+    "migrate_start": "Mulai migrasi",
+    "migrate_cancel": "Batal",
+    "migrate_busy": "Migrasi sedang berjalan. Biarkan halaman ini tetap terbuka.",
+    "migrate_success": "Migrasi selesai. Server dan konsol sedang dimulai ulang.",
+    "migrate_failed": "Migrasi gagal. Konfigurasi SQLite tetap dipertahankan; periksa log server lalu coba lagi.",
+    "migrate_target_not_empty": "Database tujuan sudah berisi data BetterDesk. Gunakan database yang kosong.",
+    "migrate_unavailable": "Migrasi tidak tersedia pada instalasi ini. Pasang alat migrasi dan perbarui helper layanan berprivilege.",
+    "migrate_session_note": "Sesi panel yang ada akan dihapus; Anda mungkin perlu masuk kembali setelah server dimulai ulang."
   }
 }

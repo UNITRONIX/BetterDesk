@@ -5180,5 +5180,29 @@
     "saved": "パスワードをアカウントに保存しました",
     "invalid_id": "デバイス ID を入力してください",
     "load_failed": "パスワードを読み込めませんでした"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite のデバイス上限に達しました",
+    "sqlite_limit_message": "このサーバーは SQLite のアクティブデバイス上限に達しました。PostgreSQL に移行するまで、新しいデバイスの登録はブロックされます。",
+    "migrate_button": "PostgreSQL に移行",
+    "migrate_title": "データベースを PostgreSQL に移行",
+    "migrate_intro": "移行先の PostgreSQL 接続情報を入力してください。BetterDesk は移行前にタイムスタンプ付きの SQLite バックアップを作成します。移行先には空のデータベースを使用してください。",
+    "migrate_host": "ホスト",
+    "migrate_port": "ポート",
+    "migrate_user": "ユーザー名",
+    "migrate_password": "パスワード",
+    "migrate_database": "データベース",
+    "migrate_sslmode": "SSL モード",
+    "ssl_disable": "TLS を無効化",
+    "ssl_require": "TLS を必須にする",
+    "ssl_verify_full": "TLS 証明書を検証",
+    "migrate_start": "移行を開始",
+    "migrate_cancel": "キャンセル",
+    "migrate_busy": "移行中です。このページを開いたままにしてください。",
+    "migrate_success": "移行が完了しました。サーバーとコンソールを再起動しています。",
+    "migrate_failed": "移行に失敗しました。SQLite の設定は保持されています。サーバーログを確認して再試行してください。",
+    "migrate_target_not_empty": "移行先データベースには既に BetterDesk のデータがあります。空のデータベースを使用してください。",
+    "migrate_unavailable": "このインストールでは移行を利用できません。移行ツールをインストールし、特権サービスヘルパーを更新してください。",
+    "migrate_session_note": "現在のコンソールセッションは終了します。再起動後、再度サインインが必要になる場合があります。"
   }
 }

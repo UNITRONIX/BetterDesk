@@ -154,7 +154,7 @@ EXPOSE 5000 21115 21116/tcp 21116/udp 21117 21118 21119 21121
 
 # Health check: both Go server API and Node.js console must be healthy
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health || exit 1
+    CMD curl -sf http://localhost:21121/api/health && curl -sf "http://localhost:${CONSOLE_UI_PORT:-5000}/health" || exit 1
 
 ENTRYPOINT ["/sbin/tini", "--"]
 CMD ["/entrypoint.sh"]

@@ -5646,10 +5646,11 @@ update_from_github() {
     # ---- Step 4: Update installer scripts ----
     print_step "Updating installer scripts..."
     local scripts_updated=0
+    # Dockerfile.single + docker-compose.single-go.yml are experimental and opt-in (CONSOLE_UI=go).
     for script_file in install.sh betterdesk.sh betterdesk.ps1 betterdesk-docker.sh \
                        docker-compose.yml docker-compose.single.yml docker-compose.quick.yml \
                        docker-compose.quick.single.yml docker-compose.quick.single.macvlan.yml \
-                       Dockerfile Dockerfile.server Dockerfile.console docker-entrypoint.sh \
+                       docker-compose.single-go.yml Dockerfile Dockerfile.single Dockerfile.server Dockerfile.console docker-entrypoint.sh \
                        docker/entrypoint.sh docker/server-entrypoint.sh docker/console-entrypoint.sh \
                        docker/supervisord.conf scripts/installer-protocol-check.js VERSION; do
         if [ -f "$clone_dir/$script_file" ]; then

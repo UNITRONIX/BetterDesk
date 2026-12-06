@@ -121,6 +121,32 @@ async function getServerStats() {
     }
 }
 
+/**
+ * GET /api/system/database-status
+ */
+async function getDatabaseStatus() {
+    try {
+        const { data } = await apiClient.get('/system/database-status');
+        return { success: true, data };
+    } catch (err) {
+        return {
+            success: false,
+            error: err.response?.data?.error || err.message,
+            status: err.response?.status || 502,
+        };
+    }
+}
+
+/**
+ * Run the panel-side SQLite → PostgreSQL migration workflow.
+ * The implementation lives in its own service so this API client remains
+ * focused on Go communication.
+ */
+async function startDatabaseMigration(payload) {
+    const migrationService = require('./databaseMigrationService');
+    return migrationService.startDatabaseMigration(payload, { getDatabaseStatus });
+}
+
 // ========================== Peers (Devices) =================================
 
 /**
@@ -854,6 +880,295 @@ async function getPanelCatalog(config) {
     }
 }
 
+// Panel tickets (strangler stage P5). The console preserves its /api/tickets
+// routes and browser response shapes while Go owns ticket persistence.
+async function listPanelTickets(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/tickets', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function getPanelTicket(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.get(`/panel/tickets/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function createPanelTicket(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/tickets', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function updatePanelTicket(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.patch(`/panel/tickets/${encodeURIComponent(safeId)}`, payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function deletePanelTicket(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.delete(`/panel/tickets/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function getPanelTicketStats(requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/tickets/stats', requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function listPanelTicketComments(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.get(`/panel/tickets/${encodeURIComponent(safeId)}/comments`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function createPanelTicketComment(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.post(
+            `/panel/tickets/${encodeURIComponent(safeId)}/comments`, payload, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function listPanelTicketAttachments(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.get(`/panel/tickets/${encodeURIComponent(safeId)}/attachments`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function createPanelTicketAttachment(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ticketId');
+        const { data } = await apiClient.post(
+            `/panel/tickets/${encodeURIComponent(safeId)}/attachments`, payload, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+async function getPanelTicketAttachment(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'attachmentId');
+        const { data } = await apiClient.get(`/panel/ticket-attachments/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status };
+    }
+}
+
+// Activity, automation and saved reports (strangler P5).
+async function listPanelActivity(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/activity', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelActivityDevice(id, filters, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'deviceId');
+        const { data } = await apiClient.get(`/panel/activity/${encodeURIComponent(safeId)}`, {
+            ...requestConfig, params: filters || {},
+        });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelActivityTop(id, filters, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'deviceId');
+        const { data } = await apiClient.get(`/panel/activity/${encodeURIComponent(safeId)}/top`, {
+            ...requestConfig, params: filters || {},
+        });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelAlertRules(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/automation/rules', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelAlertRule(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ruleId');
+        const { data } = await apiClient.get(`/panel/automation/rules/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function createPanelAlertRule(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/automation/rules', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function updatePanelAlertRule(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ruleId');
+        const { data } = await apiClient.patch(`/panel/automation/rules/${encodeURIComponent(safeId)}`, payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function deletePanelAlertRule(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'ruleId');
+        const { data } = await apiClient.delete(`/panel/automation/rules/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelAlertHistory(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/automation/alerts', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function acknowledgePanelAlert(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'alertId');
+        const { data } = await apiClient.post(
+            `/panel/automation/alerts/${encodeURIComponent(safeId)}/ack`, {}, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelRemoteCommands(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get(
+            '/panel/automation/commands', { ...requestConfig, params: filters || {} },
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelRemoteCommand(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'commandId');
+        const { data } = await apiClient.get(
+            `/panel/automation/commands/${encodeURIComponent(safeId)}`, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelSavedReports(requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/reports/saved', requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelSavedReport(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'reportId');
+        const { data } = await apiClient.get(`/panel/reports/saved/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function createPanelSavedReport(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/reports/saved', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function updatePanelSavedReport(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'reportId');
+        const { data } = await apiClient.patch(
+            `/panel/reports/saved/${encodeURIComponent(safeId)}`, payload, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function deletePanelSavedReport(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'reportId');
+        const { data } = await apiClient.delete(`/panel/reports/saved/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
 /** List device groups with ACL and member counts. */
 async function listPanelDeviceGroups(config) {
     try {
@@ -1443,26 +1758,74 @@ async function revokePairingCode(id) {
 }
 
 /**
- * Get branding configuration from Go server (public endpoint).
+ * List panel users from Go (ids differ between the shared DB and dual-SQLite
+ * deployments, so panel writers resolve targets by username).
  */
-async function getBranding() {
+async function listPanelUsers(config) {
     try {
-        const { data } = await apiClient.get('/branding');
+        const { data } = await apiClient.get('/users', config);
+        return { success: true, data: Array.isArray(data) ? data : (data.users || []) };
+    } catch (e) {
+        return {
+            success: false,
+            error: e.response?.data?.error || e.message,
+            status: e.response?.status || 502,
+        };
+    }
+}
+
+/** Create a Go-owned panel user. Passwords are sent in plaintext over the
+ * local API because the Go handler performs the one authoritative hash. */
+async function createPanelUser(payload, config) {
+    try {
+        const { data } = await apiClient.post('/users', payload, config);
         return { success: true, data };
     } catch (e) {
-        return { success: false, error: e.message };
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function updatePanelUser(id, payload, config) {
+    try {
+        const safeId = assertSafeApiId(id, 'userId');
+        const { data } = await apiClient.put(`/users/${encodeURIComponent(safeId)}`, payload, config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function deletePanelUser(id, config) {
+    try {
+        const safeId = assertSafeApiId(id, 'userId');
+        const { data } = await apiClient.delete(`/users/${encodeURIComponent(safeId)}`, config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+/**
+ * Get branding configuration from Go server (public endpoint).
+ */
+async function getBranding(config) {
+    try {
+        const { data } = await apiClient.get('/branding', config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
     }
 }
 
 /**
  * Save branding configuration to Go server.
  */
-async function saveBranding(brandingData) {
+async function saveBranding(brandingData, config) {
     try {
-        const { data } = await apiClient.post('/branding', brandingData);
+        const { data } = await apiClient.post('/branding', brandingData, config);
         return wrap(data);
     } catch (e) {
-        return { success: false, error: e.message };
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
     }
 }
 
@@ -1967,6 +2330,8 @@ module.exports = {
     getHealth,
     getServerStats,
     getServerInfo,
+    getDatabaseStatus,
+    startDatabaseMigration,
     // Peers
     getAllPeers,
     getPeer,
@@ -2047,6 +2412,11 @@ module.exports = {
     // Branding (Go server)
     getBranding: getBranding,
     saveBranding: saveBranding,
+    // Panel user CRUD (strangler P3)
+    listPanelUsers,
+    createPanelUser,
+    updatePanelUser,
+    deletePanelUser,
     createPairingCode,
     listPairingCodes,
     revokePairingCode,
@@ -2090,10 +2460,38 @@ module.exports = {
     getPendingDeviceKey,
     approveDeviceKey,
     rejectDeviceKey,
-    // Panel catalog and grouping (strangler P2/P3)
+    // Panel catalog, grouping and tickets (strangler P2/P3/P5)
     getPanelLegacyAddressBook,
     updatePanelLegacyAddressBookAlias,
     getPanelCatalog,
+    listPanelTickets,
+    getPanelTicket,
+    createPanelTicket,
+    updatePanelTicket,
+    deletePanelTicket,
+    getPanelTicketStats,
+    listPanelTicketComments,
+    createPanelTicketComment,
+    listPanelTicketAttachments,
+    createPanelTicketAttachment,
+    getPanelTicketAttachment,
+    listPanelActivity,
+    getPanelActivityDevice,
+    getPanelActivityTop,
+    listPanelAlertRules,
+    getPanelAlertRule,
+    createPanelAlertRule,
+    updatePanelAlertRule,
+    deletePanelAlertRule,
+    listPanelAlertHistory,
+    acknowledgePanelAlert,
+    listPanelRemoteCommands,
+    getPanelRemoteCommand,
+    listPanelSavedReports,
+    getPanelSavedReport,
+    createPanelSavedReport,
+    updatePanelSavedReport,
+    deletePanelSavedReport,
     listPanelDeviceGroups,
     savePanelDeviceGroup,
     deletePanelDeviceGroup,

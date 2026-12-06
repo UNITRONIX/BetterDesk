@@ -133,6 +133,8 @@ function buildEnvSubstitutions(opts = {}) {
         ORG_PEER_VAULT_KEY: pick('ORG_PEER_VAULT_KEY', ''),
         REMOTE_TARGET_VAULT_KEY: remoteTargetVaultKey,
         PANEL_TRUST_SECRET: panelTrustSecret,
+        BACKEND_PANEL_USERS: pick('BACKEND_PANEL_USERS', config.backendPanelUsers, 'go'),
+        BACKEND_PANEL_BRANDING: pick('BACKEND_PANEL_BRANDING', config.backendPanelBranding, 'go'),
         GUACD_ADDRESS: pick('GUACD_ADDRESS', '127.0.0.1:4822'),
         SSL_CERT_PATH: sslCert,
         SSL_KEY_PATH: sslKey

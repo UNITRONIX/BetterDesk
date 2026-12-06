@@ -5180,5 +5180,29 @@
     "saved": "Password saved to your account",
     "invalid_id": "Enter a device ID",
     "load_failed": "Could not load passwords"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "SQLite device limit reached",
+    "sqlite_limit_message": "This server has reached the active-device limit for SQLite. New device enrollments are blocked until you migrate to PostgreSQL.",
+    "migrate_button": "Migrate to PostgreSQL",
+    "migrate_title": "Migrate database to PostgreSQL",
+    "migrate_intro": "Enter the target PostgreSQL connection. BetterDesk will create a timestamped SQLite backup before migrating. Use an empty target database.",
+    "migrate_host": "Host",
+    "migrate_port": "Port",
+    "migrate_user": "Username",
+    "migrate_password": "Password",
+    "migrate_database": "Database",
+    "migrate_sslmode": "SSL mode",
+    "ssl_disable": "Disable TLS",
+    "ssl_require": "Require TLS",
+    "ssl_verify_full": "Verify TLS certificate",
+    "migrate_start": "Start migration",
+    "migrate_cancel": "Cancel",
+    "migrate_busy": "Migration is running. Please keep this page open.",
+    "migrate_success": "Migration completed. The server and console are restarting.",
+    "migrate_failed": "Migration failed. The SQLite configuration was retained; check the server logs and try again.",
+    "migrate_target_not_empty": "The target database already contains BetterDesk data. Use an empty database.",
+    "migrate_unavailable": "Migration is unavailable on this installation. Install the migration tool and update the privileged service helper, then try again.",
+    "migrate_session_note": "Existing panel sessions will be cleared; you may need to sign in again after the restart."
   }
 }

@@ -719,6 +719,13 @@ func (pg *PostgresDB) Migrate() error {
 		}
 	}
 
+	if err := migratePostgresPanelTickets(pg); err != nil {
+		return err
+	}
+	if err := migratePostgresPanelOps(pg); err != nil {
+		return err
+	}
+
 	// Incremental column migrations for existing databases.
 	// PostgreSQL supports ADD COLUMN IF NOT EXISTS natively.
 	columnMigrations := []string{

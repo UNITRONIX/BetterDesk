@@ -1,6 +1,6 @@
 'use strict';
 
-const { mergeEnv, applySubstitutions } = require('../lib/envMerge');
+const { mergeEnv, applySubstitutions, buildEnvSubstitutions } = require('../lib/envMerge');
 
 describe('envMerge', () => {
     it('preserves existing keys and appends missing template keys', () => {
@@ -24,5 +24,14 @@ SESSION_SECRET=__SESSION_SECRET__
         expect(added).toContain('HOST');
         expect(added).toContain('TRUST_PROXY');
         expect(added).not.toContain('SESSION_SECRET');
+    });
+
+    it('defaults the panel users and branding owner flags to Go', () => {
+        const substitutions = buildEnvSubstitutions({
+            envMap: new Map(),
+            config: {},
+        });
+        expect(substitutions.BACKEND_PANEL_USERS).toBe('go');
+        expect(substitutions.BACKEND_PANEL_BRANDING).toBe('go');
     });
 });

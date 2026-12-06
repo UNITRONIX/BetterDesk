@@ -1,6 +1,7 @@
 package db
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"log"
@@ -39,6 +40,18 @@ func OpenSQLite(path string) (*SQLiteDB, error) {
 // Close closes the database connection.
 func (s *SQLiteDB) Close() error {
 	return s.db.Close()
+}
+
+// SnapshotTo writes a consistent SQLite snapshot to a new file.
+// The destination must not already exist.
+func (s *SQLiteDB) SnapshotTo(ctx context.Context, destinationPath string) error {
+	if strings.TrimSpace(destinationPath) == "" {
+		return fmt.Errorf("db: SQLite snapshot destination is empty")
+	}
+	if _, err := s.db.ExecContext(ctx, `VACUUM INTO ?`, destinationPath); err != nil {
+		return fmt.Errorf("db: SQLite snapshot to %q: %w", destinationPath, err)
+	}
+	return nil
 }
 
 // Migrate creates all required tables if they don't exist.
@@ -690,6 +703,13 @@ func (s *SQLiteDB) Migrate() error {
 		if _, err := s.db.Exec(stmt); err != nil {
 			return fmt.Errorf("db: migration failed: %w\nStatement: %s", err, stmt)
 		}
+	}
+
+	if err := migrateSQLitePanelTickets(s.db); err != nil {
+		return err
+	}
+	if err := migrateSQLitePanelOps(s.db); err != nil {
+		return err
 	}
 
 	// Incremental column migrations for existing databases.

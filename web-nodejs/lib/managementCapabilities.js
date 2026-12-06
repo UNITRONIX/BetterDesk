@@ -69,7 +69,7 @@ const ENUM_VALUES = new Map([
     ['CDAP_TLS', new Set(['Y', 'N', 'y', 'n', 'true', 'false', '1', '0'])],
 ]);
 
-const SECRET_KEY_RE = /(PASSWORD|PASS|SECRET|TOKEN|API_KEY|PRIVATE_KEY|DATABASE_URL)/i;
+const SECRET_KEY_RE = /(PASSWORD|PASS|SECRET|TOKEN|API_KEY|PRIVATE_KEY|DATABASE_URL|DB_URL)/i;
 const SERVICE_NAMES = {
     linux: ['betterdesk-server', 'betterdesk-console'],
     win32: ['BetterDeskServer', 'BetterDeskConsole'],

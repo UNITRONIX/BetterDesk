@@ -32,6 +32,11 @@ type Config struct {
 	// Mode
 	Mode string // "all", "signal", "relay"
 
+	// Console UI rollout: CONSOLE_UI=node (default) leaves the Node panel in
+	// charge; CONSOLE_UI=go serves the embedded Go UI on CONSOLE_UI_PORT (5000).
+	ConsoleUI     string
+	ConsoleUIPort int
+
 	// Database
 	DBPath     string // Database DSN: file path for SQLite, postgres:// URI for PostgreSQL
 	AuthDBPath string // Console auth.db (device groups, folders) — AUTH_DB_PATH
@@ -295,6 +300,8 @@ func DefaultConfig() *Config {
 		RelayPort:                 21117,
 		APIPort:                   DefaultAPIPort,
 		Mode:                      "all",
+		ConsoleUI:                 "node",
+		ConsoleUIPort:             5000,
 		DBPath:                    "./db_v2.sqlite3",
 		KeyFile:                   "id_ed25519",
 		JWTExpiry:                 24,
@@ -365,6 +372,14 @@ func (c *Config) LoadEnv() {
 	}
 	if v := os.Getenv("MODE"); v != "" {
 		c.Mode = strings.ToLower(v)
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CONSOLE_UI"))); v == "node" || v == "go" {
+		c.ConsoleUI = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CONSOLE_UI_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			c.ConsoleUIPort = n
+		}
 	}
 	if v := os.Getenv("DB_URL"); v != "" {
 		c.DBPath = v

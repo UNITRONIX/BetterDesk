@@ -5180,5 +5180,29 @@
     "saved": "Heslo uloženo k účtu",
     "invalid_id": "Zadejte ID zařízení",
     "load_failed": "Hesla se nepodařilo načíst"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Byl dosažen limit zařízení SQLite",
+    "sqlite_limit_message": "Tento server dosáhl limitu aktivních zařízení pro SQLite. Registrace nových zařízení je blokována, dokud nepřejdete na PostgreSQL.",
+    "migrate_button": "Migrovat na PostgreSQL",
+    "migrate_title": "Migrace databáze na PostgreSQL",
+    "migrate_intro": "Zadejte připojení k cílovému PostgreSQL. BetterDesk před migrací vytvoří časově označenou zálohu SQLite. Cílová databáze musí být prázdná.",
+    "migrate_host": "Hostitel",
+    "migrate_port": "Port",
+    "migrate_user": "Uživatelské jméno",
+    "migrate_password": "Heslo",
+    "migrate_database": "Databáze",
+    "migrate_sslmode": "Režim SSL",
+    "ssl_disable": "Vypnout TLS",
+    "ssl_require": "Vyžadovat TLS",
+    "ssl_verify_full": "Ověřit certifikát TLS",
+    "migrate_start": "Spustit migraci",
+    "migrate_cancel": "Zrušit",
+    "migrate_busy": "Probíhá migrace. Nechte tuto stránku otevřenou.",
+    "migrate_success": "Migrace dokončena. Server a konzole se restartují.",
+    "migrate_failed": "Migrace se nezdařila. Nastavení SQLite zůstalo zachováno; zkontrolujte protokoly serveru a zkuste to znovu.",
+    "migrate_target_not_empty": "Cílová databáze již obsahuje data BetterDesk. Použijte prázdnou databázi.",
+    "migrate_unavailable": "Migrace není v této instalaci dostupná. Nainstalujte migrační nástroj a aktualizujte privilegovanou službu.",
+    "migrate_session_note": "Stávající relace panelu budou ukončeny; po restartu se možná budete muset znovu přihlásit."
   }
 }

@@ -638,6 +638,9 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 	case "open":
 		// Auto-approve: create peer immediately
 		if err := s.createPeerFromEnrollment(&req, clientIP, true); err != nil {
+			if writeSQLiteDeviceLimitError(w, err) {
+				return
+			}
 			http.Error(w, "Failed to enroll device", http.StatusInternalServerError)
 			return
 		}
@@ -672,7 +675,11 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		// which made unattended installs (Docker images, MDM scripts) impossible
 		// in the most common enrollment mode.
 		if token := strings.TrimSpace(req.Token); token != "" {
-			if ok, deviceToken := s.admitByEnrollmentToken(&req, token, clientIP, "managed"); ok {
+			ok, deviceToken, err := s.admitByEnrollmentToken(&req, token, clientIP, "managed")
+			if writeSQLiteDeviceLimitError(w, err) {
+				return
+			}
+			if ok {
 				resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
 				resp.DeviceToken = deviceToken
 				w.Header().Set("Content-Type", "application/json")
@@ -750,7 +757,11 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 	case "locked":
 		// Only allow enrollment with a valid token
 		if req.Token != "" {
-			if ok, deviceToken := s.admitByEnrollmentToken(&req, req.Token, clientIP, "locked"); ok {
+			ok, deviceToken, err := s.admitByEnrollmentToken(&req, req.Token, clientIP, "locked")
+			if writeSQLiteDeviceLimitError(w, err) {
+				return
+			}
+			if ok {
 				resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
 				resp.DeviceToken = deviceToken
 				w.Header().Set("Content-Type", "application/json")
@@ -777,25 +788,26 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 // must not be exhausted. A successful redemption creates the peer, binds the
 // token, records the use and issues the device credential.
 //
-// Returns the issued device token and whether admission succeeded.
-func (s *Server) admitByEnrollmentToken(req *EnrollmentRequest, rawToken, clientIP, mode string) (bool, string) {
+// Returns the issued device token, whether admission succeeded, and any
+// enrollment failure that needs to be reported distinctly.
+func (s *Server) admitByEnrollmentToken(req *EnrollmentRequest, rawToken, clientIP, mode string) (bool, string, error) {
 	tok, err := s.db.ValidateToken(hashToken(rawToken))
 	if err != nil || tok == nil {
-		return false, ""
+		return false, "", nil
 	}
 	// A token already bound to a different device cannot admit this one; that
 	// is the property that keeps a leaked token from enrolling a second machine.
 	if tok.PeerID != "" && tok.PeerID != req.DeviceID {
-		return false, ""
+		return false, "", nil
+	}
+	if err := s.createPeerFromEnrollment(req, clientIP, true); err != nil {
+		log.Printf("[API] Failed to enroll %s by token: %v", req.DeviceID, err)
+		return false, "", err
 	}
 	if tok.Status == db.TokenStatusPending {
 		_ = s.db.BindTokenToPeer(tok.TokenHash, req.DeviceID)
 	}
 	_ = s.db.IncrementTokenUse(tok.TokenHash)
-	if err := s.createPeerFromEnrollment(req, clientIP, true); err != nil {
-		log.Printf("[API] Failed to enroll %s by token: %v", req.DeviceID, err)
-		return false, ""
-	}
 	deviceToken, err := s.issueEnrollmentDeviceToken(req.DeviceID)
 	if err != nil {
 		// The device is enrolled; without a fresh credential it can still prove
@@ -808,7 +820,7 @@ func (s *Server) admitByEnrollmentToken(req *EnrollmentRequest, rawToken, client
 			"mode": mode, "method": "token", "hostname": req.Hostname,
 		})
 	}
-	return true, deviceToken
+	return true, deviceToken, nil
 }
 
 // handleDeviceRegisterStatus lets the client poll its enrollment status.
@@ -1412,6 +1424,9 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 		PublicKey:  pending.PublicKey,
 	}
 	if err := s.createPeerFromEnrollment(enrollment, pending.IP, true); err != nil {
+		if writeSQLiteDeviceLimitError(w, err) {
+			return
+		}
 		http.Error(w, "Failed to approve device", http.StatusInternalServerError)
 		return
 	}
@@ -1721,6 +1736,9 @@ func (s *Server) createPeerFromEnrollment(req *EnrollmentRequest, clientIP strin
 		}
 		switch state {
 		case db.PeerIDMissing:
+			if err := db.EnforceSQLiteNewPeerLimit(s.db, req.DeviceID); err != nil {
+				return fmt.Errorf("check SQLite active-device limit: %w", err)
+			}
 			// Only an authorized fresh enrollment may clear an orphaned
 			// sequence. Never infer key rotation from a PK mismatch.
 			if err := s.resetSecureDeviceState(req.DeviceID); err != nil {

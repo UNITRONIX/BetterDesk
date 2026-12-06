@@ -42,6 +42,15 @@ const router = express.Router();
 const db = require('../services/database');
 const { getAdapter } = require('../services/dbAdapter');
 const { getSmtpSettings, putSmtpSettings, testSmtpSettings } = require('../lib/smtpSettingsHandlers');
+const panelAutomation = require('../services/panelAutomation');
+
+function respondAutomationError(res, err, label) {
+    if (err && err.fromGo) {
+        return res.status(err.status || 502).json({ error: err.message || 'Automation service request failed' });
+    }
+    console.error(`[Automation] ${label}:`, err.message);
+    return res.status(500).json({ error: 'Internal server error' });
+}
 
 // ---------------------------------------------------------------------------
 //  Valid values
@@ -69,12 +78,18 @@ const {
  */
 router.get('/rules', requireAuth, async (req, res) => {
     try {
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.listRulesFromGo({}, req);
+            if (fromGo !== null) {
+                fromGo.rules = fromGo.rules.map(enrichRuleScope);
+                return res.json(fromGo);
+            }
+        }
         const adapter = getAdapter();
         const rules = (await adapter.getAlertRules()).map(enrichRuleScope);
         res.json({ rules, total: rules.length });
     } catch (err) {
-        console.error('[Automation] Rules list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Rules list error');
     }
 });
 
@@ -96,8 +111,7 @@ router.post('/rules', requireAuth, requirePermission('server.config'), async (re
             return res.status(400).json({ error: `Invalid condition_op. Valid: ${VALID_OPERATORS.join(', ')}` });
         }
 
-        const adapter = getAdapter();
-        const rule = await adapter.createAlertRule({
+        const payload = {
             name: name.trim(),
             description: description || '',
             condition_type,
@@ -108,7 +122,22 @@ router.post('/rules', requireAuth, requirePermission('server.config'), async (re
             cooldown_secs: cooldown_secs || 300,
             notify_emails: notify_emails || '',
             created_by: req.session.user.username,
-        });
+        };
+        const adapter = getAdapter();
+        let rule;
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.createRuleInGo(payload, req);
+            if (fromGo !== null) {
+                if (!fromGo || !fromGo.rule) {
+                    const error = new Error('Go automation service returned an invalid create response');
+                    error.status = 502;
+                    error.fromGo = true;
+                    throw error;
+                }
+                rule = fromGo.rule;
+            }
+        }
+        if (rule === undefined) rule = await adapter.createAlertRule(payload);
 
         try {
             await adapter.logAction(req.session.user.id, 'alert_rule_created', `Rule: ${name}`, req.ip);
@@ -117,8 +146,7 @@ router.post('/rules', requireAuth, requirePermission('server.config'), async (re
         console.log(`[Automation] Alert rule created: ${name}`);
         res.status(201).json({ success: true, rule: enrichRuleScope(rule) });
     } catch (err) {
-        console.error('[Automation] Rule create error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Rule create error');
     }
 });
 
@@ -128,12 +156,15 @@ router.post('/rules', requireAuth, requirePermission('server.config'), async (re
 router.get('/rules/:id(\\d+)', requireAuth, async (req, res) => {
     try {
         const adapter = getAdapter();
-        const rule = await adapter.getAlertRuleById(+req.params.id);
+        let rule = null;
+        if (panelAutomation.useGo()) {
+            rule = await panelAutomation.getRuleFromGo(+req.params.id, req);
+        }
+        if (rule === null) rule = await adapter.getAlertRuleById(+req.params.id);
         if (!rule) return res.status(404).json({ error: 'Rule not found' });
         res.json(enrichRuleScope(rule));
     } catch (err) {
-        console.error('[Automation] Rule get error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Rule get error');
     }
 });
 
@@ -143,7 +174,11 @@ router.get('/rules/:id(\\d+)', requireAuth, async (req, res) => {
 router.patch('/rules/:id(\\d+)', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
         const adapter = getAdapter();
-        const rule = await adapter.getAlertRuleById(+req.params.id);
+        let rule = null;
+        if (panelAutomation.useGo()) {
+            rule = await panelAutomation.getRuleFromGo(+req.params.id, req);
+        }
+        if (rule === null) rule = await adapter.getAlertRuleById(+req.params.id);
         if (!rule) return res.status(404).json({ error: 'Rule not found' });
 
         const updates = {};
@@ -172,13 +207,17 @@ router.patch('/rules/:id(\\d+)', requireAuth, requirePermission('server.config')
         if (cooldown_secs !== undefined) updates.cooldown_secs = cooldown_secs;
         if (notify_emails !== undefined) updates.notify_emails = notify_emails;
 
-        await adapter.updateAlertRule(rule.id, updates);
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.updateRuleInGo(rule.id, updates, req);
+            if (fromGo === null) await adapter.updateAlertRule(rule.id, updates);
+        } else {
+            await adapter.updateAlertRule(rule.id, updates);
+        }
 
         console.log(`[Automation] Rule #${rule.id} updated`);
         res.json({ success: true });
     } catch (err) {
-        console.error('[Automation] Rule update error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Rule update error');
     }
 });
 
@@ -188,10 +227,19 @@ router.patch('/rules/:id(\\d+)', requireAuth, requirePermission('server.config')
 router.delete('/rules/:id(\\d+)', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
         const adapter = getAdapter();
-        const rule = await adapter.getAlertRuleById(+req.params.id);
+        let rule = null;
+        if (panelAutomation.useGo()) {
+            rule = await panelAutomation.getRuleFromGo(+req.params.id, req);
+        }
+        if (rule === null) rule = await adapter.getAlertRuleById(+req.params.id);
         if (!rule) return res.status(404).json({ error: 'Rule not found' });
 
-        await adapter.deleteAlertRule(rule.id);
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.deleteRuleInGo(rule.id, req);
+            if (fromGo === null) await adapter.deleteAlertRule(rule.id);
+        } else {
+            await adapter.deleteAlertRule(rule.id);
+        }
 
         try {
             await adapter.logAction(req.session.user.id, 'alert_rule_deleted', `Rule #${rule.id}: ${rule.name}`, req.ip);
@@ -200,8 +248,7 @@ router.delete('/rules/:id(\\d+)', requireAuth, requirePermission('server.config'
         console.log(`[Automation] Rule #${rule.id} deleted`);
         res.json({ success: true });
     } catch (err) {
-        console.error('[Automation] Rule delete error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Rule delete error');
     }
 });
 
@@ -223,11 +270,15 @@ router.get('/alerts', requireAuth, async (req, res) => {
         // SECURITY (audit M5, 2026-11-13): clamp caller-supplied row counts.
         if (req.query.limit) filters.limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
 
-        const alerts = await adapter.getAlertHistory(filters);
+        let alerts;
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.listAlertsFromGo(filters, req);
+            if (fromGo !== null) alerts = fromGo.alerts;
+        }
+        if (!alerts) alerts = await adapter.getAlertHistory(filters);
         res.json({ alerts, total: alerts.length });
     } catch (err) {
-        console.error('[Automation] Alerts list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Alerts list error');
     }
 });
 
@@ -237,12 +288,18 @@ router.get('/alerts', requireAuth, async (req, res) => {
 router.post('/alerts/:id(\\d+)/ack', requireAuth, async (req, res) => {
     try {
         const adapter = getAdapter();
-        await adapter.acknowledgeAlert(+req.params.id, req.session.user.username);
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.acknowledgeAlertInGo(+req.params.id, req);
+            if (fromGo === null) {
+                await adapter.acknowledgeAlert(+req.params.id, req.session.user.username);
+            }
+        } else {
+            await adapter.acknowledgeAlert(+req.params.id, req.session.user.username);
+        }
         console.log(`[Automation] Alert #${req.params.id} acknowledged by ${req.session.user.username}`);
         res.json({ success: true });
     } catch (err) {
-        console.error('[Automation] Ack error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Ack error');
     }
 });
 
@@ -300,11 +357,14 @@ router.get('/commands', requireAuth, async (req, res) => {
         if (req.query.status) filters.status = req.query.status;
         if (req.query.limit) filters.limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 100, 1), 500);
 
+        if (panelAutomation.useGo()) {
+            const fromGo = await panelAutomation.listCommandsFromGo(filters, req);
+            if (fromGo !== null) return res.json(fromGo);
+        }
         const commands = await adapter.getRemoteCommands(filters);
         res.json({ commands, total: commands.length });
     } catch (err) {
-        console.error('[Automation] Commands list error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Commands list error');
     }
 });
 
@@ -314,12 +374,13 @@ router.get('/commands', requireAuth, async (req, res) => {
 router.get('/commands/:id(\\d+)', requireAuth, async (req, res) => {
     try {
         const adapter = getAdapter();
-        const cmd = await adapter.getRemoteCommandById(+req.params.id);
+        let cmd = null;
+        if (panelAutomation.useGo()) cmd = await panelAutomation.getCommandFromGo(+req.params.id, req);
+        if (cmd === null) cmd = await adapter.getRemoteCommandById(+req.params.id);
         if (!cmd) return res.status(404).json({ error: 'Command not found' });
         res.json(cmd);
     } catch (err) {
-        console.error('[Automation] Command get error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        respondAutomationError(res, err, 'Command get error');
     }
 });
 

@@ -38,6 +38,7 @@ const {
     inspectServerBinaryDeployViaBroker,
     isRoot: brokerIsRoot,
     restartService: privilegedRestartService,
+    stopService: privilegedStopService,
 } = require('../lib/privilegedUpdateHelper');
 const { readProductVersion, readEmbeddedServerVersion } = require('../lib/productVersion');
 const updateManifestSignature = require('../lib/updateManifestSignature');
@@ -1058,6 +1059,10 @@ function runPrivileged(command, options = {}) {
     const restartMatch = /^systemctl restart '?([A-Za-z0-9_.@-]+)'?$/.exec(String(command || ''));
     if (restartMatch) {
         return privilegedRestartService(restartMatch[1]);
+    }
+    const stopMatch = /^systemctl stop '?([A-Za-z0-9_.@-]+)'?$/.exec(String(command || ''));
+    if (stopMatch) {
+        return privilegedStopService(stopMatch[1]);
     }
     throw new Error('Unallowlisted privileged service command');
 }
@@ -3180,6 +3185,31 @@ function restartService(serviceName) {
 }
 
 /**
+ * Stop an allowlisted BetterDesk service for a short maintenance operation.
+ * The database migration restarts the server on both success and failure.
+ */
+function stopService(serviceName) {
+    const expectedService = IS_WINDOWS ? 'BetterDeskServer' : 'betterdesk-server';
+    if (serviceName !== expectedService) {
+        return { success: false, service: serviceName, error: 'Service is not allowlisted' };
+    }
+    try {
+        if (IS_WINDOWS) {
+            execSync(`nssm stop "${serviceName}"`, { timeout: 30000, stdio: 'pipe' });
+        } else {
+            runPrivileged(`systemctl stop ${shellQuote(serviceName)}`, { timeout: 30000, stdio: 'pipe' });
+        }
+        return { success: true, service: serviceName };
+    } catch (err) {
+        return {
+            success: false,
+            service: serviceName,
+            error: err.message || String(err),
+        };
+    }
+}
+
+/**
  * Reload systemd unit definitions after editing .service files (Linux only).
  */
 function daemonReload() {
@@ -3741,6 +3771,7 @@ module.exports = {
     syncBillingEnvToWindowsGoServer,
     BILLING_ENV_KEYS,
     restartService,
+    stopService,
     daemonReload,
     listBackups,
     deleteBackup,

@@ -5180,5 +5180,29 @@
     "saved": "Password salvata nell’account",
     "invalid_id": "Inserisci un ID dispositivo",
     "load_failed": "Impossibile caricare le password"
+  },
+  "database_migration": {
+    "sqlite_limit_title": "Limite dispositivi SQLite raggiunto",
+    "sqlite_limit_message": "Questo server ha raggiunto il limite di dispositivi attivi per SQLite. La registrazione di nuovi dispositivi è bloccata fino alla migrazione a PostgreSQL.",
+    "migrate_button": "Migra a PostgreSQL",
+    "migrate_title": "Migra il database a PostgreSQL",
+    "migrate_intro": "Inserisci la connessione PostgreSQL di destinazione. BetterDesk creerà un backup SQLite con data e ora prima della migrazione. Usa un database di destinazione vuoto.",
+    "migrate_host": "Host",
+    "migrate_port": "Porta",
+    "migrate_user": "Nome utente",
+    "migrate_password": "Password",
+    "migrate_database": "Database",
+    "migrate_sslmode": "Modalità SSL",
+    "ssl_disable": "Disattiva TLS",
+    "ssl_require": "Richiedi TLS",
+    "ssl_verify_full": "Verifica il certificato TLS",
+    "migrate_start": "Avvia migrazione",
+    "migrate_cancel": "Annulla",
+    "migrate_busy": "Migrazione in corso. Lascia aperta questa pagina.",
+    "migrate_success": "Migrazione completata. Il server e la console si stanno riavviando.",
+    "migrate_failed": "Migrazione non riuscita. La configurazione SQLite è stata mantenuta; controlla i log del server e riprova.",
+    "migrate_target_not_empty": "Il database di destinazione contiene già dati BetterDesk. Usa un database vuoto.",
+    "migrate_unavailable": "La migrazione non è disponibile in questa installazione. Installa lo strumento di migrazione e aggiorna il servizio privilegiato.",
+    "migrate_session_note": "Le sessioni attive della console verranno terminate; potrebbe essere necessario accedere di nuovo dopo il riavvio."
   }
 }
