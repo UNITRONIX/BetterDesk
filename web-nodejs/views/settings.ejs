@@ -2324,6 +2324,23 @@
                         </button>
                     </div>
                 </div>
+
+                <!-- Sticky rebuild failure with copyable root command (#535) -->
+                <div class="update-stale-warning win11-updates-alert" id="update-rebuild-error" style="display:none;" role="alert">
+                    <div class="update-stale-icon">
+                        <span class="material-icons" aria-hidden="true">error_outline</span>
+                    </div>
+                    <div class="update-stale-body">
+                        <strong id="update-rebuild-error-title">${_('updates.rebuild_server_failed')}</strong>
+                        <pre class="update-docker-commands" id="update-rebuild-error-detail" style="margin-top:6px;user-select:all;white-space:pre-wrap;"></pre>
+                        <p class="text-muted" id="update-rebuild-error-hint" style="margin-top:8px;display:none;">${_('updates.server_deploy_manual_hint')}</p>
+                        <pre class="update-docker-commands" id="update-rebuild-error-command" style="margin-top:6px;display:none;user-select:all;white-space:pre-wrap;"></pre>
+                        <button class="btn btn-secondary" id="update-rebuild-error-dismiss" type="button" style="margin-top:8px;">
+                            <span class="material-icons" aria-hidden="true">close</span>
+                            ${_('common.close')}
+                        </button>
+                    </div>
+                </div>
             </div>
 
             <!-- Available update package (shown after check) -->

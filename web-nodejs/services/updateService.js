@@ -31,6 +31,7 @@ const {
     privilegedSystemdUnitHint,
 } = require('../lib/linuxSystemdUnitPrivileged');
 const {
+    buildEnsureConsoleUserCommand,
     canUsePrivilegedUpdate,
     daemonReload: privilegedDaemonReload,
     deployServerBinaryViaBroker,
@@ -2196,13 +2197,15 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
     // the panel, so a rejected deploy keeps the documented manual root step.
     if (!IS_WINDOWS && typeof process.getuid === 'function' && process.getuid() !== 0) {
         const manualCommand = buildManualServerDeployCommand(builtBinaryPath, targetPath);
+        const ensureCommand = buildEnsureConsoleUserCommand(ROOT_DIR);
         const broker = getBrokerVersion();
         if (!broker.available) {
             return {
                 success: false,
                 error: 'The fixed root update broker is not installed. Run once as root: '
-                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                    + ensureCommand,
                 manualCommand,
+                ensureCommand,
             };
         }
         if (broker.stale) {
@@ -2210,8 +2213,9 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
                 success: false,
                 error: 'The installed root update broker is older than this panel and cannot deploy '
                     + 'the server binary. Run once as root: '
-                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                    + ensureCommand,
                 manualCommand,
+                ensureCommand,
             };
         }
         try {
@@ -2229,6 +2233,7 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
                 success: false,
                 error: `${detail} Manual root step: ${manualCommand}`,
                 manualCommand,
+                ensureCommand,
             };
         }
     }
@@ -3653,10 +3658,14 @@ async function rebuildServerBinary(opts = {}) {
         success: deploy.success,
         backupPath: deploy.backupPath || null,
         error: deploy.error || null,
-        targetPath
+        targetPath,
+        manualCommand: deploy.manualCommand || null,
+        ensureCommand: deploy.ensureCommand || null,
     };
     if (!deploy.success) {
         result.error = deploy.error || 'Deploy failed';
+        result.manualCommand = deploy.manualCommand || null;
+        result.ensureCommand = deploy.ensureCommand || buildEnsureConsoleUserCommand(ROOT_DIR);
         markServerBinaryStale({ reason: 'deploy_failed', detail: result.error, sha: remoteSHA });
         return result;
     }

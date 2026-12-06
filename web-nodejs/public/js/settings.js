@@ -3570,6 +3570,8 @@
 
         const rebuildBtn = document.getElementById('update-rebuild-server-btn');
         rebuildBtn?.addEventListener('click', rebuildServerBinary);
+        document.getElementById('update-rebuild-error-dismiss')
+            ?.addEventListener('click', hideRebuildServerError);
         loadServerBinaryStatus();
 
         const brokerRecheckBtn = document.getElementById('update-broker-recheck-btn');
@@ -3811,22 +3813,75 @@
         }
     }
 
+    function hideRebuildServerError() {
+        const panel = document.getElementById('update-rebuild-error');
+        if (panel) panel.style.display = 'none';
+    }
+
+    function showRebuildServerError(payload = {}) {
+        const panel = document.getElementById('update-rebuild-error');
+        if (!panel) return;
+        const detailEl = document.getElementById('update-rebuild-error-detail');
+        const hintEl = document.getElementById('update-rebuild-error-hint');
+        const commandEl = document.getElementById('update-rebuild-error-command');
+        const titleEl = document.getElementById('update-rebuild-error-title');
+        const errorText = String(payload.error || _('updates.rebuild_server_failed'));
+        // Prefer the deploy paste command; fall back to the one-time ensure hint.
+        const command = String(
+            payload.manualCommand
+            || payload.ensureCommand
+            || ''
+        ).trim();
+        if (titleEl) titleEl.textContent = _('updates.rebuild_server_failed');
+        if (detailEl) detailEl.textContent = errorText;
+        if (hintEl) hintEl.style.display = command ? '' : 'none';
+        if (commandEl) {
+            commandEl.textContent = command;
+            commandEl.style.display = command ? '' : 'none';
+        }
+        panel.style.display = '';
+        try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) { /* ok */ }
+    }
+
+    function extractRebuildFailurePayload(result, error) {
+        const body = (error && error.data && typeof error.data === 'object')
+            ? error.data
+            : (result && typeof result === 'object' ? result : null);
+        const nested = body && body.data && typeof body.data === 'object' ? body.data : body;
+        const deploy = nested && nested.steps && nested.steps.deploy
+            ? nested.steps.deploy
+            : null;
+        return {
+            error: (body && body.error)
+                || (nested && nested.error)
+                || (error && error.message)
+                || _('updates.rebuild_server_failed'),
+            manualCommand: (nested && nested.manualCommand)
+                || (deploy && deploy.manualCommand)
+                || null,
+            ensureCommand: (nested && nested.ensureCommand)
+                || (deploy && deploy.ensureCommand)
+                || null,
+        };
+    }
+
     async function rebuildServerBinary() {
         const btn = document.getElementById('update-rebuild-server-btn');
         if (!btn) return;
         const original = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = `<span class="material-icons spinning">sync</span> ${_('updates.rebuilding_server')}`;
+        hideRebuildServerError();
         try {
             const result = await Utils.api('/api/settings/updates/server-binary/rebuild', { method: 'POST' });
             if (result && result.success) {
                 Notifications.success(_('updates.rebuild_server_success'));
                 await loadServerBinaryStatus();
             } else {
-                Notifications.error((result && result.error) || _('updates.rebuild_server_failed'));
+                showRebuildServerError(extractRebuildFailurePayload(result, null));
             }
         } catch (error) {
-            Notifications.error(error.message || _('updates.rebuild_server_failed'));
+            showRebuildServerError(extractRebuildFailurePayload(null, error));
         } finally {
             btn.disabled = false;
             btn.innerHTML = original;

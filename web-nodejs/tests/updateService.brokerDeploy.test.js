@@ -70,6 +70,18 @@ describe('updateService gated server binary deploy', () => {
             getBrokerVersion: () => ({ available: true, version: 5, stale: false }),
             deployServerBinaryViaBroker: jest.fn(),
             inspectServerBinaryDeployViaBroker: () => ({ allowed: true }),
+            buildEnsureConsoleUserCommand: (consoleRoot) => (
+                `sudo node ${path.join(path.resolve(consoleRoot || process.cwd()), 'scripts', 'linux-ensure-console-user.js')}`
+            ),
+            getRootBrokerMaintenanceStatus: () => ({
+                applicable: false,
+                required: false,
+                reason: null,
+                version: null,
+                expectedVersion: 5,
+                command: null,
+                helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
+            }),
             ...overrides,
         };
     }
@@ -140,6 +152,8 @@ describe('updateService gated server binary deploy', () => {
             expect(result.success).toBe(false);
             expect(result.error).toMatch(/broker is not installed/i);
             expect(result.error).toContain('linux-ensure-console-user.js');
+            expect(result.error).toMatch(/sudo node .+scripts[/\\]linux-ensure-console-user\.js/);
+            expect(result.ensureCommand).toMatch(/sudo node .+scripts[/\\]linux-ensure-console-user\.js/);
             expect(deployServerBinaryViaBroker).not.toHaveBeenCalled();
         } finally {
             restore();

@@ -71,6 +71,58 @@ function resolveEnsureConsoleUserScriptPath(consoleRoot) {
     return path.join(consoleRoot || CONSOLE_PATH, 'scripts/linux-ensure-console-user.js');
 }
 
+/**
+ * Console data directory used for write checks and permission sync.
+ * Prefers config.dataDir (DATA_DIR) when it differs from <console>/data (#535).
+ * @param {string} [consolePath]
+ * @param {string} [configuredDataDir]
+ * @returns {string}
+ */
+function resolveConsoleDataDir(consolePath = CONSOLE_PATH, configuredDataDir = config.dataDir) {
+    const defaultDir = path.join(consolePath, 'data');
+    const configured = String(configuredDataDir || '').trim();
+    if (!configured) return defaultDir;
+    try {
+        return path.resolve(configured);
+    } catch (_) {
+        return defaultDir;
+    }
+}
+
+/**
+ * @param {string} unitContent
+ * @returns {string|null}
+ */
+function extractWorkingDirectory(unitContent) {
+    const match = String(unitContent || '').match(/^WorkingDirectory=(.+)$/m);
+    if (!match) return null;
+    const value = match[1].trim();
+    return value || null;
+}
+
+/**
+ * Warn when this script's tree is not the live console WorkingDirectory (#535).
+ * @param {string} [consolePath]
+ * @param {{ content?: string }|null} [service]
+ * @returns {string|null}
+ */
+function consoleRootMismatchWarning(consolePath = CONSOLE_PATH, service = null) {
+    const unit = service || readServiceFile(CONSOLE_SERVICE);
+    const workingDirectory = extractWorkingDirectory(unit && unit.content);
+    if (!workingDirectory) return null;
+    let resolvedWd;
+    let resolvedConsole;
+    try {
+        resolvedWd = path.resolve(workingDirectory);
+        resolvedConsole = path.resolve(consolePath);
+    } catch (_) {
+        return null;
+    }
+    if (resolvedWd === resolvedConsole) return null;
+    return `systemd WorkingDirectory (${resolvedWd}) differs from this script console root `
+        + `(${resolvedConsole}); run ensure against the installed console path`;
+}
+
 function buildUpdateSudoersContent() {
     return [
         UPDATE_SUDOERS_MARKER,
@@ -239,8 +291,13 @@ function ensureSystemUser() {
 }
 
 function ensureDataDir() {
-    const dataDir = path.join(CONSOLE_PATH, 'data');
+    const dataDir = resolveConsoleDataDir();
     fs.mkdirSync(dataDir, { recursive: true });
+    // Keep the default tree present when DATA_DIR points elsewhere.
+    const defaultDir = path.join(CONSOLE_PATH, 'data');
+    if (path.resolve(defaultDir) !== path.resolve(dataDir)) {
+        fs.mkdirSync(defaultDir, { recursive: true });
+    }
     return dataDir;
 }
 
@@ -587,13 +644,17 @@ function fixSharedPermissions() {
         return { ok: false, skipped: true, error: 'root maintenance required for permission sync' };
     }
     try {
+        const dataDir = resolveConsoleDataDir();
         runPrivilegedArgv('mkdir', ['-p', '/var/lib/betterdesk']);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data')]);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data', 'go-cache', 'mod')]);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data', 'go-cache', 'build')]);
+        runPrivilegedArgv('mkdir', ['-p', dataDir]);
+        runPrivilegedArgv('mkdir', ['-p', path.join(dataDir, 'go-cache', 'mod')]);
+        runPrivilegedArgv('mkdir', ['-p', path.join(dataDir, 'go-cache', 'build')]);
         runPrivilegedArgv('mkdir', ['-p', '/var/lib/betterdesk/.npm']);
         runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, '/var/lib/betterdesk']);
         runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, CONSOLE_PATH]);
+        if (path.resolve(dataDir) !== path.resolve(path.join(CONSOLE_PATH, 'data'))) {
+            runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, dataDir]);
+        }
 
         for (const step of getSharedGoDataDirPermissionSteps(RUSTDESK_PATH, SVC_USER)) {
             runPrivilegedArgv(step.bin, step.args);
@@ -660,11 +721,16 @@ function verifyConsoleUserAccess(options = {}) {
     const consolePath = options.consolePath || CONSOLE_PATH;
     const rustdeskPath = options.rustdeskPath || RUSTDESK_PATH;
     const sharedFiles = options.sharedFiles || listSharedGoDataFiles(rustdeskPath);
+    // Prefer DATA_DIR only for the live script tree. Explicit consolePath overrides
+    // (unit tests / alternate roots) keep <console>/data unless configuredDataDir is set.
+    const configuredDataDir = Object.prototype.hasOwnProperty.call(options, 'configuredDataDir')
+        ? options.configuredDataDir
+        : (options.consolePath ? null : config.dataDir);
+    const dataDir = options.dataDir || resolveConsoleDataDir(consolePath, configuredDataDir);
 
     if (!userExistsCheck()) {
         return { ok: false, error: `system user ${SVC_USER} does not exist` };
     }
-    const dataDir = path.join(consolePath, 'data');
     const dataCheck = verifyAccess(dataDir, fs.constants.W_OK, 'console data', 'write');
     if (!dataCheck.ok) return dataCheck;
 
@@ -829,11 +895,23 @@ function patchServerServiceUserLine() {
  * @returns {{ changed: boolean, user?: string, changes: string[], warnings?: string[], error?: string, fatal?: boolean, skipped?: boolean, permissionsOk?: boolean }}
  */
 function ensureLinuxConsoleServiceUser() {
-    const result = { changed: false, changes: [], warnings: [], permissionsOk: false, fatal: false };
+    const dataDir = resolveConsoleDataDir();
+    const result = {
+        changed: false,
+        changes: [],
+        warnings: [],
+        permissionsOk: false,
+        fatal: false,
+        consoleRoot: CONSOLE_PATH,
+        dataDir,
+    };
     if (process.platform !== 'linux') {
         return { ...result, skipped: true, reason: 'not-linux' };
     }
     try {
+        const mismatch = consoleRootMismatchWarning(CONSOLE_PATH);
+        if (mismatch) result.warnings.push(mismatch);
+
         ensureDataDir();
         ensureSystemUser();
 
@@ -954,6 +1032,9 @@ module.exports = {
     ensureDeployScriptExecutable,
     resolveSystemctlPath,
     resolveEnsureConsoleUserScriptPath,
+    resolveConsoleDataDir,
+    extractWorkingDirectory,
+    consoleRootMismatchWarning,
     patchServiceUserLine,
     patchServerServiceUserLine,
     migrateServiceUserFromRoot,

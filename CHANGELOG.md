@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+### Fixed
+- **Rebuild / ensure path clarity (#535 follow-up):** panel rebuild failures that need a
+  one-time root step now keep a sticky, copyable command (absolute
+  `sudo node <install>/scripts/linux-ensure-console-user.js`) instead of an 8s toast.
+  `linux-ensure-console-user.js` reports `consoleRoot` / `dataDir`, prefers `DATA_DIR`
+  for the console-data write check, and warns when systemd `WorkingDirectory` does not
+  match the script tree (e.g. ensure run from a home clone). Verify: Settings → Updates
+  → Rebuild Server binary on a host without the broker shows a persistent command; root
+  ensure JSON includes `consoleRoot` and no false “wrong tree” silence.
+
 ### Changed
 - _(none yet)_
 

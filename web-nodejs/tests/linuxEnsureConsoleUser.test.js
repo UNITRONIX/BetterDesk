@@ -10,6 +10,9 @@ const {
     listSharedGoDataFiles,
     applySharedGoFilePermissions,
     verifyConsoleUserAccess,
+    resolveConsoleDataDir,
+    extractWorkingDirectory,
+    consoleRootMismatchWarning,
     readEnvFileValue,
     isTruthyEnvValue,
     resolveLetsEncryptLiveDir,
@@ -144,6 +147,51 @@ describe('linux-ensure-console-user helpers', () => {
                 verb: 'read',
             },
         ]);
+    });
+
+    test('prefers configured DATA_DIR for console data write check (#535)', () => {
+        const accesses = [];
+        const customData = '/var/lib/betterdesk-console-data';
+        const result = verifyConsoleUserAccess({
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            configuredDataDir: customData,
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [],
+            fileExists: () => false,
+            verifyAccess: (targetPath, mode, label, verb) => {
+                accesses.push({ targetPath, mode, label, verb });
+                return { ok: true };
+            },
+        });
+        expect(result.ok).toBe(true);
+        expect(accesses[0]).toEqual({
+            targetPath: path.resolve(customData),
+            mode: fs.constants.W_OK,
+            label: 'console data',
+            verb: 'write',
+        });
+        expect(resolveConsoleDataDir('/opt/BetterDeskConsole', customData)).toBe(path.resolve(customData));
+        expect(resolveConsoleDataDir('/opt/BetterDeskConsole', '')).toBe(
+            path.join('/opt/BetterDeskConsole', 'data')
+        );
+    });
+
+    test('warns when systemd WorkingDirectory differs from script console root (#535)', () => {
+        expect(extractWorkingDirectory('[Service]\nWorkingDirectory=/opt/BetterDeskConsole\n'))
+            .toBe('/opt/BetterDeskConsole');
+        expect(extractWorkingDirectory('[Service]\nUser=betterdesk\n')).toBeNull();
+
+        const mismatch = consoleRootMismatchWarning('/home/user/Rustdesk-FreeConsole/web-nodejs', {
+            content: 'WorkingDirectory=/opt/BetterDeskConsole\n',
+        });
+        expect(mismatch).toMatch(/WorkingDirectory/);
+        expect(mismatch).toMatch(/BetterDeskConsole/);
+        expect(mismatch).toMatch(/Rustdesk-FreeConsole/);
+
+        expect(consoleRootMismatchWarning('/opt/BetterDeskConsole', {
+            content: 'WorkingDirectory=/opt/BetterDeskConsole\n',
+        })).toBeNull();
     });
 
     test('fails verify when Go data directory is not writable (#568)', () => {
