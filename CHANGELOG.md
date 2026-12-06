@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.23] — 2026-12-06
+
 ### Added
 - **SQLite active-device limit (50)** with `GET /api/system/database-status`, enrollment block (`sqlite_device_limit`), persistent console banner, and one-click SQLite→PostgreSQL migration wizard (Linux/systemd via privileged broker). Override for labs: `SQLITE_MAX_ACTIVE_DEVICES`.
 - **Strangler progress toward a single Go binary:** folders/grants/users/branding/tickets/activity/automation/reports prefer Go writers (`BACKEND_PANEL_*=go` with Node rollback). Experimental Go-hosted console (`CONSOLE_UI=go`) + `Dockerfile.single` / `docker-compose.single-go.yml`. Control-plane stubs: backup list/create (SQLite), updater/migrate native ownership markers. See `docs/important/panel-api-v1.md`.
@@ -6100,3 +6107,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.20]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.19...v3.6.20
 [3.6.21]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.20...v3.6.21
 [3.6.22]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.21...v3.6.22
+[3.6.23]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.22...v3.6.23
