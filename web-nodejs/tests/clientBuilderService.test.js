@@ -164,6 +164,21 @@ describe('clientBuilderService', () => {
         const previous = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
         try {
             Object.assign(process.env, settings);
+            const workflows = path.join(builder.sourceRoot(), '.github', 'workflows');
+            fs.mkdirSync(workflows, { recursive: true });
+            const workflowFile = path.join(workflows, 'support-build.yml');
+            fs.writeFileSync(workflowFile, 'name: Legacy Support workflow\n');
+            expect(builder.getBuildCapabilities()).toMatchObject({
+                provider: 'github-actions', buildReady: false, targets: [],
+            });
+            fs.writeFileSync(workflowFile, [
+                'run-name: BetterDesk Support ${{ inputs.generation_id }}',
+                'on:',
+                '  workflow_dispatch:',
+                '    inputs:',
+                '      targets_json:',
+                '        type: string',
+            ].join('\n'));
             const capabilities = builder.getBuildCapabilities();
             expect(capabilities).toMatchObject({ provider: 'github-actions', buildReady: true });
             expect(capabilities.targets.map(({ platform, arch, format }) => `${platform}/${arch}/${format}`).sort())

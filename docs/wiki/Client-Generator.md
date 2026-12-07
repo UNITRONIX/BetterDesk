@@ -45,7 +45,9 @@ BETTERDESK_CLIENT_REF=feat/repair-agents
 Set `BETTERDESK_CLIENT_REF` to the branch carrying the matching
 `support-build.yml` workflow. Provide `BETTERDESK_GITHUB_TOKEN` to the
 console with permission to dispatch the build and read its artifacts.
-The built-in GitHub workflow supplies all 12 named targets by default.
+After the builder synchronizes the configured ref, the matching workflow
+supplies all 12 named targets by default. If the branch advances between
+synchronization and dispatch, synchronize the builder before retrying.
 Remove a previous Windows-only `BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON` or
 `BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE` override to use that default.
 The profile signing public key in the GitHub repository variable

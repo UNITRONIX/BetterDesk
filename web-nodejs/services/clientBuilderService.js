@@ -595,6 +595,17 @@ function normalizeProviderTarget(raw) {
     return { platform, arch, format };
 }
 
+function hasNamedSupportWorkflow() {
+    try {
+        const workflow = fs.readFileSync(path.join(sourceRoot(), '.github', 'workflows', 'support-build.yml'), 'utf8');
+        return /^run-name: BetterDesk Support \$\{\{ inputs\.generation_id \}\}\s*$/m.test(workflow)
+            && /^ +targets_json:\s*$/m.test(workflow);
+    } catch (error) {
+        if (error.code !== 'ENOENT') console.warn('[client builder] Cannot read support-build.yml:', error.code);
+        return false;
+    }
+}
+
 function configuredProviderTargets() {
     let raw = String(process.env[PROVIDER_TARGETS_ENV] || '').trim();
     if (!raw) {
@@ -612,7 +623,7 @@ function configuredProviderTargets() {
     }
     if (!raw) {
         const workflow = String(process.env.BETTERDESK_CLIENT_BUILD_WORKFLOW || 'support-build.yml').trim();
-        if (!externalProviderCommand() && githubActionsEnabled() && githubTokenPresent() && workflow === 'support-build.yml') {
+        if (!externalProviderCommand() && githubActionsEnabled() && githubTokenPresent() && workflow === 'support-build.yml' && hasNamedSupportWorkflow()) {
             return { targets: NAMED_PACKAGE_TARGETS.map(({ platform, arch, format }) => ({ platform, arch, format })), error: null };
         }
         return { targets: [], error: 'provider_targets_missing' };
@@ -805,6 +816,11 @@ async function runGithubActionsBuild(request, requestPath, outputDir) {
     if (!/^[A-Za-z0-9_.-]+$/.test(workflow)) {
         throw new Error('betterdesk_client_workflow_invalid');
     }
+    const clientCommit = request.clientCommit || state.installedCommit;
+    const namedWorkflow = workflow === 'support-build.yml' && hasNamedSupportWorkflow();
+    if (namedWorkflow && clientCommit !== state.installedCommit) {
+        throw new Error('betterdesk_client_build_revision_changed');
+    }
     const startedAt = Date.now();
     await githubRequest(
         'POST',
@@ -814,8 +830,9 @@ async function runGithubActionsBuild(request, requestPath, outputDir) {
             inputs: {
                 generation_id: request.generationId,
                 config_b64: request.signed_config_b64,
-                client_commit: request.clientCommit || state.installedCommit,
-                targets_json: JSON.stringify(request.targets || []),
+                client_commit: clientCommit,
+                ...(namedWorkflow || workflow !== 'support-build.yml'
+                    ? { targets_json: JSON.stringify(request.targets || []) } : {}),
             },
         }
     );
@@ -827,16 +844,18 @@ async function runGithubActionsBuild(request, requestPath, outputDir) {
         const data = await githubJson(runsUrl);
         const runs = Array.isArray(data?.workflow_runs) ? data.workflow_runs : [];
         run = runs.find((candidate) => (
-            (workflow === 'support-build.yml'
+            (namedWorkflow
                 ? candidate.display_title === `BetterDesk Support ${request.generationId}`
-                : String(candidate.head_sha || '').toLowerCase()
-                    === String(request.clientCommit || state.installedCommit).toLowerCase())
+                : String(candidate.head_sha || '').toLowerCase() === String(clientCommit).toLowerCase())
             && new Date(candidate.created_at || 0).getTime() >= startedAt - 90_000
         )) || null;
         if (run) break;
         await new Promise((resolve) => setTimeout(resolve, 5000));
     }
     if (!run) throw new Error('betterdesk_client_workflow_run_not_found');
+    if (namedWorkflow && String(run.head_sha || '').toLowerCase() !== String(clientCommit).toLowerCase()) {
+        throw new Error('betterdesk_client_build_revision_changed');
+    }
 
     let runState = run;
     while (Date.now() < deadline) {
