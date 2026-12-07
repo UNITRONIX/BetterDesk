@@ -414,8 +414,9 @@ type EnrollmentResponse struct {
 	DisplayName       string          `json:"display_name,omitempty"` // Operator-assigned name
 	Branding          *BrandingConfig `json:"branding,omitempty"`     // Inline branding
 	ServerKey         string          `json:"server_key,omitempty"`   // Ed25519 public key (base64)
-	HeartbeatSec      int             `json:"heartbeat_interval"`     // Heartbeat interval
-	Message           string          `json:"message,omitempty"`      // Human-readable message
+	ServerProof       string          `json:"server_proof,omitempty"`
+	HeartbeatSec      int             `json:"heartbeat_interval"` // Heartbeat interval
+	Message           string          `json:"message,omitempty"`  // Human-readable message
 	Error             string          `json:"error,omitempty"`
 	SuggestedDeviceID string          `json:"suggested_device_id,omitempty"`
 }
@@ -442,6 +443,18 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid public_key", http.StatusBadRequest)
 			return
 		}
+	}
+	if strings.EqualFold(strings.TrimSpace(req.DeviceType), "betterdesk-support") {
+		req.DeviceType = "betterdesk-support"
+		if strings.TrimSpace(req.UUID) == "" || req.PublicKey == "" ||
+			s.verifyInstanceEnrollmentDeviceProof(r, req.DeviceID, req.PublicKey) != nil {
+			writeJSON(w, http.StatusForbidden, EnrollmentResponse{
+				Status: "rejected", DeviceID: req.DeviceID,
+				Message: "Valid BetterDesk Support installation proof is required",
+			})
+			return
+		}
+		r = withEnrollmentProofVerified(r, req.DeviceID)
 	}
 	if isSupportAgentEnrollment(&req) {
 		// A Support Agent is a pre-configured passive endpoint. Unlike generic
@@ -629,6 +642,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		} else {
 			resp.Message = "Device identity proof is required to issue a device token"
 		}
+		s.signInstanceEnrollmentResponse(r, req, &resp)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 		return
@@ -655,6 +669,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		} else {
 			resp.Message = "Device identity proof is required to issue a device token"
 		}
+		s.signInstanceEnrollmentResponse(r, req, &resp)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 
@@ -675,6 +690,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			if ok, deviceToken := s.admitByEnrollmentToken(&req, token, clientIP, "managed"); ok {
 				resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
 				resp.DeviceToken = deviceToken
+				s.signInstanceEnrollmentResponse(r, req, &resp)
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(resp)
 				return
@@ -753,6 +769,7 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			if ok, deviceToken := s.admitByEnrollmentToken(&req, req.Token, clientIP, "locked"); ok {
 				resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
 				resp.DeviceToken = deviceToken
+				s.signInstanceEnrollmentResponse(r, req, &resp)
 				w.Header().Set("Content-Type", "application/json")
 				json.NewEncoder(w).Encode(resp)
 				return
@@ -1745,9 +1762,21 @@ func (s *Server) createPeerFromEnrollment(req *EnrollmentRequest, clientIP strin
 	}
 	tags := normalizeEnrollmentTags(req.Tags)
 
+	var peerPublicKey []byte
+	if req.DeviceType == "betterdesk-support" {
+		key, err := canonicalizeDevicePublicKey(req.PublicKey)
+		if err != nil {
+			return fmt.Errorf("invalid BetterDesk Support public key: %w", err)
+		}
+		peerPublicKey, err = base64.StdEncoding.DecodeString(key)
+		if err != nil {
+			return fmt.Errorf("decode BetterDesk Support public key: %w", err)
+		}
+	}
 	if err := s.db.UpsertPeer(&db.Peer{
 		ID:         req.DeviceID,
 		UUID:       req.UUID,
+		PK:         peerPublicKey,
 		IP:         clientIP,
 		Hostname:   req.Hostname,
 		OS:         req.Platform,
@@ -1856,7 +1885,8 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 			existing.Version = req.Version
 			changed = true
 		}
-		if existing.DeviceType == "" && strings.TrimSpace(req.DeviceType) != "" {
+		if (existing.DeviceType == "" || req.DeviceType == "betterdesk-support") &&
+			existing.DeviceType != strings.TrimSpace(req.DeviceType) {
 			existing.DeviceType = strings.TrimSpace(req.DeviceType)
 			changed = true
 		}

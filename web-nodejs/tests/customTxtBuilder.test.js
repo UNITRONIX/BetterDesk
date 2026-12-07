@@ -27,6 +27,27 @@ describe('customTxtBuilder', () => {
         expect(json['override-settings'].key).toBe('PUBKEY');
     });
 
+    test('requires an HTTPS API and an instance key for both generated variants', () => {
+        const options = {
+            host: 'help.example.com',
+            api: 'https://help.example.com',
+            key: Buffer.alloc(32, 1).toString('base64'),
+            instanceEnrollment: true,
+        };
+        for (const quickSupport of [true, false]) {
+            const profile = buildSupportCustomTxt({ ...options, quickSupport });
+            expect(profile['betterdesk-instance-enrollment']).toBe('Y');
+            expect(profile['override-settings']).toMatchObject({
+                'api-server': options.api,
+                key: options.key,
+            });
+        }
+        expect(() => buildSupportCustomTxt({ ...options, api: 'http://help.example.com' }))
+            .toThrow('support_generator_requires_https_api');
+        expect(() => buildSupportCustomTxt({ ...options, key: '' }))
+            .toThrow('support_generator_requires_server_public_key');
+    });
+
     test('rejects unsigned Support Agent builds', () => {
         const json = buildSupportCustomTxt({
             host: 'h',

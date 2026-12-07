@@ -20,6 +20,7 @@ const conn = require('./agentBundleConnection');
  *   disableSettings?: boolean|string,
  *   quickSupport?: boolean,
  *   websocket?: boolean,
+ *   instanceEnrollment?: boolean,
  * }} opts
  * @returns {object}
  */
@@ -32,6 +33,7 @@ function buildSupportCustomTxt({
     disableSettings = true,
     quickSupport = false,
     websocket = false,
+    instanceEnrollment = false,
 } = {}) {
     const rendezvous = String(host || '').trim();
     // RustDesk clients given a bare relay host fall back to the API port and
@@ -39,6 +41,16 @@ function buildSupportCustomTxt({
     const relayHost = conn.relayEndpointForHost(String(relay || host || '').trim());
     const apiServer = String(api || '').trim();
     const pubKey = String(key || '').trim();
+    if (instanceEnrollment) {
+        const apiUrl = URL.canParse(apiServer) ? new URL(apiServer) : null;
+        if (apiUrl?.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
+            throw new Error('support_generator_requires_https_api');
+        }
+        const decoded = Buffer.from(pubKey, 'base64');
+        if (decoded.length !== 32 || decoded.toString('base64') !== pubKey) {
+            throw new Error('support_generator_requires_server_public_key');
+        }
+    }
     const disable = disableSettings === true || disableSettings === 'Y' || disableSettings === 'y'
         ? 'Y'
         : 'N';
@@ -47,6 +59,7 @@ function buildSupportCustomTxt({
         'app-name': String(appName || 'BetterDesk Support Agent').trim() || 'BetterDesk Support Agent',
         ...(quickSupport ? { 'agent-name': String(appName || '').trim() } : {}),
         'conn-type': 'incoming',
+        ...(instanceEnrollment ? { 'betterdesk-instance-enrollment': 'Y' } : {}),
         'disable-settings': disable,
         'override-settings': {
             'custom-rendezvous-server': rendezvous,

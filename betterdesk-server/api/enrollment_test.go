@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/unitronix/betterdesk-server/config"
+	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/peer"
@@ -468,6 +469,104 @@ func TestManagedApprovalPreservesEnrollmentMetadata(t *testing.T) {
 	}
 	if bundleID, err := database.GetConfig(deviceBundleIDPrefix + "BD-META1"); err != nil || bundleID != "support-bundle-a" {
 		t.Fatalf("bundle ID = %q, err=%v", bundleID, err)
+	}
+}
+
+func TestBetterDeskSupportEnrollmentBindsApprovedInstallationKey(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	cfg := config.DefaultConfig()
+	cfg.EnrollmentMode = config.EnrollmentModeManaged
+	srv := New(cfg, database, peer.NewMap(), nil, "test")
+	instance, err := crypto.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv.SetKeyPair(instance)
+	serverKey := instance.PublicKeyBase64()
+
+	const id = "BD-QS-DEVICE"
+	const path = "/api/devices/register"
+	var requestNonce string
+	register := func(pk ed25519.PublicKey, sk ed25519.PrivateKey, instanceKey string) *httptest.ResponseRecorder {
+		t.Helper()
+		canonicalKey := base64.StdEncoding.EncodeToString(pk)
+		body, err := json.Marshal(EnrollmentRequest{
+			DeviceID: id, UUID: "qs-installation-uuid", DeviceType: " BetterDesk-Support ",
+			PublicKey: canonicalKey,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(body))
+		if sk != nil {
+			headers := signedEnrollmentHeaders(t, sk, http.MethodPost, path, id, pk)
+			requestNonce = headers.Get("X-BD-Enrollment-Nonce")
+			payload := enrollmentProofPayload(http.MethodPost, path, id, canonicalKey,
+				headers.Get("X-BD-Enrollment-Timestamp"), requestNonce)
+			signature := ed25519.Sign(sk, append(payload, ("\n"+instanceKey)...))
+			headers.Set("X-BD-Enrollment-Signature", base64.StdEncoding.EncodeToString(signature))
+			applyHeaders(req, headers)
+		}
+		rec := httptest.NewRecorder()
+		srv.handleDeviceRegister(rec, req)
+		return rec
+	}
+
+	pk, sk, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := register(pk, nil, serverKey); rec.Code != http.StatusForbidden {
+		t.Fatalf("unsigned registration = %d: %s", rec.Code, rec.Body.String())
+	}
+	otherInstance, err := crypto.GenerateKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := register(pk, sk, otherInstance.PublicKeyBase64()); rec.Code != http.StatusForbidden {
+		t.Fatalf("registration signed for a foreign instance = %d: %s", rec.Code, rec.Body.String())
+	}
+	if pending, err := database.GetConfig(pendingDevicePrefix + id); err != nil || pending != "" {
+		t.Fatalf("unsigned registration created a pending request: %q, %v", pending, err)
+	}
+	if rec := register(pk, sk, serverKey); rec.Code != http.StatusAccepted {
+		t.Fatalf("signed registration = %d: %s", rec.Code, rec.Body.String())
+	}
+	otherPK, otherSK, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := register(otherPK, otherSK, serverKey); rec.Code != http.StatusForbidden {
+		t.Fatalf("replacement of pending key = %d: %s", rec.Code, rec.Body.String())
+	}
+
+	approve := httptest.NewRequest(http.MethodPost, "/api/enrollment/approve/"+id, bytes.NewBufferString(`{"sync_mode":"standard"}`))
+	approve.SetPathValue("id", id)
+	approved := httptest.NewRecorder()
+	srv.handleApproveDevice(approved, approve)
+	if approved.Code != http.StatusOK {
+		t.Fatalf("approval = %d: %s", approved.Code, approved.Body.String())
+	}
+	row, err := database.GetPeer(id)
+	if err != nil || row == nil || !bytes.Equal(row.PK, pk) {
+		t.Fatalf("approval did not store the signaling key: %v", err)
+	}
+	if rec := register(otherPK, otherSK, serverKey); rec.Code != http.StatusForbidden {
+		t.Fatalf("registration using another installation key = %d: %s", rec.Code, rec.Body.String())
+	}
+	rec := register(pk, sk, serverKey)
+	var response EnrollmentResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusOK || response.Status != "approved" || response.DeviceToken == "" || response.ServerKey != serverKey {
+		t.Fatalf("approved installation did not receive a token: HTTP %d, status %q", rec.Code, response.Status)
+	}
+	proof, err := base64.StdEncoding.DecodeString(response.ServerProof)
+	payload := fmt.Appendf(nil, "bd-enrollment-approval-v1\n%s\n%s\n%s", id, requestNonce, response.DeviceToken)
+	if err != nil || !ed25519.Verify(instance.PublicKey, payload, proof) {
+		t.Fatal("approval proof did not match the issuing instance")
 	}
 }
 

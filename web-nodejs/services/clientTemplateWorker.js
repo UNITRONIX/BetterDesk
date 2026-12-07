@@ -520,6 +520,7 @@ async function _buildCustomTxtContent(branding) {
         relay: branding.relay_host || branding.relay_server || host,
         api,
         key,
+        instanceEnrollment: true,
         disableSettings: branding.disable_settings !== false,
         quickSupport: branding.named_installer === true,
         websocket: branding.named_installer === true
