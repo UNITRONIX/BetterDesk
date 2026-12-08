@@ -134,6 +134,59 @@ func TestSameDeviceUUIDAcceptsBase64Encoding(t *testing.T) {
 	}
 }
 
+func TestOpenEnrollmentStoresCanonicalUUID(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+
+	const dashed = "84604a69-cb43-4523-b568-902d08eaa38c"
+	encoded := base64.StdEncoding.EncodeToString([]byte(dashed))
+	want := hex.EncodeToString([]byte(dashed))
+
+	cfg := config.DefaultConfig()
+	cfg.EnrollmentMode = "open"
+	srv := New(cfg, database, peer.NewMap(), nil, "test")
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/devices/register", srv.handleDeviceRegister)
+
+	body, _ := json.Marshal(map[string]any{
+		"device_id":   "BD-UUID1",
+		"uuid":        encoded,
+		"hostname":    "host-a",
+		"platform":    "windows",
+		"device_type": "desktop",
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/register", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("register status = %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	peerRow, err := database.GetPeer("BD-UUID1")
+	if err != nil || peerRow == nil {
+		t.Fatalf("GetPeer: %v %+v", err, peerRow)
+	}
+	if peerRow.UUID != want {
+		t.Fatalf("stored uuid = %s, want %s", peerRow.UUID, want)
+	}
+
+	again, _ := json.Marshal(map[string]any{
+		"device_id":   "BD-UUID1",
+		"uuid":        dashed,
+		"hostname":    "host-a",
+		"platform":    "windows",
+		"device_type": "desktop",
+	})
+	req = httptest.NewRequest(http.MethodPost, "/api/devices/register", bytes.NewReader(again))
+	req.Header.Set("Content-Type", "application/json")
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("re-register with dashed uuid = %d body=%s", rec.Code, rec.Body.String())
+	}
+}
+
 func TestDeviceRegisterSameUUIDReissues(t *testing.T) {
 	database := testSetupDB(t)
 	defer database.Close()

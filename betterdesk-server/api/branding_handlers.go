@@ -2,7 +2,6 @@ package api
 
 import (
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -237,37 +236,7 @@ func validateBrandingLogo(logo *BrandingLogo) error {
 }
 
 func sameDeviceUUID(stored, incoming string) bool {
-	stored = strings.TrimSpace(stored)
-	incoming = strings.TrimSpace(incoming)
-	if stored == "" || incoming == "" {
-		return stored == incoming
-	}
-	if stored == incoming {
-		return true
-	}
-
-	for _, value := range []string{stored, incoming} {
-		decoded, err := hex.DecodeString(value)
-		if err == nil {
-			if value == stored && string(decoded) == incoming {
-				return true
-			}
-			if value == incoming && string(decoded) == stored {
-				return true
-			}
-		}
-	}
-	for _, encoding := range []*base64.Encoding{base64.StdEncoding, base64.RawStdEncoding} {
-		decoded, err := encoding.DecodeString(incoming)
-		if err == nil && string(decoded) == stored {
-			return true
-		}
-		decoded, err = encoding.DecodeString(stored)
-		if err == nil && string(decoded) == incoming {
-			return true
-		}
-	}
-	return false
+	return db.SameDeviceUUID(stored, incoming)
 }
 
 func clipBrandingField(s string, max int) string {
@@ -1765,7 +1734,7 @@ func (s *Server) createPeerFromEnrollment(req *EnrollmentRequest, clientIP strin
 
 	if err := s.db.UpsertPeer(&db.Peer{
 		ID:         req.DeviceID,
-		UUID:       req.UUID,
+		UUID:       db.NormalizeStoredPeerUUID(req.UUID),
 		IP:         clientIP,
 		Hostname:   req.Hostname,
 		OS:         req.Platform,
@@ -1847,7 +1816,7 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 		if existing.DeviceID == "" {
 			existing.DeviceID = req.DeviceID
 		}
-		if existing.UUID != "" && req.UUID != "" && existing.UUID != req.UUID {
+		if existing.UUID != "" && req.UUID != "" && !sameDeviceUUID(existing.UUID, req.UUID) {
 			return fmt.Errorf("pending device UUID does not match")
 		}
 		if existing.PublicKey != "" && req.PublicKey != "" {
@@ -1890,8 +1859,9 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 			existing.PublicKey = req.PublicKey
 			changed = true
 		}
-		if existing.UUID == "" && req.UUID != "" {
-			existing.UUID = req.UUID
+		if normalized := db.NormalizeStoredPeerUUID(req.UUID); normalized != "" && existing.UUID != normalized &&
+			(existing.UUID == "" || sameDeviceUUID(existing.UUID, normalized)) {
+			existing.UUID = normalized
 			changed = true
 		}
 		if existing.IP == "" && clientIP != "" {
@@ -1910,7 +1880,7 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 
 	info := pendingDeviceInfo{
 		DeviceID:   req.DeviceID,
-		UUID:       req.UUID,
+		UUID:       db.NormalizeStoredPeerUUID(req.UUID),
 		Hostname:   req.Hostname,
 		Platform:   req.Platform,
 		Version:    req.Version,

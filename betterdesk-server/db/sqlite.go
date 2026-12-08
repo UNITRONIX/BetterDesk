@@ -818,6 +818,9 @@ func (s *SQLiteDB) Migrate() error {
 	if err := s.migrateBillingOrgContracts(); err != nil {
 		return err
 	}
+	if err := s.migratePeerUUIDEncodings(); err != nil {
+		return err
+	}
 
 	return nil
 }

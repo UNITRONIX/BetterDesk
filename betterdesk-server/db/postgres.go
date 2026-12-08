@@ -805,6 +805,9 @@ func (pg *PostgresDB) Migrate() error {
 	if err := pg.migrateBillingOrgContracts(); err != nil {
 		return err
 	}
+	if err := pg.migratePeerUUIDEncodings(); err != nil {
+		return err
+	}
 
 	return nil
 }
