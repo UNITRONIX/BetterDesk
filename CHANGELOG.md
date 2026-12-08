@@ -1,5 +1,20 @@
 ## [Unreleased]
 
+### Fixed
+- **PostgreSQL DSN dropped on service rewrite (#572):** `betterdesk.sh` computed the
+  Go database setting and then wrote a blank `DB_URL` into `betterdesk-server.service`.
+  On systemd 252 that blank line overrides `EnvironmentFile`, so the signal server
+  opened an empty `db_v2.sqlite3` while the console kept using PostgreSQL. Devices
+  disappeared and new peers never reached Postgres. Updates now store `DB_URL` in
+  the 0600 `.env` (same DSN as `DATABASE_URL`, or the SQLite path) and remove the
+  blank assignment. The password stays out of the unit and out of the process
+  command line. After restart the Go log shows `Database: postgres://…` with the
+  password redacted. Leave any stray `db_v2.sqlite3` in place. `id_ed25519` is
+  group-readable (`640`). The mesh certificate stays group-writable (`660`)
+  because the gateway rewrites that PEM on startup. Shared-NAT initiator stays a
+  panel setting (`ALLOW_SHARED_NAT_INITIATOR` in the connection drop-in), which
+  updates do not wipe.
+
 ### Changed
 - _(none yet)_
 

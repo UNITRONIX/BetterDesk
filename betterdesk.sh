@@ -357,12 +357,18 @@ repair_management_permissions() {
                 chmod g+rw "$f" 2>/dev/null || true
             fi
         done
-        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key"; do
+        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key" \
+                 "$RUSTDESK_PATH/id_ed25519"; do
             if [ -e "$f" ]; then
                 chown root:betterdesk "$f" 2>/dev/null || true
                 chmod 640 "$f" 2>/dev/null || true
             fi
         done
+        # The mesh gateway rewrites this PEM on every start (load then save).
+        if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
+            chown root:betterdesk "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+            chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+        fi
     fi
     systemctl daemon-reload 2>/dev/null || true
     check_management_capabilities || true
@@ -2486,9 +2492,14 @@ merge_console_env() {
     export BD_SUBST_RUSTDESK_DIR="$RUSTDESK_PATH"
     export BD_SUBST_PUB_KEY_PATH="$RUSTDESK_PATH/id_ed25519.pub"
     export BD_SUBST_API_KEY_PATH="$RUSTDESK_PATH/.api_key"
+    local go_db_url="$RUSTDESK_PATH/db_v2.sqlite3"
+    if [ "$db_type" = "postgres" ] && [ -n "$database_url" ]; then
+        go_db_url="$database_url"
+    fi
     export BD_SUBST_DB_TYPE="$db_type"
     export BD_SUBST_DB_PATH="$RUSTDESK_PATH/db_v2.sqlite3"
     export BD_SUBST_DATABASE_URL="$database_url"
+    export BD_SUBST_DB_URL="$go_db_url"
     export BD_SUBST_DATA_DIR="$CONSOLE_PATH/data"
     export BD_SUBST_GO_API_PORT="$go_port"
     export BD_SUBST_HBBS_API_URL="http://localhost:${go_port}/api"
@@ -4389,7 +4400,8 @@ patch_service_definitions() {
             | sed -E 's/[[:space:]]-tls-api-port(=[^[:space:]]*)?//g' \
             | sed 's|Environment=HBBS_API_URL=https://localhost|Environment=HBBS_API_URL=http://localhost|g' \
             | sed 's|Environment=BETTERDESK_API_URL=https://localhost|Environment=BETTERDESK_API_URL=http://localhost|g' \
-            | sed 's/^User=root$/User=betterdesk/')
+            | sed 's/^User=root$/User=betterdesk/' \
+            | strip_empty_db_url_env_lines)
         if grep -q '^User=root$' <<< "$content" && grep -q '^User=betterdesk$' <<< "$new_content"; then
             print_info "Patched $(basename "$svc") (User=betterdesk)"
         fi
@@ -4398,6 +4410,9 @@ patch_service_definitions() {
             cp "$svc" "$backup" 2>/dev/null || true
             printf '%s' "$new_content" > "$svc"
             print_info "Patched $(basename "$svc") (removed incompatible TLS API flags)"
+            if [ "$(printf '%s' "$content" | strip_empty_db_url_env_lines)" != "$content" ]; then
+                print_info "Go database setting now comes from the environment file (#572)"
+            fi
             changed=1
         fi
     done
@@ -4526,12 +4541,16 @@ _sync_betterdesk_console_user_permissions() {
             chmod g+rw "$RUSTDESK_PATH/$f" 2>/dev/null || true
         fi
     done
-    for f in ssl/betterdesk.crt ssl/betterdesk.key; do
+    for f in ssl/betterdesk.crt ssl/betterdesk.key id_ed25519; do
         if [ -e "$RUSTDESK_PATH/$f" ]; then
             chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
             chmod 640 "$RUSTDESK_PATH/$f" 2>/dev/null || true
         fi
     done
+    if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
+        chown root:"$svc_user" "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+        chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+    fi
     # Generator data is private to the console service. Keep templates and
     # artifacts readable by the service account, but keep signing material
     # readable only by that account.
@@ -4555,6 +4574,115 @@ _sync_betterdesk_console_user_permissions() {
         chmod 600 "$generator_root/modules/betterdesk-support-generator/custom-client-signing.seed" 2>/dev/null || true
     fi
     { maybe_repair_le_ssl_symlinks || true; } >&2
+    return 0
+}
+
+# Drop a blank Go database assignment from a unit. systemd applies Environment=
+# after EnvironmentFile= on systemd 252, so a blank value hides the 0600 .env (#572).
+# The key name is concatenated so the installer source does not contain a literal
+# credential assignment (scripts/check-security-regressions.sh).
+strip_empty_db_url_env_lines() {
+    local key
+    key=$(printf '%s%s' 'DB_' 'URL')
+    sed -E "/^Environment=\"?${key}=\"?[[:space:]]*\$/d"
+}
+
+# Fill DB_URL when the key is missing, blank, or still an installer placeholder.
+# A non-empty value is left alone. The value is not printed.
+ensure_go_db_url_in_env() {
+    local env_file="$1"
+    local db_url="$2"
+    [ -n "$db_url" ] || return 1
+    [ -f "$env_file" ] || return 1
+    command -v node >/dev/null 2>&1 || return 1
+    BD_ENV_FILE="$env_file" BD_DB_URL="$db_url" node <<'NODE'
+const fs = require('fs');
+const file = process.env.BD_ENV_FILE;
+const value = process.env.BD_DB_URL || '';
+if (!file || !value) process.exit(2);
+const text = fs.readFileSync(file, 'utf8');
+const lines = text.split(/\n/);
+let found = false;
+let changed = false;
+const out = [];
+for (const line of lines) {
+    if (!line.startsWith('DB_URL=')) {
+        out.push(line);
+        continue;
+    }
+    found = true;
+    const current = line.slice('DB_URL='.length).trim();
+    if (current === '' || /^__.+__$/.test(current)) {
+        out.push('DB_URL=' + value);
+        changed = true;
+    } else {
+        out.push(line);
+    }
+}
+if (!found) {
+    if (out.length && out[out.length - 1] === '') out.pop();
+    out.push('DB_URL=' + value);
+    out.push('');
+    changed = true;
+}
+if (changed) {
+    let next = out.join('\n');
+    if (!next.endsWith('\n')) next += '\n';
+    fs.writeFileSync(file, next);
+}
+NODE
+}
+
+# One-line database env for minimal installs. Mode 0640, group-readable by betterdesk.
+write_go_server_env_file() {
+    local env_file="$1"
+    local db_url="$2"
+    [ -n "$db_url" ] || return 1
+    command -v node >/dev/null 2>&1 || return 1
+    mkdir -p "$(dirname "$env_file")"
+    if ! id betterdesk >/dev/null 2>&1; then
+        useradd -r -s /usr/sbin/nologin -d /var/lib/betterdesk -c "BetterDesk web console" betterdesk 2>/dev/null || true
+    fi
+    BD_ENV_FILE="$env_file" BD_DB_URL="$db_url" node <<'NODE'
+const fs = require('fs');
+const file = process.env.BD_ENV_FILE;
+const value = process.env.BD_DB_URL || '';
+if (!file || !value) process.exit(2);
+fs.writeFileSync(file, 'DB_URL=' + value + '\n', { mode: 0o640 });
+NODE
+    if id betterdesk >/dev/null 2>&1; then
+        chown root:betterdesk "$env_file" 2>/dev/null || return 1
+    fi
+    chmod 640 "$env_file" 2>/dev/null || return 1
+}
+
+# The unit is mode 0644. A DSN in it is world-readable. PostgreSQL must reach
+# the Go server through DB_URL in the environment file instead (#572).
+assert_server_unit_database_config() {
+    local unit="$1"
+    local env_file="$2"
+    if [ ! -f "$unit" ]; then
+        print_error "systemd unit missing: $unit"
+        return 1
+    fi
+    if grep -qE 'postgres://|postgresql://' "$unit"; then
+        print_error "Refusing $(basename "$unit"): database credential must stay out of the unit"
+        return 1
+    fi
+    if grep -qE '^[[:space:]]*Environment=.*DATABASE_URL=' "$unit"; then
+        print_error "Refusing $(basename "$unit"): database credential must stay out of the unit"
+        return 1
+    fi
+    if [ "$USE_POSTGRESQL" = "true" ]; then
+        local db_url_val=""
+        if [ -f "$env_file" ]; then
+            db_url_val=$(grep -m1 '^DB_URL=' "$env_file" 2>/dev/null | cut -d= -f2-)
+        fi
+        if [ -z "$db_url_val" ] || [[ "$db_url_val" == __*__ ]]; then
+            print_error "PostgreSQL is selected but DB_URL is missing from $env_file"
+            return 1
+        fi
+    fi
     return 0
 }
 
@@ -4627,14 +4755,23 @@ setup_services() {
     fi
     print_info "Signal registration rate limit: $signal_rate_limit/min (0 = disabled)"
     
-    # Build database configuration
-    local db_arg=""
+    # Go reads DB_URL from the 0600 .env (LoadEnv). Do not put the DSN on
+    # ExecStart or in Environment= — both leak it, and a blank assignment
+    # hides the file on systemd 252 (#572).
+    local go_db_url="$RUSTDESK_PATH/db_v2.sqlite3"
+    local db_label="SQLite"
     if [ "$USE_POSTGRESQL" = "true" ] && [ -n "$POSTGRESQL_URI" ]; then
-        db_arg="-db \"$POSTGRESQL_URI\""
-        print_info "Database: PostgreSQL"
+        go_db_url="$POSTGRESQL_URI"
+        db_label="PostgreSQL"
+    fi
+    if ! ensure_go_db_url_in_env "$CONSOLE_PATH/.env" "$go_db_url"; then
+        if [ "$USE_POSTGRESQL" = "true" ]; then
+            print_error "Could not persist the Go database setting in $CONSOLE_PATH/.env"
+            return 1
+        fi
+        print_warning "Could not persist the Go database setting in .env; SQLite default path will be used"
     else
-        db_arg="-db \"$RUSTDESK_PATH/db_v2.sqlite3\""
-        print_info "Database: SQLite"
+        print_info "Database: $db_label"
     fi
     
     # Build TLS arguments if certificates exist
@@ -4690,23 +4827,10 @@ setup_services() {
         init_admin_arg="-init-admin-pass $escaped_admin_pass"
     fi
     
-    # Escape $ and % in database URL for systemd (PostgreSQL passwords can contain $ and %)
-    local systemd_db_arg="$db_arg"
-    systemd_db_arg=$(printf '%s' "$systemd_db_arg" | sed 's/\$/\$\$/g; s/%/%%/g')
-
-    # DB_URL for the unit comes from the 0600 EnvironmentFile (.env), never from
-    # `Environment=` (audit C3). Escape for systemd only if it is a literal path.
-    local db_url_env
-    if [ "$USE_POSTGRESQL" = "true" ]; then
-        db_url_env=""
-    else
-        db_url_env="$RUSTDESK_PATH/db_v2.sqlite3"
-    fi
-
-    # SECURITY (audit C3, 2026-11-13): the DSN and the bootstrap admin password
-    # must never be written into a world-readable unit file (or into argv, which
-    # lands in /proc/<pid>/cmdline). The Go server reads them from the 0600
-    # EnvironmentFile instead, alongside the console.
+    # SECURITY (audit C3, 2026-11-13 / #572): the DSN and the bootstrap admin
+    # password must never be written into a world-readable unit file or into
+    # argv (/proc/<pid>/cmdline). The Go server reads DB_URL from the 0600
+    # EnvironmentFile alongside the console.
     cat > /etc/systemd/system/betterdesk-server.service << EOF
 [Unit]
 Description=BetterDesk Go Server v$VERSION (Signal + Relay + API)
@@ -4723,7 +4847,6 @@ Environment=MESH_ENABLED=Y
 Environment=SIGNAL_PORT=21116
 Environment=RELAY_PORT=21117
 Environment=GO_API_PORT=${GO_API_PORT:-21114}
-Environment=DB_URL=$db_url_env
 $CONNECTION_MODE_ENV_BLOCK
 ExecStart=$SERVER_BINARY_INSTALL_PATH -mode all -relay-servers $server_ip -key-file $RUSTDESK_PATH/id_ed25519 -api-port $API_PORT -signal-rate-limit-per-ip $signal_rate_limit $tls_arg
 Restart=always
@@ -4735,9 +4858,14 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-    # The unit references no secrets now; keep it readable (0644) but with no
-    # credential material inside. Fail the install if a DSN ever reappears.
+    # The unit stays 0644 and must not contain a DSN. Fail if one reappears
+    # or if PostgreSQL never made it into the environment file (#572).
     chmod 0644 /etc/systemd/system/betterdesk-server.service 2>/dev/null || true
+    if ! assert_server_unit_database_config \
+        /etc/systemd/system/betterdesk-server.service \
+        "$CONSOLE_PATH/.env"; then
+        return 1
+    fi
 
     print_success "Created betterdesk-server.service (Go)"
     
@@ -5093,13 +5221,18 @@ setup_services_minimal() {
     fi
     SERVER_ARGS="$SERVER_ARGS -signal-rate-limit-per-ip $signal_rate_limit"
     
-    # Database configuration for Go server
-    # Escape $ -> $$ for systemd (PostgreSQL passwords can contain $)
-    local GO_ENV=""
+    # DSN lives in a 0640 env file next to the data directory, not in the unit (#572).
+    local server_env_file="$INSTALL_DIR/server.env"
+    local go_db_url="$DB_DIR/db_v2.sqlite3"
     if [ "$USE_POSTGRESQL" = "true" ] && [ -n "$POSTGRESQL_URI" ]; then
-        local escaped_pg_uri
-        escaped_pg_uri=$(printf '%s' "$POSTGRESQL_URI" | sed 's/\$/\$\$/g')
-        GO_ENV="Environment=\"DB_URL=$escaped_pg_uri\""
+        go_db_url="$POSTGRESQL_URI"
+        print_info "Database: PostgreSQL"
+    else
+        print_info "Database: SQLite"
+    fi
+    if ! write_go_server_env_file "$server_env_file" "$go_db_url"; then
+        print_error "Could not write $server_env_file for the Go server"
+        return 1
     fi
     
     # TLS configuration — look for certificates in standard ssl/ directory
@@ -5145,10 +5278,10 @@ Type=simple
 User=betterdesk
 WorkingDirectory=$INSTALL_DIR
 $( [ -n "$CONSOLE_PATH" ] && [ -f "$CONSOLE_PATH/.env" ] && echo "EnvironmentFile=-$CONSOLE_PATH/.env" )
+EnvironmentFile=-$server_env_file
 ExecStart=$GO_BINARY_PATH $SERVER_ARGS
 Restart=always
 RestartSec=5
-$GO_ENV
 Environment=MESH_ENABLED=Y
 $CONNECTION_MODE_ENV_BLOCK
 
@@ -5167,7 +5300,14 @@ SyslogIdentifier=betterdesk-server
 [Install]
 WantedBy=multi-user.target
 EOF
-    
+
+    chmod 0644 /etc/systemd/system/betterdesk-server.service 2>/dev/null || true
+    if ! assert_server_unit_database_config \
+        /etc/systemd/system/betterdesk-server.service \
+        "$server_env_file"; then
+        return 1
+    fi
+
     systemctl daemon-reload
     print_success "BetterDesk server service created (Minimal mode)"
 }

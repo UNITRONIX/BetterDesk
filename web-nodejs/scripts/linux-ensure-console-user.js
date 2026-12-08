@@ -324,7 +324,9 @@ function listSharedGoDataFiles(rustdeskPath) {
     const files = [
         path.join(rustdeskPath, '.env'),
         path.join(rustdeskPath, '.api_key'),
+        path.join(rustdeskPath, 'id_ed25519'),
         path.join(rustdeskPath, 'id_ed25519.pub'),
+        path.join(rustdeskPath, 'mesh_agent_server.pem'),
         path.join(rustdeskPath, 'blocklist.txt'),
         path.join(rustdeskPath, 'audit.jsonl'),
         path.join(rustdeskPath, 'ssl', 'betterdesk.crt'),
@@ -342,12 +344,14 @@ function applySharedGoFilePermissions(filePath, svcUser, runFn = runPrivilegedAr
     if (!fs.existsSync(filePath)) return;
     runFn('chown', [`root:${svcUser}`, filePath]);
     runFn('chmod', ['g+r', filePath]);
+    const meshWritable = path.basename(filePath) === 'mesh_agent_server.pem';
     if (filePath.includes('db_v2')
         || filePath.endsWith('.api_key')
         || filePath.endsWith('.env')
         || filePath.endsWith('blocklist.txt')
         || filePath.endsWith('audit.jsonl')
-        || filePath.includes(`${path.sep}ssl${path.sep}`)) {
+        || filePath.includes(`${path.sep}ssl${path.sep}`)
+        || meshWritable) {
         runFn('chmod', ['g+rw', filePath]);
     } else {
         runFn('chmod', ['640', filePath]);
@@ -746,8 +750,10 @@ function verifyConsoleUserAccess(options = {}) {
 
     for (const filePath of sharedFiles) {
         if (!fileExists(filePath)) continue;
+        const sharedBase = path.basename(filePath);
         const isReadOnlySharedFile = filePath.includes(`${path.sep}ssl${path.sep}`)
-            || filePath.endsWith('id_ed25519.pub');
+            || sharedBase === 'id_ed25519'
+            || sharedBase === 'id_ed25519.pub';
         const fileCheck = verifyAccess(
             filePath,
             isReadOnlySharedFile ? fs.constants.R_OK : fs.constants.W_OK,

@@ -1,6 +1,6 @@
 'use strict';
 
-const { mergeEnv, applySubstitutions, buildEnvSubstitutions } = require('../lib/envMerge');
+const { mergeEnv, applySubstitutions, buildEnvSubstitutions, fillEmptyDbUrl } = require('../lib/envMerge');
 
 describe('envMerge', () => {
     it('preserves existing keys and appends missing template keys', () => {
@@ -33,5 +33,26 @@ SESSION_SECRET=__SESSION_SECRET__
         });
         expect(substitutions.BACKEND_PANEL_USERS).toBe('go');
         expect(substitutions.BACKEND_PANEL_BRANDING).toBe('go');
+    });
+});
+
+describe('fillEmptyDbUrl', () => {
+    it('fills a blank or placeholder DB_URL and keeps a real one (#572)', () => {
+        const blank = fillEmptyDbUrl('DB_URL=\nPORT=1\n', 'postgres://user:secret@db/betterdesk');
+        expect(blank.filled).toBe(true);
+        expect(blank.content).toContain('DB_URL=postgres://user:secret@db/betterdesk');
+
+        const placeholder = fillEmptyDbUrl('DB_URL=__DB_URL__\n', 'postgres://user:secret@db/betterdesk');
+        expect(placeholder.filled).toBe(true);
+        expect(placeholder.content).not.toContain('__DB_URL__');
+
+        const kept = fillEmptyDbUrl('DB_URL=postgres://operator\n', 'postgres://other');
+        expect(kept.filled).toBe(false);
+        expect(kept.content).toContain('DB_URL=postgres://operator');
+        expect(kept.content).not.toContain('postgres://other');
+
+        const missing = fillEmptyDbUrl('PORT=1\n', 'postgres://user:secret@db/betterdesk');
+        expect(missing.filled).toBe(false);
+        expect(missing.content).toBe('PORT=1\n');
     });
 });

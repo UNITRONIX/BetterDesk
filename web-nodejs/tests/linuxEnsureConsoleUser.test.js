@@ -82,6 +82,8 @@ describe('linux-ensure-console-user helpers', () => {
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-wal'));
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-shm'));
         expect(files).toContain(path.join(base, '.api_key'));
+        expect(files).toContain(path.join(base, 'id_ed25519'));
+        expect(files).toContain(path.join(base, 'mesh_agent_server.pem'));
         expect(files).toContain(path.join(base, 'blocklist.txt'));
         expect(files).toContain(path.join(base, 'audit.jsonl'));
     });
@@ -100,6 +102,36 @@ describe('linux-ensure-console-user helpers', () => {
             ]);
         } finally {
             fs.unlinkSync(tmpDb);
+        }
+    });
+
+    test('applySharedGoFilePermissions keeps the server key readable and the mesh cert writable (#572)', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-key-perm-'));
+        const keyPath = path.join(dir, 'id_ed25519');
+        const meshPath = path.join(dir, 'mesh_agent_server.pem');
+        fs.writeFileSync(keyPath, 'key');
+        fs.writeFileSync(meshPath, 'pem');
+        try {
+            const keyCalls = [];
+            applySharedGoFilePermissions(keyPath, SVC_USER, (bin, args) => {
+                keyCalls.push([bin, ...args]);
+            });
+            expect(keyCalls).toEqual([
+                ['chown', `root:${SVC_USER}`, keyPath],
+                ['chmod', 'g+r', keyPath],
+                ['chmod', '640', keyPath],
+            ]);
+            const meshCalls = [];
+            applySharedGoFilePermissions(meshPath, SVC_USER, (bin, args) => {
+                meshCalls.push([bin, ...args]);
+            });
+            expect(meshCalls).toEqual([
+                ['chown', `root:${SVC_USER}`, meshPath],
+                ['chmod', 'g+r', meshPath],
+                ['chmod', 'g+rw', meshPath],
+            ]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
         }
     });
 

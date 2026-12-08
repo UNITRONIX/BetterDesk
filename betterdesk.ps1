@@ -839,9 +839,14 @@ function Merge-ConsoleEnv {
     $env:BD_SUBST_RUSTDESK_DIR = $script:RUSTDESK_PATH
     $env:BD_SUBST_PUB_KEY_PATH = Join-Path $script:RUSTDESK_PATH "id_ed25519.pub"
     $env:BD_SUBST_API_KEY_PATH = Join-Path $script:RUSTDESK_PATH ".api_key"
+    $goDbUrl = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3"
+    if ($dbType -eq "postgres" -and $databaseUrl) {
+        $goDbUrl = $databaseUrl
+    }
     $env:BD_SUBST_DB_TYPE = $dbType
     $env:BD_SUBST_DB_PATH = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3"
     $env:BD_SUBST_DATABASE_URL = $databaseUrl
+    $env:BD_SUBST_DB_URL = $goDbUrl
     $env:BD_SUBST_DATA_DIR = $dataDir
     $env:BD_SUBST_GO_API_PORT = [string]$goPort
     $env:BD_SUBST_HBBS_API_URL = "http://localhost:${goPort}/api"

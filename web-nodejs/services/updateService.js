@@ -1227,6 +1227,24 @@ function unitLoadsConsoleEnvironmentFile(unitText, envFilePath) {
 }
 
 /**
+ * Remove a blank DB_URL assignment from a systemd unit (#572).
+ * On systemd 252 Environment= overrides EnvironmentFile=, so an empty value
+ * hides the DSN in the 0600 console .env and the Go server opens SQLite.
+ * A non-empty value is left in place.
+ * @param {string} unitText
+ * @returns {{ text: string, changed: boolean }}
+ */
+function stripEmptyGoDbUrlAssignment(unitText) {
+    if (!unitText || typeof unitText !== 'string') return { text: unitText, changed: false };
+    const text = unitText
+        .replace(/^Environment="DB_URL="[ \t]*\r?\n/gm, '')
+        .replace(/^Environment=DB_URL=[ \t]*\r?\n/gm, '')
+        .replace(/^Environment="DB_URL="[ \t]*$/gm, '')
+        .replace(/^Environment=DB_URL=[ \t]*$/gm, '');
+    return { text, changed: text !== unitText };
+}
+
+/**
  * Ensure Go server systemd unit loads console .env (panel-trust / NTP / billing).
  * Adds EnvironmentFile for the console .env when missing or pointing elsewhere (#567).
  */
@@ -1401,6 +1419,13 @@ function sanitizeGoServerServiceConfig() {
             clean = signalPortPatch.text;
             result.needsRestart = true;
             result.changes.push('set SIGNAL_PORT=21116 / RELAY_PORT=21117 / GO_API_PORT=21114 on betterdesk-server systemd unit (#219)');
+        }
+
+        const dbUrlPatch = stripEmptyGoDbUrlAssignment(clean);
+        if (dbUrlPatch.changed) {
+            clean = dbUrlPatch.text;
+            result.needsRestart = true;
+            result.changes.push('removed empty DB_URL assignment so the Go server reads the environment file (#572)');
         }
 
         if (clean !== original) {
@@ -3218,10 +3243,9 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             if (merged) {
                 results.envMerged = merged.added || [];
                 results.envFilled = merged.filled || [];
-                const trustTouched = [...(merged.added || []), ...(merged.filled || [])]
-                    .includes('PANEL_TRUST_SECRET');
-                if (trustTouched) {
-                    // Go reads PANEL_TRUST_SECRET only at startup (#567).
+                const envTouched = [...(merged.added || []), ...(merged.filled || [])];
+                if (envTouched.includes('PANEL_TRUST_SECRET') || envTouched.includes('DB_URL')) {
+                    // Go reads PANEL_TRUST_SECRET and DB_URL only at startup (#567, #572).
                     results.needsServerRestart = true;
                 }
             }
@@ -3943,6 +3967,7 @@ module.exports = {
     MAX_GITHUB_REDIRECTS,
     ensureMeshEnabledInServiceEnv,
     ensureGoServerEnvironmentFile,
+    stripEmptyGoDbUrlAssignment,
     ensureGoServerSignalRelayPorts,
     githubApiError,
     COMPONENTS,

@@ -23,7 +23,9 @@ SCAN_SCRIPTS=(betterdesk.sh betterdesk.ps1 install.sh docker-entrypoint.sh)
 
 # 1. Installers must not emit a credential as a systemd Environment= line.
 #    Non-secret keys (`Environment=DB_TYPE=…`) remain allowed.
-UNIT_SECRET_LINE='^[[:space:]]*Environment=(DATABASE_URL|DB_URL|DEFAULT_ADMIN_PASSWORD|SESSION_SECRET|UPDATE_GITHUB_TOKEN|SMTP_PASS)=.'
+# Match a quoted assignment as well as Environment=KEY=. A start-of-line
+# pattern missed the quoted form the minimal installer used to emit.
+UNIT_SECRET_LINE='Environment=["'\'']?(DATABASE_URL|DB_URL|DEFAULT_ADMIN_PASSWORD|SESSION_SECRET|UPDATE_GITHUB_TOKEN|SMTP_PASS)='
 UNIT_HITS=""
 for f in "${SCAN_SCRIPTS[@]}"; do
     [ -f "$f" ] || continue

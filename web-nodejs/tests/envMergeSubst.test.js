@@ -42,6 +42,23 @@ PANEL_TRUST_SECRET=__PANEL_TRUST_SECRET__
         expect(added).toContain('TRUST_PROXY');
     });
 
+    it('sets DB_URL from the PostgreSQL DSN and keeps an existing value (#572)', () => {
+        const postgres = buildEnvSubstitutions({
+            existingContent: 'DB_TYPE=postgres\nDATABASE_URL=postgres://user:secret@db/betterdesk\nDB_PATH=/opt/rustdesk/db_v2.sqlite3\n',
+        });
+        expect(postgres.DB_URL).toBe('postgres://user:secret@db/betterdesk');
+
+        const sqlite = buildEnvSubstitutions({
+            existingContent: 'DB_TYPE=sqlite\nDB_PATH=/data/db_v2.sqlite3\n',
+        });
+        expect(sqlite.DB_URL).toBe('/data/db_v2.sqlite3');
+
+        const kept = buildEnvSubstitutions({
+            existingContent: 'DB_TYPE=postgres\nDATABASE_URL=postgres://new\nDB_URL=postgres://keep\n',
+        });
+        expect(kept.DB_URL).toBe('postgres://keep');
+    });
+
     it('generates PANEL_TRUST_SECRET when missing', () => {
         const subs = buildEnvSubstitutions({
             existingContent: 'PORT=5000\n',

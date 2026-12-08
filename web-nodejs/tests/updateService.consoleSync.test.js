@@ -12,6 +12,7 @@ const {
     getDownloadRetryDelayMs,
     ensureGoServerSignalRelayPorts,
     ensureGoServerEnvironmentFile,
+    stripEmptyGoDbUrlAssignment,
     unitLoadsConsoleEnvironmentFile,
     mergeEnvVarsIntoWindowsServiceExtra,
     restoreServerBinaryBackup,
@@ -91,6 +92,23 @@ describe('updateService console sync helpers', () => {
 
         const again = ensureGoServerSignalRelayPorts(patched.text);
         expect(again.changed).toBe(false);
+    });
+
+    test('stripEmptyGoDbUrlAssignment removes only a blank DB_URL (#572)', () => {
+        const unit = [
+            '[Service]',
+            'Environment=DB_URL=',
+            'Environment=DB_URL=/opt/rustdesk/db_v2.sqlite3',
+            'Environment="DB_URL="',
+            'ExecStart=/bin/server',
+            '',
+        ].join('\n');
+        const patched = stripEmptyGoDbUrlAssignment(unit);
+        expect(patched.changed).toBe(true);
+        expect(patched.text).not.toMatch(/^Environment=DB_URL=\s*$/m);
+        expect(patched.text).not.toMatch(/^Environment="DB_URL="\s*$/m);
+        expect(patched.text).toContain('Environment=DB_URL=/opt/rustdesk/db_v2.sqlite3');
+        expect(stripEmptyGoDbUrlAssignment(patched.text).changed).toBe(false);
     });
 
     test('ensureGoServerEnvironmentFile adds console .env when missing (#567)', () => {
