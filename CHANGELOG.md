@@ -1,6 +1,13 @@
 ## [Unreleased]
 
 ### Changed
+- _(none yet)_
+
+---
+
+## [3.6.30] — 2026-12-08
+
+### Changed
 - **Strangler:** network checks and DataGuard policies/events are owned by the Go server
   (`BACKEND_PANEL_NETWORK` / `BACKEND_PANEL_DATAGUARD`, default `go`, rollback `node`).
   The console still runs the probes and records results through Go. Shared-database
@@ -6194,3 +6201,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.27]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.26...v3.6.27
 [3.6.28]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.27...v3.6.28
 [3.6.29]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.28...v3.6.29
+[3.6.30]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.29...v3.6.30
