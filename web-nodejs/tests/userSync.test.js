@@ -78,6 +78,7 @@ describe('userSync', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockDb.type = 'sqlite';
+        delete process.env.BACKEND_PANEL_USERS;
     });
 
     it('restores missing local users from Go SQLite with preserved IDs and password hashes', async () => {
@@ -207,6 +208,7 @@ describe('userSync', () => {
     });
 
     it('syncs auth_provider and role from Go API in PostgreSQL mode', async () => {
+        process.env.BACKEND_PANEL_USERS = 'node';
         mockDb.type = 'postgres';
         mockApiClient.get.mockResolvedValue({
             data: [
@@ -291,7 +293,19 @@ describe('userSync', () => {
         expect(mockApiClient.post).not.toHaveBeenCalled();
     });
 
+    it('skips shared-store backfill when Go owns panel users', async () => {
+        mockDb.type = 'postgres';
+        const result = await userSync.backfillFromGo();
+        expect(result).toEqual({ imported: 0, skipped: 'go-owner' });
+        expect(mockApiClient.get).not.toHaveBeenCalled();
+
+        const nodeResult = await userSync.backfillFromNode();
+        expect(nodeResult).toEqual({ skipped: 'go-owner' });
+        expect(mockApiClient.post).not.toHaveBeenCalled();
+    });
+
     it('backfillFromNode falls back to API placeholder password when hash insert is unavailable', async () => {
+        process.env.BACKEND_PANEL_USERS = 'node';
         mockDb.type = 'postgres';
         mockApiClient.get.mockResolvedValue({ data: [] });
         mockDb.getAllUsers.mockResolvedValue([

@@ -46,12 +46,20 @@ truth.
   HTTP 501 with `{"code":"backup_engine_unsupported"}`. This does not replace
   Node's full backup/restore ownership.
 - **Native updater check:** `POST /api/system/updater/check` requires
-  `server.config` and returns HTTP 501 with
-  `{"code":"updater_not_native_yet"}`. Update and rollback remain Node-owned.
+  `server.config` and returns HTTP 200 with `owner: "node"` and
+  `nativeInstall: false`. Installing and rolling back a release stays on the
+  Node console.
+- **PostgreSQL backup:** `POST /api/system/backup/create` runs `pg_dump` when
+  the engine is PostgreSQL and `pg_dump` is on PATH. A missing `pg_dump`
+  returns HTTP 501 `backup_pg_dump_missing`. Custom dumps use the `.dump`
+  suffix and appear in the backup list next to SQLite snapshots.
 - **Tickets:** `/api/panel/tickets` CRUD, comments, stats (`api/panel_tickets_handlers.go`).
+- **Network and DataGuard:** `/api/panel/network/targets` CRUD, history, recorded checks and stats; `/api/panel/dataguard/policies` and `/events`. Network reads and writes require `server.config`. Policy reads require `device.view`; policy writes and event inserts require `server.config`; event reads require `audit.view`.
+- **Browser session (only when `CONSOLE_UI=go`):** `POST /api/panel/session` sets an HttpOnly cookie and a CSRF token. Mutating cookie requests must send `X-CSRF-Token`. Accounts with authenticator codes are refused. API-key and panel-trust auth are unchanged.
 - **Ops domains:** activity, alert rules/history, remote-command list, saved
   reports under `/api/panel/...` (`api/panel_ops_handlers.go`). Network checks
-  and DataGuard remain Node-owned for now.
+  and DataGuard are Go-owned behind `BACKEND_PANEL_NETWORK` and
+  `BACKEND_PANEL_DATAGUARD`.
 
 ## Thin-console ownership switches
 
@@ -64,6 +72,8 @@ truth.
 | `BACKEND_PANEL_ACTIVITY` | `go` | activity reads |
 | `BACKEND_PANEL_AUTOMATION` | `go` | alert rules / history |
 | `BACKEND_PANEL_REPORTS` | `go` | saved reports |
+| `BACKEND_PANEL_NETWORK` | `go` | network targets and recorded checks |
+| `BACKEND_PANEL_DATAGUARD` | `go` | DLP policies and events |
 | `CONSOLE_UI` | `node` | `go` serves embedded SPA on `CONSOLE_UI_PORT` |
 
 Set any `BACKEND_PANEL_*=node` to restore the previous writer without redeploying

@@ -1225,6 +1225,17 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 		}
 	}
 
+	// 3. Browser session cookie for the experimental Go-hosted console.
+	//    API keys and panel-trust keep priority. Mutating requests must
+	//    present the matching CSRF token.
+	if _, session, ok := s.browserSessionFromRequest(r); ok {
+		if !s.browserSessionCSRFValid(r, session) {
+			log.Printf("[browser-session] rejected %s %s: csrf", r.Method, redactPathSegment(r.URL.Path))
+			return "", "", false
+		}
+		return session.Username, session.Role, true
+	}
+
 	return "", "", false
 }
 
@@ -1306,6 +1317,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		//     oracle for the customer's directory. Panel-trust/loopback only.
 		if path == "/api/health" ||
 			path == "/api/auth/login" || path == "/api/auth/login/2fa" ||
+			(path == "/api/panel/session" && r.Method == http.MethodPost) ||
 			path == "/api/server/pubkey" ||
 			path == "/api/login" || path == "/api/login-options" || path == "/api/logout" ||
 			path == "/api/oidc/auth" || path == "/api/oidc/auth-query" || path == "/api/oidc/callback" ||

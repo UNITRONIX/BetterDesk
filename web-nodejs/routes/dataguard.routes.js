@@ -29,6 +29,21 @@
 const express = require('express');
 const router = express.Router();
 const { getAdapter } = require('../services/dbAdapter');
+const panelDataGuard = require('../services/panelDataGuard');
+
+async function goOrFallback(res, loader) {
+    try {
+        const data = await loader();
+        if (data === null) return { fallback: true };
+        return { data };
+    } catch (err) {
+        if (err && err.fromGo) {
+            res.status(err.status || 502).json({ error: err.message || 'DataGuard service request failed' });
+            return { sent: true };
+        }
+        throw err;
+    }
+}
 
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { requireDeviceToken } = require('../middleware/deviceAuth');
@@ -47,6 +62,11 @@ const { requireDeviceToken } = require('../middleware/deviceAuth');
  */
 router.get('/policies', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.listPoliciesFromGo(req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
         const db = getAdapter();
         const policies = await db.getDlpPolicies();
         // Parse rules from JSON string to object when needed
@@ -66,6 +86,14 @@ router.get('/policies', requireAuth, requirePermission('device.view'), async (re
  */
 router.get('/policies/:id', requireAuth, requirePermission('device.view'), async (req, res) => {
     try {
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.getPolicyFromGo(req.params.id, req));
+            if (go.sent) return;
+            if (!go.fallback) {
+                if (!go.data) return res.status(404).json({ error: 'Policy not found' });
+                return res.json(go.data);
+            }
+        }
         const db = getAdapter();
         const policy = await db.getDlpPolicyById(Number(req.params.id));
         if (!policy) return res.status(404).json({ error: 'Policy not found' });
@@ -92,6 +120,13 @@ router.post('/policies', requireAuth, requirePermission('server.config'), async 
         if (rules !== undefined && !Array.isArray(rules)) {
             return res.status(400).json({ error: 'rules must be an array' });
         }
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.createPolicyFromGo(
+                { name: name.trim(), description, policy_type, action, scope, enabled, rules }, req,
+            ));
+            if (go.sent) return;
+            if (!go.fallback) return res.status(201).json(go.data);
+        }
         const db = getAdapter();
         const policy = await db.createDlpPolicy({ name: name.trim(), description, policy_type, action, scope, enabled, rules });
         if (policy) {
@@ -109,8 +144,19 @@ router.post('/policies', requireAuth, requirePermission('server.config'), async 
  */
 router.patch('/policies/:id', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
-        const db = getAdapter();
         const id = Number(req.params.id);
+        if (panelDataGuard.useGo()) {
+            const { name, description, policy_type, action, scope, enabled, rules } = req.body;
+            if (rules !== undefined && !Array.isArray(rules)) {
+                return res.status(400).json({ error: 'rules must be an array' });
+            }
+            const go = await goOrFallback(res, () => panelDataGuard.updatePolicyFromGo(
+                id, { name, description, policy_type, action, scope, enabled, rules }, req,
+            ));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
+        const db = getAdapter();
         const existing = await db.getDlpPolicyById(id);
         if (!existing) return res.status(404).json({ error: 'Policy not found' });
 
@@ -134,6 +180,11 @@ router.patch('/policies/:id', requireAuth, requirePermission('server.config'), a
  */
 router.delete('/policies/:id', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.deletePolicyFromGo(req.params.id, req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json({ ok: true });
+        }
         const db = getAdapter();
         const ok = await db.deleteDlpPolicy(Number(req.params.id));
         if (!ok) return res.status(404).json({ error: 'Policy not found' });
@@ -153,8 +204,15 @@ router.delete('/policies/:id', requireAuth, requirePermission('server.config'), 
  */
 router.get('/events', requireAuth, requirePermission('audit.view'), async (req, res) => {
     try {
-        const db = getAdapter();
         const { device_id, event_source, event_type, limit, from, to } = req.query;
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.listEventsFromGo({
+                device_id, event_source, event_type, limit, from, to,
+            }, req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
+        const db = getAdapter();
         const events = await db.getDlpEvents({
             device_id,
             event_source,
@@ -180,6 +238,11 @@ router.get('/events', requireAuth, requirePermission('audit.view'), async (req, 
  */
 router.get('/stats', requireAuth, requirePermission('audit.view'), async (req, res) => {
     try {
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.statsFromGo(req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
         const db = getAdapter();
         const stats = await db.getDlpEventStats();
         res.json(stats);
@@ -200,6 +263,16 @@ router.get('/stats', requireAuth, requirePermission('audit.view'), async (req, r
  */
 router.get('/dlp-policies', requireDeviceToken, async (req, res) => {
     try {
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.listPoliciesFromGo(req));
+            if (go.sent) return;
+            if (!go.fallback) {
+                const active = (go.data || [])
+                    .filter(p => (typeof p.enabled === 'number' ? p.enabled === 1 : !!p.enabled))
+                    .map(p => ({ id: p.id, name: p.name, rules: p.rules || [] }));
+                return res.json(active);
+            }
+        }
         const db = getAdapter();
         const policies = await db.getDlpPolicies();
         const active = policies
@@ -233,6 +306,19 @@ router.post('/dlp-events', requireDeviceToken, async (req, res) => {
             return res.status(400).json({ error: 'event_source is required (usb | file)' });
         }
 
+        if (panelDataGuard.useGo()) {
+            const go = await goOrFallback(res, () => panelDataGuard.createEventFromGo({
+                device_id: deviceId,
+                event_source,
+                event_type: event_type || 'info',
+                policy_id: policy_id || null,
+                policy_name: policy_name || '',
+                action: action || 'log',
+                details: details || {},
+            }));
+            if (go.sent) return;
+            if (!go.fallback) return res.status(201).json(go.data);
+        }
         const db = getAdapter();
         const result = await db.insertDlpEvent({
             device_id: deviceId,

@@ -1,7 +1,13 @@
 ## [Unreleased]
 
 ### Changed
-- _(none yet)_
+- **Strangler:** network checks and DataGuard policies/events are owned by the Go server
+  (`BACKEND_PANEL_NETWORK` / `BACKEND_PANEL_DATAGUARD`, default `go`, rollback `node`).
+  The console still runs the probes and records results through Go. Shared-database
+  installs with `BACKEND_PANEL_USERS=go` skip the startup user backfill that wrote a
+  second copy. `CONSOLE_UI=go` can open an HttpOnly browser session with a CSRF token.
+  PostgreSQL backups use `pg_dump` when it is on PATH; release install stays on the
+  Node console.
 
 ---
 

@@ -3,7 +3,9 @@ package api
 import (
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -15,6 +17,7 @@ import (
 const (
 	controlPlaneBackupPrefix = "betterdesk-"
 	controlPlaneBackupSuffix = ".sqlite"
+	controlPlaneDumpSuffix   = ".dump"
 )
 
 type controlPlaneStatusResponse struct {
@@ -54,6 +57,10 @@ type controlPlaneBackup struct {
 func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 	if s.db == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "database_unavailable"})
+		return
+	}
+	if _, ok := s.db.(*db.PostgresDB); ok {
+		s.createPostgresBackup(w, r)
 		return
 	}
 	sqlite, ok := s.db.(*db.SQLiteDB)
@@ -127,8 +134,9 @@ func (s *Server) handleBackupList(w http.ResponseWriter, _ *http.Request) {
 
 	backups := make([]controlPlaneBackup, 0, len(entries))
 	for _, entry := range entries {
-		if !strings.HasPrefix(entry.Name(), controlPlaneBackupPrefix) ||
-			!strings.HasSuffix(entry.Name(), controlPlaneBackupSuffix) ||
+		name := entry.Name()
+		if !strings.HasPrefix(name, controlPlaneBackupPrefix) ||
+			(!strings.HasSuffix(name, controlPlaneBackupSuffix) && !strings.HasSuffix(name, controlPlaneDumpSuffix)) ||
 			entry.Type()&os.ModeSymlink != 0 {
 			continue
 		}
@@ -153,10 +161,98 @@ func (s *Server) handleBackupList(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleUpdaterCheck(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusNotImplemented, map[string]string{
-		"code":    "updater_not_native_yet",
-		"message": "The Node console remains the updater owner until Go update and rollback support is implemented.",
+	version := ""
+	if s != nil {
+		version = s.version
+	}
+	// Install and rollback stay on the Node console. Go only reports that fact
+	// so a future single-binary host can show the same status without a 501.
+	writeJSON(w, http.StatusOK, map[string]any{
+		"owner":         "node",
+		"nativeInstall": false,
+		"version":       version,
+		"code":          "updater_owned_by_console",
+		"message":       "The Node console remains the updater owner. Go does not install or roll back releases.",
 	})
+}
+
+func (s *Server) createPostgresBackup(w http.ResponseWriter, r *http.Request) {
+	if s.cfg == nil || !strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.cfg.DBPath)), "postgres") {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "database_path_unavailable"})
+		return
+	}
+	if _, err := exec.LookPath("pg_dump"); err != nil {
+		writeJSON(w, http.StatusNotImplemented, map[string]string{
+			"code":    "backup_pg_dump_missing",
+			"message": "PostgreSQL backup needs pg_dump on PATH. The Node console backup remains available.",
+		})
+		return
+	}
+	dsn, password, err := postgresDumpDSN(s.cfg.DBPath)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "database_path_unavailable"})
+		return
+	}
+	backupDir := filepath.Join(s.controlPlaneDataDir(), "backups")
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		writeInternalError(w, err, "CreateBackupDirectory")
+		return
+	}
+	name := fmt.Sprintf("%s%s%s", controlPlaneBackupPrefix, time.Now().UTC().Format("20060102T150405.000000000Z"), controlPlaneDumpSuffix)
+	finalPath := filepath.Join(backupDir, name)
+	cmd := exec.CommandContext(r.Context(), "pg_dump", "--format=custom", "--file", finalPath, "--dbname", dsn)
+	cmd.Env = append(os.Environ(), "PGPASSWORD="+password)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		_ = os.Remove(finalPath)
+		writeJSON(w, http.StatusBadGateway, map[string]string{
+			"code":    "backup_pg_dump_failed",
+			"message": trimDumpError(output),
+		})
+		return
+	}
+	if err := os.Chmod(finalPath, 0o600); err != nil {
+		_ = os.Remove(finalPath)
+		writeInternalError(w, err, "SecurePostgresBackup")
+		return
+	}
+	info, err := os.Stat(finalPath)
+	if err != nil {
+		writeInternalError(w, err, "StatPostgresBackup")
+		return
+	}
+	writeJSON(w, http.StatusCreated, controlPlaneBackup{
+		Name:      name,
+		Size:      info.Size(),
+		CreatedAt: info.ModTime().UTC().Format(time.RFC3339),
+	})
+}
+
+func postgresDumpDSN(raw string) (string, string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil {
+		return "", "", err
+	}
+	if parsed.User == nil {
+		return "", "", fmt.Errorf("postgres dsn has no user")
+	}
+	password, _ := parsed.User.Password()
+	parsed.User = url.User(parsed.User.Username())
+	query := parsed.Query()
+	query.Del("pool_max_conns")
+	parsed.RawQuery = query.Encode()
+	return parsed.String(), password, nil
+}
+
+func trimDumpError(output []byte) string {
+	text := strings.TrimSpace(string(output))
+	if text == "" {
+		return "pg_dump failed"
+	}
+	if len(text) > 240 {
+		text = text[:240]
+	}
+	return text
 }
 
 func (s *Server) controlPlaneDataDir() string {

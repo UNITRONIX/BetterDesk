@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/unitronix/betterdesk-server/config"
@@ -111,6 +112,22 @@ func TestHandleBackupCreateAndListSQLite(t *testing.T) {
 	}
 	if len(listed.Backups) != 1 || listed.Backups[0].Name != created.Name {
 		t.Fatalf("unexpected listed backups: %+v", listed.Backups)
+	}
+}
+
+func TestPostgresDumpDSNStripsPoolSetting(t *testing.T) {
+	dsn, password, err := postgresDumpDSN("postgres://betterdesk:s3cret@127.0.0.1:5432/betterdesk?sslmode=disable&pool_max_conns=10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if password != "s3cret" {
+		t.Fatalf("password = %q", password)
+	}
+	if strings.Contains(dsn, "s3cret") || strings.Contains(dsn, "pool_max_conns") {
+		t.Fatalf("dump DSN leaked a secret or pool setting: %s", dsn)
+	}
+	if !strings.Contains(dsn, "sslmode=disable") {
+		t.Fatalf("dump DSN = %s", dsn)
 	}
 }
 

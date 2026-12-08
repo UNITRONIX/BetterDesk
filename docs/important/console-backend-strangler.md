@@ -10,10 +10,10 @@
 | P0 — inventory | **done** | this document |
 | P1 — trust bridge | **done** | `betterdesk-server/api/panel_trust.go`, `panel_trust_test.go` |
 | P2 — device groups / folders / ACL / grants | **done** | `betterdesk-server/db/panel_groups*.go`, `api/panel_groups_handlers.go`, `web-nodejs/services/panelGrouping.js` |
-| P3 — users, roles, permissions catalog | **partly done** (catalog served by Go, panel loaded from it) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/lib/panelAccessCatalog.js` |
-| P4 — branding | not started | — |
-| P5 — support/operations domains | not started | — |
-| P6 — UI serving model | not started, deliberately | — |
+| P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |
+| P4 — branding | **done behind flag** (`BACKEND_PANEL_BRANDING=go`) | branding handlers |
+| P5 — support/operations domains | **done behind flags** for tickets, activity, automation, reports, network, DataGuard | `api/panel_ops_handlers.go`, `api/panel_network_handlers.go` |
+| P6 — UI serving model | **experimental** (`CONSOLE_UI=go` embedded shell + browser session/CSRF). Production console stays Node | `betterdesk-server/ui`, `api/panel_browser_session.go` |
 
 ## Why
 
@@ -234,16 +234,16 @@ palette — that rule is a product decision, not a rendering detail.
 ## Stage P5 — support and operations domains
 
 Tickets, activity, automation/alert rules, network checks, DataGuard and saved
-reports: additive table migration plus handlers, then delete the Node writers.
-These have no client-facing API contract, so they are the cheapest remaining
-moves after P2.
+reports now have Go writers behind `BACKEND_PANEL_*=go`. Node remains the
+rollback writer. The network probe loop still runs in the console and records
+results through Go, so there is one writer for the rows.
 
 ## Stage P6 — decide the UI serving model
 
-Only after P2–P4: whether Go serves the console (EJS templates or a built SPA)
-and whether the updater/privileged operations get a Go-side equivalent. This is
-the point where "no Node.js on the server" becomes possible; it is explicitly out
-of scope now.
+`CONSOLE_UI=go` serves the small embedded shell and can mint an HttpOnly browser
+session with a CSRF token. The production console, its updater, and privileged
+host operations stay on Node. PostgreSQL `pg_dump` backups are available from
+Go when `pg_dump` is installed; otherwise the Node backup path remains.
 
 ## What must never move casually
 

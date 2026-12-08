@@ -38,6 +38,21 @@ const express = require('express');
 const router = express.Router();
 const { NetworkMonitor, pingHost, checkTcpPort, checkHttp, resolveHost } = require('../services/networkMonitor');
 const { getAdapter } = require('../services/dbAdapter');
+const panelNetwork = require('../services/panelNetwork');
+
+async function goOrFallback(res, loader) {
+    try {
+        const data = await loader();
+        if (data === null) return { fallback: true };
+        return { data };
+    } catch (err) {
+        if (err && err.fromGo) {
+            res.status(err.status || 502).json({ error: err.message || 'Network service request failed' });
+            return { sent: true };
+        }
+        throw err;
+    }
+}
 
 // Monitor instance (initialized lazily)
 let monitor = null;
@@ -73,6 +88,11 @@ const VALID_CHECK_TYPES = ['ping', 'tcp', 'http', 'https'];
 router.get('/targets', requireAdmin, async (req, res) => {
     try {
         const { enabled, check_type } = req.query;
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.listFromGo({ enabled, check_type }, req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
         const adapter = getAdapter();
         const targets = await adapter.getNetworkTargets({
             enabled: enabled !== undefined ? enabled === 'true' : undefined,
@@ -101,6 +121,22 @@ router.post('/targets', requireAdmin, async (req, res) => {
             return res.status(400).json({ error: 'host or url is required' });
         }
 
+        const payload = {
+            name,
+            host: host || '',
+            port: parseInt(port, 10) || null,
+            url: url || null,
+            check_type,
+            timeout_ms: parseInt(timeout_ms, 10) || 5000,
+            interval_ms: parseInt(interval_ms, 10) || 60000,
+            enabled: enabled !== false,
+        };
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.createFromGo(payload, req));
+            if (go.sent) return;
+            if (!go.fallback) return res.status(201).json(go.data);
+        }
+
         const target = await getAdapter().createNetworkTarget({
             name,
             host: host || '',
@@ -123,6 +159,14 @@ router.post('/targets', requireAdmin, async (req, res) => {
  */
 router.get('/targets/:id', requireAdmin, async (req, res) => {
     try {
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.getFromGo(req.params.id, req));
+            if (go.sent) return;
+            if (!go.fallback) {
+                if (!go.data) return res.status(404).json({ error: 'Target not found' });
+                return res.json(go.data);
+            }
+        }
         const target = await getAdapter().getNetworkTargetById(req.params.id);
         if (!target) {
             return res.status(404).json({ error: 'Target not found' });
@@ -153,6 +197,15 @@ router.patch('/targets/:id', requireAdmin, async (req, res) => {
         if (interval_ms !== undefined) updates.interval_ms = parseInt(interval_ms, 10);
         if (enabled !== undefined) updates.enabled = enabled;
 
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.updateFromGo(req.params.id, updates, req));
+            if (go.sent) return;
+            if (!go.fallback) {
+                if (!go.data) return res.status(404).json({ error: 'Target not found' });
+                return res.json(go.data);
+            }
+        }
+
         const target = await getAdapter().updateNetworkTarget(req.params.id, updates);
         if (!target) {
             return res.status(404).json({ error: 'Target not found' });
@@ -168,6 +221,14 @@ router.patch('/targets/:id', requireAdmin, async (req, res) => {
  */
 router.delete('/targets/:id', requireAdmin, async (req, res) => {
     try {
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.deleteFromGo(req.params.id, req));
+            if (go.sent) return;
+            if (!go.fallback) {
+                if (!go.data) return res.status(404).json({ error: 'Target not found' });
+                return res.json({ status: 'deleted' });
+            }
+        }
         const ok = await getAdapter().deleteNetworkTarget(req.params.id);
         if (!ok) {
             return res.status(404).json({ error: 'Target not found' });
@@ -187,7 +248,15 @@ router.delete('/targets/:id', requireAdmin, async (req, res) => {
  */
 router.post('/targets/:id/check', requireAdmin, async (req, res) => {
     try {
-        const target = await getAdapter().getNetworkTargetById(req.params.id);
+        let target = null;
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.getFromGo(req.params.id, req));
+            if (go.sent) return;
+            if (!go.fallback) target = go.data;
+        }
+        if (!target) {
+            target = await getAdapter().getNetworkTargetById(req.params.id);
+        }
         if (!target) {
             return res.status(404).json({ error: 'Target not found' });
         }
@@ -210,6 +279,13 @@ router.post('/targets/:id/check', requireAdmin, async (req, res) => {
 router.get('/targets/:id/history', requireAdmin, async (req, res) => {
     try {
         const { limit, from, to } = req.query;
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.historyFromGo(req.params.id, {
+                limit: parseInt(limit, 10) || 100, from, to,
+            }, req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
         const history = await getAdapter().getNetworkCheckHistory(req.params.id, {
             limit: parseInt(limit, 10) || 100,
             from,
@@ -226,6 +302,11 @@ router.get('/targets/:id/history', requireAdmin, async (req, res) => {
  */
 router.get('/stats', requireAdmin, async (req, res) => {
     try {
+        if (panelNetwork.useGo()) {
+            const go = await goOrFallback(res, () => panelNetwork.statsFromGo(req));
+            if (go.sent) return;
+            if (!go.fallback) return res.json(go.data);
+        }
         const targets = await getAdapter().getNetworkTargets({});
         const total = targets.length;
         const up = targets.filter(t => t.last_status === 'up').length;

@@ -90,6 +90,14 @@ function usesSharedSQLiteStore() {
     return db.type === 'sqlite' && usesSharedUserStore();
 }
 
+// When the panel users flag is go and both processes share one users table,
+// startup backfill must not write a second copy. Split SQLite stores still mirror.
+function goOwnsSharedUsers() {
+    if (!usesSharedUserStore()) return false;
+    const raw = String(process.env.BACKEND_PANEL_USERS || 'go').trim().toLowerCase();
+    return raw !== 'node';
+}
+
 /**
  * Fetch Go users via API. Distinguishes empty list from API failure (Issue #315).
  * @returns {Promise<{ users: object[], ok: boolean, status?: number, error?: string }>}
@@ -473,6 +481,7 @@ async function mirrorTotpDisable(username) {
  * PostgreSQL shared-DB installs normally already share the users table.
  */
 async function backfillFromNode() {
+    if (goOwnsSharedUsers()) return { skipped: 'go-owner' };
     if (usesSharedSQLiteStore()) return { skipped: 'shared-store' };
     let nodeUsers;
     try {
@@ -585,6 +594,7 @@ async function backfillFromGoPostgres() {
  * not run best-effort reconciliation over that source of truth.
  */
 async function backfillFromGo() {
+    if (goOwnsSharedUsers()) return { imported: 0, skipped: 'go-owner' };
     if (db.type === 'postgres') {
         return backfillFromGoPostgres();
     }

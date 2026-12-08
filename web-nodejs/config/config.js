@@ -191,6 +191,8 @@ module.exports = {
     backendPanelActivity: (process.env.BACKEND_PANEL_ACTIVITY || 'go').toLowerCase(),
     backendPanelAutomation: (process.env.BACKEND_PANEL_AUTOMATION || 'go').toLowerCase(),
     backendPanelReports: (process.env.BACKEND_PANEL_REPORTS || 'go').toLowerCase(),
+    backendPanelNetwork: (process.env.BACKEND_PANEL_NETWORK || 'go').toLowerCase(),
+    backendPanelDataguard: (process.env.BACKEND_PANEL_DATAGUARD || 'go').toLowerCase(),
 
     // Panel user and branding owners (strangler stages P3/P4).
     // 'node' is the rollback switch for each domain.

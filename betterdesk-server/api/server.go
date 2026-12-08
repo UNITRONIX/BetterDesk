@@ -92,6 +92,7 @@ type Server struct {
 	ldapProvider               ldapAuthProvider     // LDAP auth provider (nil if not configured)
 	oidcProvider               *auth.OIDCProvider   // OIDC/OAuth2 auth provider (nil if not configured)
 	clientTFASessions          *tfaSessionStore
+	browserSessions            *browserSessionStore
 	panelStore                 db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
@@ -172,6 +173,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		clientTFASessions: newTFASessionStore(),
+		browserSessions:   newBrowserSessionStore(),
 		secureClientKeys:  make(map[string][32]byte),
 		panelNonces:       newPanelNonceCache(),
 	}
@@ -465,6 +467,9 @@ func (s *Server) Start(ctx context.Context) error {
 
 	// Auth (public — no auth required, handled by middleware exclusion)
 	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
+	mux.HandleFunc("POST /api/panel/session", s.handlePanelBrowserSessionLogin)
+	mux.HandleFunc("POST /api/panel/session/logout", s.handlePanelBrowserSessionLogout)
+	mux.HandleFunc("GET /api/panel/session", s.handlePanelBrowserSessionMe)
 	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
 	mux.HandleFunc("GET /api/auth/me", s.handleAuthMe)
 
@@ -603,6 +608,7 @@ func (s *Server) Start(ctx context.Context) error {
 	s.registerPanelTicketRoutes(mux)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(mux)
+	s.registerPanelObserveRoutes(mux)
 
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal

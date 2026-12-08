@@ -135,6 +135,8 @@ function buildEnvSubstitutions(opts = {}) {
         PANEL_TRUST_SECRET: panelTrustSecret,
         BACKEND_PANEL_USERS: pick('BACKEND_PANEL_USERS', config.backendPanelUsers, 'go'),
         BACKEND_PANEL_BRANDING: pick('BACKEND_PANEL_BRANDING', config.backendPanelBranding, 'go'),
+        BACKEND_PANEL_NETWORK: pick('BACKEND_PANEL_NETWORK', config.backendPanelNetwork, 'go'),
+        BACKEND_PANEL_DATAGUARD: pick('BACKEND_PANEL_DATAGUARD', config.backendPanelDataguard, 'go'),
         GUACD_ADDRESS: pick('GUACD_ADDRESS', '127.0.0.1:4822'),
         SSL_CERT_PATH: sslCert,
         SSL_KEY_PATH: sslKey

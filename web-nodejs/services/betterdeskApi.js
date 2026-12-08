@@ -1159,6 +1159,162 @@ async function updatePanelSavedReport(id, payload, requestConfig) {
     }
 }
 
+async function listPanelNetworkTargets(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/network/targets', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelNetworkTarget(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'targetId');
+        const { data } = await apiClient.get(`/panel/network/targets/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function createPanelNetworkTarget(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/network/targets', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function updatePanelNetworkTarget(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'targetId');
+        const { data } = await apiClient.patch(`/panel/network/targets/${encodeURIComponent(safeId)}`, payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function deletePanelNetworkTarget(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'targetId');
+        const { data } = await apiClient.delete(`/panel/network/targets/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelNetworkHistory(id, filters, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'targetId');
+        const { data } = await apiClient.get(`/panel/network/targets/${encodeURIComponent(safeId)}/history`, {
+            ...requestConfig, params: filters || {},
+        });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelNetworkStats(requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/network/stats', requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function recordPanelNetworkCheck(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'targetId');
+        const { data } = await apiClient.post(
+            `/panel/network/targets/${encodeURIComponent(safeId)}/checks`, payload, requestConfig,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelDlpPolicies(requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/dataguard/policies', requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelDlpPolicy(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'policyId');
+        const { data } = await apiClient.get(`/panel/dataguard/policies/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function createPanelDlpPolicy(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/dataguard/policies', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function updatePanelDlpPolicy(id, payload, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'policyId');
+        const { data } = await apiClient.patch(`/panel/dataguard/policies/${encodeURIComponent(safeId)}`, payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function deletePanelDlpPolicy(id, requestConfig) {
+    try {
+        const safeId = assertSafeApiId(id, 'policyId');
+        const { data } = await apiClient.delete(`/panel/dataguard/policies/${encodeURIComponent(safeId)}`, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function listPanelDlpEvents(filters, requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/dataguard/events', { ...requestConfig, params: filters || {} });
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function createPanelDlpEvent(payload, requestConfig) {
+    try {
+        const { data } = await apiClient.post('/panel/dataguard/events', payload, requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
+async function getPanelDlpStats(requestConfig) {
+    try {
+        const { data } = await apiClient.get('/panel/dataguard/stats', requestConfig);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || e.message, status: e.response?.status || 502 };
+    }
+}
+
 async function deletePanelSavedReport(id, requestConfig) {
     try {
         const safeId = assertSafeApiId(id, 'reportId');
@@ -2492,6 +2648,22 @@ module.exports = {
     createPanelSavedReport,
     updatePanelSavedReport,
     deletePanelSavedReport,
+    listPanelNetworkTargets,
+    getPanelNetworkTarget,
+    createPanelNetworkTarget,
+    updatePanelNetworkTarget,
+    deletePanelNetworkTarget,
+    listPanelNetworkHistory,
+    getPanelNetworkStats,
+    recordPanelNetworkCheck,
+    listPanelDlpPolicies,
+    getPanelDlpPolicy,
+    createPanelDlpPolicy,
+    updatePanelDlpPolicy,
+    deletePanelDlpPolicy,
+    listPanelDlpEvents,
+    createPanelDlpEvent,
+    getPanelDlpStats,
     listPanelDeviceGroups,
     savePanelDeviceGroup,
     deletePanelDeviceGroup,
