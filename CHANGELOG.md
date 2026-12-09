@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.35] — 2026-12-09
+
 ### Fixed
 - **Devices list hid offline clients after leaving the page (#576):** The status
   filter always reopened on Online, so offline, mesh, and banned devices
@@ -6284,3 +6291,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.32]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.31...v3.6.32
 [3.6.33]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.32...v3.6.33
 [3.6.34]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.33...v3.6.34
+[3.6.35]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.34...v3.6.35
