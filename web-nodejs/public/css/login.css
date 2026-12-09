@@ -213,13 +213,58 @@ body.login-layout-slides {
     border-radius: 0;
     box-shadow: none;
     background: transparent;
-    padding: clamp(20px, 3.5vh, 40px) clamp(20px, 8%, 36px);
+    /* Fit short ultrawide viewports (#571): scale vertical rhythm with vh */
+    padding: clamp(12px, 2vh, 40px) clamp(20px, 8%, 36px);
     overflow: hidden;
 }
 
 .login-page.login-layout-single .login-header,
 .login-page.login-layout-slides .login-header {
-    margin-bottom: clamp(16px, 2.5vh, 28px);
+    margin-bottom: clamp(10px, 2vh, 28px);
+}
+
+.login-page.login-layout-single .login-logo,
+.login-page.login-layout-slides .login-logo {
+    margin-bottom: clamp(6px, 1.2vh, 16px);
+}
+
+.login-page.login-layout-single .login-logo .material-icons,
+.login-page.login-layout-slides .login-logo .material-icons {
+    font-size: clamp(32px, 5vh, 48px);
+}
+
+.login-page.login-layout-single .login-logo-text,
+.login-page.login-layout-slides .login-logo-text {
+    font-size: clamp(1.25rem, 2.8vh, var(--font-size-2xl, 1.5rem));
+}
+
+.login-page.login-layout-single .login-logo-img,
+.login-page.login-layout-slides .login-logo-img {
+    width: auto;
+    height: clamp(36px, 6vh, 56px);
+    max-height: clamp(36px, 6vh, 56px);
+}
+
+.login-page.login-layout-single .login-logo-svg svg,
+.login-page.login-layout-slides .login-logo-svg svg {
+    height: clamp(32px, 5vh, 48px);
+    width: auto;
+}
+
+.login-page.login-layout-single .brand-text-logo-lg,
+.login-page.login-layout-slides .brand-text-logo-lg {
+    font-size: clamp(1.35rem, 3vh, 2rem);
+}
+
+.login-page.login-layout-single .login-title,
+.login-page.login-layout-slides .login-title {
+    font-size: clamp(1rem, 2.2vh, var(--font-size-lg, 1.125rem));
+    margin-bottom: clamp(2px, 0.4vh, 6px);
+}
+
+.login-page.login-layout-single .login-subtitle,
+.login-page.login-layout-slides .login-subtitle {
+    font-size: clamp(0.8rem, 1.6vh, var(--font-size-sm, 0.875rem));
 }
 
 .login-page.login-layout-single .login-form,
@@ -227,9 +272,164 @@ body.login-layout-slides {
     margin-bottom: 0;
 }
 
+.login-page.login-layout-single .login-form .form-group,
+.login-page.login-layout-slides .login-form .form-group {
+    margin-bottom: clamp(8px, 1.5vh, 16px);
+}
+
+.login-page.login-layout-single .login-form .form-input,
+.login-page.login-layout-slides .login-form .form-input {
+    padding: clamp(8px, 1.4vh, 16px) clamp(10px, 1.2vw, 16px);
+}
+
+.login-page.login-layout-single .login-options,
+.login-page.login-layout-slides .login-options {
+    margin-bottom: clamp(10px, 1.8vh, 24px);
+}
+
+.login-page.login-layout-single .login-btn,
+.login-page.login-layout-slides .login-btn {
+    padding: clamp(8px, 1.4vh, 16px);
+}
+
+.login-page.login-layout-single .login-forgot,
+.login-page.login-layout-slides .login-forgot {
+    margin-top: clamp(4px, 0.8vh, 12px);
+}
+
+.login-page.login-layout-single .login-sso,
+.login-page.login-layout-slides .login-sso {
+    margin-top: clamp(8px, 1.4vh, 16px);
+}
+
+.login-page.login-layout-single .login-divider,
+.login-page.login-layout-slides .login-divider {
+    margin-bottom: clamp(8px, 1.4vh, 16px);
+}
+
+.login-page.login-layout-single .login-error,
+.login-page.login-layout-slides .login-error {
+    padding: clamp(8px, 1.2vh, 16px);
+    margin-bottom: clamp(8px, 1.2vh, 16px);
+}
+
+.login-page.login-layout-single .totp-header,
+.login-page.login-layout-slides .totp-header {
+    margin-bottom: clamp(10px, 1.8vh, 24px);
+}
+
+.login-page.login-layout-single .totp-icon,
+.login-page.login-layout-slides .totp-icon {
+    font-size: clamp(32px, 5vh, 48px);
+    margin-bottom: clamp(4px, 0.8vh, 12px);
+}
+
 .login-page.login-layout-single .login-footer,
 .login-page.login-layout-slides .login-footer {
-    margin-top: clamp(16px, 2.5vh, 28px);
+    margin-top: clamp(10px, 2vh, 28px);
+}
+
+/* Extra compression on short wide viewports (ultrawide / 5K chrome) */
+@media (min-width: 901px) and (max-height: 760px) {
+    .login-page.login-layout-single .login-card,
+    .login-page.login-layout-slides .login-card {
+        padding: clamp(8px, 1.5vh, 20px) clamp(16px, 6%, 28px);
+    }
+
+    .login-page.login-layout-single .login-header,
+    .login-page.login-layout-slides .login-header {
+        margin-bottom: clamp(6px, 1.2vh, 14px);
+    }
+
+    .login-page.login-layout-single .login-logo,
+    .login-page.login-layout-slides .login-logo {
+        margin-bottom: clamp(4px, 0.8vh, 10px);
+    }
+
+    .login-page.login-layout-single .login-logo .material-icons,
+    .login-page.login-layout-slides .login-logo .material-icons {
+        font-size: clamp(28px, 4.2vh, 40px);
+    }
+
+    .login-page.login-layout-single .login-logo-img,
+    .login-page.login-layout-slides .login-logo-img {
+        height: clamp(28px, 4.5vh, 44px);
+        max-height: clamp(28px, 4.5vh, 44px);
+    }
+
+    .login-page.login-layout-single .login-logo-svg svg,
+    .login-page.login-layout-slides .login-logo-svg svg {
+        height: clamp(26px, 4vh, 40px);
+    }
+
+    .login-page.login-layout-single .brand-text-logo-lg,
+    .login-page.login-layout-slides .brand-text-logo-lg {
+        font-size: clamp(1.2rem, 2.6vh, 1.6rem);
+    }
+
+    .login-page.login-layout-single .login-form .form-group,
+    .login-page.login-layout-slides .login-form .form-group {
+        margin-bottom: clamp(6px, 1.1vh, 12px);
+    }
+
+    .login-page.login-layout-single .login-options,
+    .login-page.login-layout-slides .login-options {
+        margin-bottom: clamp(8px, 1.2vh, 14px);
+    }
+
+    .login-page.login-layout-single .login-footer,
+    .login-page.login-layout-slides .login-footer {
+        margin-top: clamp(6px, 1.2vh, 14px);
+    }
+}
+
+@media (min-width: 901px) and (max-height: 640px) {
+    .login-page.login-layout-single .login-subtitle,
+    .login-page.login-layout-slides .login-subtitle {
+        display: none;
+    }
+
+    .login-page.login-layout-single .login-card,
+    .login-page.login-layout-slides .login-card {
+        padding: 8px clamp(12px, 5%, 24px);
+    }
+
+    .login-page.login-layout-single .login-header,
+    .login-page.login-layout-slides .login-header {
+        margin-bottom: 6px;
+    }
+
+    .login-page.login-layout-single .login-form .form-group,
+    .login-page.login-layout-slides .login-form .form-group {
+        margin-bottom: 6px;
+    }
+
+    .login-page.login-layout-single .login-form .form-input,
+    .login-page.login-layout-slides .login-form .form-input,
+    .login-page.login-layout-single .login-btn,
+    .login-page.login-layout-slides .login-btn {
+        padding: 6px 10px;
+    }
+
+    .login-page.login-layout-single .login-options,
+    .login-page.login-layout-slides .login-options {
+        margin-bottom: 8px;
+    }
+
+    .login-page.login-layout-single .login-sso,
+    .login-page.login-layout-slides .login-sso {
+        margin-top: 6px;
+    }
+
+    .login-page.login-layout-single .login-divider,
+    .login-page.login-layout-slides .login-divider {
+        margin-bottom: 6px;
+    }
+
+    .login-page.login-layout-single .login-footer,
+    .login-page.login-layout-slides .login-footer {
+        margin-top: 6px;
+    }
 }
 
 .login-layout-classic .login-main {
