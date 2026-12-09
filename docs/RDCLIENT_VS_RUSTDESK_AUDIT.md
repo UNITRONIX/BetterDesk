@@ -195,3 +195,30 @@ Audit of upstream client **[1.5.4](https://github.com/rustdesk/rustdesk/releases
 2. Optional local idle heartbeat interval on metered peers (15–300 s); BetterDesk does not push it via strategy yet.
 3. After upgrade, smoke remote + clipboard + files; retest AlwaysUseRelay if used.
 4. Manifest / checklist: [`config/rustdesk-upstream-watch.json`](../config/rustdesk-upstream-watch.json), [`rustdesk-compat-checklist.md`](important/rustdesk-compat-checklist.md).
+
+## RustDesk 1.5.5 server / stock-client compatibility (2026-12-09)
+
+**Full write-up:** [`docs/important/RUSTDESK_1_5_5_COMPAT_AUDIT.md`](important/RUSTDESK_1_5_5_COMPAT_AUDIT.md) (client 1.5.5 + OSS server 1.1.16 parity, support-gap decision, lab checklist).
+
+Audit of upstream client **[1.5.5](https://github.com/rustdesk/rustdesk/releases/tag/1.5.5)** (~18 commits since 1.5.4, **no `.proto` / rendezvous changes**) against BetterDesk Go signal/relay/API + panel deploy path. OSS `rustdesk-server` remains **[1.1.16](https://github.com/rustdesk/rustdesk-server/releases/tag/1.1.16)** (still latest). Tracking: [#574](https://github.com/UNITRONIX/BetterDesk/issues/574).
+
+**Verdict: Partial / production-viable with conditions** — no new wire/API Blocker; same 1.5.x bootstrap/relay ops rules; stock GUI lab still pending.
+
+| Area | Status | Notes |
+|---|---|---|
+| Proto vs 1.5.4 / `hbb_common` | **OK** | No schema drift in this tag |
+| Account login / AB / groups / peers / heartbeat / sysinfo | **OK** | HTTP Client API shape unchanged vs 1.5.4 |
+| Strategy `config_options` | **OK** | Locked 1.5.3 endpoint keys still excluded; new hide-menu keys are white-label only |
+| Bootstrap / deploy string / QR / deep-link | **OK with docs** | `ConfigUpdate` still ignored on 1.5.x |
+| PunchHole / RequestRelay | **OK (code)** | No client rendezvous changes in this tag |
+| Force-relay / AlwaysUseRelay | **Lab pending** | Server fix from #504 remains; verify with live 1.5.5 |
+| Session (clipboard / pending close) | **Lab pending** | Client-only: Windows file-only clipboard (`#17463`); pending reject drains TCP/WS ~1s (`#17445`) |
+| Hide camera / terminal / TCP-tunnel menus; close-other-connections | **n/a stock** | Custom client / local UI (`#17442`, `#17447`) |
+| OSS `rustdesk-server` 1.1.16 | **Reconfirmed** | No newer OSS server; no product action; no AGPL import |
+
+### Operational guidance (1.5.5)
+
+1. Same as 1.5.4: deploy string / Network UI / Import only — never heartbeat or TestNat for endpoints.
+2. No BetterDesk server change is required to move stock clients from 1.5.4 to 1.5.5.
+3. After upgrade, smoke remote + clipboard + files; retest AlwaysUseRelay if used.
+4. Manifest / checklist: [`config/rustdesk-upstream-watch.json`](../config/rustdesk-upstream-watch.json), [`rustdesk-compat-checklist.md`](important/rustdesk-compat-checklist.md).
