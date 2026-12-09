@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.36"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20260725-console-start-306"
+BETTERDESK_SH_REVISION="20261210-go-version-568"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -317,10 +317,11 @@ done
 # Go server source directory
 GO_SERVER_SOURCE="$SCRIPT_DIR/betterdesk-server"
 
-# Minimum Go version required for compilation (must match betterdesk-server/go.mod).
-GO_MIN_VERSION="1.26.9"
+# Minimum Go version required for compilation (must match betterdesk-server/go.mod
+# toolchain go1.26.11). Do not follow a newer Go line from here.
+GO_MIN_VERSION="1.26.11"
 # Point release downloaded when system Go is missing/outdated (must exist on go.dev/dl).
-GO_DOWNLOAD_VERSION="1.26.9"
+GO_DOWNLOAD_VERSION="1.26.11"
 # Maximum time allowed for the first module download on a native install.
 GO_MODULE_DOWNLOAD_TIMEOUT="${GO_MODULE_DOWNLOAD_TIMEOUT:-600}"
 # Maximum time allowed to validate the downloaded module graph.
@@ -3449,8 +3450,64 @@ _run_go_mod_download_bounded() {
     return "$status"
 }
 
+# X.Y.Z stamped into the Go binary. An explicit argument wins over the VERSION
+# constant of the script that is currently executing: update_from_github
+# compiles before it replaces betterdesk.sh, so that constant lags the tree
+# just downloaded (#568). Empty argument keeps VERSION.
+go_build_version() {
+    local chosen="${1:-}"
+    chosen=$(printf '%s' "$chosen" | tr -d '[:space:]')
+    if [ -z "$chosen" ]; then
+        chosen="$VERSION"
+    fi
+    if printf '%s' "$chosen" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        printf '%s' "$chosen"
+        return 0
+    fi
+    return 1
+}
+
+# True when `betterdesk-server -version` contains the stamped X.Y.Z as its own token.
+# 3.6.3 must not accept 3.6.34. Caller passes an already-checked X.Y.Z.
+go_version_output_has() {
+    local output="$1"
+    local expect="$2"
+    local escaped
+    escaped=$(printf '%s' "$expect" | sed 's/\./\\./g')
+    printf '%s\n' "$output" | grep -Eq "(^|[^0-9.])${escaped}([^0-9.]|$)"
+}
+
+# Where systemd will execute the server. Missing or unrecognised units use the
+# canonical root-owned path outside the group-writable data directory.
+resolve_go_server_install_path() {
+    local raw="" path=""
+    if command -v systemctl >/dev/null 2>&1; then
+        raw=$(systemctl show betterdesk-server.service --property=ExecStart --value 2>/dev/null || true)
+        path=$(printf '%s\n' "$raw" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
+    fi
+    if [ -z "$path" ] && [ -f /etc/systemd/system/betterdesk-server.service ]; then
+        path=$(grep -E '^ExecStart=' /etc/systemd/system/betterdesk-server.service | head -n 1 | sed 's/^ExecStart=//' | awk '{print $1}')
+    fi
+    case "$path" in
+        /*betterdesk-server)
+            printf '%s' "$path"
+            ;;
+        *)
+            printf '%s' "$SERVER_BINARY_INSTALL_PATH"
+            ;;
+    esac
+}
+
 compile_go_server() {
     print_step "Compiling BetterDesk Go server..."
+    GO_SERVER_STAMPED_VERSION=""
+
+    local requested="${1:-}"
+    local build_version=""
+    if ! build_version=$(go_build_version "$requested"); then
+        print_error "Refusing to build the Go server: version must look like X.Y.Z (got '${requested:-$VERSION}')"
+        return 1
+    fi
     
     if [ ! -d "$GO_SERVER_SOURCE" ]; then
         print_error "Go server source not found: $GO_SERVER_SOURCE"
@@ -3536,9 +3593,10 @@ compile_go_server() {
     # Build with optimizations
     print_info "Building BetterDesk server (timeout: ${GO_BUILD_TIMEOUT}s)..."
     local build_status=0
+    print_info "Stamping Go server version $build_version"
     if _run_go_command_bounded "building Go server" "$GO_BUILD_TIMEOUT" \
         env CGO_ENABLED=0 "$go_bin" build \
-        -ldflags="-s -w -X main.Version=${VERSION}" -o "$output_name" .; then
+        -ldflags="-s -w -X main.Version=${build_version}" -o "$output_name" .; then
         build_status=0
     else
         build_status=$?
@@ -3555,12 +3613,81 @@ compile_go_server() {
     if [ -f "$output_name" ]; then
         chmod +x "$output_name"
         local size=$(du -h "$output_name" | cut -f1)
-        print_success "Compiled: $output_name ($size)"
+        GO_SERVER_STAMPED_VERSION="$build_version"
+        print_success "Compiled: $output_name ($size) version $build_version"
         return 0
     else
         print_error "Compilation failed"
         return 1
     fi
+}
+
+# Install the binary systemd will run (ExecStart), or the canonical
+# /usr/local/bin path when the unit does not name one. A copy under the data
+# directory is not a successful deploy (#568). Success requires -version to
+# print the version passed to ldflags. On a version mismatch the previous
+# binary is put back.
+#
+# Sets GO_SERVER_DEPLOYED_PATH and GO_SERVER_DEPLOY_BACKUP for the caller.
+deploy_compiled_go_server() {
+    local source_bin="${1:-$GO_SERVER_SOURCE/betterdesk-server}"
+    local expect_version="${2:-${GO_SERVER_STAMPED_VERSION:-$VERSION}}"
+    local target backup="" reported=""
+
+    GO_SERVER_DEPLOYED_PATH=""
+    GO_SERVER_DEPLOY_BACKUP=""
+
+    expect_version=$(printf '%s' "$expect_version" | tr -d '[:space:]')
+    if ! printf '%s' "$expect_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        print_error "Refusing to deploy the Go server: expected version must look like X.Y.Z"
+        return 1
+    fi
+    if [ ! -f "$source_bin" ]; then
+        print_error "Compiled Go server not found: $source_bin"
+        return 1
+    fi
+
+    target=$(resolve_go_server_install_path)
+    mkdir -p "$(dirname "$target")"
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl stop betterdesk-server 2>/dev/null || true
+    fi
+    kill_stale_processes "betterdesk-server"
+
+    if [ -f "$target" ]; then
+        backup="${target}.bak.$(date +%Y%m%d%H%M%S)"
+        if ! cp -a "$target" "$backup"; then
+            print_error "Could not back up $target before replace"
+            return 1
+        fi
+        GO_SERVER_DEPLOY_BACKUP="$backup"
+    fi
+
+    if ! install -m 0755 -o root -g root "$source_bin" "$target"; then
+        print_error "Failed to install Go server binary to $target"
+        if [ -n "$backup" ] && [ -f "$backup" ]; then
+            cp -a "$backup" "$target" 2>/dev/null || true
+        fi
+        return 1
+    fi
+    GO_SERVER_DEPLOYED_PATH="$target"
+
+    reported=$("$target" -version 2>/dev/null || true)
+    if ! go_version_output_has "$reported" "$expect_version"; then
+        print_error "Installed binary at $target reports '${reported:-<empty>}', expected $expect_version"
+        if [ -n "$backup" ] && [ -f "$backup" ]; then
+            install -m 0755 -o root -g root "$backup" "$target" 2>/dev/null \
+                || cp -a "$backup" "$target" 2>/dev/null \
+                || true
+            print_warning "Restored previous binary at $target"
+        fi
+        GO_SERVER_DEPLOYED_PATH=""
+        return 1
+    fi
+
+    print_success "Go server binary deployed to $target ($reported)"
+    return 0
 }
 
 #===============================================================================
@@ -5820,20 +5947,15 @@ update_from_github() {
     fi
 
     if check_go_installed; then
-        if compile_go_server; then
+        # Stamp the downloaded tree's VERSION, not the constant of this process.
+        if compile_go_server "$remote_version"; then
             print_success "Go server compiled successfully"
-            # Deploy binary to installation path
-            if [ -f "$GO_SERVER_SOURCE/betterdesk-server" ]; then
-                # Backup existing binary
-                if [ -f "$RUSTDESK_PATH/betterdesk-server" ]; then
-                    cp "$RUSTDESK_PATH/betterdesk-server" \
-                       "$RUSTDESK_PATH/betterdesk-server.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
-                fi
-                kill_stale_processes "betterdesk-server"
-                kill_processes_holding_ports
-                cp "$GO_SERVER_SOURCE/betterdesk-server" "$RUSTDESK_PATH/betterdesk-server"
-                chmod +x "$RUSTDESK_PATH/betterdesk-server"
-                print_success "Go server binary deployed to $RUSTDESK_PATH"
+            if ! deploy_compiled_go_server \
+                "$GO_SERVER_SOURCE/betterdesk-server" \
+                "$GO_SERVER_STAMPED_VERSION"; then
+                print_warning "Go server compiled but was not installed to the service binary path"
+                print_info "Use the panel Rebuild server binary button or option 7 (Build & deploy server)"
+                server_build_failed=1
             fi
         else
             print_warning "Go server compilation failed — keeping existing binary"
@@ -7008,6 +7130,7 @@ do_install_build_toolchain() {
 }
 
 do_build() {
+    maybe_reexec_if_installer_on_disk_is_newer
     local _menu_items=(
         $'Rebuild & deploy server\tCompile, stop, replace and restart the Go server'
         $'Compile server only\tBuild the Go binary without deploying it'
@@ -7046,7 +7169,7 @@ do_rebuild_go_server() {
     fi
 
     # Step 1: Compile
-    print_step "[1/5] Compiling Go server from source..."
+    print_step "[1/4] Compiling Go server from source..."
     detect_architecture
 
     if ! compile_go_server; then
@@ -7062,33 +7185,19 @@ do_rebuild_go_server() {
         return
     fi
 
-    # Step 2: Backup current binary
-    print_step "[2/5] Backing up current binary..."
-    local installed_binary="$RUSTDESK_PATH/betterdesk-server"
-    local ts
-    ts=$(date +%Y%m%d_%H%M%S)
-    if [ -f "$installed_binary" ]; then
-        cp "$installed_binary" "${installed_binary}.backup.${ts}"
-        print_info "Backup: ${installed_binary}.backup.${ts}"
-    else
-        print_info "No existing binary to backup"
-    fi
-
-    # Step 3: Stop services
-    print_step "[3/5] Stopping services..."
+    # Step 2–4: stop, install onto ExecStart (or /usr/local/bin), check -version
+    print_step "[2/4] Stopping services..."
     graceful_stop_services
 
-    # Step 4: Replace binary
-    print_step "[4/5] Deploying new binary..."
-    mkdir -p "$RUSTDESK_PATH"
-    cp "$new_binary" "$installed_binary"
-    chmod +x "$installed_binary"
-    local size
-    size=$(du -h "$installed_binary" | cut -f1)
-    print_success "Deployed: $installed_binary ($size)"
+    print_step "[3/4] Deploying new binary..."
+    if ! deploy_compiled_go_server "$new_binary" "$GO_SERVER_STAMPED_VERSION"; then
+        print_error "Deploy failed — the previous service binary was left in place or restored."
+        press_enter
+        return
+    fi
 
     # Step 5: Start services and verify
-    print_step "[5/5] Starting services..."
+    print_step "[4/4] Starting services..."
     start_services_with_verification
 
     if systemctl is-active --quiet betterdesk-server 2>/dev/null; then
@@ -7101,9 +7210,12 @@ do_rebuild_go_server() {
         print_error "Service failed to start after rebuild!"
         echo ""
         echo -e "${YELLOW}Rolling back to previous binary...${NC}"
-        if [ -f "${installed_binary}.backup.${ts}" ]; then
-            cp "${installed_binary}.backup.${ts}" "$installed_binary"
-            chmod +x "$installed_binary"
+        if [ -n "${GO_SERVER_DEPLOY_BACKUP:-}" ] && [ -f "$GO_SERVER_DEPLOY_BACKUP" ] \
+            && [ -n "${GO_SERVER_DEPLOYED_PATH:-}" ]; then
+            if ! install -m 0755 -o root -g root "$GO_SERVER_DEPLOY_BACKUP" "$GO_SERVER_DEPLOYED_PATH" 2>/dev/null \
+                && ! cp -a "$GO_SERVER_DEPLOY_BACKUP" "$GO_SERVER_DEPLOYED_PATH"; then
+                print_error "Could not restore $GO_SERVER_DEPLOYED_PATH from $GO_SERVER_DEPLOY_BACKUP"
+            fi
             systemctl start betterdesk-server 2>/dev/null || true
             sleep 2
             if systemctl is-active --quiet betterdesk-server 2>/dev/null; then

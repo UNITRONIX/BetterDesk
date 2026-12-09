@@ -1,5 +1,21 @@
 ## [Unreleased]
 
+### Fixed
+- **`betterdesk.sh` update left the Go server on the running script's version:**
+  GitHub update compiled the new source with `-X main.Version` taken from the
+  script already in memory, then treated a copy into `/opt/rustdesk` as success.
+  The console reads the new `VERSION` file, so the panel could show 3.6.33 while
+  the process still logged `BetterDesk Server 3.6.20`. `Build: unknown` is normal
+  for this script (it does not set a build date). Update and Rebuild & deploy now
+  stamp the downloaded `VERSION` (`X.Y.Z`) and install `root:root` `0755` onto the
+  unit `ExecStart` path, or `/usr/local/bin/betterdesk-server` when the unit names
+  none. Success requires `betterdesk-server -version` to print that version. The
+  script's Go download pin is `1.26.11`, matching `go.mod` (not a newer Go line).
+  Verify: after Update or menu Build → Rebuild & deploy,
+  `systemctl show betterdesk-server -p ExecStart --value` and
+  `/usr/local/bin/betterdesk-server -version` (or the ExecStart path) show the
+  same version as the console banner.
+
 ### Changed
 - _(none yet)_
 
