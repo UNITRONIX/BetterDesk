@@ -6,12 +6,13 @@
 #   1. No credentials written into systemd units by the installers (H3).
 #   2. No committed unit file carries a secret (H3).
 #   3. Templates escape data embedded in inline <script> (M11).
+#   4. Installer self-update sets an absolute mode on root scripts (#575).
 #
 # Only repository source paths are scanned; build caches, vendored dependency
 # trees and archived *_old projects are ignored so the gate stays fast.
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT" || exit 2
 
 FAILED=0
@@ -61,6 +62,38 @@ if [ -n "$JSON_SINK" ]; then
     printf '%s\n' "$JSON_SINK"
 else
     pass "templates escape inline script data (safeJsonScript)"
+fi
+
+# 4. chmod +x keeps group/world write from a 0666 checkout (umask 000 or
+#    core.sharedRepository). Root-executed installer updates must set 0755/0644.
+script_mode_ok=1
+for f in betterdesk.sh betterdesk-docker.sh; do
+    [ -f "$f" ] || continue
+    hit="$(grep -nE 'chmod \+x .*SCRIPT_DIR' "$f" 2>/dev/null || true)"
+    if [ -n "$hit" ]; then
+        fail "installer update still uses chmod +x under SCRIPT_DIR ($f):"
+        printf '%s\n' "$hit"
+        script_mode_ok=0
+    fi
+    if ! grep -q 'core.sharedRepository=false' "$f" 2>/dev/null; then
+        fail "$f update clone does not disable core.sharedRepository"
+        script_mode_ok=0
+    fi
+    if ! grep -q 'lock_down_installer_artifact' "$f" 2>/dev/null; then
+        fail "$f update does not lock down installer artifact modes"
+        script_mode_ok=0
+    fi
+done
+if grep -qE 'chmod \+x "\$hook"' betterdesk.sh 2>/dev/null; then
+    fail "certbot deploy hook is still installed with chmod +x"
+    script_mode_ok=0
+fi
+if ! grep -q 'chmod 0755 "\$hook"' betterdesk.sh 2>/dev/null; then
+    fail "certbot deploy hook is not installed as mode 0755"
+    script_mode_ok=0
+fi
+if [ "$script_mode_ok" -eq 1 ]; then
+    pass "root installer scripts are installed with an absolute mode (#575)"
 fi
 
 printf '\n'

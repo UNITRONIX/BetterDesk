@@ -8,6 +8,22 @@
 ## [3.6.33] — 2026-12-09
 
 ### Fixed
+- **World-writable `betterdesk.sh` after update (#575):** GitHub update checked out
+  installer scripts as `0666` under a permissive umask or `core.sharedRepository`,
+  then `chmod +x` left them `0777` `root:root`. Any local user, including the
+  `betterdesk` service account, could rewrite the script the next `sudo` run
+  executes. Updates now clone with umask `022` and `core.sharedRepository=false`,
+  and install those files as `root:root` mode `0755` (other copied installer
+  artifacts `0644`). `--check-permissions` fails when a root-executed script is
+  group- or world-writable; `--repair-permissions` and a root startup of
+  `betterdesk.sh` tighten them. On a host that is already `0777`, run
+  `chmod 0755 /opt/betterdesk.sh` before the next `sudo ./betterdesk.sh`.
+  Verify: `stat -c '%a %U:%G' /opt/betterdesk.sh` prints `755 root:root` after
+  an update, and `sudo ./betterdesk.sh --check-permissions` reports that script
+  as OK. Repair (`--repair-permissions` and the menu repair) leaves the console
+  owned by `betterdesk` with group/world write removed, keeps `data/` at `0700`
+  and `.env` at `0600`, and puts root-executed scripts back to `root:root` `0755`.
+  The Go data directory stays `2770` `root:betterdesk`.
 - **Mesh agent PEM rewrite under User=betterdesk (#568):** Go no longer rewrites
   `mesh_agent_server.pem` on every start when the private key is unchanged, and
   new PEMs are created as `0660` so group `betterdesk` can update them after a

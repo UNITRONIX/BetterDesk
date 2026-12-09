@@ -139,6 +139,49 @@ FAKE_ID
         || fail "piped native installer did not reach main: ${piped_output}"
 )
 
+test_installer_artifact_mode() (
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    local dir script note mode
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    script="$dir/betterdesk.sh"
+    note="$dir/VERSION"
+    printf '#!/bin/bash\nexit 0\n' > "$script"
+    printf '1\n' > "$note"
+    chmod 0666 "$script" "$note"
+
+    lock_down_installer_artifact "$script"
+    lock_down_installer_artifact "$note"
+    mode=$(stat -c '%a' "$script")
+    [ "$mode" = "755" ] || fail "shell artifact mode is $mode, expected 755"
+    mode=$(stat -c '%a' "$note")
+    [ "$mode" = "644" ] || fail "non-script artifact mode is $mode, expected 644"
+
+    ln -s "$script" "$dir/alias.sh"
+    chmod 0700 "$script"
+    lock_down_installer_artifact "$dir/alias.sh"
+    mode=$(stat -c '%a' "$script")
+    [ "$mode" = "700" ] || fail "symlink artifact follow changed mode to $mode"
+
+    SCRIPT_DIR="$dir"
+    LE_CERTBOT_RELOAD_HOOK="$dir/missing-betterdesk-reload.sh"
+    chmod 0777 "$script"
+    if check_root_executed_script_modes >/dev/null; then
+        fail "check accepted a group/world-writable root script"
+    fi
+    if [ "$EUID" -eq 0 ]; then
+        harden_root_executed_scripts
+        mode=$(stat -c '%a' "$script")
+        [ "$mode" = "755" ] || fail "repair left mode $mode"
+        check_root_executed_script_modes >/dev/null \
+            || fail "check still fails after repair"
+    fi
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
+test_installer_artifact_mode
 printf 'PASS: native installer regression tests\n'

@@ -61,6 +61,135 @@ PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 # RELAY_SERVERS env var (or --relay-servers) always overrides this with a fixed value.
 RELAY_MODE="${RELAY_MODE:-auto}"
 
+# Installer scripts run as root. A git blob of mode 100644 is checked out as
+# 0666 when umask is 000 or core.sharedRepository forces world write, and
+# chmod +x keeps those write bits — the file becomes 0777 (#575).
+ROOT_EXECUTED_SCRIPT_NAMES=(
+    betterdesk.sh
+    install.sh
+    betterdesk-docker.sh
+    docker-entrypoint.sh
+    docker/entrypoint.sh
+    docker/server-entrypoint.sh
+    docker/console-entrypoint.sh
+)
+LE_CERTBOT_RELOAD_HOOK="/etc/letsencrypt/renewal-hooks/deploy/betterdesk-reload.sh"
+
+root_executed_script_paths() {
+    local rel path
+    for rel in "${ROOT_EXECUTED_SCRIPT_NAMES[@]}"; do
+        path="$SCRIPT_DIR/$rel"
+        if [ -e "$path" ]; then
+            printf '%s\n' "$path"
+        fi
+        if [ -n "${CONSOLE_PATH:-}" ] && [ "$CONSOLE_PATH" != "$SCRIPT_DIR" ]; then
+            path="$CONSOLE_PATH/$rel"
+            if [ -e "$path" ]; then
+                printf '%s\n' "$path"
+            fi
+        fi
+    done
+    if [ -e "$LE_CERTBOT_RELOAD_HOOK" ]; then
+        printf '%s\n' "$LE_CERTBOT_RELOAD_HOOK"
+    fi
+}
+
+# The betterdesk account owns the instance. Strip group/world write so other
+# local users cannot rewrite the code that account runs. Root scripts are
+# restored afterwards by harden_root_executed_scripts (#575).
+repair_console_instance_modes() {
+    [ -n "${CONSOLE_PATH:-}" ] && [ -d "$CONSOLE_PATH" ] || return 0
+    if [ -n "${RUSTDESK_PATH:-}" ] && [ "$CONSOLE_PATH" = "$RUSTDESK_PATH" ]; then
+        print_warning "Console path is the Go data directory; leaving its mode unchanged"
+        return 0
+    fi
+    if id betterdesk >/dev/null 2>&1; then
+        chown -R betterdesk:betterdesk "$CONSOLE_PATH" 2>/dev/null || true
+    fi
+    chmod -R u+rwX,go-w "$CONSOLE_PATH" 2>/dev/null || true
+    chmod 700 "$CONSOLE_PATH/data" 2>/dev/null || true
+    local secret
+    for secret in "$CONSOLE_PATH/.env" \
+        "$CONSOLE_PATH/data/.session_secret" \
+        "$CONSOLE_PATH/data/.admin_credentials" \
+        "$CONSOLE_PATH/.admin_credentials"; do
+        if [ -f "$secret" ] && [ ! -L "$secret" ]; then
+            chown betterdesk:betterdesk "$secret" 2>/dev/null || true
+            chmod 600 "$secret" 2>/dev/null || true
+        fi
+    done
+}
+
+harden_root_executed_scripts() {
+    [ "$EUID" -eq 0 ] || return 0
+    local path mode
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        if [ -L "$path" ]; then
+            echo "WARNING: refusing to change permissions through symlink: $path" >&2
+            continue
+        fi
+        [ -f "$path" ] || continue
+        mode=$(stat -c '%a' "$path" 2>/dev/null || true)
+        chown root:root "$path" 2>/dev/null || true
+        if ! chmod 0755 "$path" 2>/dev/null; then
+            echo "ERROR: could not set 0755 root:root on $path" >&2
+            continue
+        fi
+        if [ -n "$mode" ] && [ $((8#$mode & 022)) -ne 0 ]; then
+            echo "WARNING: tightened $path to 0755 root:root (was $mode) (#575)" >&2
+        fi
+    done < <(root_executed_script_paths)
+}
+
+lock_down_installer_artifact() {
+    local path="$1"
+    [ -f "$path" ] || return 0
+    if [ -L "$path" ]; then
+        echo "WARNING: skipping symlink installer artifact: $path" >&2
+        return 0
+    fi
+    chown root:root "$path" 2>/dev/null || true
+    if [[ "$path" == *.sh ]]; then
+        chmod 0755 "$path" || {
+            echo "ERROR: could not set 0755 on $path" >&2
+            return 1
+        }
+    else
+        chmod 0644 "$path" || {
+            echo "ERROR: could not set 0644 on $path" >&2
+            return 1
+        }
+    fi
+}
+
+check_root_executed_script_modes() {
+    local path mode owner bad=0 found=0
+    echo ""
+    echo "Root-executed scripts (must be root-owned, without group or world write, #575):"
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        found=1
+        if [ -L "$path" ]; then
+            echo "ERROR: $path is a symlink" >&2
+            bad=1
+            continue
+        fi
+        mode=$(stat -c '%a' "$path" 2>/dev/null || true)
+        owner=$(stat -c '%u' "$path" 2>/dev/null || true)
+        if [ -z "$mode" ] || [ "$owner" != "0" ] || [ $((8#$mode & 022)) -ne 0 ]; then
+            echo "ERROR: $path must be root-owned and not group/world writable (mode ${mode:-unknown}, uid ${owner:-unknown})" >&2
+            bad=1
+        else
+            echo "OK: $path mode $mode"
+        fi
+    done < <(root_executed_script_paths)
+    if [ "$found" -eq 0 ]; then
+        echo "OK: no root-executed installer scripts found under $SCRIPT_DIR"
+    fi
+    [ "$bad" -eq 0 ]
+}
+
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
     case $1 in
@@ -148,8 +277,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --auto, -a       Run in automatic mode (non-interactive)"
             echo "  --uninstall      Stop services and remove the native installation"
             echo "  --purge          With --uninstall, also remove data and keys"
-            echo "  --check-permissions  Report panel/update/config/restart capabilities"
-            echo "  --repair-permissions Repair BetterDesk ownership, broker and service access"
+            echo "  --check-permissions  Report panel capabilities and root-executed script modes"
+            echo "  --repair-permissions Repair ownership, broker access, and root script modes"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -173,6 +302,9 @@ while [[ $# -gt 0 ]]; do
             echo "  RELAY_SERVERS=...       Force a fixed relay server address (overrides RELAY_MODE)"
             echo "  STORE_ADMIN_CREDENTIALS=true  Persist admin password to .admin_credentials (not recommended)"
             echo "  ADMIN_PASSWORD=...      Set custom admin password (default: auto-generated)"
+            if [ "$EUID" -eq 0 ]; then
+                harden_root_executed_scripts
+            fi
             exit 0
             ;;
         *)
@@ -334,10 +466,8 @@ repair_management_permissions() {
     if [ -f "$ensure_script" ] && command -v node >/dev/null 2>&1; then
         node "$ensure_script" || print_warning "Console permission repair reported issues"
     fi
-    if [ -d "$CONSOLE_PATH" ]; then
-        chown -R betterdesk:betterdesk "$CONSOLE_PATH" 2>/dev/null || true
-        chmod 700 "$CONSOLE_PATH/data" 2>/dev/null || true
-    fi
+    repair_console_instance_modes
+    harden_root_executed_scripts
     if [ -d "$RUSTDESK_PATH" ]; then
         mkdir -p "$RUSTDESK_PATH/ssl"
         chown root:betterdesk "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
@@ -1351,10 +1481,11 @@ done
 if id "$SVC_USER" &>/dev/null; then
     chown root:"$SVC_USER" "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
 fi
-chmod 640 "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
+    chmod 640 "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
 systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
 HOOK
-    chmod +x "$hook"
+    chown root:root "$hook" 2>/dev/null || true
+    chmod 0755 "$hook"
 }
 
 # Repair installs that symlinked LE certs into ssl/ (console user cannot read privkey).
@@ -5587,35 +5718,47 @@ update_from_github() {
     # Clean up any leftover clone from a previous failed run
     rm -rf "$clone_dir"
 
+    # A 100644 blob is checked out as 0666 when umask is 000 or when
+    # core.sharedRepository forces world write. rsync -a would copy that mode
+    # onto the console tree (#575).
+    local saved_umask download_ok
+    saved_umask=$(umask)
+    umask 022
+    download_ok=0
+
     # ---- Step 1: Clone or download latest code ----
     print_step "Downloading latest BetterDesk from GitHub..."
     if command -v git &>/dev/null; then
         local repo_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}.git"
-        if ! git clone --depth 1 --single-branch --branch "$UPDATE_GITHUB_BRANCH" "$repo_url" "$clone_dir" 2>/dev/null; then
+        if git -c core.sharedRepository=false clone --depth 1 --single-branch --branch "$UPDATE_GITHUB_BRANCH" "$repo_url" "$clone_dir" 2>/dev/null; then
+            download_ok=1
+            print_success "Repository cloned (branch: $UPDATE_GITHUB_BRANCH)"
+        else
             print_error "git clone failed"
             rm -rf "$clone_dir"
-            return 1
         fi
-        print_success "Repository cloned (branch: $UPDATE_GITHUB_BRANCH)"
     else
         # Fallback: download tarball via curl
         local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/refs/heads/${UPDATE_GITHUB_BRANCH}.tar.gz"
         local tarball_path="/tmp/betterdesk-update-$$.tar.gz"
         print_info "git not available, downloading tarball..."
-        if ! curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
+        if curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
+            mkdir -p "$clone_dir"
+            if tar -xzf "$tarball_path" -C "$clone_dir" --strip-components=1; then
+                download_ok=1
+                print_success "Source downloaded and extracted"
+            else
+                print_error "Failed to extract update archive"
+                rm -rf "$clone_dir"
+            fi
+            rm -f "$tarball_path"
+        else
             print_error "Download failed. Check internet connection."
             rm -f "$tarball_path"
-            return 1
         fi
-        mkdir -p "$clone_dir"
-        if ! tar -xzf "$tarball_path" -C "$clone_dir" --strip-components=1; then
-            print_error "Failed to extract update archive"
-            rm -f "$tarball_path" && rm -rf "$clone_dir"
-            return 1
-        fi
-        rm -f "$tarball_path"
-        print_success "Source downloaded and extracted"
     fi
+    umask "$saved_umask"
+    [ "$download_ok" -eq 1 ] || return 1
 
     # Validate downloaded source
     if [ ! -f "$clone_dir/betterdesk-server/go.mod" ] || [ ! -f "$clone_dir/web-nodejs/server.js" ]; then
@@ -5797,9 +5940,7 @@ update_from_github() {
                        docker/supervisord.conf scripts/installer-protocol-check.js VERSION; do
         if [ -f "$clone_dir/$script_file" ]; then
             cp "$clone_dir/$script_file" "$SCRIPT_DIR/$script_file" 2>/dev/null || true
-            if [[ "$script_file" == *.sh ]]; then
-                chmod +x "$SCRIPT_DIR/$script_file" 2>/dev/null || true
-            fi
+            lock_down_installer_artifact "$SCRIPT_DIR/$script_file"
             scripts_updated=$((scripts_updated + 1))
         fi
     done
@@ -6251,7 +6392,12 @@ repair_permissions() {
         ensure_console_tls_material_readable 2>/dev/null || true
     fi
 
-    chmod +x "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+    repair_console_instance_modes
+    harden_root_executed_scripts
+    if [ -f "$RUSTDESK_PATH/betterdesk-server" ] && [ ! -L "$RUSTDESK_PATH/betterdesk-server" ]; then
+        chown root:root "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+        chmod 0755 "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+    fi
 
     if systemctl is-enabled --quiet betterdesk-console 2>/dev/null; then
         systemctl restart betterdesk-console 2>/dev/null || true
@@ -8625,18 +8771,30 @@ main() {
         echo "Run: sudo $0"
         exit 1
     fi
-    
+
     # Auto-detect paths on startup
     echo -e "${CYAN}Detecting installation...${NC}"
     auto_detect_paths
     echo ""
     sleep 1
 
+    # --check-permissions reports script modes and does not change them (#575).
+    # Run after path detection so a copy of a root script inside the console
+    # tree is included.
+    if [ "$CHECK_CAPABILITIES" != true ] || [ "$REPAIR_PERMISSIONS" = true ]; then
+        harden_root_executed_scripts
+    fi
+
     if [ "$CHECK_CAPABILITIES" = true ] || [ "$REPAIR_PERMISSIONS" = true ] \
         || [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
         local management_rc=0
+        local script_rc=0
         [ "$REPAIR_PERMISSIONS" = true ] && repair_management_permissions
+        check_root_executed_script_modes || script_rc=$?
         check_management_capabilities || management_rc=$?
+        if [ "$script_rc" -ne 0 ]; then
+            management_rc=$script_rc
+        fi
         if [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
             apply_managed_config || management_rc=$?
         fi
