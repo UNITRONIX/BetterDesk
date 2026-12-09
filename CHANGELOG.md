@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.37] — 2026-12-09
+
 ### Fixed
 - **`betterdesk.sh` update left the Go server on the running script's version:**
   GitHub update compiled the new source with `-X main.Version` taken from the
@@ -6316,3 +6323,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.34]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.33...v3.6.34
 [3.6.35]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.34...v3.6.35
 [3.6.36]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.35...v3.6.36
+[3.6.37]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.36...v3.6.37
