@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.33] — 2026-12-09
+
 ### Fixed
 - **Mesh agent PEM rewrite under User=betterdesk (#568):** Go no longer rewrites
   `mesh_agent_server.pem` on every start when the private key is unchanged, and
@@ -6242,3 +6249,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.30]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.29...v3.6.30
 [3.6.31]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.30...v3.6.31
 [3.6.32]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.31...v3.6.32
+[3.6.33]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.32...v3.6.33
