@@ -72,5 +72,8 @@ Human audit log: [`docs/RDCLIENT_VS_RUSTDESK_AUDIT.md`](../RDCLIENT_VS_RUSTDESK_
 | Explicit bootstrap / no public fallback | Mis-deployed clients stay offline instead of using public infra |
 | Relay / UUID validation | Stricter clients may reject rewritten or masked relay addresses |
 | Force-relay `sendRelayResponse` | Server-computed relay without `relayAdvertisedToTarget` — see [#504](https://github.com/UNITRONIX/BetterDesk/issues/504) |
+| Idle API heartbeat (1.5.4) | Optional client option `api-idle-heartbeat-interval-seconds` (15–300); default 15 — not pushed by BetterDesk strategy yet |
+| Sysinfo AB password (1.5.4) | Clients stop uploading `preset-address-book-password`; BetterDesk never required it |
 
-**Complete 1.5.3 audit:** [`RUSTDESK_1_5_3_COMPAT_AUDIT.md`](RUSTDESK_1_5_3_COMPAT_AUDIT.md)
+**Complete 1.5.3 audit:** [`RUSTDESK_1_5_3_COMPAT_AUDIT.md`](RUSTDESK_1_5_3_COMPAT_AUDIT.md)  
+**Complete 1.5.4 audit:** [`RUSTDESK_1_5_4_COMPAT_AUDIT.md`](RUSTDESK_1_5_4_COMPAT_AUDIT.md)

@@ -168,3 +168,30 @@ Audit of upstream tags **1.5.1 → 1.5.3** ([1.5.3 release](https://github.com/r
 3. After upgrade, retest sessions especially with AlwaysUseRelay / hairpin / org force-relay.
 4. Windows: upgrade GUI + service together (#16755).
 5. Manifest / checklist: [`config/rustdesk-upstream-watch.json`](../config/rustdesk-upstream-watch.json), [`rustdesk-compat-checklist.md`](important/rustdesk-compat-checklist.md).
+
+## RustDesk 1.5.4 server / stock-client compatibility (2026-12-07)
+
+**Full write-up:** [`docs/important/RUSTDESK_1_5_4_COMPAT_AUDIT.md`](important/RUSTDESK_1_5_4_COMPAT_AUDIT.md) (client 1.5.4 + OSS server 1.1.16 parity, support-gap decision, lab checklist).
+
+Audit of upstream client **[1.5.4](https://github.com/rustdesk/rustdesk/releases/tag/1.5.4)** (~114 commits since 1.5.3, **no `.proto` changes**) against BetterDesk Go signal/relay/API + panel deploy path. OSS `rustdesk-server` remains **[1.1.16](https://github.com/rustdesk/rustdesk-server/releases/tag/1.1.16)** (still latest). Tracking: [#570](https://github.com/UNITRONIX/BetterDesk/issues/570).
+
+**Verdict: Partial / production-viable with conditions** — no new wire/API Blocker; same 1.5.x bootstrap/relay ops rules; stock GUI lab still pending.
+
+| Area | Status | Notes |
+|---|---|---|
+| Proto vs 1.5.3 / `hbb_common` | **OK** | No schema drift in this tag |
+| Account login / AB / groups / peers / heartbeat / sysinfo | **OK** | Heartbeat shape unchanged; sysinfo no longer uploads `preset-address-book-password` (`#17130`) — BetterDesk never required it |
+| Strategy `config_options` | **OK** | Locked 1.5.3 endpoint keys still excluded; new `api-idle-heartbeat-interval-seconds` is client-local (not in allowlist) |
+| Bootstrap / deploy string / QR / deep-link | **OK with docs** | `ConfigUpdate` still ignored on 1.5.x |
+| PunchHole / RequestRelay | **OK (code)** | Mediator: macOS fast retry + KCP meta only; allowlist behaviour unchanged from 1.5.3 |
+| Force-relay / AlwaysUseRelay | **Lab pending** | Server fix from #504 remains; verify with live 1.5.4 |
+| Session (clipboard / privacy / terminal) | **Lab pending** | Client fixes only (e.g. clipboard after authorize `#17065`) |
+| Custom hide-* / DRM / quit-button | **n/a stock** | Custom client / BetterDesk-Client path |
+| OSS `rustdesk-server` 1.1.16 | **Reconfirmed** | No newer OSS server; no product action; no AGPL import |
+
+### Operational guidance (1.5.4)
+
+1. Same as 1.5.3: deploy string / Network UI / Import only — never heartbeat or TestNat for endpoints.
+2. Optional local idle heartbeat interval on metered peers (15–300 s); BetterDesk does not push it via strategy yet.
+3. After upgrade, smoke remote + clipboard + files; retest AlwaysUseRelay if used.
+4. Manifest / checklist: [`config/rustdesk-upstream-watch.json`](../config/rustdesk-upstream-watch.json), [`rustdesk-compat-checklist.md`](important/rustdesk-compat-checklist.md).
