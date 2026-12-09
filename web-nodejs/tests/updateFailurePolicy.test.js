@@ -5,8 +5,10 @@ const os = require('os');
 const path = require('path');
 const {
     isNonCriticalUpdateFailure,
+    isRootOwnedUpdateArtifact,
     isPhantomRepairFailure,
     splitUpdateFailures,
+    presentUpdateFailures,
     canScheduleConsoleRestart,
 } = require('../lib/updateFailurePolicy');
 
@@ -28,6 +30,51 @@ describe('updateFailurePolicy', () => {
         expect(isNonCriticalUpdateFailure('betterdesk-server.service')).toBe(true);
         expect(isNonCriticalUpdateFailure('support-agent-source-sync')).toBe(true);
         expect(isNonCriticalUpdateFailure('support-agent-rebuild-defer')).toBe(true);
+    });
+
+    test('treats root-owned installer scripts as non-critical', () => {
+        expect(isNonCriticalUpdateFailure('install.sh')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker-entrypoint.sh')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker/entrypoint.sh')).toBe(true);
+        expect(isNonCriticalUpdateFailure('betterdesk.sh')).toBe(true);
+        expect(isNonCriticalUpdateFailure('betterdesk-docker.sh')).toBe(true);
+        expect(isRootOwnedUpdateArtifact('docker/entrypoint.sh')).toBe(true);
+        expect(isRootOwnedUpdateArtifact('npm install')).toBe(false);
+    });
+
+    test('presentUpdateFailures keeps root script EACCES out of critical', () => {
+        const buckets = presentUpdateFailures({
+            failed: [
+                { file: 'install.sh', error: 'EACCES: permission denied, open \'/opt/BetterDeskConsole/install.sh\'' },
+                { file: 'docker/entrypoint.sh', error: 'EACCES: permission denied' },
+                { file: 'betterdesk.sh', error: 'EACCES: permission denied' },
+                { file: 'betterdesk-docker.sh', error: 'EACCES: permission denied' },
+                { file: 'docker-entrypoint.sh', error: 'EACCES: permission denied' },
+                { file: 'web-nodejs/services/dbAdapter.js', error: 'disk full' },
+            ],
+        });
+        expect(buckets.critical.map((f) => f.file)).toEqual(['web-nodejs/services/dbAdapter.js']);
+        expect(buckets.rootSkips.map((f) => f.file)).toEqual([
+            'install.sh',
+            'docker/entrypoint.sh',
+            'betterdesk.sh',
+            'betterdesk-docker.sh',
+            'docker-entrypoint.sh',
+        ]);
+    });
+
+    test('presentUpdateFailures prefers explicit critical and non-critical arrays', () => {
+        const buckets = presentUpdateFailures({
+            criticalFailures: [],
+            nonCriticalFailures: [
+                { file: 'betterdesk.sh', error: 'EACCES', nonCritical: true },
+                { file: 'npm install', error: 'optional warning', nonCritical: true },
+            ],
+            failed: [{ file: 'web-nodejs/server.js', error: 'should be ignored when arrays exist' }],
+        });
+        expect(buckets.critical).toEqual([]);
+        expect(buckets.rootSkips.map((f) => f.file)).toEqual(['betterdesk.sh']);
+        expect(buckets.skipped).toHaveLength(2);
     });
 
     test('detects phantom repair paths', () => {

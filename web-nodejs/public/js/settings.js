@@ -4560,39 +4560,122 @@
         window.location.replace(url.toString());
     }
 
+    // Mirrors presentUpdateFailures() in lib/updateFailurePolicy.js.
+    // The browser bundle cannot require that module.
+    const ROOT_OWNED_UPDATE_ARTIFACTS = new Set([
+        'betterdesk.sh',
+        'betterdesk.ps1',
+        'betterdesk-docker.sh',
+        'install.sh',
+        'docker-entrypoint.sh',
+        'docker/entrypoint.sh',
+        'docker-compose.yml',
+        'docker-compose.single.yml',
+        'docker-compose.quick.yml',
+        'docker-compose.quick.single.yml',
+        'docker-compose.quick.single.macvlan.yml',
+        'Dockerfile',
+        'Dockerfile.server',
+        'Dockerfile.console',
+        'VERSION',
+    ]);
+
+    function isRootOwnedUpdateArtifact(fileKey) {
+        const file = String(fileKey || '').replace(/\\/g, '/');
+        if (!file) return false;
+        if (ROOT_OWNED_UPDATE_ARTIFACTS.has(file)) return true;
+        const base = file.slice(file.lastIndexOf('/') + 1);
+        for (const name of ROOT_OWNED_UPDATE_ARTIFACTS) {
+            if (!name.includes('/') && name === base) return true;
+        }
+        return false;
+    }
+
+    function getUpdateFailureBuckets(result) {
+        if (!result || typeof result !== 'object') {
+            return { critical: [], skipped: [], rootSkips: [] };
+        }
+        let critical;
+        let skipped;
+        if (Array.isArray(result.criticalFailures) || Array.isArray(result.nonCriticalFailures)) {
+            critical = Array.isArray(result.criticalFailures) ? result.criticalFailures : [];
+            skipped = Array.isArray(result.nonCriticalFailures) ? result.nonCriticalFailures : [];
+        } else {
+            critical = [];
+            skipped = [];
+            for (const entry of result.failed || []) {
+                if (entry && entry.nonCritical) skipped.push(entry);
+                else critical.push(entry);
+            }
+        }
+        return {
+            critical,
+            skipped,
+            rootSkips: skipped.filter((entry) => isRootOwnedUpdateArtifact(entry && entry.file)),
+        };
+    }
+
+    function criticalServicesFailed(result) {
+        return (result?.servicesFailed || []).filter(s => !s.nonCritical);
+    }
+
     function hasUpdateFailures(result) {
         if (!result) return false;
         const deployFailed = !!(result.serverDeploy && result.serverDeploy.success === false);
-        return (result.failed?.length || 0) > 0
-            || (result.servicesFailed?.length || 0) > 0
+        const { critical } = getUpdateFailureBuckets(result);
+        return critical.length > 0
+            || criticalServicesFailed(result).length > 0
             || !!result.consoleRestartBlocked
             || !!result.restartTimeout
             || deployFailed;
+    }
+
+    function updateSummaryKey(result) {
+        if (hasUpdateFailures(result)) return 'updates.complete_with_errors';
+        const { rootSkips } = getUpdateFailureBuckets(result);
+        return rootSkips.length ? 'updates.complete_with_skips' : 'updates.complete_summary';
     }
 
     function buildUpdateSummaryHtml(result, options = {}) {
         const { includeSummary = true } = options;
         const lines = [];
         const deployFailed = !!(result?.serverDeploy && result.serverDeploy.success === false);
-        const hasFailures = hasUpdateFailures(result);
+        const { critical, skipped, rootSkips } = getUpdateFailureBuckets(result);
+        const serviceErrors = criticalServicesFailed(result);
         if (includeSummary) {
-            const summaryKey = hasFailures ? 'updates.complete_with_errors' : 'updates.complete_summary';
-            lines.push(`<p>${Utils.escapeHtml(_(summaryKey))}</p>`);
+            lines.push(`<p>${Utils.escapeHtml(_(updateSummaryKey(result)))}</p>`);
         }
         const stats = [
             { label: _('updates.applied'), value: result?.applied?.length || 0 },
-            { label: _('updates.failed'),  value: result?.failed?.length  || 0 },
+            { label: _('updates.failed'), value: critical.length },
             { label: _('updates.removed'), value: result?.removed?.length || 0 }
         ];
+        if (rootSkips.length) {
+            stats.splice(2, 0, { label: _('updates.skipped_root_scripts'), value: rootSkips.length });
+        }
         lines.push(`<ul>${stats.map(s => `<li>${Utils.escapeHtml(s.label)}: <strong>${s.value}</strong></li>`).join('')}</ul>`);
-        if (result?.failed?.length) {
-            lines.push(`<ul class="update-wizard-error-list">${result.failed.map(f =>
+        if (critical.length) {
+            lines.push(`<ul class="update-wizard-error-list">${critical.map(f =>
                 `<li><strong>${Utils.escapeHtml(f.file || 'unknown')}</strong>${f.error ? `: ${Utils.escapeHtml(f.error)}` : ''}</li>`
             ).join('')}</ul>`);
         }
-        if (result?.servicesFailed?.length) {
-            lines.push(`<ul class="update-wizard-error-list">${result.servicesFailed.map(s =>
+        if (serviceErrors.length) {
+            lines.push(`<ul class="update-wizard-error-list">${serviceErrors.map(s =>
                 `<li><strong>${Utils.escapeHtml(s.service || 'service')}</strong>${s.error ? `: ${Utils.escapeHtml(s.error)}` : ''}</li>`
+            ).join('')}</ul>`);
+        }
+        if (rootSkips.length) {
+            if (critical.length || serviceErrors.length) {
+                lines.push(`<p>${Utils.escapeHtml(_('updates.root_script_skip_hint'))}</p>`);
+            }
+            lines.push(`<ul>${rootSkips.map(f =>
+                `<li><strong>${Utils.escapeHtml(f.file || 'unknown')}</strong></li>`
+            ).join('')}</ul>`);
+        }
+        const otherSkipped = skipped.filter((entry) => !isRootOwnedUpdateArtifact(entry && entry.file));
+        if (otherSkipped.length) {
+            lines.push(`<ul>${otherSkipped.map(f =>
+                `<li><strong>${Utils.escapeHtml(_('updates.skipped'))}: ${Utils.escapeHtml(f.file || 'unknown')}</strong>${f.error ? ` — ${Utils.escapeHtml(f.error)}` : ''}</li>`
             ).join('')}</ul>`);
         }
         if (result?.consoleRestartBlocked) {
@@ -4682,8 +4765,18 @@
             setModalClosable(true);
             updateModalTitle(_('updates.modal_done_title'));
             banner.classList.add('is-success');
-            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_('updates.restart_complete_msg'))}</p>`;
-            if (bannerDetails) bannerDetails.innerHTML = '';
+            if (bannerText) {
+                const parts = [`<p>${Utils.escapeHtml(_('updates.restart_complete_msg'))}</p>`];
+                if (getUpdateFailureBuckets(result).rootSkips.length) {
+                    parts.push(`<p>${Utils.escapeHtml(_('updates.complete_with_skips'))}</p>`);
+                }
+                bannerText.innerHTML = parts.join('');
+            }
+            if (bannerDetails) {
+                bannerDetails.innerHTML = getUpdateFailureBuckets(result).rootSkips.length
+                    ? buildUpdateSummaryHtml(result, { includeSummary: false })
+                    : '';
+            }
             updateModalFooter([
                 closeFooterBtn,
                 { label: _('updates.modal_reload_now'), class: 'btn-primary', icon: 'refresh', onClick: reloadConsole }
@@ -4693,7 +4786,7 @@
             setModalClosable(true);
             updateModalTitle(_('updates.modal_done_title'));
             banner.classList.add('is-success');
-            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_('updates.complete_summary'))}</p>`;
+            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_(updateSummaryKey(result)))}</p>`;
             if (bannerDetails) bannerDetails.innerHTML = buildUpdateSummaryHtml(result, { includeSummary: false });
             const footer = [closeFooterBtn];
             const needsReload = (result?.applied || []).some(p => /\.(js|css|html|ejs)$/i.test(p));
@@ -4980,9 +5073,16 @@
         }
 
         const applied = result.applied?.length || 0;
-        const failed  = result.failed?.length || 0;
+        const { critical: criticalFailures, skipped: skippedFailures, rootSkips } = getUpdateFailureBuckets(result);
+        const failed  = criticalFailures.length;
         const removed = result.removed?.length || 0;
-        logUpdate(`${_('updates.applied')}: ${applied} · ${_('updates.failed')}: ${failed} · ${_('updates.removed')}: ${removed}`);
+        const statsLine = [
+            `${_('updates.applied')}: ${applied}`,
+            `${_('updates.failed')}: ${failed}`,
+            rootSkips.length ? `${_('updates.skipped_root_scripts')}: ${rootSkips.length}` : '',
+            `${_('updates.removed')}: ${removed}`,
+        ].filter(Boolean).join(' · ');
+        logUpdate(statsLine);
         if (result.agentRebuildDeferred) {
             logUpdate(`Support Agent rebuild deferred until the console restarts (${result.agentRebuildRemoteSHA?.slice(0, 7) || 'pending'}).`);
         } else if (result.agentRebuildQueued) {
@@ -4993,14 +5093,24 @@
                     .replace('{{paths}}', String(result.agentSourcePaths ?? 0))
             );
         }
-        for (const item of (result.failed || [])) {
+        for (const item of criticalFailures) {
+            logUpdate(`${item.file}: ${item.error || ''}`);
+        }
+        if (rootSkips.length) {
+            logUpdate(_('updates.root_script_skip_hint'));
+            for (const item of rootSkips) {
+                logUpdate(`${_('updates.skipped')}: ${item.file || 'unknown'}`);
+            }
+        }
+        for (const item of skippedFailures) {
+            if (isRootOwnedUpdateArtifact(item && item.file)) continue;
             if (item.file === 'support-agent-source-sync') {
                 logUpdate(`${_('updates.agent_source_sync_failed')} ${item.error || ''}`);
             } else {
-                logUpdate(`${item.file}: ${item.error || ''}`);
+                logUpdate(`${_('updates.skipped')}: ${item.file || 'unknown'}${item.error ? `: ${item.error}` : ''}`);
             }
         }
-        for (const item of (result.servicesFailed || [])) {
+        for (const item of criticalServicesFailed(result)) {
             logUpdate(`${item.service}: ${item.error || ''}`);
         }
         if (result.outboundClientsNeedReregister) {
