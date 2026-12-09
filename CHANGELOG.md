@@ -1,5 +1,15 @@
 ## [Unreleased]
 
+### Fixed
+- **Devices list hid offline clients after leaving the page (#576):** The status
+  filter always reopened on Online, so offline, mesh, and banned devices
+  disappeared until All was chosen again. The choice is now kept in this
+  browser (same as “show deleted” and rows per page). With nothing saved, or a
+  value the page does not recognise, the list shows every device. Verify: on
+  Devices pick All (or Offline), leave the page or close the browser, and open
+  Devices again — the same filter is still selected and offline rows stay
+  visible when that filter includes them.
+
 ### Changed
 - _(none yet)_
 

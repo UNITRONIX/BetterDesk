@@ -93,7 +93,7 @@
     let availableTags = [];
     let selectedTags = new Set();
     let selectedIds = new Set();
-    let currentFilter = 'online';
+    let currentFilter = 'all';
     let currentFolder = 'all';
     let currentGroup = 'all';
     let currentSort = { field: 'last_online', order: 'desc' };
@@ -109,6 +109,8 @@
     const DRAG_SCROLL_MAX_SPEED = 20;
     const STORAGE_PER_PAGE = 'bd_devices_per_page';
     const STORAGE_SHOW_DELETED = 'bd_devices_show_deleted';
+    const STORAGE_STATUS_FILTER = 'bd_devices_status_filter';
+    const STATUS_FILTERS = new Set(['all', 'online', 'offline', 'banned', 'mesh_agent']);
     const PER_PAGE_OPTIONS = [10, 20, 50, 100];
     let contextMenuState = null;
     let hScrollSyncing = false;
@@ -3012,21 +3014,38 @@
     }
     
     /**
+     * Status filter saved in this browser. Missing, invalid, or blocked
+     * storage falls back to every device, including offline ones.
+     */
+    function readStoredStatusFilter() {
+        try {
+            const saved = localStorage.getItem(STORAGE_STATUS_FILTER);
+            if (STATUS_FILTERS.has(saved)) return saved;
+        } catch (_) { /* localStorage may be disabled */ }
+        return 'all';
+    }
+
+    function writeStoredStatusFilter(value) {
+        try {
+            localStorage.setItem(STORAGE_STATUS_FILTER, value);
+        } catch (_) { /* localStorage may be disabled */ }
+    }
+
+    /**
      * Initialize filters
      */
     function initFilters() {
         const statusFilter = document.getElementById('device-status-filter');
         if (!statusFilter) return;
 
-        const allowed = new Set(['all', 'online', 'offline', 'banned', 'mesh_agent']);
-        if (allowed.has(currentFilter)) {
-            statusFilter.value = currentFilter;
-        }
+        currentFilter = readStoredStatusFilter();
+        statusFilter.value = currentFilter;
 
         statusFilter.addEventListener('change', () => {
             const next = statusFilter.value || 'all';
-            currentFilter = allowed.has(next) ? next : 'all';
+            currentFilter = STATUS_FILTERS.has(next) ? next : 'all';
             if (statusFilter.value !== currentFilter) statusFilter.value = currentFilter;
+            writeStoredStatusFilter(currentFilter);
             currentPage = 1;
             applyFilters();
         });
