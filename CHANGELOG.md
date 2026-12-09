@@ -1,5 +1,14 @@
 ## [Unreleased]
 
+### Fixed
+- **Mesh agent PEM rewrite under User=betterdesk (#568):** Go no longer rewrites
+  `mesh_agent_server.pem` on every start when the private key is unchanged, and
+  new PEMs are created as `0660` so group `betterdesk` can update them after a
+  root-owned create. Hosts that already hit `permission denied` on that file
+  still need ensure ≥3.6.31 (`660` / `root:betterdesk`) or the one-liner in the
+  issue reply. Verify: server stays `active`; journal has no
+  `mesh_agent_server.pem: permission denied`.
+
 ### Changed
 - _(none yet)_
 
