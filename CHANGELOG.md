@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.41] — 2026-12-10
+
 ### Fixed
 - **Console pages broke after response compression shipped.** The hand-written
   compressor flushed response headers on the first write past the size
@@ -6416,3 +6423,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.38]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.37...v3.6.38
 [3.6.39]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.38...v3.6.39
 [3.6.40]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.39...v3.6.40
+[3.6.41]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.40...v3.6.41
