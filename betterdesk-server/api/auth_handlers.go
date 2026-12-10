@@ -1318,6 +1318,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 		if path == "/api/health" ||
 			path == "/api/auth/login" || path == "/api/auth/login/2fa" ||
 			(path == "/api/panel/session" && r.Method == http.MethodPost) ||
+			(path == "/api/panel/session/totp" && r.Method == http.MethodPost) ||
 			path == "/api/server/pubkey" ||
 			path == "/api/login" || path == "/api/login-options" || path == "/api/logout" ||
 			path == "/api/oidc/auth" || path == "/api/oidc/auth-query" || path == "/api/oidc/callback" ||
@@ -1333,6 +1334,10 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			path == "/api/auth/oidc/status" || path == "/api/auth/oidc/authorize" || path == "/api/auth/oidc/callback" ||
 			path == "/api/auth/oidc/session" || path == "/api/auth/oidc/exchange" || path == "/api/auth/sso/status" ||
 			strings.HasPrefix(path, "/ws/bd-mgmt/") ||
+			// Live channels authenticate with a single-use ticket in the query
+			// string, because a browser cannot attach headers to a WebSocket
+			// handshake. The handler validates and burns the ticket itself.
+			path == "/ws/device-status" || path == "/ws/panel-events" ||
 			path == "/api/devices/register" || path == "/api/devices/register/status" ||
 			path == "/api/devices/self/access-policy" || path == "/api/devices/self/help-request" ||
 			path == "/api/devices/self/totp" ||
@@ -1351,6 +1356,46 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "HTTPS required"})
 				return
 			}
+		}
+
+		// Console browser session (CONSOLE_UI=go). Checked before the API-key
+		// path so a browser is never authenticated as the shared console
+		// principal: the session carries the signed-in operator's identity.
+		// Mutating requests must present the CSRF header that matches the
+		// session, otherwise a cross-site form post could act as that operator.
+		if sessionID, session, hasSession := s.browserSessionFromRequest(r); hasSession {
+			// Sign-out is deliberately allowed without a CSRF token: it only
+			// removes the caller's own session, so a cross-site logout is a
+			// nuisance, not a privilege change. Requiring the token here would
+			// leave a session row behind whenever a tab closed mid-request.
+			isLogout := r.Method == http.MethodPost && r.URL.Path == "/api/panel/session/logout"
+			if !isLogout && !s.browserSessionCSRFValid(r, session) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing or invalid CSRF token"})
+				return
+			}
+			// The role is re-read from the users table so a demotion applies on
+			// the next request instead of at the next restart.
+			user, err := s.db.GetUser(session.Username)
+			if err != nil || user == nil {
+				s.browserSessions.delete(sessionID)
+				s.clearBrowserSessionCookies(w)
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or missing credentials"})
+				return
+			}
+			s.browserSessions.touch(sessionID)
+			if auth.IsDeviceRole(user.Role) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device credentials cannot access this endpoint"})
+				return
+			}
+
+			ctx := context.WithValue(r.Context(), ctxKeyRole, user.Role)
+			ctx = context.WithValue(ctx, ctxKeyUsername, user.Username)
+			if orgID := s.extractOrgIDFromRequest(r); orgID != "" {
+				ctx = context.WithValue(ctx, ctxKeyOrgID, orgID)
+			}
+			ctx = context.WithValue(ctx, ctxKeyUser, user)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
 		}
 
 		username, role, ok := s.authenticateRequest(r)

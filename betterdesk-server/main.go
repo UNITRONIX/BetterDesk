@@ -480,6 +480,16 @@ func main() {
 		log.Printf("[SECURITY] NOTICE: API_WS_ALLOWED_ORIGINS is not set — API events WebSocket accepts all origins")
 	}
 
+	// Profiler is opt-in (PPROF_PORT / --pprof-port) and loopback-only. It is
+	// how scripts/perf produces CPU and heap profiles; nothing depends on it in
+	// production.
+	stopProfiler, err := startProfiler(cfg)
+	if err != nil {
+		log.Printf("WARN: pprof disabled: %v", err)
+		stopProfiler = func() {}
+	}
+	defer stopProfiler()
+
 	// Start servers based on mode
 	switch cfg.Mode {
 	case "all":
@@ -1216,6 +1226,7 @@ func parseFlags() *config.Config {
 	flag.IntVar(&cfg.CDAPPort, "cdap-port", cfg.CDAPPort, "CDAP WebSocket gateway port (default 21122)")
 	flag.BoolVar(&cfg.CDAPEnabled, "cdap", cfg.CDAPEnabled, "Enable CDAP gateway for custom devices")
 	flag.BoolVar(&cfg.CDAPTLS, "tls-cdap", cfg.CDAPTLS, "Enable TLS on CDAP gateway port (requires --tls-cert and --tls-key)")
+	flag.IntVar(&cfg.PprofPort, "pprof-port", cfg.PprofPort, "Loopback-only Go profiler port (0 = disabled; for scripts/perf)")
 
 	showVersion := flag.Bool("version", false, "Show version and exit")
 	flag.Parse()

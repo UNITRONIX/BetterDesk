@@ -93,6 +93,8 @@ type Server struct {
 	oidcProvider               *auth.OIDCProvider   // OIDC/OAuth2 auth provider (nil if not configured)
 	clientTFASessions          *tfaSessionStore
 	browserSessions            *browserSessionStore
+	wsTickets                  *wsTicketStore
+	runCancel                  context.CancelFunc // stops server-owned background loops
 	panelStore                 db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
@@ -173,7 +175,8 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		clientTFASessions: newTFASessionStore(),
-		browserSessions:   newBrowserSessionStore(),
+		browserSessions:   newBrowserSessionStore(panelSessionStore(database)),
+		wsTickets:         newWSTicketStore(),
 		secureClientKeys:  make(map[string][32]byte),
 		panelNonces:       newPanelNonceCache(),
 	}
@@ -223,6 +226,18 @@ func (s *Server) metricsGuard(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// countRequests increments the served-request counter exposed as
+// betterdesk_api_requests_total. It exists so /metrics can report allocation
+// cost per request, which is how scripts/perf compares two builds.
+func (s *Server) countRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.metrics != nil {
+			s.metrics.RequestsServed.Add(1)
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 // ipInAllowlist reports whether ip matches any literal IP or CIDR in list.
 func ipInAllowlist(ip string, list []string) bool {
 	parsed := net.ParseIP(ip)
@@ -263,6 +278,25 @@ func (s *Server) SetEventBus(eb *eventsModule.Bus) {
 // SetMetrics sets the Prometheus metrics collector.
 func (s *Server) SetMetrics(m *metrics.Collector) {
 	s.metrics = m
+}
+
+// SetLoginLimiter replaces the console sign-in rate limiter. The default budget
+// is deliberately small (5 per 5 minutes); the benchmark harness and load tests
+// set a wider one so they measure the login path itself instead of the limiter.
+func (s *Server) SetLoginLimiter(l *ratelimit.IPLimiter) {
+	if l != nil {
+		s.loginLimiter = l
+	}
+}
+
+// panelSessionStore returns the browser-session store for a database, or nil
+// when the engine does not implement it (older test doubles).
+func panelSessionStore(database db.Database) db.PanelSessionStore {
+	store, ok := database.(db.PanelSessionStore)
+	if !ok {
+		return nil
+	}
+	return store
 }
 
 // SetJWTManager sets the JWT manager for auth.
@@ -331,6 +365,12 @@ func (s *Server) InitOIDC() {
 // Start launches the HTTP API server.
 func (s *Server) Start(ctx context.Context) error {
 	mux := http.NewServeMux()
+
+	// Server-owned lifetime: background loops (ticket janitor) must end when the
+	// server stops, not when the caller's context happens to be cancelled. Tests
+	// pass a context that never ends, so Stop must be able to cancel them.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	s.runCancel = cancelRun
 
 	// Health and public key are needed for client bootstrap. The health response
 	// is deliberately minimal (status + version); the full operational payload
@@ -614,6 +654,20 @@ func (s *Server) Start(ctx context.Context) error {
 	// role-default definitions (strangler stage P3). Every signed-in principal
 	// may read it: each role needs it to render its own navigation.
 	mux.HandleFunc("GET /api/panel/catalog", s.handlePanelCatalog)
+	// Console browser session: sign-in, second factor, session probe, sign-out.
+	mux.HandleFunc("POST /api/panel/session/totp", s.handlePanelBrowserSessionTOTP)
+	// One-time ticket for the live channels below. Requires an authenticated
+	// principal (console session or panel-trust bridge), which the global auth
+	// middleware already enforces for this path.
+	mux.HandleFunc("POST /api/panel/ws-ticket", s.handleWSTicket)
+	// Injected panel events (LAN discovery, alert rules) published by the console
+	// process so there is one fan-out path to the browser.
+	mux.HandleFunc("POST /api/panel/ws-publish", s.handleWSPublish)
+	// Live channels served by Go directly (no console relay hop). The ticket is
+	// a query parameter because a browser cannot set headers on a WebSocket
+	// handshake; it is single-use and expires in 30 seconds.
+	mux.HandleFunc("GET /ws/device-status", s.handleWSDeviceStatus)
+	mux.HandleFunc("GET /ws/panel-events", s.handleWSPanelEvents)
 	mux.HandleFunc("PATCH /api/panel/address-book/peers/{id}/alias",
 		s.requirePermission(auth.PermDeviceView, s.handlePanelAddressBookAlias))
 
@@ -788,7 +842,7 @@ func (s *Server) Start(ctx context.Context) error {
 	addr := fmt.Sprintf(":%d", s.cfg.APIPort)
 	s.httpSrv = &http.Server{
 		Addr:        addr,
-		Handler:     s.secureEnvelopeMiddleware(s.authMiddleware(mux)),
+		Handler:     s.compressMiddleware(s.countRequests(s.secureEnvelopeMiddleware(s.authMiddleware(mux)))),
 		ReadTimeout: 10 * time.Second,
 		// No WriteTimeout — WebSocket connections need unlimited write time.
 		// Individual REST handlers are responsible for their own deadlines.
@@ -807,6 +861,12 @@ func (s *Server) Start(ctx context.Context) error {
 		}
 		s.httpSrv.TLSConfig = tlsCfg
 	}
+
+	s.wg.Add(1)
+	go func() {
+		defer s.wg.Done()
+		s.runWSTicketJanitor(runCtx)
+	}()
 
 	// Bind explicitly so the API port can also accept relay framing from clients
 	// whose baked `relay-server` value carries no port (they resolve it to the API
@@ -845,7 +905,12 @@ func (s *Server) Stop() {
 	log.Printf("[api] Shutting down...")
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	s.httpSrv.Shutdown(ctx)
+	if s.runCancel != nil {
+		s.runCancel()
+	}
+	if s.httpSrv != nil {
+		s.httpSrv.Shutdown(ctx)
+	}
 	s.wg.Wait()
 	log.Printf("[api] Stopped")
 }

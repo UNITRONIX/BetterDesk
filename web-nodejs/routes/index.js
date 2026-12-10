@@ -168,5 +168,6 @@ router.use('/', serverManagementRoutes);                 // admin-facing: /serve
 router.use('/', serverAttestationRoutes);                // admin-facing: /server-attestation, /api/server-attestation/*
 router.use('/', phase45Routes);                          // Phase 4/5: /api/users/me/profile, /api/agent-templates, /portal
 router.use('/', pairingRoutes);                           // Short-code pairing: /pairing, /api/panel/pairing/codes
+router.use('/', require('./liveWs.routes'));             // Live WS channel handoff: /api/betterdesk/live-ws
 
 module.exports = router;

@@ -160,6 +160,10 @@ func WriteRawBytes(conn net.Conn, data []byte) error {
 
 // WriteRawBytesMax writes raw bytes with a variable-length header, enforcing maxLen.
 // Use MaxPeerFrameSize for mixed TCP↔WS peer relay bridging (#397).
+//
+// The header and payload are written with a single vectored write instead of
+// copying payload into a new frame slice. Peer frames reach 16 MiB, and that
+// copy was pure allocation on every relayed frame.
 func WriteRawBytesMax(conn net.Conn, data []byte, maxLen int) error {
 	if maxLen <= 0 {
 		maxLen = MaxFrameSize
@@ -168,10 +172,8 @@ func WriteRawBytesMax(conn net.Conn, data []byte, maxLen int) error {
 		return fmt.Errorf("codec: data too large (%d > %d)", len(data), maxLen)
 	}
 	header := encodeHeader(len(data))
-	frame := make([]byte, len(header)+len(data))
-	copy(frame, header)
-	copy(frame[len(header):], data)
-	_, err := conn.Write(frame)
+	bufs := net.Buffers{header, data}
+	_, err := bufs.WriteTo(conn)
 	return err
 }
 

@@ -40,6 +40,7 @@ jest.mock('../services/database', () => ({
     getAddressBook: jest.fn().mockResolvedValue({ data: '{}' }),
     saveAddressBook: jest.fn().mockResolvedValue(undefined),
     getDeviceGroupsForPeer: jest.fn().mockResolvedValue([]),
+    getDeviceGroupsForPeers: jest.fn().mockResolvedValue(new Map()),
     getDeviceGroupAccessForUser: jest.fn().mockResolvedValue([]),
     getUserGroupsForUser: jest.fn().mockResolvedValue([]),
     getAllDeviceGroups: jest.fn().mockResolvedValue([]),

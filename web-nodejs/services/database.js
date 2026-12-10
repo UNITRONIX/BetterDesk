@@ -280,6 +280,9 @@ const facade = {
     removeDeviceFromGroup: (groupGuid, peerId) => adapter.removeDeviceFromGroup(groupGuid, peerId),
     getDeviceGroupMembers: (groupGuid) => adapter.getDeviceGroupMembers(groupGuid),
     getDeviceGroupsForPeer: (peerId) => adapter.getDeviceGroupsForPeer(peerId),
+    getDeviceGroupsForPeers: (peerIds) => (adapter.getDeviceGroupsForPeers
+        ? adapter.getDeviceGroupsForPeers(peerIds)
+        : Promise.resolve(new Map())),
     setDeviceGroupUserAccess: (groupGuid, usernames) => adapter.setDeviceGroupUserAccess(groupGuid, usernames),
     setDeviceGroupUserGroupAccess: (groupGuid, groupGuids) => adapter.setDeviceGroupUserGroupAccess(groupGuid, groupGuids),
     getDeviceGroupAccessForUser: (userId) => adapter.getDeviceGroupAccessForUser(userId),

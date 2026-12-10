@@ -343,6 +343,12 @@ func (s *SQLiteDB) Migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_client_sessions_user ON client_sessions(user_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_client_sessions_expires ON client_sessions(expires_at)`,
 
+		// Console browser sessions. Kept in the database so a sign-in survives a
+		// server restart and every panel endpoint can authenticate a cookie.
+		panelSessionsSQLiteDDL,
+		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_expires ON panel_sessions(expires_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_username ON panel_sessions(username)`,
+
 		// Organizations (v3.0.0)
 		`CREATE TABLE IF NOT EXISTS organizations (
 			id TEXT PRIMARY KEY,

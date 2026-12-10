@@ -24,7 +24,54 @@
   same version as the console banner.
 
 ### Changed
-- _(none yet)_
+- **Response compression + fewer round trips (measured, not estimated).** The
+  console served ~2.3 MB of browser JavaScript and ~950 KB of CSS with no
+  `Content-Encoding` at all — no package in `package.json`, no header in Go.
+  Both processes now gzip text responses (threshold 1 KB, `Vary:
+  Accept-Encoding`, one gzip stream per response). Measured on the real assets:
+  **2 193 108 B → 283 254 B (7,7×)**, `protos-static.js` alone **8,7×**.
+  `GET /api/devices` loaded device groups with one query per device; it now
+  loads them for the whole page in one batch (**500 → 3 statements, 43,3 ms →
+  2,05 ms, 21×** at 500 devices). Relay sessions reuse a pooled 32 KiB copy
+  buffer (**32 776 → 196 B/op**) and frames are written from the caller's slice
+  instead of copying the whole frame (**1 MB frame: 153 502 → 36 962 ns,
+  1 056 783 → 75 B/op**). Numbers and the method to reproduce them:
+  `docs/performance/QUICK_WINS_2026-12-10.md`.
+
+- **Console sign-in survives a restart.** Go kept console sessions in a
+  process-local map, so every update signed all operators out, accounts with an
+  authenticator app could not use the console at all, and `authenticateRequest`
+  never consulted the cookie — `CONSOLE_UI=go` could not authorize a single API
+  call. Sessions now live in `panel_sessions` with a per-account cap and an idle
+  window; TOTP completes on `POST /api/panel/session/totp`; the role is re-read
+  from the database on every request, so a demotion applies immediately; a
+  mutating request without `X-CSRF-Token` is refused with 403. Rollback: none
+  needed, the table is additive.
+
+- **Live device status and panel events terminate in Go.** The console
+  subscribed to Go's event bus and re-broadcast to browsers, so every status
+  change crossed two WebSockets and an extra JSON round trip. Go now serves
+  `/ws/device-status` and `/ws/panel-events` itself, authenticated with a
+  single-use 30-second ticket minted over the panel-trust bridge. The default
+  stays `LIVE_WS_MODE=proxy` (browser → console → Go): a browser can only reach
+  Go directly when the API port is exposed to it, which is not the case in the
+  usual split deployment. `LIVE_WS_MODE=direct` plus `BETTERDESK_LIVE_WS_URL`
+  switches to the single hop; without that URL the console keeps relaying
+  exactly as before. Payloads are byte-identical to the previous ones, so no
+  page code had to change.
+
+- **Profiler and baseline harness.** `--pprof-port` (or `PPROF_PORT`) starts a
+  loopback-only `net/http/pprof` listener; `/metrics` now also reports GC
+  cycles, pause time, heap-in-use, allocated objects and served requests, so
+  allocation cost per request is visible without a profiler. `scripts/perf/`
+  holds Go benchmarks, k6 scenarios and a runner that records a JSON baseline
+  tagged with the commit, so a change is reported as a delta instead of an
+  opinion.
+
+### Fixed
+- **`GET /api/devices` returned 500 when the database adapter had no batch
+  group lookup.** The device list now falls back to the per-device query rather
+  than failing the whole response.
 
 ---
 

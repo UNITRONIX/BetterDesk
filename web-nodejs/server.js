@@ -101,6 +101,10 @@ try {
 // Security headers (Helmet)
 app.use(securityMiddleware);
 
+// Response compression. Mounted before static file serving so the ~2.3 MB of
+// browser JavaScript and the CSS bundle are compressed on first visit.
+app.use(require('./middleware/compression').compressionMiddleware);
+
 // CORS for BetterDesk desktop clients (Tauri webview origins)
 app.use('/api/', (req, res, next) => {
     const origin = req.headers.origin || '';

@@ -2681,4 +2681,8 @@ module.exports = {
     // Helpers
     normalisePeer,    // Raw axios client (for services that need direct API access)
     apiClient,
+    // Panel-originated call config: adds the trust statement for one exact
+    // method/path. Callers outside this module (live WS ticket handoff) need it.
+    panelCallConfig,
+    panelTrustConfigOrError,
 };

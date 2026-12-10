@@ -83,6 +83,11 @@ function getPgDriver() {
 
 const DATABASE_URL = process.env.DATABASE_URL || '';
 
+// Peer ids per IN(...) clause when loading device groups for a whole page.
+// Kept small enough for SQLite's variable limit and stable so the prepared
+// statement cache sees one shape per page size.
+const DEVICE_GROUP_BATCH = 200;
+
 // Auto-detect: if DATABASE_URL starts with postgres://, use postgres mode
 // even if DB_TYPE is not explicitly set.
 const DB_TYPE = (() => {
@@ -3516,6 +3521,42 @@ function createSqliteAdapter(config) {
                 WHERE dgm.peer_id = ?
                 ORDER BY dg.name ASC
             `).all(peerId);
+        },
+
+        /**
+         * Groups for many peers in one query, keyed by peer id.
+         *
+         * The device list used to call getDeviceGroupsForPeer once per row, so a
+         * 500-device page issued 500 statements against auth.db. Every caller
+         * wants the same shape: an array of groups per peer, in the same order
+         * getDeviceGroupsForPeer returns them.
+         *
+         * Ids are chunked at a fixed size so the SQL text — and therefore the
+         * prepared-statement cache — stays stable regardless of page size.
+         */
+        async getDeviceGroupsForPeers(peerIds = []) {
+            const ids = Array.from(new Set((peerIds || []).map((v) => String(v || '').trim()).filter(Boolean)));
+            const result = new Map(ids.map((id) => [id, []]));
+            if (!ids.length) return result;
+
+            const db = openAuth();
+            for (let offset = 0; offset < ids.length; offset += DEVICE_GROUP_BATCH) {
+                const chunk = ids.slice(offset, offset + DEVICE_GROUP_BATCH);
+                const placeholders = '?,'.repeat(chunk.length - 1) + '?';
+                const rows = db.prepare(`
+                    SELECT dgm.peer_id AS __peer_id, dg.* FROM device_groups dg
+                    INNER JOIN device_group_members dgm ON dg.id = dgm.device_group_id
+                    WHERE dgm.peer_id IN (${placeholders})
+                    ORDER BY dgm.peer_id ASC, dg.name ASC
+                `).all(...chunk);
+                for (const row of rows) {
+                    const peerId = String(row.__peer_id);
+                    delete row.__peer_id;
+                    const bucket = result.get(peerId);
+                    if (bucket) bucket.push(row);
+                }
+            }
+            return result;
         },
 
         async setDeviceGroupUserAccess(groupGuid, usernames = []) {
@@ -7352,6 +7393,34 @@ function createPostgresAdapter() {
                 WHERE dgm.peer_id = $1
                 ORDER BY dg.name ASC
             `, [peerId]);
+        },
+
+        /**
+         * Groups for many peers in one query, keyed by peer id. Matches the
+         * SQLite adapter so the device list can drop its per-row lookup.
+         */
+        async getDeviceGroupsForPeers(peerIds = []) {
+            const ids = Array.from(new Set((peerIds || []).map((v) => String(v || '').trim()).filter(Boolean)));
+            const result = new Map(ids.map((id) => [id, []]));
+            if (!ids.length) return result;
+
+            for (let offset = 0; offset < ids.length; offset += DEVICE_GROUP_BATCH) {
+                const chunk = ids.slice(offset, offset + DEVICE_GROUP_BATCH);
+                const placeholders = chunk.map((_, i) => `$${i + 1}`).join(',');
+                const rows = await all(`
+                    SELECT dgm.peer_id AS __peer_id, dg.* FROM device_groups dg
+                    INNER JOIN device_group_members dgm ON dg.id = dgm.device_group_id
+                    WHERE dgm.peer_id IN (${placeholders})
+                    ORDER BY dgm.peer_id ASC, dg.name ASC
+                `, chunk);
+                for (const row of rows) {
+                    const peerId = String(row.__peer_id);
+                    delete row.__peer_id;
+                    const bucket = result.get(peerId);
+                    if (bucket) bucket.push(row);
+                }
+            }
+            return result;
         },
 
         async setDeviceGroupUserAccess(groupGuid, usernames = []) {

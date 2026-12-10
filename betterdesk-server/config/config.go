@@ -37,6 +37,12 @@ type Config struct {
 	ConsoleUI     string
 	ConsoleUIPort int
 
+	// PprofPort enables the Go profiler listener (CPU, heap, goroutine) on a
+	// loopback-only port. 0 disables it, which is the default: the profiler is
+	// a measurement tool for operators running scripts/perf, not a shipped
+	// surface. PPROF_PORT overrides it.
+	PprofPort int
+
 	// Database
 	DBPath     string // Database DSN: file path for SQLite, postgres:// URI for PostgreSQL
 	AuthDBPath string // Console auth.db (device groups, folders) — AUTH_DB_PATH
@@ -379,6 +385,11 @@ func (c *Config) LoadEnv() {
 	if v := strings.TrimSpace(os.Getenv("CONSOLE_UI_PORT")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
 			c.ConsoleUIPort = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("PPROF_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			c.PprofPort = n
 		}
 	}
 	if v := os.Getenv("DB_URL"); v != "" {

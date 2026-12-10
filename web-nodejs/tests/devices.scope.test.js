@@ -26,6 +26,7 @@ jest.mock('../services/database', () => ({
     getLatestPeerMetric: jest.fn().mockResolvedValue(null),
     getPeerMetrics: jest.fn().mockResolvedValue([]),
     getDeviceGroupsForPeer: jest.fn().mockResolvedValue([]),
+    getDeviceGroupsForPeers: jest.fn().mockResolvedValue(new Map()),
     getUserGroupsForUser: jest.fn().mockResolvedValue([]),
     getAllDeviceGroups: jest.fn().mockResolvedValue([]),
     getDeviceGroupMembers: jest.fn().mockResolvedValue([]),

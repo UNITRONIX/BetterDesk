@@ -105,13 +105,19 @@ router.get('/api/devices', requireAuth, requirePermission('device.view'), async 
         const scope = await deviceGroupService.getDeviceScopeForUser(db, req.session.user, devices);
         devices = deviceGroupService.filterDevicesByScope(devices, scope);
         const aliasSource = await getLegacyAddressBookAliasMap(req);
+        // Device groups load in one batched query for the whole page. Calling
+        // getDeviceGroupsForPeer per row issued one statement per device, which
+        // dominated this response for large fleets.
+        const groupsByPeer = typeof db.getDeviceGroupsForPeers === 'function'
+            ? await db.getDeviceGroupsForPeers(devices.map((device) => device.id))
+            : null;
         for (const device of devices) {
             await enrichDeviceWithAddressBookAlias(req, device, aliasSource);
-            try {
-                device.groups = await db.getDeviceGroupsForPeer(device.id);
-            } catch (_) {
-                device.groups = [];
-            }
+            // An adapter or test double without the batch method keeps working
+            // through the original per-device lookup: slower, but never empty.
+            device.groups = groupsByPeer
+                ? (groupsByPeer.get(String(device.id)) || [])
+                : await db.getDeviceGroupsForPeer(device.id).catch(() => []);
         }
         
         res.json({
@@ -144,8 +150,13 @@ router.get('/api/remote-targets', requireAuth, requirePermission('remote_target.
         });
         const scope = await deviceGroupService.getDeviceScopeForUser(db, req.session.user, targets);
         const visible = deviceGroupService.filterDevicesByScope(targets, scope);
+        const groupsByTarget = typeof db.getDeviceGroupsForPeers === 'function'
+            ? await db.getDeviceGroupsForPeers(visible.map((target) => target.id))
+            : null;
         for (const target of visible) {
-            target.groups = await db.getDeviceGroupsForPeer(target.id).catch(() => []);
+            target.groups = groupsByTarget
+                ? (groupsByTarget.get(String(target.id)) || [])
+                : await db.getDeviceGroupsForPeer(target.id).catch(() => []);
         }
         res.json({ success: true, data: { targets: visible, total: visible.length } });
     } catch (err) {

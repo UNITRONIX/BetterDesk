@@ -257,6 +257,32 @@
         let ws = null;
         let retryDelay = 3000;
 
+        const handleDeviceStatusPayload = (data) => {
+            if (data.type === 'device_status') {
+                updateDeviceStatusInPlace(data.device_id, data.status);
+                document.dispatchEvent(new CustomEvent('devices:live-status', {
+                    detail: { id: data.device_id, status: data.status }
+                }));
+                return;
+            }
+            if (data.type === 'device_id_changed') {
+                document.dispatchEvent(new CustomEvent('devices:id-changed', {
+                    detail: { old_id: data.old_id, new_id: data.new_id, source: data.source || '' }
+                }));
+                loadDevices();
+            }
+        };
+
+        // When live-ws.js is loaded, it resolves the target (console proxy or the
+        // Go server directly) and handles reconnect tickets. The inline path
+        // below stays as the fallback for pages that do not load it.
+        if (window.BetterDeskLive && typeof window.BetterDeskLive.open === 'function') {
+            window.BetterDeskLive.open('device-status', {
+                onMessage: handleDeviceStatusPayload
+            });
+            return;
+        }
+
         function connect() {
             ws = new WebSocket(wsUrl);
 
@@ -266,18 +292,7 @@
 
             ws.onmessage = (event) => {
                 try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === 'device_status') {
-                        updateDeviceStatusInPlace(data.device_id, data.status);
-                        document.dispatchEvent(new CustomEvent('devices:live-status', {
-                            detail: { id: data.device_id, status: data.status }
-                        }));
-                    } else if (data.type === 'device_id_changed') {
-                        document.dispatchEvent(new CustomEvent('devices:id-changed', {
-                            detail: { old_id: data.old_id, new_id: data.new_id, source: data.source || '' }
-                        }));
-                        loadDevices();
-                    }
+                    handleDeviceStatusPayload(JSON.parse(event.data));
                 } catch (_) {}
             };
 

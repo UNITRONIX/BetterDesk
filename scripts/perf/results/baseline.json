@@ -1,0 +1,79 @@
+{
+    "label":  "baseline",
+    "recorded_at":  "2026-12-10T16:08:22.0165751+01:00",
+    "commit":  "8a68b94333c5263f7e93f70ba240ea901e12ff80",
+    "branch":  "HEAD",
+    "go_version":  "go version go1.26.11 windows/amd64",
+    "bench_time":  "200x",
+    "host":  "DESKTOP-GA5NT3I",
+    "cpu_count":  32,
+    "platforms":  "go-bench",
+    "benchmarks":  {
+                       "BenchmarkMetrics":  {
+                                                "ns_per_op":  1238634,
+                                                "bytes_per_op":  16918,
+                                                "allocs_per_op":  378,
+                                                "samples":  3
+                                            },
+                       "BenchmarkAuthorizationRegistry":  {
+                                                              "ns_per_op":  1920,
+                                                              "bytes_per_op":  172,
+                                                              "allocs_per_op":  2,
+                                                              "samples":  3
+                                                          },
+                       "BenchmarkPanelSession":  {
+                                                     "ns_per_op":  77489154,
+                                                     "bytes_per_op":  14047,
+                                                     "allocs_per_op":  181,
+                                                     "samples":  3
+                                                 },
+                       "BenchmarkPanelCatalog":  {
+                                                     "ns_per_op":  1180003,
+                                                     "bytes_per_op":  18795,
+                                                     "allocs_per_op":  259,
+                                                     "samples":  3
+                                                 },
+                       "BenchmarkAuthorizationRegistryParallel":  {
+                                                                      "ns_per_op":  1405,
+                                                                      "bytes_per_op":  148,
+                                                                      "allocs_per_op":  2,
+                                                                      "samples":  3
+                                                                  },
+                       "BenchmarkListPeers":  {
+                                                  "ns_per_op":  3569847,
+                                                  "bytes_per_op":  755675,
+                                                  "allocs_per_op":  11789,
+                                                  "samples":  3
+                                              },
+                       "BenchmarkPeersListClientGroup":  {
+                                                             "ns_per_op":  4578157,
+                                                             "bytes_per_op":  1147613,
+                                                             "allocs_per_op":  21080,
+                                                             "samples":  3
+                                                         },
+                       "BenchmarkReadRawBytesMax":  {
+                                                        "ns_per_op":  7086,
+                                                        "bytes_per_op":  65588,
+                                                        "allocs_per_op":  4,
+                                                        "samples":  3
+                                                    },
+                       "BenchmarkWriteRawBytesMax/1MB":  {
+                                                             "ns_per_op":  153502,
+                                                             "bytes_per_op":  1056783,
+                                                             "allocs_per_op":  2,
+                                                             "samples":  3
+                                                         },
+                       "BenchmarkWriteRawBytesMax/64KB":  {
+                                                              "ns_per_op":  9848,
+                                                              "bytes_per_op":  73732,
+                                                              "allocs_per_op":  2,
+                                                              "samples":  3
+                                                          },
+                       "BenchmarkCopyPlain":  {
+                                                  "ns_per_op":  19891,
+                                                  "bytes_per_op":  32776,
+                                                  "allocs_per_op":  2,
+                                                  "samples":  3
+                                              }
+                   }
+}

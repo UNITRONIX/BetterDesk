@@ -220,6 +220,36 @@
         let ws = null;
         let retryDelay = 3000;
 
+        const dispatchPanelEvent = (data) => {
+            if (data.type === 'registration_pending' ||
+                data.type === 'registration_changed') {
+                window.dispatchEvent(new CustomEvent('registrations:pending-changed', {
+                    detail: data,
+                }));
+            }
+            if (data.type === 'registration_changed') {
+                // Approval creates the Go peer immediately, but the Devices page
+                // may otherwise wait for its 60s reconciliation timer before
+                // showing it.
+                window.dispatchEvent(new CustomEvent('app:refresh', {
+                    detail: data,
+                }));
+            }
+            window.dispatchEvent(new CustomEvent('betterdesk:panel-event', {
+                detail: data,
+            }));
+        };
+
+        // When live-ws.js is loaded it picks the target (console proxy or the Go
+        // server directly) and refreshes the single-use ticket on reconnect.
+        if (window.BetterDeskLive && typeof window.BetterDeskLive.open === 'function') {
+            window.BetterDeskLive.open('panel-events', {
+                onMessage: dispatchPanelEvent,
+                shouldConnect: () => !window.BetterDesk?.consoleRestarting,
+            });
+            return;
+        }
+
         function connect() {
             // The console is intentionally unavailable during an in-panel
             // restart. Do not create a burst of failed WSS handshakes while
@@ -240,24 +270,7 @@
 
             ws.onmessage = (event) => {
                 try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === 'registration_pending' ||
-                        data.type === 'registration_changed') {
-                        window.dispatchEvent(new CustomEvent('registrations:pending-changed', {
-                            detail: data,
-                        }));
-                    }
-                    if (data.type === 'registration_changed') {
-                        // Approval creates the Go peer immediately, but the
-                        // Devices page may otherwise wait for its 60s
-                        // reconciliation timer before showing it.
-                        window.dispatchEvent(new CustomEvent('app:refresh', {
-                            detail: data,
-                        }));
-                    }
-                    window.dispatchEvent(new CustomEvent('betterdesk:panel-event', {
-                        detail: data,
-                    }));
+                    dispatchPanelEvent(JSON.parse(event.data));
                 } catch (_) {}
             };
 

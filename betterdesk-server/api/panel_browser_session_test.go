@@ -74,8 +74,11 @@ func TestBrowserSessionLoginAndCSRF(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer denied.Body.Close()
-	if denied.StatusCode != http.StatusUnauthorized {
-		t.Fatalf("missing csrf status = %d, want 401", denied.StatusCode)
+	// The session authenticated the caller; the request is refused because it
+	// carries no CSRF token. 403 is the correct answer: the principal is known
+	// and the operation is forbidden, which is different from "not signed in".
+	if denied.StatusCode != http.StatusForbidden {
+		t.Fatalf("missing csrf status = %d, want 403", denied.StatusCode)
 	}
 
 	req, err := http.NewRequest(http.MethodPost, base+"/api/panel/network/targets", bytes.NewReader([]byte(`{"name":"Lab","host":"10.10.67.1","check_type":"ping"}`)))
