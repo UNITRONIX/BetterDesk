@@ -118,7 +118,14 @@ func saveAgentKey(path string, key *rsa.PrivateKey) error {
 	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, pemBytes) {
 		return nil
 	}
-	return os.WriteFile(path, pemBytes, agentKeyFileMode)
+	if err := os.WriteFile(path, pemBytes, agentKeyFileMode); err != nil {
+		return err
+	}
+	// WriteFile filters the mode through the process umask, so a host running
+	// with 0027 (CI, hardened services) would leave the key at 0640 and
+	// User=betterdesk could no longer rewrite it on the next start (#568).
+	// Set the intended mode explicitly so it does not depend on umask.
+	return os.Chmod(path, agentKeyFileMode)
 }
 
 // WebCertHashes contains the two certificate pins used by MeshAgent versions.
