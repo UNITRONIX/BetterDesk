@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} oczekujacych zadan rejestracji",
     "go_server_version": "Server Go",
     "go_server_version_dev_hint": "Binární Go server hlásí vývojovou sestavu — přestavte nebo aktualizujte server, aby odpovídal verzi produktu",
+    "go_server_version_mismatch": "Běžící server Go hlásí {running}, ale tento panel očekává {product}. Aktualizujte znovu a poté spusťte Build & deploy server, aby systemd spustil nasazený binární soubor.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

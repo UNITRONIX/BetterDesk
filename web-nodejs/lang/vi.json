@@ -836,6 +836,7 @@
     "enrollment_pending_count": "{count} yêu cầu đăng ký đang chờ",
     "go_server_version": "Máy chủ Go",
     "go_server_version_dev_hint": "Nhị phân Go báo bản dựng phát triển — build lại hoặc cập nhật máy chủ để khớp phiên bản sản phẩm",
+    "go_server_version_mismatch": "Máy chủ Go đang chạy báo cáo {running}, nhưng bảng điều khiển này mong đợi {product}. Hãy cập nhật lại rồi chạy Build & deploy server để systemd khởi động tệp nhị phân đã triển khai.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

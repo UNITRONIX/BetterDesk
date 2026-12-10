@@ -904,6 +904,7 @@
     "totp_disabled_success": "Двухфакторная аутентификация отключена.",
     "go_server_version": "сервер Go",
     "go_server_version_dev_hint": "Сборка для разработки бинарных отчетов Go — пересоберите или обновите сервер в соответствии с версией продукта.",
+    "go_server_version_mismatch": "Работающий сервер Go сообщает {running}, но эта панель ожидает {product}. Обновите ещё раз и запустите Build & deploy server, чтобы systemd запустил развёрнутый бинарник.",
     "tab_email": "Электронная почта",
     "ui": {
       "search_placeholder": "Настройки поиска…",

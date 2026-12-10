@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} 件の保留中の登録リクエスト",
     "go_server_version": "Goサーバー",
     "go_server_version_dev_hint": "Goバイナリが開発ビルドを報告しています — 製品バージョンに合わせてサーバーを再ビルドまたは更新してください",
+    "go_server_version_mismatch": "実行中の Go サーバーは {running} を報告していますが、このパネルは {product} を想定しています。もう一度更新し、Build & deploy server を実行して systemd が配備済みバイナリを起動するようにしてください。",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

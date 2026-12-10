@@ -836,6 +836,7 @@
     "advanced_restart_none": "Für diese Tiedosto ist kein Palveluneustart erforderlich.",
     "go_server_version": "Go-palvelin",
     "go_server_version_dev_hint": "Go-binääri raportoi kehitysversion — rakenna palvelin uudelleen tai päivitä se vastaamaan tuoteversiota",
+    "go_server_version_mismatch": "Käynnissä oleva Go-palvelin ilmoittaa {running}, mutta tämä paneeli odottaa {product}. Päivitä uudelleen ja suorita sitten Build & deploy server, jotta systemd käynnistää julkaistun binäärin.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

@@ -830,6 +830,7 @@
     "enrollment_pending_count": "대기 중인 등록 요청 {count}건",
     "go_server_version": "Go 서버",
     "go_server_version_dev_hint": "Go 바이너리가 개발 빌드를 보고합니다 — 제품 버전과 일치하도록 서버를 다시 빌드하거나 업데이트하세요",
+    "go_server_version_mismatch": "실행 중인 Go 서버가 {running}을(를) 보고하지만 이 패널은 {product}을(를) 기대합니다. 다시 업데이트한 뒤 Build & deploy server를 실행해 systemd가 배포된 바이너리를 시작하도록 하세요.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

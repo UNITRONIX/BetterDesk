@@ -836,6 +836,7 @@
     "enrollment_pending_count": "คำขอลงทะเบียนที่รอดำเนินการ {count} รายการ",
     "go_server_version": "เซิร์ฟเวอร์ Go",
     "go_server_version_dev_hint": "ไบนารี Go รายงานว่าเป็น build พัฒนา — สร้างใหม่หรืออัปเดตเซิร์ฟเวอร์ให้ตรงกับเวอร์ชันผลิตภัณฑ์",
+    "go_server_version_mismatch": "เซิร์ฟเวอร์ Go ที่ทำงานอยู่รายงาน {running} แต่แผงนี้คาดหวัง {product} อัปเดตอีกครั้งแล้วรัน Build & deploy server เพื่อให้ systemd เริ่มไบนารีที่ติดตั้งแล้ว",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

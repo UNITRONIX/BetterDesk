@@ -3715,6 +3715,15 @@
         }
     }
 
+    function serverVersionMismatchText(status) {
+        return updateI18n(
+            'settings.go_server_version_mismatch',
+            'The running Go server reports {running}, but this panel expects {product}. Update again, then run Build & deploy server so systemd starts the deployed binary.'
+        )
+            .replace('{running}', String(status.runningVersion || '?'))
+            .replace('{product}', String(status.productVersion || '?'));
+    }
+
     async function loadServerBinaryStatus() {
         const warning = document.getElementById('update-stale-warning');
         if (!warning) return;
@@ -3727,9 +3736,15 @@
             if (status && status.stale) {
                 const detailEl = document.getElementById('update-stale-detail');
                 if (detailEl) {
-                    detailEl.textContent = status.detail
-                        ? `${_('updates.server_stale_desc')} (${status.detail})`
-                        : _('updates.server_stale_desc');
+                    if (status.mismatch) {
+                        // Panel version and the running process disagree (#568):
+                        // the update installed a binary systemd is not starting.
+                        detailEl.textContent = serverVersionMismatchText(status);
+                    } else if (status.detail) {
+                        detailEl.textContent = `${_('updates.server_stale_desc')} (${status.detail})`;
+                    } else {
+                        detailEl.textContent = _('updates.server_stale_desc');
+                    }
                 }
                 warning.style.display = '';
             } else {

@@ -830,6 +830,7 @@
     "totp_disabled_success": "雙因素認證已關閉。",
     "go_server_version": "Go 服務器",
     "go_server_version_dev_hint": "Go 二進制報告爲開發構建 — 請重新構建或更新服務器以匹配產品版本",
+    "go_server_version_mismatch": "正在運行的 Go 伺服器回報 {running}，但此面板預期 {product}。請再次更新，然後執行 Build & deploy server，讓 systemd 啟動已部署的二進位檔。",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

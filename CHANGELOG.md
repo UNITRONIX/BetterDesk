@@ -1,5 +1,29 @@
 ## [Unreleased]
 
+### Fixed
+- **A missing `compression` package no longer stops the console.** The middleware
+  mounts on every request, so a failed `npm install` left the panel unable to
+  start at all — the one place an operator can recover from a bad update. It now
+  degrades to identity responses and logs a single warning, and `compression` is
+  in the required-package list so an incomplete install is reported instead of
+  passing silently (#568).
+- **Go server `ExecStart` inside the data directory is migrated.** Units created
+  by an older installer kept running `<data-dir>/betterdesk-server`, so updates
+  installed onto a path systemd never executes and the panel showed a version the
+  process never reached. Update and Repair now rewrite only the first token of
+  `ExecStart` to `/usr/local/bin/betterdesk-server` (arguments preserved, unit
+  backed up, `daemon-reload`), and a copy left in the data directory is reported
+  as unused rather than deleted (#568).
+- **Panel warns when the running Go server version disagrees with `VERSION`.**
+  `GET /api/settings/updates/server-binary/status` now returns `runningVersion`,
+  `productVersion` and `mismatch`; the Updates page shows the mismatch instead of
+  claiming the host is current. Diagnostics and Installation Validation print the
+  resolved `ExecStart`, its `-version` and the product VERSION (#568).
+- **Go API compression: HEAD and Flush.** `HEAD` responses were wrapped by the
+  buffering middleware, which replaced the handler's `Content-Length` with `0`;
+  `Flush()` could emit the underlying writer before the buffered body, sending an
+  empty block ahead of the content. Both are fixed and covered by tests (#568).
+
 ### Changed
 - _(none yet)_
 

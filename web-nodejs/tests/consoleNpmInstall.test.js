@@ -4,6 +4,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const {
+    DEFAULT_REQUIRED_PACKAGES,
     buildNpmInstallEnv,
     ensureConsoleNpmDirs,
     runConsoleNpmInstall,
@@ -62,6 +63,14 @@ describe('consoleNpmInstall', () => {
         fs.writeFileSync(path.join(tmpRoot, 'node_modules', 'express', 'package.json'), '{"name":"express"}');
         expect(verifyConsoleNodeModules(tmpRoot, ['express'])).toBe(true);
         expect(verifyConsoleNodeModules(tmpRoot, ['missing-package-xyz'])).toBe(false);
+    });
+
+    test('compression counts as a required console package (#568)', () => {
+        // The middleware degrades to identity responses when the package is
+        // absent, so a missing copy must be reported as an incomplete install
+        // rather than pass silently.
+        expect(DEFAULT_REQUIRED_PACKAGES).toContain('compression');
+        expect(verifyConsoleNodeModules(tmpRoot, ['compression'])).toBe(false);
     });
 
     test('ensureConsoleNpmDirs is idempotent', () => {

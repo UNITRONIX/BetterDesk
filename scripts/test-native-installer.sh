@@ -181,7 +181,57 @@ test_installer_artifact_mode() (
     fi
 )
 
+test_go_server_execstart_migration() (
+    local dir unit server_bin
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    unit="$dir/betterdesk-server.service"
+    server_bin="$dir/usr-local-bin/betterdesk-server"
+
+    export RUSTDESK_PATH="$dir/opt/rustdesk"
+    export SERVER_BINARY_INSTALL_PATH="$server_bin"
+    export SERVER_UNIT_PATH="$unit"
+    mkdir -p "$RUSTDESK_PATH"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    cat > "$unit" <<UNIT
+[Unit]
+Description=BetterDesk Go Server
+
+[Service]
+User=betterdesk
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all -db $RUSTDESK_PATH/db_v2.sqlite3
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+    # A unit running from the group-writable data directory must not be a deploy target (#568).
+    resolved=$(resolve_go_server_install_path)
+    [ "$resolved" = "$server_bin" ] \
+        || fail "data-dir ExecStart resolved to $resolved, expected $server_bin"
+
+    if ! migrate_go_server_execstart_path "$unit" "$server_bin"; then
+        fail "ExecStart migration did not report a rewrite"
+    fi
+    grep -q "^ExecStart=${server_bin} -mode all -db ${RUSTDESK_PATH}/db_v2.sqlite3$" "$unit" \
+        || fail "ExecStart was not rewritten with its arguments preserved: $(grep '^ExecStart=' "$unit")"
+    compgen -G "${unit}.bak.*" > /dev/null || fail "unit backup was not created"
+
+    # Second run is a no-op, and a canonical ExecStart is left alone.
+    if migrate_go_server_execstart_path "$unit" "$server_bin"; then
+        fail "migration rewrote an already canonical ExecStart"
+    fi
+    resolved=$(resolve_go_server_install_path)
+    [ "$resolved" = "$server_bin" ] \
+        || fail "canonical ExecStart resolved to $resolved, expected $server_bin"
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
 test_installer_artifact_mode
+test_go_server_execstart_migration
 printf 'PASS: native installer regression tests\n'

@@ -836,6 +836,7 @@
     "advanced_restart_none": "Für diese Файл ist kein Службаneustart erforderlich.",
     "go_server_version": "Go-сервер",
     "go_server_version_dev_hint": "Go-бінарник повідомляє про dev-збірку — перезберіть або оновіть сервер, щоб відповідати версії продукту",
+    "go_server_version_mismatch": "Працюючий сервер Go повідомляє {running}, але ця панель очікує {product}. Оновіть ще раз і запустіть Build & deploy server, щоб systemd запустив розгорнутий бінарник.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

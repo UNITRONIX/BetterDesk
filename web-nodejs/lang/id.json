@@ -836,6 +836,7 @@
     "enrollment_pending_count": "{count} permintaan pendaftaran tertunda",
     "go_server_version": "Server Go",
     "go_server_version_dev_hint": "Biner Go melaporkan build pengembangan — bangun ulang atau perbarui server agar sesuai versi produk",
+    "go_server_version_mismatch": "Server Go yang berjalan melaporkan {running}, tetapi panel ini mengharapkan {product}. Perbarui lagi lalu jalankan Build & deploy server agar systemd menjalankan biner yang diterapkan.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

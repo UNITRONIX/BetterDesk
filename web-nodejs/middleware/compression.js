@@ -28,7 +28,20 @@
 
 'use strict';
 
-const compression = require('compression');
+// The package is optional at load time on purpose. A failed `npm install` must
+// not take the whole console down: the panel is the only way an operator can
+// recover from a bad update, so a missing compressor degrades to identity
+// responses instead of a crash on boot.
+let compression = null;
+let compressionLoadError = null;
+try {
+    // eslint-disable-next-line global-require
+    compression = require('compression');
+} catch (err) {
+    compressionLoadError = err;
+}
+
+let warnedMissingCompression = false;
 
 // Compress only text-ish responses above a size where the header overhead and
 // CPU cost are clearly repaid.
@@ -64,12 +77,37 @@ function shouldCompressType(contentType) {
  * `compression` skips HEAD and responses that already set Content-Encoding, and
  * it negotiates the encoding from Accept-Encoding itself. The filter narrows
  * that to the text types the console actually serves.
+ *
+ * When the package is not installed the middleware is a no-op: pages still
+ * render, just uncompressed, and the operator can run `npm install` from the
+ * panel instead of being locked out of it.
  */
 function compressionMiddleware(req, res, next) {
+    if (typeof compression !== 'function') {
+        if (!warnedMissingCompression) {
+            warnedMissingCompression = true;
+            const reason = compressionLoadError ? compressionLoadError.message : 'module not found';
+            console.warn(
+                `[compression] disabled — the 'compression' package is unavailable (${reason}). `
+                + 'The console keeps serving uncompressed responses; run npm install to restore it.'
+            );
+        }
+        return next();
+    }
     return compression({
         threshold: MIN_BYTES,
         filter: (request, response) => shouldCompressType(response.getHeader('Content-Type')),
     })(req, res, next);
 }
 
-module.exports = { compressionMiddleware, MIN_BYTES, shouldCompressType };
+/** True when the compression package loaded and responses can be compressed. */
+function isCompressionAvailable() {
+    return typeof compression === 'function';
+}
+
+module.exports = {
+    compressionMiddleware,
+    MIN_BYTES,
+    shouldCompressType,
+    isCompressionAvailable,
+};

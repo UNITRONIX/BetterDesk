@@ -155,6 +155,60 @@ func TestCompressMiddlewareEmptyBodyHasNoContentLengthMismatch(t *testing.T) {
 	}
 }
 
+func TestCompressMiddlewareLeavesHeadContentLength(t *testing.T) {
+	s := &Server{}
+	handler := s.compressMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Content-Length", "1234")
+		w.WriteHeader(http.StatusOK)
+	}))
+
+	req := httptest.NewRequest(http.MethodHead, "/api/peers", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	// A HEAD response has no body, so the buffered wrapper would rewrite the
+	// handler's Content-Length to 0 (#568).
+	if got := rec.Header().Get("Content-Length"); got != "1234" {
+		t.Fatalf("Content-Length: got %q, want 1234", got)
+	}
+	if got := rec.Header().Get("Content-Encoding"); got != "" {
+		t.Fatalf("HEAD must not be given a Content-Encoding, got %q", got)
+	}
+	if rec.Body.Len() != 0 {
+		t.Fatalf("HEAD must not send a body, got %d bytes", rec.Body.Len())
+	}
+}
+
+func TestCompressMiddlewareFlushKeepsBodyOrder(t *testing.T) {
+	s := &Server{}
+	const tail = "after-flush"
+	handler := s.compressMiddleware(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		w.Write([]byte("first-chunk;"))
+		// Below compressMinBytes: the buffered head is still pending here.
+		w.(http.Flusher).Flush()
+		w.Write([]byte(tail))
+	}))
+
+	req := httptest.NewRequest(http.MethodGet, "/api/stream", nil)
+	req.Header.Set("Accept-Encoding", "gzip")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	want := "first-chunk;" + tail
+	if got := rec.Header().Get("Content-Encoding"); got == "gzip" {
+		if decoded := gzipBody(t, rec.Body); decoded != want {
+			t.Fatalf("decoded body: got %q, want %q", decoded, want)
+		}
+		return
+	}
+	if got := rec.Body.String(); got != want {
+		t.Fatalf("body: got %q, want %q", got, want)
+	}
+}
+
 func TestAcceptsGzip(t *testing.T) {
 	cases := map[string]bool{
 		"":                     false,

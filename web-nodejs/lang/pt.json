@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} solicitud(es) de registo pendente(s)",
     "go_server_version": "Servidor Go",
     "go_server_version_dev_hint": "O binário Go reporta build de desenvolvimento — recompile ou atualize o servidor para corresponder à versão do produto",
+    "go_server_version_mismatch": "O servidor Go em execução reporta {running}, mas este painel espera {product}. Atualize novamente e execute Build & deploy server para que o systemd inicie o binário implantado.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

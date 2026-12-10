@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} openstaande registratieaanvraag/aanvragen",
     "go_server_version": "Go-server",
     "go_server_version_dev_hint": "Go-binary meldt ontwikkelbuild — herbouw of werk de server bij om de productversie te matchen",
+    "go_server_version_mismatch": "De draaiende Go-server meldt {running}, maar dit paneel verwacht {product}. Werk opnieuw bij en voer daarna Build & deploy server uit zodat systemd de uitgerolde binary start.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

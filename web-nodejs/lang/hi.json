@@ -836,6 +836,7 @@
     "enrollment_pending_count": "{count} लंबित नामांकन अनुरोध",
     "go_server_version": "Go सर्वर",
     "go_server_version_dev_hint": "Go बाइनरी विकास बिल्ड की सूचना देता है — उत्पाद संस्करण से मेल खाने के लिए सर्वर को पुनर्निर्माण या अपडेट करें",
+    "go_server_version_mismatch": "चालू Go सर्वर {running} बता रहा है, लेकिन यह पैनल {product} अपेक्षित करता है। फिर से अपडेट करें और फिर Build & deploy server चलाएँ ताकि systemd तैनात बाइनरी शुरू करे।",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

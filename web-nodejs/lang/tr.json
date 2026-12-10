@@ -836,6 +836,7 @@
     "enrollment_pending_count": "{count} bekleyen kayıt isteği",
     "go_server_version": "Go sunucusu",
     "go_server_version_dev_hint": "Go ikilisi geliştirme derlemesi bildiriyor — ürün sürümüyle eşleşmesi için sunucuyu yeniden derleyin veya güncelleyin",
+    "go_server_version_mismatch": "Çalışan Go sunucusu {running} bildiriyor, ancak bu panel {product} bekliyor. Yeniden güncelleyin ve ardından Build & deploy server çalıştırın; böylece systemd dağıtılan ikili dosyayı başlatsın.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

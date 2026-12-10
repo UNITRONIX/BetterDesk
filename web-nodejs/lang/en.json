@@ -897,6 +897,7 @@
     "totp_disabled_success": "Two-factor authentication has been disabled.",
     "go_server_version": "Go server",
     "go_server_version_dev_hint": "Go binary reports development build — rebuild or update the server to match the product version",
+    "go_server_version_mismatch": "The running Go server reports {running}, but this panel expects {product}. Update again, then run Build & deploy server so systemd starts the deployed binary.",
     "tab_email": "Email",
     "ui": {
       "search_placeholder": "Search settings…",

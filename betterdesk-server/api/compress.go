@@ -101,6 +101,13 @@ func (s *Server) compressMiddleware(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 			return
 		}
+		// HEAD has no body to compress, and the wrapper would replace the
+		// handler's Content-Length with the length of the (always empty)
+		// buffered body.
+		if r.Method == http.MethodHead {
+			next.ServeHTTP(w, r)
+			return
+		}
 		// WebSocket upgrades are hijacked; the wrapper must not interfere.
 		if strings.EqualFold(r.Header.Get("Upgrade"), "websocket") {
 			next.ServeHTTP(w, r)
@@ -284,7 +291,20 @@ func (w *compressResponseWriter) finish() {
 }
 
 // Flush supports handlers that stream deliberately.
+//
+// The buffered head must be committed first: flushing the underlying writer
+// before the buffer is written sent the client an empty block and then the body
+// out of order. A deliberate flush is treated as "the handler wants this out
+// now", so the buffered head is compressed when the type allows it.
 func (w *compressResponseWriter) Flush() {
+	if w.hijacked {
+		return
+	}
+	if !w.committed {
+		if err := w.commit(true); err != nil {
+			return
+		}
+	}
 	if w.gz != nil {
 		_ = w.gz.Flush()
 	}

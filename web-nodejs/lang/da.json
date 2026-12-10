@@ -836,6 +836,7 @@
     "advanced_restart_none": "Für diese Fil ist kein Tjenesteneustart erforderlich.",
     "go_server_version": "Go-server",
     "go_server_version_dev_hint": "Go-binær rapporterer udviklingsbuild — genopbyg eller opdater serveren for at matche produktversionen",
+    "go_server_version_mismatch": "Den kørende Go-server rapporterer {running}, men dette panel forventer {product}. Opdater igen, og kør derefter Build & deploy server, så systemd starter den udrullede binær.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

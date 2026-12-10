@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} ausstehende Registrierungsanfrage(n)",
     "go_server_version": "Go-Server",
     "go_server_version_dev_hint": "Go-Binary meldet Entwicklungsbuild — Server neu bauen oder aktualisieren, um die Produktversion anzugleichen",
+    "go_server_version_mismatch": "Der laufende Go-Server meldet {running}, dieses Panel erwartet jedoch {product}. Erneut aktualisieren und dann Build & deploy server ausführen, damit systemd die bereitgestellte Binärdatei startet.",
     "tab_email": "E-Mail",
     "email": {
       "title": "E-Mail-Benachrichtigungen",

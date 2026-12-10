@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} 个待处理注册请求",
     "go_server_version": "Go 服务器",
     "go_server_version_dev_hint": "Go 二进制报告为开发构建 — 请重新构建或更新服务器以匹配产品版本",
+    "go_server_version_mismatch": "正在运行的 Go 服务器报告 {running}，但此面板期望 {product}。请再次更新，然后运行 Build & deploy server，使 systemd 启动已部署的二进制文件。",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

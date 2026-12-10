@@ -830,6 +830,7 @@
     "enrollment_pending_count": "{count} demande(s) d'inscription en attesa",
     "go_server_version": "Server Go",
     "go_server_version_dev_hint": "Il binario Go segnala build di sviluppo — ricompilare o aggiornare il server per allineare la versione prodotto",
+    "go_server_version_mismatch": "Il server Go in esecuzione riporta {running}, ma questo pannello si aspetta {product}. Aggiorna di nuovo e poi esegui Build & deploy server così systemd avvia il binario distribuito.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

@@ -836,6 +836,7 @@
     "advanced_restart_none": "Für diese Fájl ist kein Szolgáltatásneustart erforderlich.",
     "go_server_version": "Go szerver",
     "go_server_version_dev_hint": "A Go bináris fejlesztői buildet jelez — építse újra vagy frissítse a szervert a termékverzióhoz",
+    "go_server_version_mismatch": "A futó Go szerver {running} verziót jelent, de ez a panel {product} értéket vár. Frissítsen újra, majd futtassa a Build & deploy server opciót, hogy a systemd a telepített binárist indítsa.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

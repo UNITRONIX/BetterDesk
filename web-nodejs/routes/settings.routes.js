@@ -26,6 +26,7 @@ const {
     resolveLastUpdateResultForDisplay,
 } = require('../lib/updateResultStore');
 const { splitUpdateFailures } = require('../lib/updateFailurePolicy');
+const { resolveVersionConsistency } = require('../lib/serverVersionConsistency');
 const advancedConfig = require('../services/advancedConfigService');
 const restartCoordinator = require('../services/restartCoordinator');
 const serverConnectionConfig = require('../services/serverConnectionConfigService');
@@ -1766,11 +1767,37 @@ router.post('/api/settings/updates/install', requireAuth, requirePermission('ser
  * Go server binary is out of date (server source updated but binary not
  * rebuilt). Lets the panel surface a security warning instead of silently
  * reporting "up to date".
+ *
+ * Also compares the version the Go process reports against the product VERSION:
+ * an update that installed onto a path systemd does not execute leaves the
+ * panel claiming a version the running binary never reached (#568).
  */
-router.get('/api/settings/updates/server-binary/status', requireAuth, requirePermission('server.config'), (req, res) => {
+router.get('/api/settings/updates/server-binary/status', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
         const status = updateService.getServerBinaryStatus();
-        res.json({ success: true, data: status });
+        if (status && status.dockerMode) {
+            return res.json({ success: true, data: { ...status, mismatch: false } });
+        }
+        let runningVersion = '';
+        try {
+            const health = await serverBackend.getHealth();
+            runningVersion = health?.version || '';
+        } catch (_e) {
+            runningVersion = '';
+        }
+        const versionState = resolveVersionConsistency({
+            runningVersion,
+            productVersion: updateService.getLocalVersion(),
+        });
+        res.json({
+            success: true,
+            data: {
+                ...status,
+                ...versionState,
+                stale: !!status.stale || versionState.mismatch,
+                staleReason: status.reason || versionState.reason,
+            },
+        });
     } catch (err) {
         console.error('Server binary status error:', err);
         res.status(500).json({ success: false, error: req.t('errors.server_error') });

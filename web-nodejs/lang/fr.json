@@ -830,6 +830,7 @@
     "totp_disabled_success": "L'authentification à deux facteurs a été désactivée.",
     "go_server_version": "Go-Server",
     "go_server_version_dev_hint": "Le binaire Go indique une version de développement — recompilez ou mettez à jour le serveur pour l’aligner sur la version du produit",
+    "go_server_version_mismatch": "Le serveur Go en cours d'exécution rapporte {running}, mais ce panneau attend {product}. Relancez la mise à jour puis exécutez Build & deploy server pour que systemd démarre le binaire déployé.",
     "tab_email": "E-mail",
     "email": {
       "title": "Notifications e-mail",

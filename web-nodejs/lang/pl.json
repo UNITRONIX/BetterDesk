@@ -830,6 +830,7 @@
     "totp_disabled_success": "Uwierzytelnianie dwuskładnikowe zostało wyłączone.",
     "go_server_version": "Serwer Go",
     "go_server_version_dev_hint": "Binarny serwer Go zgłasza build deweloperski — przebuduj lub zaktualizuj serwer, aby dopasować wersję produktu",
+    "go_server_version_mismatch": "Działający serwer Go zgłasza {running}, ale ten panel oczekuje {product}. Zaktualizuj ponownie i uruchom Build & deploy server, aby systemd uruchomił wdrożoną binarkę.",
     "tab_email": "E-mail",
     "email": {
       "title": "Powiadomienia e-mail",

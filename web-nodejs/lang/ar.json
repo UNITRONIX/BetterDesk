@@ -837,6 +837,7 @@
     "enrollment_pending_count": "{count} طلب تسجيل معلق",
     "go_server_version": "خادم Go",
     "go_server_version_dev_hint": "الثنائي Go يبلغ عن بناء تطويري — أعد البناء أو حدّث الخادم ليطابق إصدار المنتج",
+    "go_server_version_mismatch": "خادم Go قيد التشغيل يُبلغ عن {running}، لكن هذه اللوحة تتوقع {product}. حدّث مرة أخرى ثم شغّل Build & deploy server لتشغيل الملف المنشور.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",

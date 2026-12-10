@@ -3,11 +3,16 @@
 const fs = require('fs');
 const path = require('path');
 
+// Packages the console cannot run without. `compression` is listed too: the
+// middleware degrades to identity responses when it is missing (so the panel
+// still boots), but the dependency is required by package.json and a missing
+// copy means npm install did not complete (#568).
 const DEFAULT_REQUIRED_PACKAGES = [
     'express',
     'ejs',
     'better-sqlite3',
     'axios',
+    'compression',
 ];
 
 function ensureConsoleNpmDirs(dataDir) {

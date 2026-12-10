@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.41"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261210-go-version-568"
+BETTERDESK_SH_REVISION="20261210-execstart-568"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -353,6 +353,9 @@ STORE_ADMIN_CREDENTIALS="${STORE_ADMIN_CREDENTIALS:-false}"
 # Canonical Go server binary. Lives outside the (group-writable) data dir so the
 # console service user can never replace it — audit C3, 2026-11-13.
 SERVER_BINARY_INSTALL_PATH="${SERVER_BINARY_INSTALL_PATH:-/usr/local/bin/betterdesk-server}"
+# Unit that systemd starts for the Go server. Overridable so installer tests can
+# exercise ExecStart rewrites against a throwaway file.
+SERVER_UNIT_PATH="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
 
 # Database configuration
 USE_POSTGRESQL="${USE_POSTGRESQL:-false}"  # true = PostgreSQL, false = SQLite
@@ -3477,25 +3480,120 @@ go_version_output_has() {
     printf '%s\n' "$output" | grep -Eq "(^|[^0-9.])${escaped}([^0-9.]|$)"
 }
 
-# Where systemd will execute the server. Missing or unrecognised units use the
-# canonical root-owned path outside the group-writable data directory.
-resolve_go_server_install_path() {
-    local raw="" path=""
-    if command -v systemctl >/dev/null 2>&1; then
+# True when a path sits inside the shared Go data directory. That tree is
+# group-writable by the console service user, so a binary there can be replaced
+# by the panel account — audit C3 moved the server binary out for that reason.
+go_server_path_is_in_data_dir() {
+    local candidate="$1"
+    local data_dir="${RUSTDESK_PATH:-}"
+    [ -n "$candidate" ] || return 1
+    [ -n "$data_dir" ] || return 1
+    data_dir="${data_dir%/}"
+    case "$candidate" in
+        "$data_dir"/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Path named by the Go server unit's ExecStart (empty when unreadable/absent).
+unit_go_server_exec_path() {
+    local unit="${1:-$SERVER_UNIT_PATH}"
+    local path=""
+    if [ "$unit" = "${SERVER_UNIT_PATH}" ] && command -v systemctl >/dev/null 2>&1; then
+        local raw
         raw=$(systemctl show betterdesk-server.service --property=ExecStart --value 2>/dev/null || true)
         path=$(printf '%s\n' "$raw" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
     fi
-    if [ -z "$path" ] && [ -f /etc/systemd/system/betterdesk-server.service ]; then
-        path=$(grep -E '^ExecStart=' /etc/systemd/system/betterdesk-server.service | head -n 1 | sed 's/^ExecStart=//' | awk '{print $1}')
+    if [ -z "$path" ] && [ -f "$unit" ]; then
+        path=$(grep -E '^ExecStart=' "$unit" | head -n 1 | sed 's/^ExecStart=//' | awk '{print $1}')
     fi
+    printf '%s' "$path"
+}
+
+# Where systemd will execute the server. Missing or unrecognised units use the
+# canonical root-owned path outside the group-writable data directory.
+#
+# A unit created by an older installer may still name a copy inside the data
+# directory (#568). That copy is honoured only for the version check, never as a
+# deploy target: installing there would keep the panel account able to replace
+# the running server binary.
+resolve_go_server_install_path() {
+    local path=""
+    path=$(unit_go_server_exec_path "${SERVER_UNIT_PATH}")
     case "$path" in
         /*betterdesk-server)
-            printf '%s' "$path"
+            if go_server_path_is_in_data_dir "$path"; then
+                printf '%s' "$SERVER_BINARY_INSTALL_PATH"
+            else
+                printf '%s' "$path"
+            fi
             ;;
         *)
             printf '%s' "$SERVER_BINARY_INSTALL_PATH"
             ;;
     esac
+}
+
+# Rewrite an ExecStart that runs the server from inside the data directory so it
+# points at the canonical root-owned path. Arguments are preserved; only the
+# first token changes. Returns 0 when the unit was rewritten, 1 when nothing had
+# to change, 2 on failure.
+migrate_go_server_execstart_path() {
+    local unit="${1:-$SERVER_UNIT_PATH}"
+    local target="${2:-$SERVER_BINARY_INSTALL_PATH}"
+    [ -f "$unit" ] || return 1
+
+    local current_line
+    current_line=$(grep -m1 -E '^ExecStart=' "$unit" 2>/dev/null || true)
+    [ -n "$current_line" ] || return 1
+
+    local current_path
+    current_path=$(printf '%s\n' "$current_line" | sed 's/^ExecStart=//' | awk '{print $1}')
+    [ -n "$current_path" ] || return 1
+    go_server_path_is_in_data_dir "$current_path" || return 1
+    [ "$current_path" = "$target" ] && return 1
+
+    local backup="${unit}.bak.$(date +%Y%m%d%H%M%S)"
+    cp "$unit" "$backup" 2>/dev/null || {
+        print_error "Could not back up $unit before rewriting ExecStart"
+        return 2
+    }
+
+    local tmp="${unit}.tmp.$$"
+    # Literal prefix replacement: the path may contain regex metacharacters, so
+    # this deliberately avoids a regex substitution.
+    awk -v from="ExecStart=$current_path" -v to="ExecStart=$target" '
+        !done && index($0, from) == 1 {
+            print to substr($0, length(from) + 1)
+            done = 1
+            next
+        }
+        { print }
+    ' "$unit" > "$tmp" || {
+        rm -f "$tmp"
+        print_error "Could not rewrite $unit"
+        return 2
+    }
+
+    if ! grep -qF "ExecStart=${target}" "$tmp"; then
+        rm -f "$tmp"
+        print_error "ExecStart rewrite did not produce the expected line in $unit"
+        return 2
+    fi
+
+    if ! cat "$tmp" > "$unit"; then
+        rm -f "$tmp"
+        print_error "Could not write $unit (restored from $backup)"
+        cp -a "$backup" "$unit" 2>/dev/null || true
+        return 2
+    fi
+    rm -f "$tmp"
+
+    print_info "Go server ExecStart moved out of the data directory:"
+    print_info "  was: $current_path"
+    print_info "  now: $target (backup: $backup)"
+    command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload 2>/dev/null || true
+    return 0
 }
 
 compile_go_server() {
@@ -3648,6 +3746,12 @@ deploy_compiled_go_server() {
     fi
 
     target=$(resolve_go_server_install_path)
+    # An older unit may name a copy inside the data directory; deploying there
+    # would leave the panel account able to replace the running server binary
+    # (#568). Rewrite it to the canonical path before installing.
+    if [ "$target" != "$(unit_go_server_exec_path "$SERVER_UNIT_PATH")" ]; then
+        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$target" || true
+    fi
     mkdir -p "$(dirname "$target")"
 
     if command -v systemctl >/dev/null 2>&1; then
@@ -3687,6 +3791,48 @@ deploy_compiled_go_server() {
     fi
 
     print_success "Go server binary deployed to $target ($reported)"
+    return 0
+}
+
+# Report where the Go server actually runs from and whether its version matches
+# the product VERSION. A unit left on an older copy shows a panel version the
+# running process never reached (#568).
+report_go_server_version_consistency() {
+    local product_version=""
+    if [ -n "${SCRIPT_DIR:-}" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
+        product_version=$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION" 2>/dev/null || true)
+    fi
+    [ -n "$product_version" ] || product_version="$VERSION"
+
+    local exec_path reported
+    exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -z "$exec_path" ]; then
+        echo -e "  Go server path:  ${DIM}unit not found ($SERVER_UNIT_PATH)${NC}"
+        return 0
+    fi
+
+    local mismatch=0
+    echo -e "  Go server path:  ${CYAN}$exec_path${NC}"
+    if [ -x "$exec_path" ]; then
+        reported=$("$exec_path" -version 2>/dev/null | head -n 1 || true)
+        echo -e "  Running version: ${CYAN}${reported:-<unreadable>}${NC}"
+        go_version_output_has "$reported" "$product_version" || mismatch=1
+    else
+        echo -e "  Running version: ${RED}binary missing or not executable${NC}"
+        mismatch=1
+    fi
+    echo -e "  Product VERSION: ${CYAN}$product_version${NC}"
+    if [ "$exec_path" != "$SERVER_BINARY_INSTALL_PATH" ] && [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        echo -e "  ${SERVER_BINARY_INSTALL_PATH}: ${DIM}$("$SERVER_BINARY_INSTALL_PATH" -version 2>/dev/null | head -n 1 || echo '<unreadable>')${NC} (not started)"
+    fi
+
+    if [ "$mismatch" -eq 1 ]; then
+        print_warning "Go server version does not match VERSION ($product_version)"
+        print_info "Fix: run Update, or Build & deploy server (option 7 → 1)"
+        print_info "The update rewrites an ExecStart inside $RUSTDESK_PATH to $SERVER_BINARY_INSTALL_PATH"
+    else
+        print_success "Go server version matches VERSION"
+    fi
     return 0
 }
 
@@ -4649,7 +4795,11 @@ ensure_api_compat_proxy_layout() {
 patch_service_definitions() {
     local changed=0
     local svc console_svc
-    for svc in /etc/systemd/system/betterdesk-server.service; do
+    # A unit created by an older installer may still execute the server from
+    # inside the group-writable data directory (#568). Move it to the canonical
+    # root-owned path first, so the deployed binary is also the executed one.
+    migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$SERVER_BINARY_INSTALL_PATH" || true
+    for svc in "$SERVER_UNIT_PATH"; do
         [ -f "$svc" ] || continue
         local content new_content backup
         content=$(cat "$svc")
@@ -4707,6 +4857,15 @@ patch_service_definitions() {
     if [ "$changed" -eq 1 ]; then
         systemctl daemon-reload 2>/dev/null || true
         print_success "Service definitions patched (custom ExecStart preserved)"
+    fi
+
+    local exec_path
+    exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -n "$exec_path" ] && [ -n "${RUSTDESK_PATH:-}" ] \
+        && ! go_server_path_is_in_data_dir "$exec_path" \
+        && [ -f "$RUSTDESK_PATH/betterdesk-server" ]; then
+        print_warning "Unused copy left in the data directory: $RUSTDESK_PATH/betterdesk-server"
+        print_info "systemd runs $exec_path, so the copy above is never started and can be removed later"
     fi
 
     ensure_go_server_signal_ports 2>/dev/null || true
@@ -6587,8 +6746,14 @@ do_validate() {
     
     # Check Go server binary
     echo -n "  BetterDesk Server (Go): "
-    if [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
-        echo -e "${GREEN}✓ Single binary (signal + relay + API)${NC}"
+    local validate_exec_path
+    validate_exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -n "$validate_exec_path" ] && [ -x "$validate_exec_path" ]; then
+        echo -e "${GREEN}✓ Single binary (signal + relay + API) at $validate_exec_path${NC}"
+    elif [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
+        echo -e "${YELLOW}! Single binary in the data directory only ($RUSTDESK_PATH/betterdesk-server)${NC}"
+        echo -e "    ${DIM}Update or Repair → Repair services moves ExecStart to $SERVER_BINARY_INSTALL_PATH${NC}"
+        warnings=$((warnings + 1))
     elif [ -x "$RUSTDESK_PATH/hbbs" ] && [ -x "$RUSTDESK_PATH/hbbr" ]; then
         echo -e "${YELLOW}! Legacy Rust binaries (consider upgrading to Go)${NC}"
         warnings=$((warnings + 1))
@@ -6596,6 +6761,12 @@ do_validate() {
         echo -e "${RED}✗ Not found or missing permissions${NC}"
         errors=$((errors + 1))
     fi
+
+    # A unit left on an older copy shows a panel version the process never reached (#568).
+    echo ""
+    echo -e "${WHITE}Go server version consistency${NC}"
+    report_go_server_version_consistency
+    echo ""
     
     # Check database
     echo -n "  Database: "
@@ -7418,7 +7589,12 @@ do_diagnostics() {
     echo ""
     
     print_status
-    
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Go server version consistency ═══${NC}"
+    echo ""
+    report_go_server_version_consistency
+
     echo ""
     echo -e "${WHITE}${BOLD}═══ Service logs (last 10 lines) ═══${NC}"
     echo ""

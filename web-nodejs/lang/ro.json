@@ -836,6 +836,7 @@
     "advanced_restart_none": "Für diese Fișier ist kein Serviciuneustart erforderlich.",
     "go_server_version": "Server Go",
     "go_server_version_dev_hint": "Binarul Go raportează build de dezvoltare — reconstruiți sau actualizați serverul pentru a corespunde versiunii produsului",
+    "go_server_version_mismatch": "Serverul Go în execuție raportează {running}, dar acest panou așteaptă {product}. Actualizați din nou și apoi rulați Build & deploy server pentru ca systemd să pornească binarul implementat.",
     "tab_email": "Email",
     "email": {
       "title": "Email notifications",
