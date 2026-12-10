@@ -49,11 +49,13 @@
   process-local map, so every update signed all operators out, accounts with an
   authenticator app could not use the console at all, and `authenticateRequest`
   never consulted the cookie — `CONSOLE_UI=go` could not authorize a single API
-  call. Sessions now live in `panel_sessions` with a per-account cap and an idle
-  window; TOTP completes on `POST /api/panel/session/totp`; the role is re-read
-  from the database on every request, so a demotion applies immediately; a
-  mutating request without `X-CSRF-Token` is refused with 403. Rollback: none
-  needed, the table is additive.
+  call. Sessions now live in `go_console_sessions` (deliberately not
+  `panel_sessions`: the Node console already owns that name for its
+  express-session store, with `sid`/`session_json` columns) with a per-account
+  cap and an idle window; TOTP completes on `POST /api/panel/session/totp`; the
+  role is re-read from the database on every request, so a demotion applies
+  immediately; a mutating request without `X-CSRF-Token` is refused with 403.
+  Rollback: none needed, the table is additive.
 
 - **Live device status and panel events terminate in Go.** The console
   subscribed to Go's event bus and re-broadcast to browsers, so every status

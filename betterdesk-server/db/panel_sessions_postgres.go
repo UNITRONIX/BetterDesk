@@ -11,7 +11,7 @@ import (
 
 func migratePostgresPanelSessions(pg *PostgresDB) error {
 	statements := []string{
-		`CREATE TABLE IF NOT EXISTS panel_sessions (
+		`CREATE TABLE IF NOT EXISTS go_console_sessions (
 			id TEXT PRIMARY KEY,
 			username TEXT NOT NULL,
 			role TEXT NOT NULL DEFAULT '',
@@ -22,8 +22,8 @@ func migratePostgresPanelSessions(pg *PostgresDB) error {
 			ip TEXT NOT NULL DEFAULT '',
 			user_agent TEXT NOT NULL DEFAULT ''
 		)`,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_expires ON panel_sessions(expires_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_username ON panel_sessions(username)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_expires ON go_console_sessions(expires_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_username ON go_console_sessions(username)`,
 	}
 	for _, stmt := range statements {
 		if _, err := pg.pool.Exec(pg.ctx, stmt); err != nil {
@@ -37,7 +37,7 @@ func (pg *PostgresDB) CreatePanelSession(session *PanelSession) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
 	_, err := pg.pool.Exec(ctx, `
-		INSERT INTO panel_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
+		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
 		session.ID, session.Username, session.Role, session.CSRF,
 		session.CreatedAt.UTC(), session.LastSeen.UTC(), session.ExpiresAt.UTC(),
@@ -52,7 +52,7 @@ func (pg *PostgresDB) GetPanelSession(id string) (*PanelSession, error) {
 	var session PanelSession
 	err := pg.pool.QueryRow(ctx, `
 		SELECT id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent
-		FROM panel_sessions WHERE id = $1`, id).
+		FROM go_console_sessions WHERE id = $1`, id).
 		Scan(&session.ID, &session.Username, &session.Role, &session.CSRF,
 			&session.CreatedAt, &session.LastSeen, &session.ExpiresAt,
 			&session.IP, &session.UserAgent)
@@ -72,7 +72,7 @@ func (pg *PostgresDB) TouchPanelSession(id string, expiresAt time.Time) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
 	_, err := pg.pool.Exec(ctx, `
-		UPDATE panel_sessions SET last_seen = NOW(), expires_at = $2 WHERE id = $1`,
+		UPDATE go_console_sessions SET last_seen = NOW(), expires_at = $2 WHERE id = $1`,
 		id, expiresAt.UTC())
 	return err
 }
@@ -80,21 +80,21 @@ func (pg *PostgresDB) TouchPanelSession(id string, expiresAt time.Time) error {
 func (pg *PostgresDB) DeletePanelSession(id string) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	_, err := pg.pool.Exec(ctx, `DELETE FROM panel_sessions WHERE id = $1`, id)
+	_, err := pg.pool.Exec(ctx, `DELETE FROM go_console_sessions WHERE id = $1`, id)
 	return err
 }
 
 func (pg *PostgresDB) DeletePanelSessionsForUser(username string) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	_, err := pg.pool.Exec(ctx, `DELETE FROM panel_sessions WHERE username = $1`, username)
+	_, err := pg.pool.Exec(ctx, `DELETE FROM go_console_sessions WHERE username = $1`, username)
 	return err
 }
 
 func (pg *PostgresDB) DeleteExpiredPanelSessions(before time.Time) (int64, error) {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	result, err := pg.pool.Exec(ctx, `DELETE FROM panel_sessions WHERE expires_at < $1`, before.UTC())
+	result, err := pg.pool.Exec(ctx, `DELETE FROM go_console_sessions WHERE expires_at < $1`, before.UTC())
 	if err != nil {
 		return 0, err
 	}
@@ -106,7 +106,7 @@ func (pg *PostgresDB) CountPanelSessionsForUser(username string, now time.Time) 
 	defer cancel()
 	var count int
 	err := pg.pool.QueryRow(ctx, `
-		SELECT COUNT(*) FROM panel_sessions WHERE username = $1 AND expires_at > $2`,
+		SELECT COUNT(*) FROM go_console_sessions WHERE username = $1 AND expires_at > $2`,
 		username, now.UTC()).Scan(&count)
 	return count, err
 }

@@ -6,7 +6,7 @@ import (
 	"time"
 )
 
-const panelSessionsSQLiteDDL = `CREATE TABLE IF NOT EXISTS panel_sessions (
+const panelSessionsSQLiteDDL = `CREATE TABLE IF NOT EXISTS go_console_sessions (
 			id TEXT PRIMARY KEY,
 			username TEXT NOT NULL,
 			role TEXT NOT NULL DEFAULT '',
@@ -46,8 +46,8 @@ func (s *SQLiteDB) EnsurePanelSessionsSchema() error {
 	defer s.mu.Unlock()
 	statements := []string{
 		panelSessionsSQLiteDDL,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_expires ON panel_sessions(expires_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_username ON panel_sessions(username)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_expires ON go_console_sessions(expires_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_username ON go_console_sessions(username)`,
 	}
 	for _, stmt := range statements {
 		if _, err := s.db.Exec(stmt); err != nil {
@@ -61,7 +61,7 @@ func (s *SQLiteDB) CreatePanelSession(session *PanelSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	_, err := s.db.Exec(`
-		INSERT INTO panel_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
+		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.Username, session.Role, session.CSRF,
 		formatPanelSessionTime(session.CreatedAt),
@@ -76,12 +76,12 @@ func (s *SQLiteDB) GetPanelSession(id string) (*PanelSession, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	var (
-		session                                    PanelSession
-		createdAt, lastSeen, expiresAt             string
+		session                        PanelSession
+		createdAt, lastSeen, expiresAt string
 	)
 	err := s.db.QueryRow(`
 		SELECT id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent
-		FROM panel_sessions WHERE id = ?`, id).
+		FROM go_console_sessions WHERE id = ?`, id).
 		Scan(&session.ID, &session.Username, &session.Role, &session.CSRF,
 			&createdAt, &lastSeen, &expiresAt, &session.IP, &session.UserAgent)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -104,7 +104,7 @@ func (s *SQLiteDB) TouchPanelSession(id string, expiresAt time.Time) error {
 	defer s.mu.Unlock()
 	now := time.Now()
 	_, err := s.db.Exec(`
-		UPDATE panel_sessions SET last_seen = ?, expires_at = ? WHERE id = ?`,
+		UPDATE go_console_sessions SET last_seen = ?, expires_at = ? WHERE id = ?`,
 		formatPanelSessionTime(now), formatPanelSessionTime(expiresAt), id)
 	return err
 }
@@ -112,21 +112,21 @@ func (s *SQLiteDB) TouchPanelSession(id string, expiresAt time.Time) error {
 func (s *SQLiteDB) DeletePanelSession(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`DELETE FROM panel_sessions WHERE id = ?`, id)
+	_, err := s.db.Exec(`DELETE FROM go_console_sessions WHERE id = ?`, id)
 	return err
 }
 
 func (s *SQLiteDB) DeletePanelSessionsForUser(username string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`DELETE FROM panel_sessions WHERE username = ?`, username)
+	_, err := s.db.Exec(`DELETE FROM go_console_sessions WHERE username = ?`, username)
 	return err
 }
 
 func (s *SQLiteDB) DeleteExpiredPanelSessions(before time.Time) (int64, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	result, err := s.db.Exec(`DELETE FROM panel_sessions WHERE expires_at < ?`, formatPanelSessionTime(before))
+	result, err := s.db.Exec(`DELETE FROM go_console_sessions WHERE expires_at < ?`, formatPanelSessionTime(before))
 	if err != nil {
 		return 0, err
 	}
@@ -138,7 +138,7 @@ func (s *SQLiteDB) CountPanelSessionsForUser(username string, now time.Time) (in
 	defer s.mu.RUnlock()
 	var count int
 	err := s.db.QueryRow(`
-		SELECT COUNT(*) FROM panel_sessions WHERE username = ? AND expires_at > ?`,
+		SELECT COUNT(*) FROM go_console_sessions WHERE username = ? AND expires_at > ?`,
 		username, formatPanelSessionTime(now)).Scan(&count)
 	return count, err
 }

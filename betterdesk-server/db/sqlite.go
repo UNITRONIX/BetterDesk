@@ -346,8 +346,8 @@ func (s *SQLiteDB) Migrate() error {
 		// Console browser sessions. Kept in the database so a sign-in survives a
 		// server restart and every panel endpoint can authenticate a cookie.
 		panelSessionsSQLiteDDL,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_expires ON panel_sessions(expires_at)`,
-		`CREATE INDEX IF NOT EXISTS idx_panel_sessions_username ON panel_sessions(username)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_expires ON go_console_sessions(expires_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_username ON go_console_sessions(username)`,
 
 		// Organizations (v3.0.0)
 		`CREATE TABLE IF NOT EXISTS organizations (

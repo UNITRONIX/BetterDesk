@@ -12,6 +12,13 @@ package db
 // the id, the CSRF token and the identity are stored — no password material,
 // and the role is re-read from the users table on every request so a demotion
 // takes effect immediately instead of at the next restart.
+//
+// The table is named go_console_sessions, not panel_sessions, on purpose: the
+// Node console already owns a panel_sessions table (sid, session_json,
+// user_id, …) for its express-session store. Sharing the name would make
+// "CREATE TABLE IF NOT EXISTS" a silent no-op against the Node schema and every
+// insert would fail on the missing columns. Confirmed on betterdesk-test, where
+// the Node table already held live operator sessions.
 
 import "time"
 
