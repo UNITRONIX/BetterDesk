@@ -230,8 +230,86 @@ UNIT
         || fail "canonical ExecStart resolved to $resolved, expected $server_bin"
 )
 
+# A drop-in `ExecStart=` supersedes the unit file. Rewriting only the main unit
+# would leave the data-dir binary in charge, which is exactly the layout found on
+# betterdesk-test (#568).
+test_go_server_execstart_dropin() (
+    local dir unit server_bin dropin
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    unit="$dir/betterdesk-server.service"
+    server_bin="$dir/usr-local-bin/betterdesk-server"
+    dropin="$unit.d/security-runtime.conf"
+
+    export RUSTDESK_PATH="$dir/opt/rustdesk"
+    export SERVER_BINARY_INSTALL_PATH="$server_bin"
+    export SERVER_UNIT_PATH="$unit"
+    mkdir -p "$RUSTDESK_PATH" "$unit.d"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    cat > "$unit" <<UNIT
+[Service]
+User=betterdesk
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all
+UNIT
+    cat > "$dropin" <<DROPIN
+[Service]
+# Credentials stay out of /proc/<pid>/cmdline.
+ExecStart=
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all -api-port 21114
+DROPIN
+
+    resolved=$(unit_go_server_exec_path "$unit")
+    [ "$resolved" = "$RUSTDESK_PATH/betterdesk-server" ] \
+        || fail "drop-in ExecStart resolved to $resolved, expected the data-dir path"
+
+    migrate_go_server_execstart_path "$unit" "$server_bin" >/dev/null 2>&1 \
+        || fail "drop-in migration did not report a rewrite"
+
+    [ "$(unit_go_server_exec_path "$unit")" = "$server_bin" ] \
+        || fail "drop-in still runs $(unit_go_server_exec_path "$unit")"
+    grep -qF "ExecStart=${server_bin} -mode all -api-port 21114" "$dropin" \
+        || fail "drop-in arguments were not preserved: $(grep '^ExecStart=' "$dropin" | tail -1)"
+    # The main unit is rewritten too, so a later drop-in removal cannot resurrect
+    # the data-dir path.
+    grep -qF "ExecStart=${server_bin} -mode all" "$unit" \
+        || fail "main unit still points at the data directory"
+)
+
+# A flat install can leave a stale /opt/VERSION that the panel never writes
+# (betterdesk-test: /opt/VERSION = 3.0.0-alpha, console VERSION = 3.6.40). The
+# console reports its own tree's VERSION, so the script must read the same one or
+# the version check raises a false alarm (#568).
+test_product_version_source() (
+    local dir
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    export CONSOLE_PATH="$dir/console"
+    export SCRIPT_DIR="$dir/installer"
+    mkdir -p "$CONSOLE_PATH" "$SCRIPT_DIR"
+    printf '3.0.0-alpha\n' > "$SCRIPT_DIR/VERSION"
+    printf '3.6.40\n' > "$CONSOLE_PATH/VERSION"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    resolved=$(resolve_product_version)
+    [ "$resolved" = "3.6.40" ] \
+        || fail "resolve_product_version returned $resolved, expected the console VERSION 3.6.40"
+
+    # Without a usable console VERSION the installer's own constant is the fallback.
+    printf 'garbage\n' > "$CONSOLE_PATH/VERSION"
+    resolved=$(resolve_product_version)
+    [ "$resolved" = "$VERSION" ] \
+        || fail "fallback returned $resolved, expected the script VERSION $VERSION"
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
 test_installer_artifact_mode
 test_go_server_execstart_migration
+test_go_server_execstart_dropin
+test_product_version_source
 printf 'PASS: native installer regression tests\n'

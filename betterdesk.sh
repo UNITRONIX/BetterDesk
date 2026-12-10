@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.43"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261210-execstart-568"
+BETTERDESK_SH_REVISION="20261210-execstart-568-2"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -3505,7 +3505,19 @@ unit_go_server_exec_path() {
         path=$(printf '%s\n' "$raw" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
     fi
     if [ -z "$path" ] && [ -f "$unit" ]; then
-        path=$(grep -E '^ExecStart=' "$unit" | head -n 1 | sed 's/^ExecStart=//' | awk '{print $1}')
+        # A drop-in `ExecStart=` supersedes the unit file, so read the last one
+        # in load order (unit, then <unit>.d/*.conf sorted by name).
+        local source="$unit" dropin
+        if [ -d "${unit}.d" ]; then
+            for dropin in "${unit}.d"/*.conf; do
+                [ -f "$dropin" ] || continue
+                if grep -qE '^ExecStart=[^[:space:]]' "$dropin" 2>/dev/null; then
+                    source="$dropin"
+                fi
+            done
+        fi
+        path=$(grep -E '^ExecStart=[^[:space:]]' "$source" | tail -n 1 \
+            | sed 's/^ExecStart=//' | awk '{print $1}')
     fi
     printf '%s' "$path"
 }
@@ -3536,62 +3548,77 @@ resolve_go_server_install_path() {
 
 # Rewrite an ExecStart that runs the server from inside the data directory so it
 # points at the canonical root-owned path. Arguments are preserved; only the
-# first token changes. Returns 0 when the unit was rewritten, 1 when nothing had
-# to change, 2 on failure.
+# first token changes. Drop-in overrides under `<unit>.d/*.conf` are handled
+# too: a drop-in `ExecStart=` supersedes the unit file, so rewriting only the
+# main unit would leave the data-dir binary in charge (#568).
+# Returns 0 when something was rewritten, 1 when nothing had to change, 2 on
+# failure.
 migrate_go_server_execstart_path() {
     local unit="${1:-$SERVER_UNIT_PATH}"
     local target="${2:-$SERVER_BINARY_INSTALL_PATH}"
     [ -f "$unit" ] || return 1
 
-    local current_line
-    current_line=$(grep -m1 -E '^ExecStart=' "$unit" 2>/dev/null || true)
-    [ -n "$current_line" ] || return 1
+    local files=("$unit")
+    local dropin
+    if [ -d "${unit}.d" ]; then
+        for dropin in "${unit}.d"/*.conf; do
+            [ -f "$dropin" ] && files+=("$dropin")
+        done
+    fi
 
-    local current_path
-    current_path=$(printf '%s\n' "$current_line" | sed 's/^ExecStart=//' | awk '{print $1}')
-    [ -n "$current_path" ] || return 1
-    go_server_path_is_in_data_dir "$current_path" || return 1
-    [ "$current_path" = "$target" ] && return 1
+    local rewritten=0 file current_line current_path backup tmp
+    for file in "${files[@]}"; do
+        current_line=$(grep -m1 -E '^ExecStart=[^[:space:]]' "$file" 2>/dev/null || true)
+        [ -n "$current_line" ] || continue
+        current_path=$(printf '%s\n' "$current_line" | sed 's/^ExecStart=//' | awk '{print $1}')
+        [ -n "$current_path" ] || continue
+        go_server_path_is_in_data_dir "$current_path" || continue
+        [ "$current_path" = "$target" ] && continue
 
-    local backup="${unit}.bak.$(date +%Y%m%d%H%M%S)"
-    cp "$unit" "$backup" 2>/dev/null || {
-        print_error "Could not back up $unit before rewriting ExecStart"
-        return 2
-    }
+        backup="${file}.bak.$(date +%Y%m%d%H%M%S)"
+        if ! cp "$file" "$backup" 2>/dev/null; then
+            print_error "Could not back up $file before rewriting ExecStart"
+            return 2
+        fi
 
-    local tmp="${unit}.tmp.$$"
-    # Literal prefix replacement: the path may contain regex metacharacters, so
-    # this deliberately avoids a regex substitution.
-    awk -v from="ExecStart=$current_path" -v to="ExecStart=$target" '
-        !done && index($0, from) == 1 {
-            print to substr($0, length(from) + 1)
-            done = 1
-            next
+        tmp="${file}.tmp.$$"
+        # Literal prefix replacement: the path may contain regex metacharacters,
+        # so this deliberately avoids a regex substitution.
+        awk -v from="ExecStart=$current_path" -v to="ExecStart=$target" '
+            !done && index($0, from) == 1 {
+                print to substr($0, length(from) + 1)
+                done = 1
+                next
+            }
+            { print }
+        ' "$file" > "$tmp" || {
+            rm -f "$tmp"
+            print_error "Could not rewrite $file"
+            return 2
         }
-        { print }
-    ' "$unit" > "$tmp" || {
-        rm -f "$tmp"
-        print_error "Could not rewrite $unit"
-        return 2
-    }
 
-    if ! grep -qF "ExecStart=${target}" "$tmp"; then
-        rm -f "$tmp"
-        print_error "ExecStart rewrite did not produce the expected line in $unit"
-        return 2
-    fi
+        if ! grep -qF "ExecStart=${target}" "$tmp"; then
+            rm -f "$tmp"
+            print_error "ExecStart rewrite did not produce the expected line in $file"
+            return 2
+        fi
 
-    if ! cat "$tmp" > "$unit"; then
+        if ! cat "$tmp" > "$file"; then
+            rm -f "$tmp"
+            print_error "Could not write $file (restored from $backup)"
+            cp -a "$backup" "$file" 2>/dev/null || true
+            return 2
+        fi
         rm -f "$tmp"
-        print_error "Could not write $unit (restored from $backup)"
-        cp -a "$backup" "$unit" 2>/dev/null || true
-        return 2
-    fi
-    rm -f "$tmp"
 
-    print_info "Go server ExecStart moved out of the data directory:"
-    print_info "  was: $current_path"
-    print_info "  now: $target (backup: $backup)"
+        print_info "Go server ExecStart moved out of the data directory:"
+        print_info "  file: $(basename "$file")"
+        print_info "  was:  $current_path"
+        print_info "  now:  $target (backup: $backup)"
+        rewritten=1
+    done
+
+    [ "$rewritten" -eq 1 ] || return 1
     command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload 2>/dev/null || true
     return 0
 }
@@ -3748,10 +3775,11 @@ deploy_compiled_go_server() {
     target=$(resolve_go_server_install_path)
     # An older unit may name a copy inside the data directory; deploying there
     # would leave the panel account able to replace the running server binary
-    # (#568). Rewrite it to the canonical path before installing.
-    if [ "$target" != "$(unit_go_server_exec_path "$SERVER_UNIT_PATH")" ]; then
-        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$target" || true
-    fi
+    # (#568). The unit is repointed only AFTER the new binary is verified below:
+    # rewriting first would leave systemd pointing at a path that a failed
+    # install never populated.
+    local exec_before=""
+    exec_before=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
     mkdir -p "$(dirname "$target")"
 
     if command -v systemctl >/dev/null 2>&1; then
@@ -3790,19 +3818,39 @@ deploy_compiled_go_server() {
         return 1
     fi
 
+    # Verified binary in place: now it is safe to point systemd at it.
+    if [ -n "$exec_before" ] && [ "$exec_before" != "$target" ]; then
+        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$target" || true
+    fi
+
     print_success "Go server binary deployed to $target ($reported)"
     return 0
+}
+
+# Product version the panel itself reports. Mirrors web-nodejs/lib/productVersion.js
+# and updateService.getLocalVersion(): the console tree's VERSION wins, because a
+# flat install can leave a stale /opt/VERSION that the panel never writes.
+resolve_product_version() {
+    local candidate=""
+    local dir
+    for dir in "${CONSOLE_PATH:-}" "${SCRIPT_DIR:-}"; do
+        [ -n "$dir" ] || continue
+        [ -f "$dir/VERSION" ] || continue
+        candidate=$(tr -d '[:space:]' < "$dir/VERSION" 2>/dev/null || true)
+        if printf '%s' "$candidate" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    printf '%s' "$VERSION"
 }
 
 # Report where the Go server actually runs from and whether its version matches
 # the product VERSION. A unit left on an older copy shows a panel version the
 # running process never reached (#568).
 report_go_server_version_consistency() {
-    local product_version=""
-    if [ -n "${SCRIPT_DIR:-}" ] && [ -f "$SCRIPT_DIR/VERSION" ]; then
-        product_version=$(tr -d '[:space:]' < "$SCRIPT_DIR/VERSION" 2>/dev/null || true)
-    fi
-    [ -n "$product_version" ] || product_version="$VERSION"
+    local product_version
+    product_version=$(resolve_product_version)
 
     local exec_path reported
     exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
@@ -4796,9 +4844,15 @@ patch_service_definitions() {
     local changed=0
     local svc console_svc
     # A unit created by an older installer may still execute the server from
-    # inside the group-writable data directory (#568). Move it to the canonical
-    # root-owned path first, so the deployed binary is also the executed one.
-    migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$SERVER_BINARY_INSTALL_PATH" || true
+    # inside the group-writable data directory (#568). Repoint it only when the
+    # canonical binary exists: rewriting the unit without a verified binary in
+    # place would leave systemd starting a path that does not exist.
+    if [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$SERVER_BINARY_INSTALL_PATH" || true
+    elif go_server_path_is_in_data_dir "$(unit_go_server_exec_path "$SERVER_UNIT_PATH")"; then
+        print_warning "Go server runs from the data directory and $SERVER_BINARY_INSTALL_PATH is missing"
+        print_info "Run Update or Build & deploy server (option 7 → 1) to install it; the unit is left unchanged"
+    fi
     svc="$SERVER_UNIT_PATH"
     if [ -f "$svc" ]; then
         local content new_content backup

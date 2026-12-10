@@ -1,5 +1,24 @@
 ## [Unreleased]
 
+### Fixed
+- **Version check compared against a stale `VERSION`.** Diagnostics read
+  `$SCRIPT_DIR/VERSION`, which on a flat install is `/opt/VERSION` — a file the
+  panel never writes. `betterdesk-test` has `/opt/VERSION` = `3.0.0-alpha` while
+  the console reports `3.6.40`, so the new check warned about a mismatch that did
+  not exist. The script now resolves the product version the same way the panel
+  does (console tree `VERSION`, installer constant only as a fallback) (#568).
+- **Drop-in `ExecStart=` overrides were ignored.** A unit can override
+  `ExecStart` from `<unit>.d/*.conf`, which is what `betterdesk-test` does. Both
+  the reader and the migration now consider every `ExecStart` in the unit and
+  its drop-ins, so a data-dir binary cannot survive the repair by living in a
+  drop-in (#568).
+- **Unit was repointed before the binary was installed.** `Update`/`Rebuild`
+  rewrote `ExecStart` before installing and verifying the new binary, so a failed
+  install would leave systemd starting a path that was never populated, and
+  `patch_service_definitions` migrated unconditionally. The rewrite now happens
+  only after `betterdesk-server -version` confirms the binary, and the patch path
+  skips it with an explicit warning when the canonical binary is missing (#568).
+
 ### Changed
 - _(none yet)_
 
