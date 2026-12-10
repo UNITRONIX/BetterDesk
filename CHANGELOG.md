@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.42] — 2026-12-10
+
 ### Fixed
 - **A missing `compression` package no longer stops the console.** The middleware
   mounts on every request, so a failed `npm install` left the panel unable to
@@ -6448,3 +6455,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.39]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.38...v3.6.39
 [3.6.40]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.39...v3.6.40
 [3.6.41]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.40...v3.6.41
+[3.6.42]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.41...v3.6.42
