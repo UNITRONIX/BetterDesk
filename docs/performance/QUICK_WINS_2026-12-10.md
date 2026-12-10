@@ -35,7 +35,7 @@ Realne pliki z `web-nodejs/public`, gzip poziom `Fastest`:
 | Plik | Bez kompresji | Gzip | Współczynnik |
 |---|---:|---:|---:|
 | `protos-static.js` | 1 922 850 B | 219 975 B | **8,7×** |
-| `devices.js` | 188 040 B | 43 972 B | 4,3× |
+| `devices.js` | 188 040 B | 43 972 B | **4,3×** |
 | `app.js` | 10 562 B | 3 284 B | 3,2× |
 | `utils.js` | 14 560 B | 5 248 B | 2,8× |
 | `main.css` | 57 096 B | 10 775 B | 5,3× |
@@ -44,6 +44,43 @@ Realne pliki z `web-nodejs/public`, gzip poziom `Fastest`:
 Przed zmianą **żaden** z dwóch procesów nie kompresował: w `package.json` nie było
 pakietu `compression`, w Go nie było `Content-Encoding`. Cały ten transfer szedł
 w postaci surowej przy każdym pierwszym wejściu na panel.
+
+#### Weryfikacja na żywym hoście (`betterdesk-test`)
+
+Po wdrożeniu, zmierzone na produkcyjnym serwerze:
+
+| Zasób | Bez kompresji | Gzip | Współczynnik |
+|---|---:|---:|---:|
+| `/devices` (HTML) | 283 929 B | **78 650 B** | **3,6×** |
+| `/users` (HTML) | 279 780 B | **78 336 B** | **3,6×** |
+| `/js/rdclient/generated/protos-static.js` | 1 922 850 B | **212 112 B** | **9,1×** |
+| `/js/devices.js` | 188 040 B | 42 479 B | 4,4× |
+| `/css/main.css` | 57 096 B | 10 606 B | 5,4× |
+| `/api/peers` (JSON) | 48 802 B | **10 115 B** | **4,8×** |
+
+Małe odpowiedzi (`/health`, krótkie JSON-y) zostają identity — próg 1 KB.
+
+#### Czego ta zmiana nauczyła — i dlaczego stanęła na bibliotece
+
+Pierwsza wersja middleware była napisana ręcznie i **wysadziła renderowanie stron
+na produkcji**: `ERR_HTTP_HEADERS_SENT` z `res.send()`, każda zalogowana strona
+padła, choć statyki działały. Cztery podejścia, każde zepsute inaczej:
+
+1. **strumień gzip od pierwszego `write` ponad progiem** — wysyłał nagłówki przed
+   `res.send()`, więc każda trasa próbująca drugiego wysłania rzucała wyjątkiem
+   (to była awaria produkcyjna);
+2. **bufor do `end()`** — express woła `writeHead` z `send()` wcześniej, więc
+   `Content-Encoding` nie dało się już dodać i HTML szedł surowy (283 929 B bez
+   kodowania);
+3. **odroczenie `writeHead`** — powstawał uszkodzony blok nagłówków
+   (`Parse Error: Expected HTTP/`);
+4. **decyzja tylko w `writeHead`** — express 4 nie woła go dla widoków, więc
+   nagłówek zapowiadał gzip nad nieskompresowanym ciałem.
+
+Wniosek: cykl życia odpowiedzi w Node/express ma zbyt wiele niejawnych ścieżek,
+żeby reimplementować go w middleware. Warstwa to teraz cienka polityka nad
+`compression@1.8.2` (MIT, 48 KB, pakiet dokumentowany przez express) — wybiera
+tylko typy i próg rozmiaru.
 
 Koszt po stronie odpowiedzi zależy od rozmiaru ciała: duża odpowiedź jest
 kompresowana w miejscu, bez kopiowania do bufora. Efekt uboczny zmierzony i

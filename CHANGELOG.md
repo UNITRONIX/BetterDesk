@@ -1,5 +1,24 @@
 ## [Unreleased]
 
+### Fixed
+- **Console pages broke after response compression shipped.** The hand-written
+  compressor flushed response headers on the first write past the size
+  threshold, so `res.send()` became a second send and every authenticated page
+  failed with `ERR_HTTP_HEADERS_SENT` — while static JS and CSS kept working,
+  which is why it looked fine in local checks. Four hand-written variations were
+  tried (stream on first write, buffer until `end`, defer `writeHead`, decide in
+  `writeHead`); each failed differently because Node and express have implicit
+  paths that a middleware cannot safely reimplement. The compressor is now a
+  thin policy layer over `compression@1.8.2` (MIT, 48 KB, the package express
+  documents), choosing only the types and the 1 KB threshold. Measured on
+  `betterdesk-test` after the fix: `/devices` **283 929 B → 78 650 B (3,6×)**,
+  `/users` 279 780 B → 78 336 B, both decoding to the exact original bytes and
+  ending in `</html>`; `/health` and small replies stay identity. If a deploy
+  ever shows rendered pages failing while assets load, check this mount first.
+  New tests render real EJS views through a real express app over raw sockets,
+  which the previous unit tests lacked (they drove `res.write`/`res.end`
+  directly and could not see express's header handling).
+
 ### Changed
 - _(none yet)_
 

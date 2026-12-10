@@ -1,181 +1,143 @@
 /**
- * Response compression middleware.
+ * Compression policy and behaviour.
  *
- * These tests exist because the middleware wraps res.write/res.end: a mistake
- * here truncates a page or corrupts a script, which is exactly the kind of
- * regression that only shows up in a browser.
+ * These tests cover the middleware through real http responses, because the
+ * previous hand-written implementations passed their unit tests and still broke
+ * production: the bugs lived in the interaction with express's response
+ * lifecycle, not in the gzip call itself.
  */
 
 'use strict';
 
+const http = require('http');
 const zlib = require('zlib');
-const { compressionMiddleware, MIN_BYTES } = require('../middleware/compression');
+const path = require('path');
+const express = require('express');
+const { compressionMiddleware, MIN_BYTES, shouldCompressType } = require('../middleware/compression');
 
-function makeReq(url, { method = 'GET', acceptEncoding = 'gzip' } = {}) {
-    return { method, url, path: url.split('?')[0], headers: { 'accept-encoding': acceptEncoding } };
+const VIEWS = path.join(__dirname, 'fixtures', 'views');
+
+function buildApp() {
+    const app = express();
+    app.use(compressionMiddleware);
+    app.set('view engine', 'ejs');
+    app.set('views', VIEWS);
+    app.locals.bulk = 'x'.repeat(4000);
+
+    app.get('/json-large', (req, res) => res.json({ items: Array.from({ length: 400 }, (_, i) => ({ id: i })) }));
+    app.get('/json-small', (req, res) => res.json({ status: 'ok' }));
+    app.get('/page', (req, res) => res.render('page', { title: 'Devices', activePage: 'devices' }));
+    app.get('/text', (req, res) => { res.type('text/plain'); res.send('t'.repeat(4000)); });
+    app.get('/binary', (req, res) => { res.type('image/png'); res.send(Buffer.alloc(4096, 0x89)); });
+    app.get('/stream', (req, res) => {
+        res.type('text/plain');
+        res.write('streamed');
+        res.end();
+    });
+    return app;
 }
 
-/** Minimal express-like response that records what reached the socket. */
-function makeRes() {
-    const headers = {};
-    const chunks = [];
-    let ended = false;
-    let finishCallback = null;
-
-    const res = {
-        getHeader: (name) => headers[String(name).toLowerCase()],
-        setHeader: (name, value) => { headers[String(name).toLowerCase()] = value; },
-        removeHeader: (name) => { delete headers[String(name).toLowerCase()]; },
-        get headers() { return headers; },
-        get chunks() { return chunks; },
-        write(chunk, _encoding, callback) {
-            if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk));
-            if (typeof _encoding === 'function') _encoding();
-            else if (typeof callback === 'function') callback();
-            return true;
-        },
-        end(chunk, _encoding, callback) {
-            if (chunk !== undefined && chunk !== null) chunks.push(Buffer.from(chunk));
-            ended = true;
-            const cb = typeof _encoding === 'function' ? _encoding : callback;
-            if (typeof cb === 'function') finishCallback = cb;
-        },
-        get ended() { return ended; },
-        get finishCallback() { return finishCallback; },
-        body() { return Buffer.concat(chunks); },
-    };
-    return res;
-}
-
-function run(req, res, producer) {
-    return new Promise((resolve) => {
-        compressionMiddleware(req, res, () => {
-            producer(res);
-            // Wait for the stream to settle when a gzip stream is in play.
-            const settle = () => {
-                if (res.ended) resolve();
-                else setTimeout(settle, 5);
-            };
-            settle();
+function rawGet(port, urlPath, acceptEncoding) {
+    return new Promise((resolve, reject) => {
+        const headers = acceptEncoding ? { 'Accept-Encoding': acceptEncoding } : {};
+        const req = http.request({ host: '127.0.0.1', port, path: urlPath, headers }, (res) => {
+            const chunks = [];
+            res.on('data', (c) => chunks.push(c));
+            res.on('end', () => resolve({
+                status: res.statusCode,
+                headers: res.headers,
+                body: Buffer.concat(chunks),
+            }));
         });
+        req.on('error', reject);
+        req.end();
     });
 }
 
-describe('compression middleware', () => {
-    test('compresses a large JavaScript response once, as a valid gzip stream', async () => {
-        const payload = 'console.log("x");\n'.repeat(2000);
-        const req = makeReq('/js/devices.js');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+describe('compression policy', () => {
+    test('compresses text types, not binary', () => {
+        expect(shouldCompressType('text/html; charset=utf-8')).toBe(true);
+        expect(shouldCompressType('application/javascript')).toBe(true);
+        expect(shouldCompressType('application/json')).toBe(true);
+        expect(shouldCompressType('image/svg+xml')).toBe(true);
+        expect(shouldCompressType('image/png')).toBe(false);
+        expect(shouldCompressType('application/octet-stream')).toBe(false);
+        expect(shouldCompressType('text/event-stream')).toBe(false);
+        expect(shouldCompressType('')).toBe(false);
+    });
+});
 
-        await run(req, res, (r) => {
-            // Two writes: the middleware must produce one gzip member, not two.
-            r.write(payload.slice(0, 100));
-            r.write(payload.slice(100));
-            r.end();
-        });
+describe('compression over real responses', () => {
+    let server;
+    let port;
 
+    beforeAll((done) => {
+        server = http.createServer(buildApp());
+        server.listen(0, '127.0.0.1', () => { port = server.address().port; done(); });
+    });
+    afterAll((done) => { server.close(done); });
+
+    test('large JSON is gzip and decodes', async () => {
+        const res = await rawGet(port, '/json-large', 'gzip');
+        expect(res.status).toBe(200);
         expect(res.headers['content-encoding']).toBe('gzip');
         expect(String(res.headers.vary || '')).toMatch(/accept-encoding/i);
-
-        const decoded = zlib.gunzipSync(res.body()).toString('utf8');
-        expect(decoded).toBe(payload);
-        expect(decoded).toHaveLength(payload.length);
+        const decoded = zlib.gunzipSync(res.body).toString('utf8');
+        expect(JSON.parse(decoded).items).toHaveLength(400);
     });
 
-    test('leaves a small reply uncompressed with its original body', async () => {
-        const payload = JSON.stringify({ status: 'ok' });
-        const req = makeReq('/api/health');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'application/json');
-
-        await run(req, res, (r) => r.end(payload));
-
+    test('small JSON stays identity', async () => {
+        const res = await rawGet(port, '/json-small', 'gzip');
         expect(res.headers['content-encoding']).toBeUndefined();
-        expect(res.body().toString('utf8')).toBe(payload);
+        expect(JSON.parse(res.body.toString('utf8'))).toEqual({ status: 'ok' });
     });
 
-    test('does nothing without Accept-Encoding: gzip', async () => {
-        const payload = 'a'.repeat(MIN_BYTES * 2);
-        const req = makeReq('/js/big.js', { acceptEncoding: 'identity' });
-        const res = makeRes();
-        res.setHeader('Content-Type', 'application/javascript');
-
-        await run(req, res, (r) => r.end(payload));
-
-        expect(res.headers['content-encoding']).toBeUndefined();
-        expect(res.body().toString('utf8')).toBe(payload);
-    });
-
-    test('does not compress binary content', async () => {
-        const payload = Buffer.alloc(MIN_BYTES * 2, 0x89);
-        const req = makeReq('/uploads/logo.png');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'image/png');
-
-        await run(req, res, (r) => r.end(payload));
-
-        expect(res.headers['content-encoding']).toBeUndefined();
-        expect(res.body()).toEqual(payload);
-    });
-
-    test('respects an encoding the handler already chose', async () => {
-        const payload = 'z'.repeat(MIN_BYTES * 2);
-        const req = makeReq('/js/precompressed.js');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'application/javascript');
-        res.setHeader('Content-Encoding', 'br');
-
-        await run(req, res, (r) => r.end(payload));
-
-        expect(res.headers['content-encoding']).toBe('br');
-        expect(res.body().toString('utf8')).toBe(payload);
-    });
-
-    test('skips HEAD requests', async () => {
-        const payload = 'h'.repeat(MIN_BYTES * 2);
-        const req = makeReq('/js/big.js', { method: 'HEAD' });
-        const res = makeRes();
-        res.setHeader('Content-Type', 'application/javascript');
-
-        await run(req, res, (r) => r.end(payload));
-
-        expect(res.headers['content-encoding']).toBeUndefined();
-    });
-
-    test('a flushed response below the threshold is handed over untouched', async () => {
-        // Streaming handlers flush before the buffer is full. At that point the
-        // decision must be "identity": buffering a live stream would stall it.
-        const payload = 's'.repeat(100);
-        const req = makeReq('/api/stream');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'text/plain');
-
-        await run(req, res, (r) => {
-            r.write(payload);
-            r.flush();
-            r.end();
-        });
-
-        expect(res.headers['content-encoding']).toBeUndefined();
-        expect(res.body().toString('utf8')).toBe(payload);
-    });
-
-    test('a large flushed response still streams as valid gzip', async () => {
-        // Once the threshold is crossed the response is committed to gzip; a
-        // later flush must still produce a decodable body.
-        const payload = 's'.repeat(MIN_BYTES * 2);
-        const req = makeReq('/api/stream');
-        const res = makeRes();
-        res.setHeader('Content-Type', 'text/plain');
-
-        await run(req, res, (r) => {
-            r.write(payload);
-            r.flush();
-            r.end();
-        });
-
+    test('rendered EJS page is gzip and complete', async () => {
+        const res = await rawGet(port, '/page', 'gzip');
         expect(res.headers['content-encoding']).toBe('gzip');
-        expect(zlib.gunzipSync(res.body()).toString('utf8')).toBe(payload);
+        const decoded = zlib.gunzipSync(res.body).toString('utf8');
+        expect(decoded).toContain('Devices');
+        expect(decoded).toContain('</html>');
+    });
+
+    test('rendered EJS page matches the identity response', async () => {
+        const gz = await rawGet(port, '/page', 'gzip');
+        const plain = await rawGet(port, '/page', 'identity');
+        expect(zlib.gunzipSync(gz.body).toString('utf8')).toBe(plain.body.toString('utf8'));
+    });
+
+    test('plain text is compressed', async () => {
+        const res = await rawGet(port, '/text', 'gzip');
+        expect(res.headers['content-encoding']).toBe('gzip');
+        expect(zlib.gunzipSync(res.body).toString('utf8')).toBe('t'.repeat(4000));
+    });
+
+    test('binary is never compressed', async () => {
+        const res = await rawGet(port, '/binary', 'gzip');
+        expect(res.headers['content-encoding']).toBeUndefined();
+        expect(res.body.length).toBe(4096);
+    });
+
+    test('no Accept-Encoding means identity', async () => {
+        const res = await rawGet(port, '/json-large', null);
+        expect(res.headers['content-encoding']).toBeUndefined();
+        expect(res.body.length).toBeGreaterThan(MIN_BYTES);
+    });
+
+    test('a streamed response is not corrupted', async () => {
+        const res = await rawGet(port, '/stream', 'gzip');
+        expect(res.status).toBe(200);
+        const body = res.headers['content-encoding'] === 'gzip'
+            ? zlib.gunzipSync(res.body).toString('utf8')
+            : res.body.toString('utf8');
+        expect(body).toBe('streamed');
+    });
+
+    test('repeated renders stay healthy', async () => {
+        for (let i = 0; i < 3; i += 1) {
+            const res = await rawGet(port, '/page', 'gzip');
+            expect(res.status).toBe(200);
+            expect(res.body.length).toBeGreaterThan(0);
+        }
     });
 });
