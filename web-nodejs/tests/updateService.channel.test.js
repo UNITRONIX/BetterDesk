@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const { upsertEnvKey } = require('../lib/envMerge');
 
-function loadUpdateService({ dataDir, branch }) {
+function loadUpdateService({ dataDir, branch, brokerStatus }) {
     jest.resetModules();
     if (branch !== undefined) {
         process.env.UPDATE_GITHUB_BRANCH = branch;
@@ -18,6 +18,24 @@ function loadUpdateService({ dataDir, branch }) {
         dataDir,
         appVersion: '3.0.0-test',
         keysPath: path.join(dataDir, 'keys'),
+    }));
+
+    // The root-broker probe reads /usr/local/libexec, so its verdict depends on
+    // the host: a CI runner runs as a non-root user with no broker installed and
+    // preflight would correctly block. Pin it per test so the suite asserts the
+    // preflight logic instead of the machine it happens to run on.
+    const actualBroker = jest.requireActual('../lib/privilegedUpdateHelper');
+    jest.doMock('../lib/privilegedUpdateHelper', () => ({
+        ...actualBroker,
+        getRootBrokerMaintenanceStatus: jest.fn(() => brokerStatus || {
+            applicable: false,
+            required: false,
+            reason: null,
+            version: null,
+            expectedVersion: null,
+            command: null,
+            helperPath: null,
+        }),
     }));
 
     // eslint-disable-next-line global-require
@@ -50,6 +68,7 @@ describe('updateService update channel', () => {
     afterEach(() => {
         jest.resetModules();
         jest.dontMock('../config/config');
+        jest.dontMock('../lib/privilegedUpdateHelper');
         delete process.env.UPDATE_GITHUB_BRANCH;
         fs.rmSync(tmpRoot, { recursive: true, force: true });
     });
@@ -140,6 +159,58 @@ describe('updateService update channel', () => {
             expect(pf.warnings.join(' ')).toMatch(/toolchain/i);
         } finally {
             goSpy.mockRestore();
+            remoteSpy.mockRestore();
+        }
+    });
+
+    test('broker maintenance status is surfaced for preflight', () => {
+        const brokerStatus = {
+            applicable: true,
+            required: true,
+            reason: 'missing',
+            version: null,
+            expectedVersion: 5,
+            command: 'sudo node scripts/linux-ensure-console-user.js',
+            helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
+        };
+        const updateService = loadUpdateService({ dataDir, brokerStatus });
+        // The panel asks the broker directly; preflight turns `required` into a
+        // blocking issue on Linux non-root hosts.
+        expect(updateService.getUpdateBrokerMaintenanceStatus()).toMatchObject({
+            required: true,
+            reason: 'missing',
+        });
+    });
+
+    test('preflight blocks when the root broker needs maintenance', async () => {
+        // runUpdatePreflight consults the broker only on Linux as a non-root
+        // user, which is exactly the CI runner.
+        if (process.platform !== 'linux' || typeof process.getuid !== 'function'
+            || process.getuid() === 0) {
+            return;
+        }
+        const updateService = loadUpdateService({
+            dataDir,
+            brokerStatus: {
+                applicable: true,
+                required: true,
+                reason: 'missing',
+                version: null,
+                expectedVersion: 5,
+                command: 'sudo node scripts/linux-ensure-console-user.js',
+                helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
+            },
+        });
+        const remoteSpy = jest.spyOn(updateService, 'getRemoteHeadSHA')
+            .mockResolvedValue({ sha: 'abc123def4567890abcdef1234567890abcdef12' });
+        try {
+            const pf = await updateService.runUpdatePreflight({
+                serverUpdateRequired: false,
+                remoteSHA: 'abc123def4567890abcdef1234567890abcdef12',
+            });
+            expect(pf.ready).toBe(false);
+            expect(pf.issues.join(' ')).toMatch(/root update broker/i);
+        } finally {
             remoteSpy.mockRestore();
         }
     });

@@ -241,7 +241,11 @@ describe('Docker compose layout contract (Discussion #452)', () => {
         );
 
         expect(contents).toContain('21121:21121');
-        expect(contents).toContain('5000:5000');
+        // The console port became configurable, so the mapping is templated with
+        // a 5000 default instead of a literal `5000:5000` (#568 CI).
+        expect(contents).toMatch(
+            /\$\{CONSOLE_UI_HOST_PORT:-5000\}:\$\{CONSOLE_UI_PORT:-5000\}|5000:5000/
+        );
         expect(contents).toContain('21118:21118');
         expect(contents).toContain('21119:21119');
         expect(contents).toMatch(/HTTP API|Client API|RustDesk client/);

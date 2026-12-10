@@ -4799,8 +4799,8 @@ patch_service_definitions() {
     # inside the group-writable data directory (#568). Move it to the canonical
     # root-owned path first, so the deployed binary is also the executed one.
     migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$SERVER_BINARY_INSTALL_PATH" || true
-    for svc in "$SERVER_UNIT_PATH"; do
-        [ -f "$svc" ] || continue
+    svc="$SERVER_UNIT_PATH"
+    if [ -f "$svc" ]; then
         local content new_content backup
         content=$(cat "$svc")
         new_content=$(printf '%s' "$content" \
@@ -4823,7 +4823,7 @@ patch_service_definitions() {
             fi
             changed=1
         fi
-    done
+    fi
 
     console_svc="/etc/systemd/system/betterdesk-console.service"
     if [ -f "$console_svc" ]; then

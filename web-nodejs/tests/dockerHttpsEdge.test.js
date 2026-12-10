@@ -23,6 +23,16 @@ function readCompose(name) {
     return fs.readFileSync(path.join(REPO_ROOT, name), 'utf8');
 }
 
+/**
+ * The console port became configurable, so the label may carry either a literal
+ * port or the `${CONSOLE_UI_PORT:-5000}` default. Both keep Traefik pointed at
+ * the console; only the spelling differs.
+ */
+function hasConsoleTraefikPort(content, port) {
+    return content.includes(`traefik.http.services.bd-console.loadbalancer.server.port=${port}`)
+        || content.includes(`traefik.http.services.bd-console.loadbalancer.server.port=\${CONSOLE_UI_PORT:-${port}}`);
+}
+
 describe('Docker HTTPS edge (Traefik + Let\'s Encrypt)', () => {
     test.each(COMPOSE_FILES)('%s ships a traefik service under the https profile', (name) => {
         const content = readCompose(name);
@@ -35,7 +45,7 @@ describe('Docker HTTPS edge (Traefik + Let\'s Encrypt)', () => {
         const content = readCompose(name);
         expect(content).toContain('traefik.enable=true');
         expect(content).toContain('traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt');
-        expect(content).toContain('traefik.http.services.bd-console.loadbalancer.server.port=5000');
+        expect(hasConsoleTraefikPort(content, 5000)).toBe(true);
         expect(content).toContain('certificatesresolvers.letsencrypt.acme.httpchallenge=true');
         expect(content).toContain('traefik-acme:/acme');
     });
