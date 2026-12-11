@@ -1,151 +1,117 @@
 'use strict';
 
 /**
- * Resolve the custom-client signing key and prove it matches the released client.
+ * Quick Support signing, delegated to the BetterDesk server instance.
  *
- * The release client verifies every Quick Support profile against a public key
- * embedded at compile time. If the console signs with a seed that does not
- * derive that key, the client silently ignores the profile and stays a full
- * client — the agent never becomes incoming-only. That failure is invisible in
- * the panel, so the pairing is checked here before any profile is signed.
+ * Why nothing is stored or hard-coded here
+ * ---------------------------------------
+ * The key that signs an agent's profile belongs to one instance and must not
+ * exist anywhere else: a copy in the console's environment, a file beside it, or
+ * a constant in this repository would let anyone who reads that copy mint an
+ * agent another instance accepts. Earlier revisions of this module embedded the
+ * client's public key as a literal and read the seed from the panel's data
+ * directory — both are gone.
+ *
+ * Today the server generates its own pair on first use, keeps the private half
+ * beside its rendezvous key with 0600 permissions, and signs on request. The
+ * console only ever sees the public key, the signed blob, and the attestation
+ * that lets an agent verify the key came from this server.
  */
 
-const fs = require('fs');
-const fsp = fs.promises;
-const path = require('path');
-const config = require('../config/config');
-const { decodeSeed, publicKeyFromSeed } = require('./agentProfile');
-
-const SEED_FILE_NAME = 'custom-client-signing.seed';
-const SEED_ENV = 'BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED';
-const PUBLIC_KEY_ENV = 'BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY';
+const betterdeskApi = require('../services/betterdeskApi');
 
 /**
- * Public half of the key embedded in released clients
- * (`BetterDesk-Client/res/betterdesk/custom-client-signing.pub`, pulled in by
- * `include_str!`). Public data, safe to ship. Kept overridable so a rotated key
- * does not require a console release.
+ * Readiness for the panel UI.
  *
- * Rotated 2026-12-11: the previous pair was broken (the embedded `.pub` was a
- * two-byte corruption of the seed's key) and the seed in use was the publicly
- * committed example seed. Clients built before that date embed the old key and
- * will reject profiles signed with this one — rebuild them.
- */
-const EMBEDDED_CLIENT_PUBLIC_KEY = 'rAoBFSUu22heIZaFUj2Qkf5x6hl/p0gqMcioEHvNyts=';
-
-function dataDir() {
-    return config.dataDir || path.join(__dirname, '..', 'data');
-}
-
-/** Where a production seed may live, in priority order. */
-function seedCandidates() {
-    return [
-        path.join(dataDir(), 'modules', 'quick-support', SEED_FILE_NAME),
-        path.join(dataDir(), SEED_FILE_NAME),
-        path.join(__dirname, '..', SEED_FILE_NAME),
-    ];
-}
-
-/**
- * Public key the released client embeds.
+ * `ready` is true only when the server can both sign and attest, because a
+ * signed profile without a verifiable attestation cannot be pinned by the agent.
  *
- * @returns {string} base64 public key, or '' when not configured
- */
-function expectedPublicKey() {
-    return String(process.env[PUBLIC_KEY_ENV] || '').trim() || EMBEDDED_CLIENT_PUBLIC_KEY;
-}
-
-/**
- * Load the signing seed.
- *
- * @returns {Promise<{ seed: string, source: string }|{ seed: null, source: string, error: string }>}
- */
-async function loadSeed() {
-    const fromEnv = String(process.env[SEED_ENV] || '').replace(/\s+/g, '');
-    if (fromEnv) {
-        if (!decodeSeed(fromEnv)) {
-            return { seed: null, source: 'environment', error: 'signing_seed_invalid' };
-        }
-        return { seed: fromEnv, source: 'environment' };
-    }
-
-    for (const candidate of seedCandidates()) {
-        try {
-            const raw = (await fsp.readFile(candidate, 'utf8')).replace(/\s+/g, '');
-            if (!raw) continue;
-            if (!decodeSeed(raw)) {
-                return { seed: null, source: candidate, error: 'signing_seed_invalid' };
-            }
-            return { seed: raw, source: candidate };
-        } catch (_) {
-            // Missing candidate: try the next location.
-        }
-    }
-    return { seed: null, source: 'none', error: 'signing_seed_missing' };
-}
-
-/**
- * Full status used by the panel: can this console sign a profile the released
- * client will accept?
- *
- * @returns {Promise<{ ready: boolean, seedSource: string, error: string|null,
- *                     publicKey: string, expectedPublicKey: string, matchesExpected: boolean|null }>}
+ * @returns {Promise<{ ready: boolean, error: string|null, publicKey: string,
+ *                     expectedPublicKey: string, matchesExpected: boolean|null,
+ *                     instanceHost: string, rendezvousPublicKey: string,
+ *                     source: string }>}
  */
 async function getSigningStatus() {
-    const loaded = await loadSeed();
-    if (!loaded.seed) {
+    const result = await betterdeskApi.getQuickSupportInstanceKeys();
+    if (!result || result.success !== true || !result.data) {
         return {
             ready: false,
-            seedSource: loaded.source,
-            error: loaded.error,
+            error: (result && result.error) || 'signing_unavailable',
             publicKey: '',
-            expectedPublicKey: expectedPublicKey(),
+            expectedPublicKey: '',
             matchesExpected: null,
+            instanceHost: '',
+            rendezvousPublicKey: '',
+            source: 'server',
         };
     }
-
-    const publicKey = publicKeyFromSeed(loaded.seed) || '';
-    const expected = expectedPublicKey();
-    const matchesExpected = Boolean(expected) && publicKey === expected;
-
+    const data = result.data;
+    // The server publishes its own key; "matches expected" is no longer a
+    // question the console can get wrong, so it reports the server's view.
     return {
-        ready: matchesExpected,
-        seedSource: loaded.source,
-        error: matchesExpected
-            ? null
-            : (publicKey ? 'signing_seed_key_mismatch' : 'signing_seed_invalid'),
-        publicKey,
-        expectedPublicKey: expected,
-        matchesExpected,
+        ready: Boolean(data.profile_key && data.attestation_available),
+        error: data.attestation_available ? null : 'signing_attestation_unavailable',
+        publicKey: data.profile_key || '',
+        expectedPublicKey: data.profile_key || '',
+        matchesExpected: null,
+        instanceHost: data.instance_host || '',
+        rendezvousPublicKey: data.rendezvous_public_key || '',
+        source: 'server',
     };
 }
 
 /**
- * Persist a seed supplied by the operator (first-run setup).
+ * Sign a profile payload on the instance server.
  *
- * @param {string} seedBase64
- * @returns {Promise<{ ok: boolean, error?: string }>}
+ * @param {object} payload profile object (as built by lib/agentProfile)
+ * @returns {Promise<{ signed: string, payload: object, publicKey: string,
+ *                     attestation: string, instanceHost: string, fingerprint: string }>}
+ * @throws when the server refuses or is not configured
  */
-async function storeSeed(seedBase64) {
-    const seed = String(seedBase64 || '').replace(/\s+/g, '');
-    if (!decodeSeed(seed)) return { ok: false, error: 'signing_seed_invalid' };
-    const target = seedCandidates()[0];
-    try {
-        await fsp.mkdir(path.dirname(target), { recursive: true, mode: 0o750 });
-        await fsp.writeFile(target, `${seed}\n`, { encoding: 'utf8', mode: 0o600 });
-        return { ok: true };
-    } catch (err) {
-        return { ok: false, error: `signing_seed_write_failed:${err.message}` };
+async function signProfile(payload) {
+    const result = await betterdeskApi.signQuickSupportProfile(payload);
+    if (!result || result.success !== true || !result.data) {
+        const code = (result && result.error) || 'signing_failed';
+        const err = new Error(code);
+        err.code = code;
+        throw err;
     }
+    const data = result.data;
+    if (!data.signed || !data.public_key) {
+        const err = new Error('signing_response_invalid');
+        err.code = 'signing_response_invalid';
+        throw err;
+    }
+    return {
+        signed: data.signed,
+        payload,
+        publicKey: data.public_key,
+        attestation: data.attestation || '',
+        instanceHost: data.instance_host || '',
+        fingerprint: require('./agentProfile').profileFingerprint(payload),
+    };
+}
+
+/**
+ * The console no longer stores a seed, so there is nothing to load or persist.
+ * Kept as an explicit, failing stub so any leftover caller is forced to migrate
+ * instead of silently falling back to a local key.
+ */
+async function loadSeed() {
+    return {
+        seed: null,
+        source: 'server',
+        error: 'signing_delegated_to_server',
+    };
+}
+
+async function storeSeed() {
+    return { ok: false, error: 'signing_delegated_to_server' };
 }
 
 module.exports = {
-    SEED_ENV,
-    PUBLIC_KEY_ENV,
-    EMBEDDED_CLIENT_PUBLIC_KEY,
     getSigningStatus,
+    signProfile,
     loadSeed,
     storeSeed,
-    expectedPublicKey,
-    seedCandidates,
 };

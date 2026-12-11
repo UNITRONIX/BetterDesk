@@ -2467,8 +2467,7 @@ async function setStrategyStatus(guid, enabled) {
     }
 }
 
-/** GET /api/devices — Pro admin device list (id + guid) */
-async function listProDevices(params = {}) {
+/** GET /api/devices — Pro admin device list (id + guid) */async function listProDevices(params = {}) {
     try {
         const qs = new URLSearchParams();
         if (params.id) qs.set('id', params.id);
@@ -2481,9 +2480,49 @@ async function listProDevices(params = {}) {
     }
 }
 
+/**
+ * GET /api/quick-support/instance-keys — this instance's Quick Support signing
+ * keys, attested by the rendezvous key. Public on the server; the console calls
+ * it to show readiness.
+ */
+async function getQuickSupportInstanceKeys() {
+    try {
+        const { data } = await apiClient.get('/quick-support/instance-keys');
+        const profile = data && data.profile ? data.profile : {};
+        return wrap({
+            ...data,
+            profile_key: profile.public_key || '',
+            attestation_available: Boolean(profile.attestation),
+            update_key: (data && data.update && data.update.public_key) || '',
+        });
+    } catch (e) {
+        return { success: false, error: e.message, data: null };
+    }
+}
+
+/**
+ * POST /api/quick-support/sign — sign a profile with this instance's key.
+ *
+ * The private key stays on the server; the console only receives the signed blob
+ * and the material an agent needs to verify it.
+ */
+async function signQuickSupportProfile(payload) {
+    try {
+        const { data } = await apiClient.post('/quick-support/sign', { payload });
+        return wrap(data);
+    } catch (e) {
+        const status = e.response && e.response.status;
+        const detail = e.response && e.response.data && e.response.data.error;
+        return { success: false, error: detail || e.message, status };
+    }
+}
+
 module.exports = {
     // Health / Stats
     getHealth,
+    // Quick Support signing (delegated to the instance server)
+    getQuickSupportInstanceKeys,
+    signQuickSupportProfile,
     getServerStats,
     getServerInfo,
     getDatabaseStatus,

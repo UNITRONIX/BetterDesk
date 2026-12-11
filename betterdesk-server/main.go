@@ -30,6 +30,7 @@ import (
 	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
+	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/internal/productversion"
 	"github.com/unitronix/betterdesk-server/logging"
@@ -226,6 +227,19 @@ func main() {
 		log.Fatalf("Failed to initialize keypair: %v", err)
 	}
 	log.Printf("Server public key: %s", kp.PublicKeyBase64())
+
+	// Per-instance Quick Support signing keys live beside the server key so they
+	// are backed up and permissioned the same way. Pairs are generated on first
+	// use; a server that never issues agents does not touch the disk.
+	instanceKeyMgr := instancekeys.NewManager(filepath.Dir(cfg.KeyFile))
+	if set, keyErr := instanceKeyMgr.Load(); keyErr != nil {
+		// Not fatal: agents cannot be built without these, but the server still
+		// runs. The endpoint reports 503 and the panel surfaces the reason.
+		log.Printf("[warn] Quick Support instance keys unavailable: %v", keyErr)
+	} else {
+		log.Printf("Quick Support profile signing key: %s", set.Profile.PublicKeyBase64())
+		log.Printf("Quick Support update  signing key: %s", set.Update.PublicKeyBase64())
+	}
 
 	// Initialize database
 	database, err := db.Open(cfg.DBPath)
@@ -533,6 +547,7 @@ func main() {
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
+		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
 		apiSrv.SetTimeSyncService(timeSyncSvc)
 		apiSrv.SetBillingService(billingSvc)
 		vaultKey := cfg.OrgPeerVaultKey
@@ -657,6 +672,7 @@ func main() {
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
+		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
 		vaultKey := cfg.OrgPeerVaultKey
 		if vaultKey == "" {
 			vaultKey = jwtSecret

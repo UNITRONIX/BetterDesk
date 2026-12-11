@@ -43,9 +43,9 @@ function buildApp({ branding: brandingOverride, builds, agent } = {}) {
                 builds: [],
             },
             builds: builds || [
-                { platform: 'windows', arch: 'x64', format: 'portable', status: 'ready' },
+                { platform: 'windows', arch: 'x64', format: 'exe', status: 'ready' },
                 { platform: 'linux', arch: 'x64', format: 'deb', status: 'ready' },
-                { platform: 'linux', arch: 'x64', format: 'tar', status: 'queued' },
+                { platform: 'linux', arch: 'x64', format: 'rpm', status: 'queued' },
             ],
             platforms: [],
             layout: false,
@@ -65,14 +65,17 @@ describe('quick-support download page', () => {
         expect(res.text).toContain('acme-support-abc123');
     });
 
-    test('advertises only packages that are ready', async () => {
+    test('advertises only installers that are ready', async () => {
         const app = buildApp();
         const res = await request(app).get('/').expect(200);
 
-        expect(res.text).toContain('windows/x64/portable');
+        expect(res.text).toContain('windows/x64/exe');
         expect(res.text).toContain('linux/x64/deb');
         // A queued build must never be offered.
-        expect(res.text).not.toContain('linux/x64/tar');
+        expect(res.text).not.toContain('linux/x64/rpm');
+        // Archives are gone on purpose: only installers are shipped.
+        expect(res.text).not.toContain('portable');
+        expect(res.text).not.toContain('/tar');
     });
 
     test('has no contact block and no powered-by footer', async () => {
@@ -116,7 +119,7 @@ describe('quick-support download page', () => {
         const res = await request(app).get('/').expect(200);
 
         expect(res.text).toContain('No package is available');
-        expect(res.text).not.toContain('windows/x64/portable');
+        expect(res.text).not.toContain('windows/x64/exe');
     });
 
     test('escapes a hostile company name in the document title', async () => {

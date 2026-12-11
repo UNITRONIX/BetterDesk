@@ -7,15 +7,32 @@ const express = require('express');
 const request = require('supertest');
 const nacl = require('tweetnacl');
 
-const TEST_SEED = Buffer.alloc(32, 21).toString('base64');
-const TEST_PUBLIC_KEY = Buffer.from(
-    nacl.sign.keyPair.fromSeed(new Uint8Array(Buffer.from(TEST_SEED, 'base64'))).publicKey
-).toString('base64');
+/**
+ * The console signs through the instance server, so the route tests stub that
+ * API with a real throwaway key pair. Signatures are genuine, which keeps the
+ * public-profile verification meaningful.
+ */
+const SERVER_SEED = Buffer.alloc(32, 21).toString('base64');
+const SERVER_PAIR = nacl.sign.keyPair.fromSeed(new Uint8Array(Buffer.from(SERVER_SEED, 'base64')));
+const SERVER_PUBLIC = Buffer.from(SERVER_PAIR.publicKey).toString('base64');
+
+function sortKeys(value) {
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(sortKeys);
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = sortKeys(value[key]);
+    return out;
+}
+
+function serverSign(payload) {
+    const canonical = Buffer.from(JSON.stringify(sortKeys(payload)), 'utf8');
+    const signature = nacl.sign.detached(new Uint8Array(canonical), SERVER_PAIR.secretKey);
+    return Buffer.from(Buffer.concat([Buffer.from(signature), canonical])).toString('base64');
+}
 
 /**
- * Mounts the Quick Support router with a stubbed auth layer, so the test covers
- * route behaviour (validation, status codes, public access) rather than the
- * panel's session machinery.
+ * Mounts the Quick Support router with stubbed auth and server API, so the test
+ * covers route behaviour (validation, status codes, public access).
  */
 function buildApp({ authenticated = true } = {}) {
     const routerPath = require.resolve('../routes/quick-support.routes');
@@ -36,6 +53,26 @@ function buildApp({ authenticated = true } = {}) {
     jest.doMock(rateLimiterPath, () => ({
         fileAccessLimiter: (req, res, next) => next(),
     }));
+
+    const api = require('../services/betterdeskApi');
+    jest.spyOn(api, 'signQuickSupportProfile').mockImplementation(async (payload) => ({
+        success: true,
+        data: {
+            signed: serverSign(payload),
+            public_key: SERVER_PUBLIC,
+            attestation: 'attestation-blob',
+            instance_host: 'desk.example.com',
+        },
+    }));
+    jest.spyOn(api, 'getQuickSupportInstanceKeys').mockResolvedValue({
+        success: true,
+        data: {
+            profile_key: SERVER_PUBLIC,
+            attestation_available: true,
+            instance_host: 'desk.example.com',
+            rendezvous_public_key: 'rendezvous-key',
+        },
+    });
 
     const router = require('../routes/quick-support.routes');
 
@@ -60,8 +97,6 @@ describe('quick-support routes', () => {
         process.env.DATA_DIR = path.join(tempDir, 'data');
         process.env.DB_PATH = path.join(tempDir, 'db_v2.sqlite3');
         process.env.DB_TYPE = 'sqlite';
-        process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED = TEST_SEED;
-        process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY = TEST_PUBLIC_KEY;
         jest.resetModules();
 
         const { getAdapter } = require('../services/dbAdapter');
@@ -72,13 +107,12 @@ describe('quick-support routes', () => {
     afterEach(async () => {
         if (adapter) await adapter.close();
         adapter = null;
+        jest.restoreAllMocks();
         jest.dontMock(require.resolve('../middleware/auth'));
         jest.dontMock(require.resolve('../middleware/rateLimiter'));
         delete process.env.DATA_DIR;
         delete process.env.DB_PATH;
         delete process.env.DB_TYPE;
-        delete process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED;
-        delete process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY;
         jest.resetModules();
         fs.rmSync(tempDir, { recursive: true, force: true });
     });
@@ -94,15 +128,16 @@ describe('quick-support routes', () => {
         },
     };
 
-    test('signing status reports readiness without leaking the seed', async () => {
+    test('signing status reports server readiness without key material', async () => {
         const app = buildApp();
         const res = await request(app).get('/api/quick-support/signing').expect(200);
 
         expect(res.body.data.ready).toBe(true);
-        expect(res.body.data.public_key).toBe(TEST_PUBLIC_KEY);
+        // The public key is public; the seed and its path must never appear.
         const serialized = JSON.stringify(res.body);
-        expect(serialized).not.toContain(TEST_SEED);
+        expect(serialized).not.toContain(SERVER_SEED);
         expect(serialized).not.toContain('seed_source');
+        expect(serialized).not.toContain('seed_path');
     });
 
     test('creates an agent and returns it without the signed profile', async () => {
@@ -156,7 +191,7 @@ describe('quick-support routes', () => {
         const res = await request(app).get(`/qs/${agentId}/profile`).expect(200);
         // A release client must be able to verify what the server hands out.
         const profileLib = require('../lib/agentProfile');
-        expect(profileLib.verifyProfile(res.text, TEST_PUBLIC_KEY).valid).toBe(true);
+        expect(profileLib.verifyProfile(res.text, SERVER_PUBLIC).valid).toBe(true);
         expect(res.headers['x-robots-tag']).toMatch(/noindex/);
     });
 
@@ -175,7 +210,7 @@ describe('quick-support routes', () => {
         const agentId = created.body.data.agent.agent_id;
 
         const res = await request(app)
-            .get(`/qs/${agentId}/download/windows/x64/portable`)
+            .get(`/qs/${agentId}/download/windows/x64/exe`)
             .expect(404);
         expect(res.body.error).toBe('build_not_ready');
     });

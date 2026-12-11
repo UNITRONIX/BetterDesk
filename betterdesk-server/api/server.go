@@ -4,15 +4,20 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
 	"regexp"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -24,6 +29,7 @@ import (
 	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
+	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/crypto/peervault"
 	"github.com/unitronix/betterdesk-server/db"
 	eventsModule "github.com/unitronix/betterdesk-server/events"
@@ -106,6 +112,10 @@ type Server struct {
 	panelReportsConfigured     bool
 	panelTrustSecret           []byte           // HMAC key for panel-originated requests (nil = bridge off)
 	panelNonces                *panelNonceCache // replay window for verified panel statements
+	// Per-instance Quick Support signing keys, generated on first use and stored
+	// beside the server key with 0600. Never shared between instances: an agent
+	// built here must trust only this server.
+	instanceKeys               *instancekeys.Manager
 	addressBookMu              sync.Mutex       // serializes legacy AB read/modify/write operations
 	timeSync                   *timesync.Service
 	billing                    *billing.Service
@@ -332,6 +342,13 @@ func (s *Server) SetKeyPair(kp *crypto.KeyPair) {
 	s.initializeTelemetryKeys()
 }
 
+// SetInstanceKeyManager installs the per-instance Quick Support signing keys.
+// The manager generates and persists its own pairs on first use; nothing here is
+// shared with another instance.
+func (s *Server) SetInstanceKeyManager(m *instancekeys.Manager) {
+	s.instanceKeys = m
+}
+
 // SetCDAPGateway sets the CDAP gateway for serving CDAP REST endpoints.
 func (s *Server) SetCDAPGateway(gw *cdap.Gateway) {
 	s.cdapGw = gw
@@ -380,6 +397,15 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("GET /api/health/detail", s.metricsGuard(s.handleHealthDetail))
 	mux.HandleFunc("GET /api/server/stats", s.metricsGuard(s.handleServerStats))
 	mux.HandleFunc("GET /api/server/pubkey", s.rateLimitPublic(s.brandingLimiter, s.handlePubKey))
+	// Quick Support: publishes this instance's signing keys, attested by the
+	// rendezvous key. Public because an agent has no credentials before it is
+	// configured, and the statement carries its own signature.
+	mux.HandleFunc("GET /api/quick-support/instance-keys",
+		s.rateLimitPublic(s.brandingLimiter, s.handleQuickSupportInstanceKey))
+	// The console signs through the server so the private key never leaves the
+	// instance. Admin-only: signing a profile is equivalent to issuing an agent.
+	mux.HandleFunc("POST /api/quick-support/sign",
+		s.requirePanelAdmin(s.handleQuickSupportSign))
 	mux.HandleFunc("GET /api/system/database-status", s.requirePermission(auth.PermServerConfig, s.handleDatabaseStatus))
 	mux.HandleFunc("GET /api/system/control-plane/status", s.requirePermission(auth.PermServerConfig, s.handleControlPlaneStatus))
 	mux.HandleFunc("POST /api/system/backup/create", s.requirePermission(auth.PermServerConfig, s.handleBackupCreate))
@@ -983,6 +1009,140 @@ func (s *Server) handleHealthDetail(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, payload)
 }
 
+// handleQuickSupportSign signs a Quick Support profile with this instance's key.
+//
+// The seed never leaves the server: the console posts the profile payload and
+// gets back the signed blob plus the public key and its attestation. That keeps
+// the private half inside one instance, under the same permissions as the server
+// key, instead of copying it into the panel's environment or a file next to it.
+func (s *Server) handleQuickSupportSign(w http.ResponseWriter, r *http.Request) {
+	if s.instanceKeys == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"error": "instance keys not initialized",
+		})
+		return
+	}
+
+	// The payload is the exact bytes to sign. Reading it as raw JSON and signing
+	// the canonical re-encoding keeps the signature stable across key order.
+	var body struct {
+		Payload map[string]any `json:"payload"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "unreadable body"})
+		return
+	}
+	if err := json.Unmarshal(raw, &body); err != nil || body.Payload == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "payload required"})
+		return
+	}
+
+	canonical, err := canonicalJSON(body.Payload)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "payload not encodable"})
+		return
+	}
+
+	set, err := s.instanceKeys.Load()
+	if err != nil {
+		log.Printf("[api] instance keys unavailable: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "instance keys unavailable"})
+		return
+	}
+
+	sig, err := set.Profile.Sign(canonical)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "signing failed"})
+		return
+	}
+
+	// NaCl combined form: [64-byte signature][message], base64 — what the client
+	// expects in custom.txt.
+	combined := make([]byte, 0, len(sig)+len(canonical))
+	combined = append(combined, sig...)
+	combined = append(combined, canonical...)
+
+	publicKey := set.Profile.PublicKeyBase64()
+	host := requestInstanceHost(r)
+	attestation, err := s.signInstanceAttestation(instancekeys.KindProfile, host, publicKey)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "attestation failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schema_version":        1,
+		"signed":                base64.StdEncoding.EncodeToString(combined),
+		"public_key":            publicKey,
+		"attestation":           base64.StdEncoding.EncodeToString(attestation),
+		"instance_host":         host,
+		"rendezvous_public_key": rendezvousKeyBase64(s),
+	})
+}
+
+func rendezvousKeyBase64(s *Server) string {
+	if s.keyPair == nil {
+		return ""
+	}
+	return s.keyPair.PublicKeyBase64()
+}
+
+// canonicalJSON marshals a JSON value with sorted object keys and no extra
+// whitespace, so the same payload always produces the same bytes to sign.
+func canonicalJSON(value any) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := writeCanonical(&buf, value); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+func writeCanonical(buf *bytes.Buffer, value any) error {
+	switch typed := value.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(typed))
+		for key := range typed {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		buf.WriteByte('{')
+		for i, key := range keys {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			encodedKey, err := json.Marshal(key)
+			if err != nil {
+				return err
+			}
+			buf.Write(encodedKey)
+			buf.WriteByte(':')
+			if err := writeCanonical(buf, typed[key]); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte('}')
+	case []any:
+		buf.WriteByte('[')
+		for i, item := range typed {
+			if i > 0 {
+				buf.WriteByte(',')
+			}
+			if err := writeCanonical(buf, item); err != nil {
+				return err
+			}
+		}
+		buf.WriteByte(']')
+	default:
+		encoded, err := json.Marshal(typed)
+		if err != nil {
+			return err
+		}
+		buf.Write(encoded)
+	}
+	return nil
+}
+
 // handlePubKey returns the server's Ed25519 public key in base64 format.
 // This is the "key" value that RustDesk clients use for E2E encryption verification.
 // Public endpoint — no authentication required (rate-limited at the route).
@@ -998,6 +1158,96 @@ func (s *Server) handlePubKey(w http.ResponseWriter, r *http.Request) {
 		"key": s.keyPair.PublicKeyBase64(),
 	})
 }
+
+// handleQuickSupportInstanceKey publishes this instance's Quick Support signing
+// keys, attested by the rendezvous key the client already trusts.
+//
+// Why attestation instead of publishing the key alone: an agent must learn which
+// key signs its profile without embedding one in the binary (a shared key would
+// let any operator of that build mint an agent for someone else's server). The
+// client knows the rendezvous public key from its connection profile, so it can
+// verify this statement and pin the result. The signature is bound to the
+// instance host and to the key itself, so neither can be replayed elsewhere.
+//
+// Rotation is deliberately absent: a new key invalidates every deployed agent,
+// so replacing these is an operator action with a fresh build, not an endpoint.
+func (s *Server) handleQuickSupportInstanceKey(w http.ResponseWriter, r *http.Request) {
+	if s.instanceKeys == nil || s.keyPair == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"error": "instance keys not initialized",
+		})
+		return
+	}
+
+	set, err := s.instanceKeys.Load()
+	if err != nil {
+		log.Printf("[api] instance keys unavailable: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "instance keys unavailable",
+		})
+		return
+	}
+
+	host := requestInstanceHost(r)
+	profileKey := set.Profile.PublicKeyBase64()
+	updateKey := set.Update.PublicKeyBase64()
+
+	profileSig, err := s.signInstanceAttestation(
+		instancekeys.KindProfile, host, profileKey)
+	if err != nil {
+		log.Printf("[api] profile attestation failed: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "attestation failed"})
+		return
+	}
+	updateSig, err := s.signInstanceAttestation(
+		instancekeys.KindUpdate, host, updateKey)
+	if err != nil {
+		log.Printf("[api] update attestation failed: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "attestation failed"})
+		return
+	}
+
+	writeJSON(w, http.StatusOK, map[string]any{
+		"schema_version": 1,
+		"instance_host":  host,
+		"rendezvous_public_key": s.keyPair.PublicKeyBase64(),
+		"profile": map[string]string{
+			"public_key":  profileKey,
+			"attestation": base64.StdEncoding.EncodeToString(profileSig),
+		},
+		"update": map[string]string{
+			"public_key":  updateKey,
+			"attestation": base64.StdEncoding.EncodeToString(updateSig),
+		},
+	})
+}
+
+// signInstanceAttestation signs the domain-separated statement for one key.
+func (s *Server) signInstanceAttestation(kind instancekeys.Kind, host, publicKey string) ([]byte, error) {
+	if s.keyPair == nil || len(s.keyPair.PrivateKey) != ed25519.PrivateKeySize {
+		return nil, fmt.Errorf("rendezvous signing key unavailable")
+	}
+	msg := instancekeys.AttestationContext(kind, host, publicKey)
+	return ed25519.Sign(s.keyPair.PrivateKey, msg), nil
+}
+
+// requestInstanceHost resolves the host an attestation is bound to. It prefers the
+// request host the agent dialled, so a statement made for one deployment cannot be
+// replayed against another that shares a key.
+func requestInstanceHost(r *http.Request) string {
+	host := strings.TrimSpace(r.Host)
+	if host == "" {
+		host = strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+	}
+	if idx := strings.IndexByte(host, ':'); idx > 0 && !strings.Contains(host, "]") {
+		host = host[:idx]
+	}
+	if host == "" {
+		return "unknown"
+	}
+	return strings.ToLower(host)
+}
+
 
 func (s *Server) handleServerStats(w http.ResponseWriter, r *http.Request) {
 	total, online, _ := s.db.GetPeerCount()

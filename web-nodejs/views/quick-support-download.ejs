@@ -155,19 +155,30 @@
                     return READY.indexOf(key) >= 0 ? key : null;
                 }
 
-                if (detected.platform === 'windows') {
-                    return find('windows', detected.arch || 'x64', 'portable');
+                // Only installers exist: an end user should double-click (or run
+                // one package command) and be done. No archives to unpack.
+                var platform = detected.platform;
+                if (!platform) {
+                    // Unknown platform: first available package, so the page never dead-ends.
+                    return READY[0];
                 }
-                if (detected.platform === 'linux') {
-                    // .deb is the smoothest path where it exists, tar works everywhere.
-                    return find('linux', detected.arch || 'x64', 'deb')
-                        || find('linux', detected.arch || 'x64', 'tar');
+                if (platform === 'windows') {
+                    var arch = detected.arch || 'x64';
+                    return find('windows', arch, 'exe') || find('windows', arch, 'msi');
                 }
-                if (detected.platform === 'macos') {
-                    return find('macos', detected.arch || 'arm64', 'tar');
+                if (platform === 'linux') {
+                    var linuxArch = detected.arch || 'x64';
+                    // Native package for the family where the server built one.
+                    return find('linux', linuxArch, 'deb')
+                        || find('linux', linuxArch, 'rpm')
+                        || find('linux', linuxArch, 'pkg.tar.zst');
                 }
-                // Unknown platform: first available package, so the page never dead-ends.
-                return READY[0];
+                if (platform === 'macos') {
+                    return find('macos', detected.arch || 'arm64', 'dmg');
+                }
+                // A recognised platform with no matching installer stays null:
+                // offering a package for another OS would fail to install.
+                return null;
             }
 
             function start() {

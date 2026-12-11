@@ -1,68 +1,48 @@
 'use strict';
 
 /**
- * End-to-end check: a profile signed by this console must verify against the
- * public key embedded in clients.
+ * Verify the deployed signing chain end to end.
  *
- * This is the one failure mode the panel cannot detect on its own — a profile
- * signed with a seed that does not match the client key is silently discarded at
- * runtime, and the agent stays a full client. Run this after rotating keys or
- * pointing the console at a different BetterDesk-Client release.
+ * Asks the instance server to sign a throwaway profile, then verifies the
+ * result against the public key that same server published along with its
+ * attestation. This is the one failure mode neither side can see on its own:
+ * a console pointed at a server whose key the client rejects produces profiles
+ * that are silently discarded, leaving the agent a full client.
+ *
+ * The private key never leaves the server, so this check needs no seed access.
  *
  * Usage:
  *   node scripts/verify-quick-support-chain.js
- *   BETTERDESK_CLIENT_REPO=../BetterDesk-Client node scripts/verify-quick-support-chain.js
- *   node scripts/verify-quick-support-chain.js --seed /path/seed --client-repo /path/repo
+ *
+ * Exit codes: 0 = chain verified, 1 = chain broken, 2 = cannot reach the server.
  */
 
-const fs = require('fs');
-const os = require('os');
-const path = require('path');
+const config = require('../config/config');
 
-const profileLib = require('../lib/agentProfile');
+async function main() {
+    const api = require('../services/betterdeskApi');
+    const profileLib = require('../lib/agentProfile');
 
-function defaultSeedPath() {
-    if (process.platform === 'win32') {
-        const base = process.env.LOCALAPPDATA || os.homedir();
-        return path.join(base, 'BetterDesk', 'QS-signing', 'custom-client-signing.seed');
-    }
-    return path.join(os.homedir(), '.local', 'share', 'betterdesk', 'qs-signing', 'custom-client-signing.seed');
-}
-
-function parseArgs(argv) {
-    const args = { seed: null, clientRepo: null };
-    for (let i = 0; i < argv.length; i += 1) {
-        if (argv[i] === '--seed') args.seed = argv[++i];
-        else if (argv[i] === '--client-repo') args.clientRepo = argv[++i];
-    }
-    return args;
-}
-
-function main() {
-    const args = parseArgs(process.argv.slice(2));
-    const seedPath = args.seed
-        || process.env.BETTERDESK_QS_SEED_PATH
-        || defaultSeedPath();
-    const clientRepo = args.clientRepo
-        || process.env.BETTERDESK_CLIENT_REPO
-        || path.resolve(__dirname, '..', '..', '..', 'BetterDesk-Client');
-
-    const pubPath = path.join(clientRepo, 'res', 'betterdesk', 'custom-client-signing.pub');
-    if (!fs.existsSync(seedPath)) {
-        console.error(`Seed not found: ${seedPath}`);
-        console.error('Generate one with: python scripts/new_custom_client_signing_pair.py');
-        return 2;
-    }
-    if (!fs.existsSync(pubPath)) {
-        console.error(`Client public key not found: ${pubPath}`);
-        console.error('Point --client-repo at a BetterDesk-Client checkout.');
+    const status = await api.getQuickSupportInstanceKeys();
+    if (!status || status.success !== true || !status.data) {
+        console.error('Cannot read instance keys from the server.');
+        console.error(`  error: ${(status && status.error) || 'unknown'}`);
+        console.error(`  api:   ${config.betterdeskApiUrl || '(not configured)'}`);
+        console.error('Check that the server is running and the console API key is valid.');
         return 2;
     }
 
-    const seed = fs.readFileSync(seedPath, 'utf8').replace(/\s+/g, '');
-    const embeddedPub = fs.readFileSync(pubPath, 'utf8').trim();
+    const publishedKey = status.data.profile_key;
+    if (!publishedKey) {
+        console.error('The server did not publish a profile signing key.');
+        return 1;
+    }
+    if (!status.data.attestation_available) {
+        console.error('The server published a key without an attestation; agents cannot pin it.');
+        return 1;
+    }
 
-    const profile = profileLib.buildProfile({
+    const payload = profileLib.buildProfile({
         appName: 'Quick Support verification',
         connection: {
             server_host: 'verify.example.invalid',
@@ -73,30 +53,38 @@ function main() {
         session: { approve_mode: 'both' },
     });
 
-    let content;
-    try {
-        ({ content } = profileLib.signProfile(profile, seed));
-    } catch (err) {
-        console.error(`Cannot sign with this seed: ${err.code || err.message}`);
-        return 2;
+    const signed = await api.signQuickSupportProfile(payload);
+    if (!signed || signed.success !== true || !signed.data) {
+        console.error('The server refused to sign the test profile.');
+        console.error(`  error: ${(signed && signed.error) || 'unknown'}`);
+        return 1;
+    }
+    if (signed.data.public_key !== publishedKey) {
+        console.error('The signing key differs from the published key.');
+        console.error(`  published: ${publishedKey}`);
+        console.error(`  signed:    ${signed.data.public_key}`);
+        return 1;
     }
 
-    const verified = profileLib.verifyProfile(content, embeddedPub);
-    console.log(`client public key : ${embeddedPub}`);
-    console.log(`profile verifies  : ${verified.valid}`);
-    if (verified.valid) {
-        console.log(`conn-type         : ${verified.payload['conn-type']}`);
-        console.log('PASS: profiles signed here are accepted by this client build.');
-        return 0;
+    const verified = profileLib.verifyProfile(signed.data.signed, publishedKey);
+    console.log(`instance host  : ${status.data.instance_host || '(unknown)'}`);
+    console.log(`profile key    : ${publishedKey}`);
+    console.log(`profile verifies: ${verified.valid}`);
+    if (!verified.valid) {
+        console.error('FAIL: the server produced a signature its own published key rejects.');
+        return 1;
     }
-
-    console.error(
-        'FAIL: the client rejects profiles signed with this seed.\n'
-        + 'The console and the built client embed different keys. Rebuild the client\n'
-        + 'so it embeds res/betterdesk/custom-client-signing.pub, or point the console\n'
-        + 'at the matching seed.'
-    );
-    return 1;
+    if (verified.payload['conn-type'] !== 'incoming') {
+        console.error(`FAIL: signed profile is not incoming-only (conn-type=${verified.payload['conn-type']}).`);
+        return 1;
+    }
+    console.log('PASS: profiles signed here verify against the key the server publishes.');
+    return 0;
 }
 
-process.exit(main());
+main()
+    .then((code) => process.exit(code))
+    .catch((err) => {
+        console.error(`verification failed: ${err.message}`);
+        process.exit(2);
+    });

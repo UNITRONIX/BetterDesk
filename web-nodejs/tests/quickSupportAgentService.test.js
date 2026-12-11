@@ -6,49 +6,85 @@ const path = require('path');
 const nacl = require('tweetnacl');
 
 /**
- * The service must sign a profile a released client accepts. The test pins the
- * seed so the derived public key is known, then sets that key as the expected
- * client key — the same pairing the console proves at runtime.
+ * The console no longer signs locally: it asks the instance server, which owns
+ * the key pair. These tests therefore mock the server API and assert the console
+ * behaves correctly around it — verifying what it receives, refusing a bad
+ * signature, and never persisting key material.
+ *
+ * A throwaway pair stands in for the server's so signatures are real.
  */
-const TEST_SEED = Buffer.alloc(32, 11).toString('base64');
-const TEST_PUBLIC_KEY = Buffer.from(
-    nacl.sign.keyPair.fromSeed(new Uint8Array(Buffer.from(TEST_SEED, 'base64'))).publicKey
-).toString('base64');
+const SERVER_SEED = Buffer.alloc(32, 13).toString('base64');
+const SERVER_PAIR = nacl.sign.keyPair.fromSeed(new Uint8Array(Buffer.from(SERVER_SEED, 'base64')));
+const SERVER_PUBLIC = Buffer.from(SERVER_PAIR.publicKey).toString('base64');
+
+/** Build the base64(signature || message) blob the server returns. */
+function serverSign(payload) {
+    const canonical = Buffer.from(JSON.stringify(sortKeys(payload)), 'utf8');
+    const signature = nacl.sign.detached(new Uint8Array(canonical), SERVER_PAIR.secretKey);
+    return Buffer.from(Buffer.concat([Buffer.from(signature), canonical])).toString('base64');
+}
+
+function sortKeys(value) {
+    if (value === null || typeof value !== 'object') return value;
+    if (Array.isArray(value)) return value.map(sortKeys);
+    const out = {};
+    for (const key of Object.keys(value).sort()) out[key] = sortKeys(value[key]);
+    return out;
+}
 
 describe('quickSupportAgentService', () => {
     let tempDir;
     let service;
     let profileLib;
     let adapter;
+    let signMock;
+    let statusMock;
 
     beforeEach(async () => {
         tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-qs-service-'));
         process.env.DATA_DIR = path.join(tempDir, 'data');
         process.env.DB_PATH = path.join(tempDir, 'db_v2.sqlite3');
         process.env.DB_TYPE = 'sqlite';
-        process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED = TEST_SEED;
-        process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY = TEST_PUBLIC_KEY;
         jest.resetModules();
 
         const { getAdapter } = require('../services/dbAdapter');
         adapter = getAdapter();
         await adapter.init();
 
+        // Stand in for the instance server.
+        const api = require('../services/betterdeskApi');
+        signMock = jest.spyOn(api, 'signQuickSupportProfile').mockImplementation(async (payload) => ({
+            success: true,
+            data: {
+                signed: serverSign(payload),
+                public_key: SERVER_PUBLIC,
+                attestation: 'attestation-blob',
+                instance_host: 'desk.example.com',
+            },
+        }));
+        statusMock = jest.spyOn(api, 'getQuickSupportInstanceKeys').mockResolvedValue({
+            success: true,
+            data: {
+                profile_key: SERVER_PUBLIC,
+                attestation_available: true,
+                instance_host: 'desk.example.com',
+                rendezvous_public_key: 'rendezvous-key',
+            },
+        });
+
         service = require('../services/quickSupportAgentService');
         profileLib = require('../lib/agentProfile');
     });
 
     afterEach(async () => {
-        // Windows keeps the SQLite file open until the adapter releases it, so
-        // the temp tree cannot be removed otherwise.
+        if (signMock) signMock.mockRestore();
+        if (statusMock) statusMock.mockRestore();
         if (adapter) await adapter.close();
         adapter = null;
         service = null;
         delete process.env.DATA_DIR;
         delete process.env.DB_PATH;
         delete process.env.DB_TYPE;
-        delete process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED;
-        delete process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY;
         jest.resetModules();
         fs.rmSync(tempDir, { recursive: true, force: true });
     });
@@ -90,18 +126,24 @@ describe('quickSupportAgentService', () => {
             expect(result.agent.revoked).toBe(false);
         });
 
-        test('the stored profile verifies against the client public key', async () => {
+        test('asks the server to sign rather than signing locally', async () => {
             await service.createAgent(validInput());
-            const signed = await service.readSignedProfile(
-                (await service.listAgents())[0].agent_id
-            );
+            expect(signMock).toHaveBeenCalledTimes(1);
+            const payload = signMock.mock.calls[0][0];
+            // The payload the server signs must be the incoming-only profile.
+            expect(payload['conn-type']).toBe('incoming');
+            expect(payload['disable-settings']).toBe('Y');
+        });
+
+        test('the stored profile verifies against the server public key', async () => {
+            await service.createAgent(validInput());
+            const agentId = (await service.listAgents())[0].agent_id;
+            const signed = await service.readSignedProfile(agentId);
             expect(signed.ok).toBe(true);
 
-            const verified = profileLib.verifyProfile(signed.content, TEST_PUBLIC_KEY);
+            const verified = profileLib.verifyProfile(signed.content, SERVER_PUBLIC);
             expect(verified.valid).toBe(true);
-            // The keys that make a client incoming-only must be top-level.
             expect(verified.payload['conn-type']).toBe('incoming');
-            expect(verified.payload['disable-settings']).toBe('Y');
             expect(verified.payload['override-settings']).toMatchObject({
                 'custom-rendezvous-server': 'desk.example.com',
                 'api-server': 'https://desk.example.com',
@@ -130,15 +172,31 @@ describe('quickSupportAgentService', () => {
             );
         });
 
-        test('refuses to create anything when the signing key does not match the client', async () => {
-            // A mismatched key produces profiles every release client ignores,
-            // so creation must fail loudly instead of storing a dead profile.
-            process.env.BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY =
-                Buffer.alloc(32, 3).toString('base64');
+        test('refuses to store anything when the server signature does not verify', async () => {
+            // A response that does not verify must never become an agent: the
+            // client would reject the profile and the device would silently stay
+            // a full client.
+            signMock.mockResolvedValueOnce({
+                success: true,
+                data: {
+                    signed: Buffer.from('garbage-that-is-not-a-signature-at-all').toString('base64'),
+                    public_key: SERVER_PUBLIC,
+                    attestation: 'x',
+                    instance_host: 'desk.example.com',
+                },
+            });
 
             const result = await service.createAgent(validInput());
             expect(result.ok).toBe(false);
-            expect(result.error).toBe('signing_seed_key_mismatch');
+            expect(result.error).toBe('profile_signature_not_verified');
+            expect(await service.listAgents()).toEqual([]);
+        });
+
+        test('reports a server refusal as a failure', async () => {
+            signMock.mockResolvedValueOnce({ success: false, error: 'signing_unavailable' });
+            const result = await service.createAgent(validInput());
+            expect(result.ok).toBe(false);
+            expect(result.error).toBe('signing_unavailable');
             expect(await service.listAgents()).toEqual([]);
         });
 
@@ -171,7 +229,7 @@ describe('quickSupportAgentService', () => {
             expect(updated.agent.client_version).toBe('1.5.2');
 
             const signed = await service.readSignedProfile(agentId);
-            const verified = profileLib.verifyProfile(signed.content, TEST_PUBLIC_KEY);
+            const verified = profileLib.verifyProfile(signed.content, SERVER_PUBLIC);
             expect(verified.payload['override-settings']['custom-rendezvous-server'])
                 .toBe('other.example.com');
         });
@@ -180,7 +238,6 @@ describe('quickSupportAgentService', () => {
             const created = await service.createAgent(validInput());
             const agentId = created.agent.agent_id;
 
-            // Same connection content in a different key order -> same payload.
             const updated = await service.updateAgent(agentId, {
                 connection: {
                     public_key: 'SERVERKEY',
@@ -239,18 +296,17 @@ describe('quickSupportAgentService', () => {
 
         test('never accepts a console version as an update', async () => {
             const created = await service.createAgent(validInput());
-            // 3.6.45 compares newer than 1.5.2 but is not a client release.
             expect(await service.buildUpdateManifest(created.agent.agent_id, { latestTag: '3.6.45' }))
                 .toBeNull();
         });
     });
 
     describe('serializeAgent', () => {
-        test('never exposes the signing seed or the raw profile blob', async () => {
+        test('never exposes key material or the raw profile blob', async () => {
             const created = await service.createAgent(validInput());
             const serialized = JSON.stringify(created.agent);
-            expect(serialized).not.toContain(TEST_SEED);
-            expect(serialized).not.toContain('profile_signed');
+            expect(serialized).not.toContain(SERVER_SEED);
+            expect(serialized).not.toContain(SERVER_PUBLIC);
             expect(created.agent.profile_signed).toBeUndefined();
         });
     });

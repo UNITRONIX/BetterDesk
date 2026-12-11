@@ -22,14 +22,27 @@ const version = require('../lib/agentVersion');
 const connectionLib = require('../lib/agentConnection');
 const brandingService = require('./brandingService');
 
-/** Packaging targets. A target is only offered when a build for it exists. */
+/**
+ * Packaging targets.
+ *
+ * Only real installers: an end user should double-click (or run one package
+ * manager command) and be done. Portable archives are deliberately absent — they
+ * require extracting, keeping files together, and often a manual autostart, which
+ * is exactly the friction Quick Support is meant to remove.
+ *
+ * A target is only offered when a build for it exists.
+ */
 const PLATFORMS = Object.freeze([
-    { platform: 'windows', arch: 'x64', format: 'portable', label: 'Windows x64' },
-    { platform: 'windows', arch: 'arm64', format: 'portable', label: 'Windows ARM64' },
-    { platform: 'linux', arch: 'x64', format: 'tar', label: 'Linux x64' },
-    { platform: 'linux', arch: 'x64', format: 'deb', label: 'Linux x64 (.deb)' },
-    { platform: 'linux', arch: 'arm64', format: 'tar', label: 'Linux ARM64' },
-    { platform: 'linux', arch: 'arm64', format: 'deb', label: 'Linux ARM64 (.deb)' },
+    { platform: 'windows', arch: 'x64', format: 'exe', label: 'Windows x64' },
+    { platform: 'windows', arch: 'arm64', format: 'exe', label: 'Windows ARM64' },
+    { platform: 'windows', arch: 'x64', format: 'msi', label: 'Windows x64 (MSI)' },
+    { platform: 'windows', arch: 'arm64', format: 'msi', label: 'Windows ARM64 (MSI)' },
+    { platform: 'linux', arch: 'x64', format: 'deb', label: 'Debian / Ubuntu x64' },
+    { platform: 'linux', arch: 'arm64', format: 'deb', label: 'Debian / Ubuntu ARM64' },
+    { platform: 'linux', arch: 'x64', format: 'rpm', label: 'Fedora / RHEL / openSUSE x64' },
+    { platform: 'linux', arch: 'arm64', format: 'rpm', label: 'Fedora / RHEL / openSUSE ARM64' },
+    { platform: 'linux', arch: 'x64', format: 'pkg.tar.zst', label: 'Arch Linux x64' },
+    { platform: 'linux', arch: 'arm64', format: 'pkg.tar.zst', label: 'Arch Linux ARM64' },
 ]);
 
 const AGENT_ID_RE = /^[a-z0-9][a-z0-9-]{2,63}$/;
@@ -136,30 +149,43 @@ async function resolveConnection(input = {}) {
  * @param {{ connection: object, name: string, session?: object, branding?: object }} input
  * @returns {Promise<{ signed: string, payload: object, fingerprint: string }>}
  */
+/**
+ * Build a profile and have the instance server sign it.
+ *
+ * The console never holds the private key: the server signs with its own pair
+ * and returns the blob plus the public key and attestation. The returned blob is
+ * verified here against that public key, so a server bug or a truncated response
+ * surfaces as an error instead of a profile every agent would reject.
+ *
+ * @param {{ connection: object, name: string, session?: object, branding?: object }} input
+ * @returns {Promise<{ signed: string, payload: object, fingerprint: string,
+ *                     publicKey: string, attestation: string, instanceHost: string }>}
+ */
 async function signAgentProfile(input) {
-    const status = await signing.getSigningStatus();
-    if (!status.ready) {
-        const err = new Error(status.error || 'signing_not_ready');
-        err.code = status.error || 'signing_not_ready';
-        throw err;
-    }
-    const loaded = await signing.loadSeed();
     const payload = profileLib.buildProfile({
         connection: input.connection,
         appName: input.name,
         session: input.session,
         enrollment: true,
     });
-    const { content } = profileLib.signProfile(payload, loaded.seed);
 
-    // Prove the profile the panel just produced is one a released client accepts.
-    const check = profileLib.verifyProfile(content, signing.expectedPublicKey());
+    const signed = await signing.signProfile(payload);
+
+    // Prove the profile the server just produced is one a client would accept.
+    const check = profileLib.verifyProfile(signed.signed, signed.publicKey);
     if (!check.valid) {
         const err = new Error('profile_signature_not_verified');
         err.code = 'profile_signature_not_verified';
         throw err;
     }
-    return { signed: content, payload, fingerprint: profileLib.profileFingerprint(payload) };
+    return {
+        signed: signed.signed,
+        payload,
+        fingerprint: signed.fingerprint || profileLib.profileFingerprint(payload),
+        publicKey: signed.publicKey,
+        attestation: signed.attestation,
+        instanceHost: signed.instanceHost,
+    };
 }
 
 /**
