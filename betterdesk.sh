@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.48"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261210-execstart-568-2"
+BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -51,6 +51,7 @@ UNINSTALL_MODE=false
 PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
+REPAIR_CONSOLE_DEPS=false
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -221,6 +222,10 @@ while [[ $# -gt 0 ]]; do
             REPAIR_PERMISSIONS=true
             shift
             ;;
+        --repair-console-dependencies|--repair-console-deps)
+            REPAIR_CONSOLE_DEPS=true
+            shift
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -279,6 +284,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --purge          With --uninstall, also remove data and keys"
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
+            echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -4444,6 +4450,7 @@ install_nodejs() {
             fi
         fi
 
+        apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
         if ! apt-get install -y -qq nodejs; then
             print_error "Node.js 22 package installation failed."
             print_info "Check the apt/dpkg error above, resolve the package conflict, then re-run the installer."
@@ -4584,22 +4591,174 @@ console_probe_native_modules() {
     node "$probe" --root "$root"
 }
 
+# Install compilers needed for better-sqlite3 / bcrypt / node-pty (#577).
+ensure_console_build_tools() {
+    if command -v g++ >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        print_success "Build tools present (g++, make, python3)"
+        return 0
+    fi
+    print_step "Installing build tools for native console addons..."
+    if command -v apt-get >/dev/null 2>&1; then
+        apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
+        apt-get install -y -qq build-essential python3 || {
+            print_error "Could not install build-essential/python3"
+            return 1
+        }
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y -q gcc-c++ make python3 || return 1
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y -q gcc-c++ make python3 || return 1
+    else
+        print_warning "Install a C++ toolchain and python3 manually, then re-run this repair"
+        return 1
+    fi
+    print_success "Build tools installed"
+}
+
+# HOME for the console service account (npm cache must not hit another user's ~/.npm).
+console_user_home() {
+    local user="${1:-betterdesk}"
+    local home
+    home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+    if [ -n "$home" ] && [ -d "$home" ]; then
+        echo "$home"
+        return 0
+    fi
+    echo "/var/lib/betterdesk"
+}
+
+# Run npm/node as the console owner with a dedicated HOME (#577).
+console_run_as_owner() {
+    local user="$1"
+    shift
+    local home
+    home=$(console_user_home "$user")
+    mkdir -p "$home/.npm" 2>/dev/null || true
+    chown -R "$user:$user" "$home/.npm" 2>/dev/null || true
+    if [ "$user" = "root" ] || [ "$(id -u)" -ne 0 ]; then
+        env HOME="$home" "$@"
+        return $?
+    fi
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u "$user" -- env HOME="$home" "$@"
+        return $?
+    fi
+    # Quote-safe fallback for hosts without runuser.
+    local quoted="" arg
+    for arg in "$@"; do
+        quoted="$quoted $(printf '%q' "$arg")"
+    done
+    su -s /bin/bash "$user" -c "export HOME=$(printf '%q' "$home"); exec$quoted"
+}
+
+# Drop ABI-mismatched / incomplete better-sqlite3 artifacts so the next rebuild
+# cannot claim success while still loading a crashing prebuild (#577).
+console_purge_broken_sqlite_artifacts() {
+    local root="${1:-$CONSOLE_PATH}"
+    local pkg="$root/node_modules/better-sqlite3"
+    [ -d "$pkg" ] || return 0
+    print_info "Clearing better-sqlite3 build/ and platform prebuild (force recompile)"
+    rm -rf "$pkg/build" 2>/dev/null || true
+    # better-sqlite3 v13 ships multi-arch prebuilds; a Node 20 host loading a
+    # Node 22+ linux-x64 prebuild SIGSEGVs inside require().
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64|Linux-amd64) rm -f "$pkg/prebuilds/linux-x64.node" 2>/dev/null || true ;;
+        Linux-aarch64|Linux-arm64) rm -f "$pkg/prebuilds/linux-arm64.node" 2>/dev/null || true ;;
+    esac
+}
+
+# Reinstall/compile better-sqlite3 for the running Node when the tree is missing
+# or still SIGSEGVs after a soft rebuild (#577).
+console_force_build_better_sqlite3() {
+    local root="${1:-$CONSOLE_PATH}"
+    local user="${2:-betterdesk}"
+    local npm_log="/tmp/betterdesk_sqlite_build.log"
+    local pkg="$root/node_modules/better-sqlite3"
+
+    print_step "Reinstalling better-sqlite3 for $(node --version 2>/dev/null || echo 'this Node')..."
+    # Remove the whole package so npm cannot reuse a crashing prebuild.
+    rm -rf "$pkg" 2>/dev/null || true
+    chown -R "$user:$user" "$root/node_modules" 2>/dev/null || true
+
+    if ! console_run_as_owner "$user" bash -lc "cd '$root' && npm install better-sqlite3 --omit=dev --no-audit --no-fund" >"$npm_log" 2>&1; then
+        print_warning "npm install better-sqlite3 failed — retrying with --build-from-source"
+        tail -12 "$npm_log" 2>/dev/null || true
+        if ! console_run_as_owner "$user" bash -lc "cd '$root' && npm install better-sqlite3 --build-from-source --omit=dev --no-audit --no-fund" >>"$npm_log" 2>&1; then
+            print_error "better-sqlite3 install failed (log: $npm_log)"
+            tail -30 "$npm_log" 2>/dev/null || true
+            return 1
+        fi
+    fi
+
+    pkg="$root/node_modules/better-sqlite3"
+    if [ ! -d "$pkg" ]; then
+        print_error "better-sqlite3 still missing after install"
+        return 1
+    fi
+
+    # If the new prebuild still crashes on this ABI, force a local compile.
+    local probe_rc=0
+    console_probe_native_modules "$root" >/dev/null 2>&1 || probe_rc=$?
+    if [ "$probe_rc" -eq 1 ]; then
+        print_warning "Installed better-sqlite3 still fails the load probe — compiling from source"
+        console_purge_broken_sqlite_artifacts "$root"
+        local gyp
+        gyp=$(npm root -g 2>/dev/null)/npm/node_modules/node-gyp/bin/node-gyp.js
+        [ -f "$gyp" ] || gyp="/usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
+        if [ -f "$gyp" ]; then
+            console_run_as_owner "$user" bash -lc "cd '$pkg' && node '$gyp' rebuild --release" >>"$npm_log" 2>&1 || true
+        fi
+        console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild better-sqlite3 --build-from-source --no-audit --no-fund" >>"$npm_log" 2>&1 || true
+    fi
+
+    if [ -f "$pkg/build/Release/better_sqlite3.node" ] || [ -f "$pkg/prebuilds/linux-x64.node" ] || [ -f "$pkg/prebuilds/linux-arm64.node" ]; then
+        print_success "better-sqlite3 ready"
+        rm -f "$npm_log"
+        return 0
+    fi
+    print_error "better-sqlite3 binary still missing (log: $npm_log)"
+    tail -30 "$npm_log" 2>/dev/null || true
+    return 1
+}
+
 # npm rebuild for a tree whose addons were built for another Node (#577).
+# When force=1, wipe crashing better-sqlite3 prebuilds first and always
+# rebuild from source (plain npm rebuild can exit 0 while leaving a bad .node).
 console_rebuild_native_modules() {
     local root="${1:-$CONSOLE_PATH}"
+    local force="${2:-0}"
+    local user="${3:-}"
     local npm_log="/tmp/betterdesk_npm_rebuild.log"
 
     [ -d "$root/node_modules" ] || return 0
-    print_step "Rebuilding console native modules for $(node --version 2>/dev/null || echo 'this Node')..."
+    if [ -z "$user" ]; then
+        user=$(ensure_betterdesk_console_user 2>/dev/null || echo root)
+    fi
 
-    if ( cd "$root" && npm rebuild --no-audit --no-fund >"$npm_log" 2>&1 ); then
+    print_step "Rebuilding console native modules for $(node --version 2>/dev/null || echo 'this Node')..."
+    chown -R "$user:$user" "$root/node_modules" 2>/dev/null || true
+
+    if [ "$force" = "1" ]; then
+        console_purge_broken_sqlite_artifacts "$root"
+        if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --build-from-source --no-audit --no-fund" >"$npm_log" 2>&1; then
+            print_success "Console native modules rebuilt from source"
+            rm -f "$npm_log"
+            return 0
+        fi
+        print_warning "Bulk --build-from-source failed — compiling better-sqlite3 alone"
+        tail -8 "$npm_log" 2>/dev/null || true
+        console_force_build_better_sqlite3 "$root" "$user"
+        return $?
+    fi
+
+    if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --no-audit --no-fund" >"$npm_log" 2>&1; then
         rm -f "$npm_log"
         print_success "Console native modules rebuilt"
         return 0
     fi
     print_warning "npm rebuild failed — retrying with --build-from-source"
     tail -5 "$npm_log" 2>/dev/null || true
-    if ( cd "$root" && npm rebuild --build-from-source --no-audit --no-fund >>"$npm_log" 2>&1 ); then
+    if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --build-from-source --no-audit --no-fund" >>"$npm_log" 2>&1; then
         rm -f "$npm_log"
         print_success "Console native modules rebuilt from source"
         return 0
@@ -6787,10 +6946,11 @@ do_repair() {
         $'Repair services\tRegenerate systemd service units'
         $'Repair permissions\tFix file ownership and permissions'
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
+        $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
         $'Full repair\tRun all repair steps above'
-        $'Repair console dependencies\tReinstall npm modules, rebuild native addons (#577)'
         $'Back\tReturn to the main menu'
     )
+    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
     local _menu_returns=( 1 2 3 4 5 6 7 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
@@ -6801,8 +6961,8 @@ do_repair() {
         3) repair_services ;;
         4) repair_permissions ;;
         5) repair_https_tls ;;
-        7) repair_console_dependencies ;;
-        6) 
+        6) repair_console_dependencies ;;
+        7)
             repair_binaries
             repair_database
             repair_services
@@ -7018,10 +7178,10 @@ repair_https_tls() {
     fi
 }
 
-# Console dependencies: reinstall npm modules, rebuild the native addons for the
-# running Node and verify they actually load (#577). A tree whose addons were
-# built for another ABI makes the service die with status=11/SEGV before it can
-# log anything, so `npm install` alone never recovers it.
+# Console dependencies: ensure Node 22+, build tools, reinstall npm modules,
+# force-rebuild native addons and verify they load (#577).
+# better-sqlite3@13 requires Node >= 22 — a Node 20 host SIGSEGVs on its
+# linux-x64 prebuild even when `npm rebuild` exits 0.
 repair_console_dependencies() {
     print_step "Repairing console dependencies (#577)..."
 
@@ -7033,45 +7193,94 @@ repair_console_dependencies() {
         print_error "node_modules is missing — run Update or reinstall the console"
         return 1
     fi
-    if ! command -v npm >/dev/null 2>&1; then
-        print_error "npm is not available on PATH"
-        return 1
-    fi
 
     local console_user
     console_user=$(ensure_betterdesk_console_user)
-    print_info "Node.js: $(node --version 2>/dev/null || echo unknown) (ABI $(console_node_abi 2>/dev/null || echo unknown))"
-    print_info "Console owner: $console_user"
+    local node_now
+    node_now=$(node --version 2>/dev/null || echo "missing")
 
-    print_info "Removing stale native builds (node_modules/.betterdesk-abi)"
+    echo ""
+    print_info "This repair will:"
+    print_info "  1. Ensure Node.js 22+ (upgrade from ${node_now} if needed)"
+    print_info "  2. Install build tools (g++/make/python3) when missing"
+    print_info "  3. Reinstall npm deps and rebuild native addons as ${console_user}"
+    print_info "  4. Verify better-sqlite3/bcrypt/node-pty load, then restart the console"
+    echo ""
+    if [ "$AUTO_MODE" = false ]; then
+        if ! confirm "Run console dependency repair now?"; then
+            print_info "Skipped"
+            return 0
+        fi
+    fi
+
+    # --- 1. Node.js 22+ (required by better-sqlite3@13) ---
+    if ! node_runtime_is_usable; then
+        print_warning "Node.js ${node_now} cannot run this console (need 22+ with npm)"
+        if [ "$AUTO_MODE" = true ] || confirm "Upgrade Node.js to 22 LTS now?"; then
+            # Soften apt label flips (e.g. third-party PPAs) before NodeSource.
+            if command -v apt-get >/dev/null 2>&1; then
+                apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || true
+            fi
+            if ! install_nodejs; then
+                print_error "Node.js upgrade failed — native addon repair cannot continue"
+                return 1
+            fi
+        else
+            print_error "Refusing to rebuild addons on unsupported Node ${node_now}"
+            print_info "Re-run Repair → Repair console dependencies and accept the Node 22 upgrade"
+            return 1
+        fi
+    else
+        print_success "Node.js $(node --version) / npm $(npm --version) OK"
+        warn_on_newer_node_than_22 "$(node --version 2>/dev/null || true)"
+    fi
+
+    # --- 2. Build tools ---
+    ensure_console_build_tools || print_warning "Continuing without a full toolchain — compile may fail"
+
+    # --- 3. Ownership + reinstall ---
+    print_info "Console owner: $console_user"
+    print_info "Node.js: $(node --version 2>/dev/null || echo unknown) (ABI $(console_node_abi 2>/dev/null || echo unknown))"
+    chown -R "$console_user:$console_user" "$CONSOLE_PATH/node_modules" 2>/dev/null || true
     rm -f "$(console_abi_stamp_path "$CONSOLE_PATH")" 2>/dev/null || true
 
     local npm_log="/tmp/betterdesk_npm_repair.log"
     print_step "Reinstalling npm dependencies..."
-    if ( cd "$CONSOLE_PATH" && npm install --omit=dev --no-audit --no-fund >"$npm_log" 2>&1 ); then
+    if console_run_as_owner "$console_user" bash -lc "cd '$CONSOLE_PATH' && npm install --omit=dev --no-audit --no-fund" >"$npm_log" 2>&1; then
         print_success "npm dependencies reinstalled"
     else
-        print_warning "npm install reported issues — continuing with a full rebuild"
-        tail -5 "$npm_log" 2>/dev/null || true
+        print_warning "npm install reported issues — continuing with a forced rebuild"
+        tail -8 "$npm_log" 2>/dev/null || true
     fi
     rm -f "$npm_log"
 
-    console_rebuild_native_modules "$CONSOLE_PATH" || true
+    # First pass: normal rebuild. Second pass (force): wipe bad prebuilds + from-source.
+    console_rebuild_native_modules "$CONSOLE_PATH" 0 "$console_user" || true
 
     print_step "Verifying console native addons..."
     local repair_probe_rc=0
     console_probe_native_modules "$CONSOLE_PATH" || repair_probe_rc=$?
+
+    if [ "$repair_probe_rc" -eq 1 ]; then
+        print_warning "Addons still broken after soft rebuild — forcing from-source compile"
+        console_rebuild_native_modules "$CONSOLE_PATH" 1 "$console_user" || true
+        console_force_build_better_sqlite3 "$CONSOLE_PATH" "$console_user" || true
+        repair_probe_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || repair_probe_rc=$?
+    fi
+
     if [ "$repair_probe_rc" -eq 1 ]; then
         print_error "Console native addons still fail to load"
-        print_info "Build tools are required to compile them for $(node --version 2>/dev/null || echo 'this Node'):"
-        print_info "  apt install -y build-essential python3  (or the equivalent for your distro)"
+        print_info "Check: journalctl -u betterdesk-console -n 40 --no-pager"
+        print_info "And rebuild log: /tmp/betterdesk_sqlite_build.log /tmp/betterdesk_npm_rebuild.log"
         return 1
     elif [ "$repair_probe_rc" -eq 2 ]; then
         print_warning "Load probe is not present in this tree — install the current release to enable it"
+    else
+        print_success "Native addons load on $(node --version)"
     fi
     console_write_abi_stamp "$CONSOLE_PATH" || true
 
-    # The service account must own the freshly rebuilt files.
     if [ "$console_user" != "root" ] && id "$console_user" &>/dev/null; then
         chown -R "$console_user:$console_user" "$CONSOLE_PATH" 2>/dev/null || true
     fi
@@ -9483,6 +9692,17 @@ main() {
     # tree is included.
     if [ "$CHECK_CAPABILITIES" != true ] || [ "$REPAIR_PERMISSIONS" = true ]; then
         harden_root_executed_scripts
+    fi
+
+    if [ "$REPAIR_CONSOLE_DEPS" = true ]; then
+        # One-shot: Node 22+ + build tools + native rebuild + console restart (#577).
+        AUTO_MODE=true
+        detect_installation 2>/dev/null || true
+        if [ -z "${CONSOLE_PATH:-}" ] || [ ! -f "${CONSOLE_PATH:-}/server.js" ]; then
+            CONSOLE_PATH="/opt/BetterDeskConsole"
+        fi
+        repair_console_dependencies
+        exit $?
     fi
 
     if [ "$CHECK_CAPABILITIES" = true ] || [ "$REPAIR_PERMISSIONS" = true ] \

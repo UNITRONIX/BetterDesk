@@ -1,0 +1,33 @@
+<%#
+  Shared Tickets / Help Requests tab strip.
+  Expects: helpdeskTab ('tickets' | 'help-requests'), hasSectionAccess, _
+%>
+<%
+    const _hdTab = (typeof helpdeskTab !== 'undefined' && helpdeskTab === 'help-requests')
+        ? 'help-requests'
+        : 'tickets';
+    const _showTicketsTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('tickets');
+    const _showHelpTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('help-requests');
+%>
+<% if (_showTicketsTab || _showHelpTab) { %>
+<nav class="helpdesk-tabs" role="tablist" aria-label="<%= _('nav.tickets') %>">
+    <% if (_showTicketsTab) { %>
+    <a href="/tickets"
+       role="tab"
+       class="tab-btn <%= _hdTab === 'tickets' ? 'active' : '' %>"
+       aria-selected="<%= _hdTab === 'tickets' ? 'true' : 'false' %>">
+        <span class="material-icons" aria-hidden="true">confirmation_number</span>
+        <span><%= _('nav.tickets') %></span>
+    </a>
+    <% } %>
+    <% if (_showHelpTab) { %>
+    <a href="/tickets?tab=help-requests"
+       role="tab"
+       class="tab-btn <%= _hdTab === 'help-requests' ? 'active' : '' %>"
+       aria-selected="<%= _hdTab === 'help-requests' ? 'true' : 'false' %>">
+        <span class="material-icons" aria-hidden="true">support_agent</span>
+        <span><%= _('nav.help_requests') %></span>
+    </a>
+    <% } %>
+</nav>
+<% } %>

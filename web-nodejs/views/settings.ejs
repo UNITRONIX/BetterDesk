@@ -394,18 +394,6 @@
         <!-- Branding Tab -->
         <div class="settings-tab-content" id="tab-branding" role="tabpanel" aria-labelledby="settings-tab-branding" data-can-branding-edit="${canBrandingEdit ? '1' : '0'}">
         <div class="branding-studio">
-            <section class="branding-panel-hero branding-hero">
-                <div class="branding-hero-copy">
-                    <span class="branding-panel-hero-kicker branding-hero-kicker">${_('settings.tab_branding')}</span>
-                    <h2>${_('settings.tab_branding')}</h2>
-                    <p>${_('branding.colors_desc')}</p>
-                    <div class="branding-panel-hero-steps branding-hero-steps">
-                        <span><span class="material-icons" aria-hidden="true">palette</span>${_('branding.module_colors')}</span>
-                        <span><span class="material-icons" aria-hidden="true">wallpaper</span>${_('branding.module_backgrounds')}</span>
-                        <span><span class="material-icons" aria-hidden="true">connected_tv</span>${_('settings.ui.branding_rdclient')}</span>
-                    </div>
-                </div>
-            </section>
             <div class="branding-studio-toolbar">
                 <div class="branding-save-status" id="branding-save-status" aria-live="polite">
                     <span class="material-icons branding-status-icon" aria-hidden="true">check_circle</span>
@@ -1051,7 +1039,7 @@
                             <p class="form-hint">${_('branding.login_promo_mode_hint')}</p>
                             <div class="logo-type-selector" id="login-promo-mode-selector">
                                 <label class="logo-type-option">
-                                    <input type="radio" name="login-promo-mode" value="classic">
+                                    <input type="radio" name="login-promo-mode" value="classic" checked>
                                     <span class="logo-type-card">
                                         <span class="material-icons" aria-hidden="true">crop_square</span>
                                         <span>${_('branding.login_promo_classic')}</span>
@@ -1065,7 +1053,7 @@
                                     </span>
                                 </label>
                                 <label class="logo-type-option">
-                                    <input type="radio" name="login-promo-mode" value="slides" checked>
+                                    <input type="radio" name="login-promo-mode" value="slides">
                                     <span class="logo-type-card">
                                         <span class="material-icons" aria-hidden="true">view_carousel</span>
                                         <span>${_('branding.login_promo_slides')}</span>

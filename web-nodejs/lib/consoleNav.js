@@ -62,8 +62,17 @@ const SECTIONS = [
         label: 'nav.section_support',
         icon: 'support_agent',
         pages: [
-            { page: 'help-requests', section: 'help-requests', href: '/help-requests', label: 'nav.help_requests', icon: 'support_agent', core: true, keywords: 'help support requests assist pomoc' },
-            { page: 'tickets', section: 'tickets', href: '/tickets', label: 'nav.tickets', icon: 'confirmation_number', core: true, keywords: 'tickets issues helpdesk cases zgloszenia zgłoszenia' },
+            {
+                page: 'tickets', section: 'tickets', href: '/tickets', label: 'nav.tickets', icon: 'confirmation_number', core: true,
+                alsoActiveFor: ['help-requests'],
+                altSections: ['help-requests'],
+                keywords: 'tickets issues helpdesk cases zgloszenia zgłoszenia help requests assist prośby pomoc',
+            },
+            {
+                page: 'help-requests', section: 'help-requests', href: '/tickets?tab=help-requests',
+                label: 'nav.help_requests', icon: 'support_agent', navHidden: true,
+                keywords: 'help support requests assist pomoc prośby',
+            },
             { page: 'chat', section: 'chat', href: '/chat', label: 'nav.chat', icon: 'chat', core: true, keywords: 'chat messages conversation czat wiadomosci wiadomości' },
             { page: 'toolkit', section: 'toolkit', href: '/toolkit', label: 'nav.toolkit', icon: 'handyman', keywords: 'toolkit ping dns port ssl diagnostics narzedzia narzędzia' },
         ],
@@ -191,6 +200,12 @@ function resolvePage(p, translate, key) {
     };
 }
 
+/** True when the request may open this page (primary or alternate section). */
+function pageAllowed(p, allow) {
+    if (allow(p)) return true;
+    return (p.altSections || []).some((section) => allow({ section }));
+}
+
 /**
  * Build the visible navigation for one request.
  *
@@ -215,7 +230,7 @@ function buildNav({ t, allows, can, role, currentPage, currentTab, activateAgent
 
     const sections = SECTIONS.map((section) => {
         const pages = section.pages
-            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && allow(p))
+            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && pageAllowed(p, allow))
             .map((p) => {
                 const item = resolvePage(p, translate, key);
                 if (item.active) activePage = item;
@@ -251,7 +266,7 @@ function buildSearchPages({ t, allows, can, role }) {
     const out = [];
     SECTIONS.forEach((section) => {
         section.pages
-            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && allow(p))
+            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && pageAllowed(p, allow))
             .forEach((p) => {
                 out.push({
                     text: translate(p.label),

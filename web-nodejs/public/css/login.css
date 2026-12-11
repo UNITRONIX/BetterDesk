@@ -11,6 +11,10 @@
     padding: var(--space-md);
 }
 
+.login-page.login-layout-classic {
+    background: var(--bg-secondary, #161b22);
+}
+
 html:has(body.login-layout-single),
 html:has(body.login-layout-slides),
 body.login-layout-single,
@@ -19,11 +23,11 @@ body.login-layout-slides {
     overflow: hidden;
 }
 
-/* Split layouts: promo left (65%), form right (35%) — full viewport, no modal card */
+/* Split layouts: promo fills leftover space; form column capped at 420px */
 .login-page.login-layout-single,
 .login-page.login-layout-slides {
     display: grid;
-    grid-template-columns: 65% 35%;
+    grid-template-columns: 1fr minmax(280px, 420px);
     align-items: stretch;
     justify-content: stretch;
     height: 100vh;
@@ -193,7 +197,7 @@ body.login-layout-slides {
 .login-page.login-layout-single .login-container,
 .login-page.login-layout-slides .login-container {
     width: 100%;
-    max-width: none;
+    max-width: 420px;
     height: 100%;
     display: flex;
     flex-direction: column;
@@ -207,7 +211,7 @@ body.login-layout-slides {
     justify-content: center;
     width: 100%;
     height: 100%;
-    max-width: none;
+    max-width: 420px;
     margin: 0;
     border: 0;
     border-radius: 0;
@@ -218,14 +222,20 @@ body.login-layout-slides {
     overflow: hidden;
 }
 
-.login-page.login-layout-single .login-header,
-.login-page.login-layout-slides .login-header {
+.login-page.login-layout-single .login-brand,
+.login-page.login-layout-slides .login-brand {
+    flex-shrink: 0;
+    margin-bottom: clamp(28px, 5vh, 48px);
+}
+
+.login-page.login-layout-single .login-heading,
+.login-page.login-layout-slides .login-heading {
     margin-bottom: clamp(10px, 2vh, 28px);
 }
 
 .login-page.login-layout-single .login-logo,
 .login-page.login-layout-slides .login-logo {
-    margin-bottom: clamp(6px, 1.2vh, 16px);
+    margin-bottom: 0;
 }
 
 .login-page.login-layout-single .login-logo .material-icons,
@@ -336,14 +346,19 @@ body.login-layout-slides {
         padding: clamp(8px, 1.5vh, 20px) clamp(16px, 6%, 28px);
     }
 
-    .login-page.login-layout-single .login-header,
-    .login-page.login-layout-slides .login-header {
+    .login-page.login-layout-single .login-brand,
+    .login-page.login-layout-slides .login-brand {
+        margin-bottom: clamp(16px, 3vh, 28px);
+    }
+
+    .login-page.login-layout-single .login-heading,
+    .login-page.login-layout-slides .login-heading {
         margin-bottom: clamp(6px, 1.2vh, 14px);
     }
 
     .login-page.login-layout-single .login-logo,
     .login-page.login-layout-slides .login-logo {
-        margin-bottom: clamp(4px, 0.8vh, 10px);
+        margin-bottom: 0;
     }
 
     .login-page.login-layout-single .login-logo .material-icons,
@@ -394,8 +409,8 @@ body.login-layout-slides {
         padding: 8px clamp(12px, 5%, 24px);
     }
 
-    .login-page.login-layout-single .login-header,
-    .login-page.login-layout-slides .login-header {
+    .login-page.login-layout-single .login-heading,
+    .login-page.login-layout-slides .login-heading {
         margin-bottom: 6px;
     }
 
@@ -436,6 +451,35 @@ body.login-layout-slides {
     min-height: auto;
     padding: 0;
     background: transparent;
+}
+
+.login-page.login-layout-classic .login-container {
+    width: 100%;
+    max-width: 420px;
+}
+
+.login-page.login-layout-classic .login-card {
+    display: flex;
+    flex-direction: column;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: clamp(24px, 4vh, 48px) 0;
+}
+
+.login-page.login-layout-classic .login-brand {
+    text-align: center;
+    margin-bottom: clamp(28px, 5vh, 48px);
+}
+
+.login-page.login-layout-classic .login-logo {
+    margin-bottom: 0;
+}
+
+.login-page.login-layout-classic .login-heading {
+    text-align: center;
+    margin-bottom: var(--space-xl);
 }
 
 .login-language-picker {
@@ -526,7 +570,7 @@ body.login-layout-slides {
 
 .login-container {
     width: 100%;
-    max-width: 400px;
+    max-width: 420px;
 }
 
 .login-card {
@@ -536,6 +580,11 @@ body.login-layout-slides {
     padding: var(--space-xl);
 }
 
+.login-brand {
+    text-align: center;
+}
+
+.login-heading,
 .login-header {
     text-align: center;
     margin-bottom: var(--space-xl);
@@ -546,7 +595,7 @@ body.login-layout-slides {
     align-items: center;
     justify-content: center;
     gap: var(--space-sm);
-    margin-bottom: var(--space-md);
+    margin-bottom: 0;
 }
 
 .login-logo .material-icons {

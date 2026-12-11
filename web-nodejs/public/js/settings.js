@@ -2137,7 +2137,7 @@
         // Login page
         setVal('login-title', data.loginTitle || '');
         setVal('login-subtitle', data.loginSubtitle || '');
-        checkRadio('login-promo-mode', data.loginPromoMode || 'slides');
+        checkRadio('login-promo-mode', data.loginPromoMode || 'classic');
         checkRadio('login-bg-type', data.loginBgType || 'inherit');
         setVal('login-bg-color', data.loginBgColor || '');
         setVal('login-bg-gradient', data.loginBgGradient || '');
@@ -2215,7 +2215,7 @@
      * color picker sync and image uploads for console/login/agent groups.
      */
     function syncLoginPromoPanels() {
-        const mode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'slides';
+        const mode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'classic';
         const slidesPanel = document.getElementById('login-slides-panel');
         const bgConfig = document.getElementById('login-bg-config');
         if (slidesPanel) slidesPanel.hidden = mode !== 'slides';
@@ -2931,7 +2931,7 @@
         data.loginBgOverlay = document.getElementById('login-bg-overlay')?.value || '';
         data.loginTitle = document.getElementById('login-title')?.value.trim() || '';
         data.loginSubtitle = document.getElementById('login-subtitle')?.value.trim() || '';
-        data.loginPromoMode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'slides';
+        data.loginPromoMode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'classic';
         data.loginSlides = collectLoginSlidesFromDom();
         
         // Agent download page
@@ -3763,7 +3763,7 @@
         const names = crashed.length ? crashed : failed;
         return updateI18n(
             'updates.console_native_hint',
-            'A console dependency was built for a different Node ABI and crashes on load (status=11/SEGV with no log output). Run: sudo betterdesk.sh → Repair → Repair console dependencies.'
+            'A console dependency was built for a different Node ABI and crashes on load (status=11/SEGV with no log output). From the install tree: sudo ./betterdesk.sh → Repair → Repair console dependencies. If that menu entry is missing, refresh betterdesk.sh via Update, then retry; or run npm rebuild in the console directory and systemctl restart betterdesk-console.'
         ).replace('{packages}', names.join(', ') || '?')
             .replace('{node}', String(status.nodeVersion || '?'))
             .replace('{abi}', String(status.abi || '?'));
@@ -4003,6 +4003,12 @@
             return updateI18n('updates.toolchain_will_install', 'Go toolchain will be installed or updated automatically during the update');
         }
         // Backend preflight still emits English prose — map known deploy warnings for locale UI.
+        if (/root-owned.*fixed root broker/i.test(text)) {
+            return updateI18n(
+                'updates.preflight_server_binary_broker_deploy',
+                'Server binary is root-owned; the panel will deploy it through the fixed root broker'
+            );
+        }
         const binaryDirMatch = text.match(
             /Server binary directory is (?:protected from panel writes|not writable):\s*([^\s—-]+)/i
         );

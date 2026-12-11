@@ -56,18 +56,10 @@
         <% if (hasSectionAccess('devices') || hasSectionAccess('tickets') || hasSectionAccess('automation')) { %>
         <div class="ux35-sidebar-section" data-panel="management">
             <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="true"><span><%= _('nav.management') || 'Management' %></span><span class="material-icons ux35-section-chevron" aria-hidden="true">expand_less</span></button>
-            <% if (hasPermission('device.view')) { %>
-            <a href="/inventory" class="ux35-sidebar-item <%= currentPage === 'inventory' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">inventory_2</span>
-                <span><%= _('nav.inventory') %></span>
-            </a>
-            <a href="/tickets" class="ux35-sidebar-item <%= currentPage === 'tickets' ? 'active' : '' %>">
+            <% if (hasSectionAccess('tickets') || hasPermission('device.view')) { %>
+            <a href="/tickets" class="ux35-sidebar-item <%= currentPage === 'tickets' || currentPage === 'help-requests' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">confirmation_number</span>
                 <span><%= _('nav.tickets') %></span>
-            </a>
-            <a href="/help-requests" class="ux35-sidebar-item <%= currentPage === 'help-requests' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">support_agent</span>
-                <span><%= _('nav.help_requests') %></span>
             </a>
             <% } %>
             <% if (hasSectionAccess('automation')) { %>
@@ -104,10 +96,6 @@
                 <span class="material-icons" aria-hidden="true">connected_tv</span>
                 <span><%= _('nav.remote') || 'Remote Desktop' %></span>
                 <span class="material-icons sidebar-link-external" aria-hidden="true">open_in_new</span>
-            </a>
-            <a href="/toolkit" class="ux35-sidebar-item <%= currentPage === 'toolkit' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">handyman</span>
-                <span><%= _('nav.toolkit') || 'Toolkit' %></span>
             </a>
             <% } %>
         </div>
@@ -175,7 +163,7 @@
         <% } %>
 
         <!-- Lab (secondary / experimental console pages) -->
-        <% if (hasSectionAccess('scaling') || hasSectionAccess('network') || hasSectionAccess('activity') || hasSectionAccess('cdap') || hasSectionAccess('fleet') || hasSectionAccess('chat') || hasSectionAccess('dataguard') || hasSectionAccess('resource-control') || hasSectionAccess('settings')) { %>
+        <% if (hasSectionAccess('scaling') || hasSectionAccess('network') || hasSectionAccess('activity') || hasSectionAccess('cdap') || hasSectionAccess('fleet') || hasSectionAccess('chat') || hasSectionAccess('dataguard') || hasSectionAccess('resource-control') || hasSectionAccess('settings') || hasSectionAccess('devices') || hasSectionAccess('toolkit') || hasSectionAccess('remote') || hasPermission('device.view')) { %>
         <div class="ux35-sidebar-section is-collapsed" data-panel="lab" data-default-collapsed="true">
             <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="false">
                 <span class="ux35-sidebar-heading-label">
@@ -184,6 +172,18 @@
                 </span>
                 <span class="material-icons ux35-section-chevron" aria-hidden="true">expand_more</span>
             </button>
+            <% if (hasPermission('device.view')) { %>
+            <a href="/inventory" class="ux35-sidebar-item <%= currentPage === 'inventory' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">inventory_2</span>
+                <span><%= _('nav.inventory') %></span>
+            </a>
+            <% } %>
+            <% if (hasSectionAccess('toolkit') || hasSectionAccess('remote')) { %>
+            <a href="/toolkit" class="ux35-sidebar-item <%= currentPage === 'toolkit' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">handyman</span>
+                <span><%= _('nav.toolkit') || 'Toolkit' %></span>
+            </a>
+            <% } %>
             <% if (hasSectionAccess('scaling')) { %>
             <a href="/scaling" class="ux35-sidebar-item <%= currentPage === 'scaling' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">cell_tower</span>

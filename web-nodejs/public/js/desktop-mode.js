@@ -128,7 +128,7 @@
             // Management
             { id: 'inventory',     icon: 'inventory_2',      route: '/inventory',     color: '#d2a8ff',  name: t('nav.inventory'),      category: 'management' },
             { id: 'tickets',       icon: 'confirmation_number', route: '/tickets',    color: '#ffa657',  name: t('nav.tickets'),        category: 'management' },
-            { id: 'help-requests', icon: 'support_agent',    route: '/help-requests', color: '#79c0ff',  name: t('nav.help_requests'),  category: 'management' },
+            { id: 'help-requests', icon: 'support_agent',    route: '/tickets?tab=help-requests', color: '#79c0ff',  name: t('nav.help_requests'),  category: 'management' },
             { id: 'automation',    icon: 'smart_toy',        route: '/automation',    color: '#7ee787',  name: t('nav.automation'),     category: 'management' },
             { id: 'network',       icon: 'lan',              route: '/network',       color: '#56d4dd',  name: t('nav.network'),        category: 'management' },
             { id: 'activity',      icon: 'timeline',         route: '/activity',      color: '#ffd33d',  name: t('nav.activity'),       category: 'management' },

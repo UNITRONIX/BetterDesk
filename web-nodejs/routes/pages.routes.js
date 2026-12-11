@@ -21,12 +21,28 @@ router.get('/inventory', requireAuth, (req, res) => {
     });
 });
 
-// ── Tickets (Helpdesk) ──
+// ── Tickets (Helpdesk) — tabs: tickets | help-requests ──
 
 router.get('/tickets', requireAuth, (req, res) => {
+    const { accessAllows } = require('../services/panelAccessPolicyService');
+    const canTickets = accessAllows(req.panelAccessPolicy, 'tickets', 'read');
+    const canHelp = accessAllows(req.panelAccessPolicy, 'help-requests', 'read');
+    let tab = String(req.query.tab || '') === 'help-requests' ? 'help-requests' : 'tickets';
+    if (tab === 'tickets' && !canTickets && canHelp) tab = 'help-requests';
+    if (tab === 'help-requests' && !canHelp && canTickets) tab = 'tickets';
+    if (tab === 'help-requests') {
+        return res.render('help-requests', {
+            title: req.t('help_request.title'),
+            activePage: 'tickets',
+            currentPage: 'tickets',
+            helpdeskTab: 'help-requests',
+        });
+    }
     res.render('tickets', {
         title: req.t('tickets.title'),
         activePage: 'tickets',
+        currentPage: 'tickets',
+        helpdeskTab: 'tickets',
     });
 });
 
@@ -92,13 +108,10 @@ router.get('/tenants', requireAuth, requireRole('admin'), (req, res) => {
     res.redirect('/organizations');
 });
 
-// ── Help Requests — operators and admins ──
+// ── Help Requests — compatibility entry (merged into /tickets tabs) ──
 
 router.get('/help-requests', requireAuth, (req, res) => {
-    res.render('help-requests', {
-        title: req.t('help_request.title'),
-        activePage: 'help-requests',
-    });
+    res.redirect(302, '/tickets?tab=help-requests');
 });
 
 module.exports = router;

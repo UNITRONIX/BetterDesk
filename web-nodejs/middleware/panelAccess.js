@@ -109,7 +109,17 @@ function panelAccessGuard(req, res, next) {
             message: 'Panel access policy unavailable',
         });
     }
-    if (accessAllows(req.panelAccessPolicy, rule.section, getRequiredLevel(req))) return next();
+    const level = getRequiredLevel(req);
+    if (accessAllows(req.panelAccessPolicy, rule.section, level)) return next();
+    // Helpdesk hub: /tickets hosts both Tickets and Help Requests tabs.
+    if (
+        rule.section === 'tickets'
+        && req.path === '/tickets'
+        && accessAllows(req.panelAccessPolicy, 'help-requests', level)
+    ) {
+        req.panelAccessSection = 'help-requests';
+        return next();
+    }
     if (req.path.startsWith('/api/')) {
         return res.status(403).json({
             success: false,
