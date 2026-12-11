@@ -25,8 +25,13 @@ const PUBLIC_KEY_ENV = 'BETTERDESK_CUSTOM_CLIENT_SIGNING_PUBLIC_KEY';
  * (`BetterDesk-Client/res/betterdesk/custom-client-signing.pub`, pulled in by
  * `include_str!`). Public data, safe to ship. Kept overridable so a rotated key
  * does not require a console release.
+ *
+ * Rotated 2026-12-11: the previous pair was broken (the embedded `.pub` was a
+ * two-byte corruption of the seed's key) and the seed in use was the publicly
+ * committed example seed. Clients built before that date embed the old key and
+ * will reject profiles signed with this one — rebuild them.
  */
-const EMBEDDED_CLIENT_PUBLIC_KEY = '11qYAYKxCrfVS/7TyWQHOg7hcvPapilvrwIaaPcHURo=';
+const EMBEDDED_CLIENT_PUBLIC_KEY = 'rAoBFSUu22heIZaFUj2Qkf5x6hl/p0gqMcioEHvNyts=';
 
 function dataDir() {
     return config.dataDir || path.join(__dirname, '..', 'data');
