@@ -4308,6 +4308,8 @@
     "confirm_no_backup": "Hiçbir yedekleme oluşturulmayacak (risk size ait olmak üzere devam edin).",
     "server_stale_title": "Sunucu ikili programı güncel değil",
     "server_stale_desc": "Go server kaynağı güncellendi ancak çalışan ikili dosya yeniden oluşturulmadı. Güvenlik ve kitaplık güncellemelerini uygulamak için şimdi yeniden oluşturun.",
+    "console_native_mismatch": "Konsol yerel modülleri bu Node.js ile uyumlu değil",
+    "console_native_hint": "Derlenmiş modüller ({packages}) farklı bir Node.js ABI için oluşturulmuş ve konsolu başlatırken çökertiyor (status=11/SEGV, günlük çıktısı yok). Çalışan Node {node} (ABI {abi}). Düzeltme: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root güncelleme aracısı bakım gerektiriyor",
     "broker_maintenance_missing": "Sabit root güncelleme aracısı kurulu değil. Hizmetleri yeniden başlatan veya Go sunucu ikilisini dağıtan panel güncellemeleri, kurulana kadar tamamlanamaz.",
     "broker_maintenance_stale": "Kurulu root güncelleme aracısı bu panelden daha eski (v{installed} < v{required}). Aşağıdaki tek seferlik root komutunu çalıştırın, sonra Yeniden kontrol et’e tıklayın.",

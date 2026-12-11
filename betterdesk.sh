@@ -1147,6 +1147,44 @@ verify_service_health() {
     return 0
 }
 
+# SEGV / SIGABRT in a Node service is a native addon crash, not a config error:
+# the process dies inside `require` before it can log anything (#577).
+service_logs_show_native_crash() {
+    local service_name="$1"
+    local lines="${2:-40}"
+    local tail_out
+
+    tail_out=$(journalctl -u "$service_name" -n "$lines" --no-pager 2>/dev/null || true)
+    printf '%s' "$tail_out" | grep -qE 'status=11/|status=6/|SEGV|SIGSEGV|SIGABRT|core dumped' || return 1
+    return 0
+}
+
+# Explain a native addon crash (status=11/SEGV with no Node output) and run the
+# probe so the operator sees which package is broken (#577).
+explain_console_native_crash() {
+    print_error "Console died from a native addon crash (status=11/SEGV), not a config error"
+    print_info "No Node output means a compiled module (better-sqlite3, bcrypt, node-pty)"
+    print_info "was built for a different Node ABI and crashed inside require()."
+    print_info "Running Node: $(node --version 2>/dev/null || echo 'unavailable') (ABI $(console_node_abi 2>/dev/null || echo '?'))"
+
+    local probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || probe_rc=$?
+    case $probe_rc in
+        0)
+            print_success "Native addons load now — restart the console: systemctl restart betterdesk-console"
+            return 0
+            ;;
+        2)
+            print_info "Load probe unavailable for this tree — rerun the installer update to install it"
+            return 1
+            ;;
+        *)
+            print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+            return 1
+            ;;
+    esac
+}
+
 # Show recent service logs for debugging
 show_service_logs() {
     local service_name="$1"
@@ -1158,6 +1196,11 @@ show_service_logs() {
         print_warning "Could not retrieve logs for $service_name"
     echo -e "${YELLOW}═══════════════════════════════════════${NC}"
     echo ""
+
+    if service_logs_show_native_crash "$service_name" "$lines"; then
+        print_warning "status=11/SEGV or a core dump above means a native addon crashed on load"
+        print_info "For the console, run Repair → Repair console dependencies (#577)"
+    fi
 }
 
 # Gracefully stop all BetterDesk services with proper cleanup
@@ -2360,6 +2403,12 @@ start_betterdesk_console_verified() {
         print_warning "Web console may not be running correctly"
         console_state=$(systemctl show betterdesk-console --property=ActiveState --value 2>/dev/null || echo "unknown")
         print_error "betterdesk-console ActiveState=${console_state} (expected: active)"
+        if service_logs_show_native_crash "betterdesk-console" 40; then
+            # status=11/SEGV with no Node output: the process dies inside a
+            # native addon, so none of the usual causes apply (#577).
+            explain_console_native_crash || true
+            return 1
+        fi
         print_info "  Possible causes: npm modules, TLS key permissions, port ${panel_port} conflict"
         print_info "Run: journalctl -u betterdesk-console -n 50 --no-pager"
         print_info "Then: sudo systemctl start betterdesk-console"
@@ -3884,6 +3933,45 @@ report_go_server_version_consistency() {
     return 0
 }
 
+# Report the console runtime and whether its native addons load under it. A
+# stale addon kills the service with status=11/SEGV before it can log (#577).
+report_console_runtime_consistency() {
+    local node_version abi
+
+    if [ ! -f "$CONSOLE_PATH/server.js" ]; then
+        echo -e "  Console path:    ${DIM}not installed ($CONSOLE_PATH)${NC}"
+        return 0
+    fi
+
+    node_version=$(node --version 2>/dev/null || echo "unavailable")
+    abi=$(console_node_abi 2>/dev/null || echo "unknown")
+    echo -e "  Console path:    ${CYAN}$CONSOLE_PATH${NC}"
+    echo -e "  Node.js:         ${CYAN}${node_version}${NC} (ABI ${abi})"
+
+    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+        echo -e "  Native addons:   ${RED}node_modules missing${NC}"
+        return 0
+    fi
+
+    if console_native_abi_current "$CONSOLE_PATH"; then
+        echo -e "  ABI stamp:       ${GREEN}matches this Node${NC}"
+    else
+        echo -e "  ABI stamp:       ${YELLOW}missing or built for another Node${NC}"
+    fi
+
+    local probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || probe_rc=$?
+    case $probe_rc in
+        0) print_success "Console native addons load under this Node" ;;
+        2) echo -e "  Native addons:   ${DIM}probe unavailable (tree predates #577)${NC}" ;;
+        *)
+            print_warning "Console native addons do not load — the console will die with SIGSEGV"
+            print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+            ;;
+    esac
+    return 0
+}
+
 #===============================================================================
 # Binary Verification Functions
 #===============================================================================
@@ -4230,6 +4318,28 @@ node_runtime_is_usable() {
     [ -n "$npm_version" ] || return 1
 }
 
+# Node 24 has a cleanup-hook crash that aborts the process from a
+# better-sqlite3 statement finalizer (#377). Production images pin 22, but a
+# host that already has 24 keeps it because the installer only enforces ">= 22".
+# Warn instead of silently downgrading someone else's runtime.
+warn_on_newer_node_than_22() {
+    local node_version="${1:-}"
+    local node_major
+
+    [ -n "$node_version" ] || return 0
+    node_major="${node_version#v}"
+    node_major="${node_major%%.*}"
+    case "$node_major" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ "$node_major" -gt 22 ] 2>/dev/null || return 0
+
+    print_warning "Node.js ${node_version} is newer than the supported 22 LTS line"
+    print_info "  Node 24 has a native-addon cleanup-hook crash that aborts the console (#377)"
+    print_info "  Console addons are rebuilt for this ABI, so it can work — but 22 LTS is the tested default"
+    print_info "  To pin: install Node.js 22 LTS, then run Repair → Repair console dependencies"
+}
+
 install_nodejs() {
     local node_version node_major npm_version
 
@@ -4241,6 +4351,7 @@ install_nodejs() {
         node_version=$(node --version)
         npm_version=$(npm --version)
         print_success "Node.js ${node_version} and npm ${npm_version} already installed"
+        warn_on_newer_node_than_22 "$node_version"
         return 0
     fi
 
@@ -4376,6 +4487,7 @@ install_nodejs() {
         npm_version=$(npm --version)
         print_success "Node.js ${node_version} installed"
         print_info "npm ${npm_version}"
+        warn_on_newer_node_than_22 "$node_version"
         return 0
     fi
 
@@ -4405,9 +4517,134 @@ install_nodejs() {
     return 1
 }
 
+# ------------------------------------------------------------------------------
+# Console native addons (#577)
+#
+# `node_modules` survives every update and `npm install` is a no-op when
+# package.json/lock did not change, so addons built for another Node ABI stay in
+# place and segfault on the first `require` — systemd reports
+# `status=11/SEGV` with no Node output at all. These helpers stamp the ABI the
+# tree was built for and probe each addon in a child process, where a crash is
+# observable instead of fatal.
+# ------------------------------------------------------------------------------
+
+console_abi_stamp_path() {
+    printf '%s/node_modules/.betterdesk-abi\n' "$1"
+}
+
+# Print the Node module ABI (e.g. 127), matching the runtime Node.
+console_node_abi() {
+    node -p "process.versions.modules" 2>/dev/null | tr -d '[:space:]'
+}
+
+# 0 when the tree was built for the running Node ABI and arch.
+console_native_abi_current() {
+    local root="${1:-$CONSOLE_PATH}"
+    local stamp
+    stamp=$(console_abi_stamp_path "$root")
+    [ -f "$stamp" ] || return 1
+
+    local stamp_abi wanted_abi stamp_arch wanted_arch
+    stamp_abi=$(sed -n 's/.*"abi":[[:space:]]*"\{0,1\}\([0-9][0-9]*\)"\{0,1\}.*/\1/p' "$stamp" 2>/dev/null | head -n 1)
+    stamp_arch=$(sed -n 's/.*"arch":[[:space:]]*"\([^"]*\)".*/\1/p' "$stamp" 2>/dev/null | head -n 1)
+    wanted_abi=$(console_node_abi)
+    wanted_arch=$(node -p "process.arch" 2>/dev/null | tr -d '[:space:]')
+
+    [ -n "$stamp_abi" ] && [ -n "$wanted_abi" ] || return 1
+    [ "$stamp_abi" = "$wanted_abi" ] || return 1
+    if [ -n "$stamp_arch" ] && [ -n "$wanted_arch" ] && [ "$stamp_arch" != "$wanted_arch" ]; then
+        return 1
+    fi
+    return 0
+}
+
+console_write_abi_stamp() {
+    local root="${1:-$CONSOLE_PATH}"
+    local abi arch version
+    abi=$(console_node_abi)
+    arch=$(node -p "process.arch" 2>/dev/null | tr -d '[:space:]')
+    version=$(node --version 2>/dev/null | tr -d '[:space:]')
+    [ -n "$abi" ] || return 1
+    mkdir -p "$root/node_modules" 2>/dev/null || true
+    printf '{"abi":"%s","nodeVersion":"%s","arch":"%s","at":"%s"}\n' \
+        "$abi" "${version:-unknown}" "${arch:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        > "$(console_abi_stamp_path "$root")" 2>/dev/null || return 1
+}
+
+# Load every native addon in a child process. Prints the probe report on stdout.
+# Exit status: 0 all load, 1 a required addon crashed or is missing,
+# 2 the probe itself is unavailable (old tree, no node) — not a failure.
+console_probe_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local probe="$root/scripts/check-native-modules.js"
+
+    if [ ! -f "$probe" ] || ! command -v node >/dev/null 2>&1; then
+        return 2
+    fi
+    node "$probe" --root "$root"
+}
+
+# npm rebuild for a tree whose addons were built for another Node (#577).
+console_rebuild_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local npm_log="/tmp/betterdesk_npm_rebuild.log"
+
+    [ -d "$root/node_modules" ] || return 0
+    print_step "Rebuilding console native modules for $(node --version 2>/dev/null || echo 'this Node')..."
+
+    if ( cd "$root" && npm rebuild --no-audit --no-fund >"$npm_log" 2>&1 ); then
+        rm -f "$npm_log"
+        print_success "Console native modules rebuilt"
+        return 0
+    fi
+    print_warning "npm rebuild failed — retrying with --build-from-source"
+    tail -5 "$npm_log" 2>/dev/null || true
+    if ( cd "$root" && npm rebuild --build-from-source --no-audit --no-fund >>"$npm_log" 2>&1 ); then
+        rm -f "$npm_log"
+        print_success "Console native modules rebuilt from source"
+        return 0
+    fi
+    print_error "Console native modules could not be rebuilt (log: $npm_log)"
+    return 1
+}
+
+# Probe + stamp after a successful npm install; rebuild once when an addon is
+# broken so a fresh install and an update converge on a loadable tree.
+console_verify_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local probe_out probe_rc
+
+    # `set -e` is active: a failing command substitution in a plain assignment
+    # would abort the installer here.
+    probe_out=$(console_probe_native_modules "$root" 2>&1) && probe_rc=0 || probe_rc=$?
+    printf '%s\n' "$probe_out"
+
+    if [ "$probe_rc" -eq 2 ]; then
+        # Probe unavailable (older tree without the script, or no node on PATH):
+        # nothing to assert, so do not claim the addons are fine either.
+        return 0
+    fi
+
+    if [ "$probe_rc" -ne 0 ]; then
+        print_warning "Console native addons do not load with $(node --version 2>/dev/null || echo 'this Node')"
+        if console_rebuild_native_modules "$root"; then
+            probe_out=$(console_probe_native_modules "$root" 2>&1) && probe_rc=0 || probe_rc=$?
+            printf '%s\n' "$probe_out"
+        fi
+    fi
+
+    if [ "$probe_rc" -ne 0 ]; then
+        print_error "Console native addons still fail after rebuild — the console may die with SIGSEGV"
+        print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+        return 1
+    fi
+
+    console_write_abi_stamp "$root" || true
+    return 0
+}
+
 install_nodejs_console() {
     print_step "Installing Node.js Web Console..."
-    
     # Install Node.js if not present
     if ! install_nodejs; then
         print_error "Cannot proceed without Node.js"
@@ -4469,6 +4706,13 @@ install_nodejs_console() {
         print_warn "node-pty install failed — Server Management terminal will use pipe fallback"
     fi
     rm -f "$npm_log"
+
+    # Load every native addon here, in the installer, where a crash is visible.
+    # A tree that only resolves its addons will die on the first `require` with
+    # status=11/SEGV and no log line at all (#577).
+    print_step "Verifying console native addons..."
+    console_verify_native_modules "$CONSOLE_PATH" || \
+        print_warning "Console dependencies need repair — see Repair → Repair console dependencies"
 
     # Do not suggest a broad systemctl/journalctl sudoers rule here. The
     # privileged update broker is the only supported panel elevation path.
@@ -6235,7 +6479,12 @@ update_from_github() {
     rm -rf "$preserved_dir"
     print_success "Console files updated"
 
-    # Install npm dependencies if package.json changed
+    # Install npm dependencies if package.json changed — then verify that the
+    # native addons actually load under the running Node, rebuilding them once
+    # if not. `npm install` is a no-op when the lock did not change, which is how
+    # a crashing addon survived every update in #577. The probe decides rather
+    # than the ABI stamp, because installs that predate the stamp have none and
+    # are still healthy.
     print_step "Installing npm dependencies..."
     cd "$CONSOLE_PATH"
     local npm_log="/tmp/betterdesk_npm_install.log"
@@ -6246,6 +6495,9 @@ update_from_github() {
         tail -5 "$npm_log"
     fi
     rm -f "$npm_log"
+
+    console_verify_native_modules "$CONSOLE_PATH" || \
+        print_warning "Console dependencies need repair — see Repair → Repair console dependencies"
 
     # Stage Go support-agent source for the Generator build worker
     print_step "Staging support-agent source for Generator builds..."
@@ -6536,9 +6788,10 @@ do_repair() {
         $'Repair permissions\tFix file ownership and permissions'
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
         $'Full repair\tRun all repair steps above'
+        $'Repair console dependencies\tReinstall npm modules, rebuild native addons (#577)'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 0 )
+    local _menu_returns=( 1 2 3 4 5 6 7 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -6548,12 +6801,14 @@ do_repair() {
         3) repair_services ;;
         4) repair_permissions ;;
         5) repair_https_tls ;;
+        7) repair_console_dependencies ;;
         6) 
             repair_binaries
             repair_database
             repair_services
             repair_permissions
             repair_https_tls
+            repair_console_dependencies
             print_success "Full repair completed!"
             ;;
         0) return ;;
@@ -6763,6 +7018,81 @@ repair_https_tls() {
     fi
 }
 
+# Console dependencies: reinstall npm modules, rebuild the native addons for the
+# running Node and verify they actually load (#577). A tree whose addons were
+# built for another ABI makes the service die with status=11/SEGV before it can
+# log anything, so `npm install` alone never recovers it.
+repair_console_dependencies() {
+    print_step "Repairing console dependencies (#577)..."
+
+    if [ ! -f "$CONSOLE_PATH/server.js" ]; then
+        print_error "Console not installed at $CONSOLE_PATH"
+        return 1
+    fi
+    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+        print_error "node_modules is missing — run Update or reinstall the console"
+        return 1
+    fi
+    if ! command -v npm >/dev/null 2>&1; then
+        print_error "npm is not available on PATH"
+        return 1
+    fi
+
+    local console_user
+    console_user=$(ensure_betterdesk_console_user)
+    print_info "Node.js: $(node --version 2>/dev/null || echo unknown) (ABI $(console_node_abi 2>/dev/null || echo unknown))"
+    print_info "Console owner: $console_user"
+
+    print_info "Removing stale native builds (node_modules/.betterdesk-abi)"
+    rm -f "$(console_abi_stamp_path "$CONSOLE_PATH")" 2>/dev/null || true
+
+    local npm_log="/tmp/betterdesk_npm_repair.log"
+    print_step "Reinstalling npm dependencies..."
+    if ( cd "$CONSOLE_PATH" && npm install --omit=dev --no-audit --no-fund >"$npm_log" 2>&1 ); then
+        print_success "npm dependencies reinstalled"
+    else
+        print_warning "npm install reported issues — continuing with a full rebuild"
+        tail -5 "$npm_log" 2>/dev/null || true
+    fi
+    rm -f "$npm_log"
+
+    console_rebuild_native_modules "$CONSOLE_PATH" || true
+
+    print_step "Verifying console native addons..."
+    local repair_probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || repair_probe_rc=$?
+    if [ "$repair_probe_rc" -eq 1 ]; then
+        print_error "Console native addons still fail to load"
+        print_info "Build tools are required to compile them for $(node --version 2>/dev/null || echo 'this Node'):"
+        print_info "  apt install -y build-essential python3  (or the equivalent for your distro)"
+        return 1
+    elif [ "$repair_probe_rc" -eq 2 ]; then
+        print_warning "Load probe is not present in this tree — install the current release to enable it"
+    fi
+    console_write_abi_stamp "$CONSOLE_PATH" || true
+
+    # The service account must own the freshly rebuilt files.
+    if [ "$console_user" != "root" ] && id "$console_user" &>/dev/null; then
+        chown -R "$console_user:$console_user" "$CONSOLE_PATH" 2>/dev/null || true
+    fi
+
+    print_step "Restarting betterdesk-console..."
+    systemctl restart betterdesk-console 2>/dev/null || true
+    sleep 2
+    if systemctl is-active --quiet betterdesk-console 2>/dev/null; then
+        print_success "Console dependencies repaired — console is running"
+        return 0
+    fi
+
+    print_warning "Console still inactive after the repair"
+    if service_logs_show_native_crash "betterdesk-console" 40; then
+        explain_console_native_crash || true
+    else
+        print_info "Logs: journalctl -u betterdesk-console -n 40 --no-pager"
+    fi
+    return 1
+}
+
 #===============================================================================
 # Validation Functions
 #===============================================================================
@@ -6820,6 +7150,29 @@ do_validate() {
     echo ""
     echo -e "${WHITE}Go server version consistency${NC}"
     report_go_server_version_consistency
+    echo ""
+
+    # A console addon built for another Node ABI kills the service with
+    # status=11/SEGV before it can log anything (#577). The probe is the
+    # authority; a missing ABI stamp is only a warning (trees installed before
+    # the stamp existed still work).
+    echo -e "${WHITE}Console native addons${NC}"
+    if [ -d "$CONSOLE_PATH/node_modules" ]; then
+        local validate_probe_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || validate_probe_rc=$?
+        if [ "$validate_probe_rc" -eq 0 ]; then
+            echo -e "  ${GREEN}✓${NC} Addons load under $(node --version 2>/dev/null || echo 'this Node')"
+            console_native_abi_current "$CONSOLE_PATH" || \
+                echo -e "  ${YELLOW}!${NC} No ABI stamp — the next update or repair will write one"
+        elif [ "$validate_probe_rc" -eq 2 ]; then
+            echo -e "  ${YELLOW}!${NC} Load probe unavailable (tree predates #577) — update to enable the check"
+            warnings=$((warnings + 1))
+        else
+            echo -e "  ${RED}✗${NC} Console native addons do not load — SIGSEGV on start"
+            echo -e "    ${DIM}Fix: Repair → Repair console dependencies (main menu → Repair installation)${NC}"
+            errors=$((errors + 1))
+        fi
+    fi
     echo ""
     
     # Check database
@@ -7648,6 +8001,11 @@ do_diagnostics() {
     echo -e "${WHITE}${BOLD}═══ Go server version consistency ═══${NC}"
     echo ""
     report_go_server_version_consistency
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Console runtime and native addons ═══${NC}"
+    echo ""
+    report_console_runtime_consistency
 
     echo ""
     echo -e "${WHITE}${BOLD}═══ Service logs (last 10 lines) ═══${NC}"

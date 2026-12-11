@@ -4223,6 +4223,8 @@
     "server_build_failed": "Build server non riuscita",
     "server_stale_title": "Binary server obsoleto",
     "server_stale_desc": "Il codice sorgente del server Go è stato aggiornato, ma il binary attivo non è stato ricompilato. Ricompilalo ora per applicare aggiornamenti di sicurezza e librerie.",
+    "console_native_mismatch": "I moduli nativi della console non corrispondono a questo Node.js",
+    "console_native_hint": "I moduli compilati ({packages}) sono stati creati per un'altra ABI di Node.js e fanno terminare la console all'avvio (status=11/SEGV, nessun output nei log). Node in esecuzione {node} (ABI {abi}). Correzione: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Il broker di aggiornamento root richiede manutenzione",
     "broker_maintenance_missing": "Il broker fisso di aggiornamento root non è installato. Gli aggiornamenti del pannello che riavviano i servizi o distribuiscono il binario del server Go non possono completarsi finché non viene installato.",
     "broker_maintenance_stale": "Il broker di aggiornamento root installato è più vecchio di questo pannello (v{installed} < v{required}). Esegui il comando root una tantum qui sotto, poi fai clic su Ricontrolla.",

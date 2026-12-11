@@ -4302,6 +4302,8 @@
     "confirm_no_backup": "De update wordt zonder back-up geïnstalleerd.",
     "server_stale_title": "Serverbinary verouderd",
     "server_stale_desc": "De broncode van de Go-server is bijgewerkt, maar de actieve binary is niet opnieuw gebouwd. Bouw deze nu opnieuw om beveiligings- en bibliotheekupdates toe te passen.",
+    "console_native_mismatch": "Native consolemodules passen niet bij deze Node.js",
+    "console_native_hint": "Gecompileerde modules ({packages}) zijn voor een andere Node.js-ABI gebouwd en laten de console bij het starten crashen (status=11/SEGV, geen loguitvoer). Actieve Node {node} (ABI {abi}). Oplossing: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root-updatebroker heeft onderhoud nodig",
     "broker_maintenance_missing": "De vaste root-updatebroker is niet geïnstalleerd. Panelupdates die services herstarten of de Go-serverbinary implementeren, kunnen pas daarna worden voltooid.",
     "broker_maintenance_stale": "De geïnstalleerde root-updatebroker is ouder dan dit panel (v{installed} < v{required}). Voer het eenmalige root-commando hieronder uit en klik daarna op Opnieuw controleren.",

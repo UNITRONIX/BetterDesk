@@ -25,6 +25,35 @@
   `patch_service_definitions` migrated unconditionally. The rewrite now happens
   only after `betterdesk-server -version` confirms the binary, and the patch path
   skips it with an explicit warning when the canonical binary is missing (#568).
+- **Console died on start with `status=11/SEGV` and no log output (#577).**
+  `node_modules` survives every update and `npm install` is a no-op when
+  `package.json`/lock did not change, so a native addon built for another Node
+  ABI stayed in place and crashed the process inside `require` — before the
+  banner, which is why the journal showed only the signal. `node-pty` was also
+  loaded eagerly at startup, so a stale copy took the whole panel down.
+
+  `web-nodejs/scripts/check-native-modules.js` now loads `better-sqlite3`,
+  `bcrypt` and `node-pty` in **child processes**, where a segfault is observable
+  instead of fatal, and reports each one with the running Node ABI. The installer
+  stamps the ABI onto the tree (`node_modules/.betterdesk-abi`), probes the
+  addons after install/update instead of trusting `require.resolve` (which only
+  locates the entry file), and rebuilds them once when the probe reports a
+  failure. Only a confirmed failure triggers a rebuild, so existing installs
+  without a stamp are not rebuilt on their next update. `node-pty` loads lazily
+  and falls back to the pipe shell, start failures recognise
+  `status=11`/`SEGV` and name the failing addon, and Diagnostics and Installation
+  Validation print the runtime, the ABI and the probe result.
+  New `Repair → Repair console dependencies` reinstalls the npm tree, rebuilds the
+  addons, verifies them and restarts the console; it is part of Full repair. The
+  panel exposes `GET /api/settings/updates/console-dependencies/status` and warns
+  on the Updates page when an addon no longer loads.
+
+  Verify on a host that showed the symptom: run the repair, then
+  `node scripts/check-native-modules.js` (all `ok`),
+  `systemctl status betterdesk-console` (active, not restarting) and
+  `journalctl -u betterdesk-console -n 30` (banner present, no `status=11/SEGV`).
+  A host on Node newer than 22 also gets an explicit warning instead of a silent
+  acceptance, since the project targets 22 LTS (#377).
 
 ### Changed
 - _(none yet)_

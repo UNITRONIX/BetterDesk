@@ -4229,6 +4229,8 @@
     "server_build_failed": "Kompilasi server gagal",
     "server_stale_title": "Biner server kedaluwarsa",
     "server_stale_desc": "Sumber Go server telah diperbarui tetapi biner yang berjalan tidak dibuat ulang. Bangun kembali sekarang untuk menerapkan pembaruan keamanan dan perpustakaan.",
+    "console_native_mismatch": "Modul native konsol tidak cocok dengan Node.js ini",
+    "console_native_hint": "Modul terkompilasi ({packages}) dibuat untuk ABI Node.js lain dan membuat konsol crash saat mulai (status=11/SEGV, tanpa keluaran log). Node yang berjalan {node} (ABI {abi}). Perbaikan: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Broker pembaruan root memerlukan pemeliharaan",
     "broker_maintenance_missing": "Broker pembaruan root tetap belum dipasang. Pembaruan panel yang memulai ulang layanan atau menerapkan biner server Go tidak dapat selesai hingga dipasang.",
     "broker_maintenance_stale": "Broker pembaruan root yang terpasang lebih lama daripada panel ini (v{installed} < v{required}). Jalankan perintah root sekali di bawah, lalu klik Periksa ulang.",

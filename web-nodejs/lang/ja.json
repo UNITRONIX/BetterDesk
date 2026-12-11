@@ -4223,6 +4223,8 @@
     "server_build_failed": "サーバーのコンパイルに失敗しました",
     "server_stale_title": "サーバーのバイナリが古くなっています",
     "server_stale_desc": "Go server ソースは更新されましたが、実行中のバイナリは再構築されませんでした。今すぐ再構築して、セキュリティとライブラリの更新を適用します。",
+    "console_native_mismatch": "コンソールのネイティブモジュールがこの Node.js と一致しません",
+    "console_native_hint": "コンパイル済みモジュール（{packages}）は別の Node.js ABI 向けにビルドされており、起動時にコンソールがクラッシュします（status=11/SEGV、ログ出力なし）。実行中の Node は {node}（ABI {abi}）。修復: sudo betterdesk.sh -> Repair -> Repair console dependencies。",
     "broker_maintenance_title": "root 更新ブローカーのメンテナンスが必要です",
     "broker_maintenance_missing": "固定の root 更新ブローカーがインストールされていません。サービス再起動や Go サーバーバイナリの配備を伴うパネル更新は、インストールされるまで完了できません。",
     "broker_maintenance_stale": "インストール済みの root 更新ブローカーがこのパネルより古いです（v{installed} < v{required}）。下のワンタイム root コマンドを実行し、「再確認」をクリックしてください。",

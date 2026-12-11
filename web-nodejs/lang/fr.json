@@ -4323,6 +4323,8 @@
     "server_build_failed": "Échec de la compilation du serveur",
     "server_stale_title": "Server-Binary veraltet",
     "server_stale_desc": "Le code source du serveur Go a été mis à jour, mais le binaire en cours d’exécution n’a pas été reconstruit. Reconstruisez-le maintenant pour appliquer les mises à jour de sécurité et de bibliothèques.",
+    "console_native_mismatch": "Les modules natifs de la console ne correspondent pas à ce Node.js",
+    "console_native_hint": "Les modules compilés ({packages}) ont été construits pour une autre ABI Node.js et font planter la console au démarrage (status=11/SEGV, aucune sortie de log). Node en cours {node} (ABI {abi}). Correctif : sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Le courtier de mise à jour root nécessite une maintenance",
     "broker_maintenance_missing": "Le courtier fixe de mise à jour root n’est pas installé. Les mises à jour du panneau qui redémarrent les services ou déploient le binaire du serveur Go ne peuvent pas se terminer tant qu’il n’est pas installé.",
     "broker_maintenance_stale": "Le courtier de mise à jour root installé est plus ancien que ce panneau (v{installed} < v{required}). Exécutez la commande root unique ci-dessous, puis cliquez sur Revérifier.",

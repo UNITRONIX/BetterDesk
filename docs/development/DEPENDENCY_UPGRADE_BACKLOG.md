@@ -34,6 +34,23 @@ Agents (`betterdesk-agent*`) are out of scope until support resumes.
 - SNMP bridge: `pysnmplib` → **`pysnmp` >=7.1**
 - Removed orphan `betterdesk-mgmt/package-lock.json`
 
+## Node major transitions — native addon guard (#577)
+
+Bare-metal installs keep `node_modules` across updates and `npm install` is a
+no-op when the manifest did not change, so addons built for another Node ABI
+survive and kill the console with `status=11/SEGV`.
+
+- `web-nodejs/scripts/check-native-modules.js` loads every compiled addon in a
+  child process; `web-nodejs/lib/consoleNpmInstall.js` stamps the ABI onto the
+  tree (`node_modules/.betterdesk-abi`) and rebuilds when it differs.
+- `betterdesk.sh` probes after install/update, and
+  `Repair → Repair console dependencies` reinstalls + rebuilds + verifies.
+- When bumping the Node major (22 → 24 or later), run that repair on a test host
+  and confirm `node scripts/check-native-modules.js` reports all `ok` before
+  moving the Docker base image or the installer pin.
+- A host on Node newer than 22 is now warned during install instead of being
+  silently accepted; pinning remains the operator's decision.
+
 ## Related deferred security (not package majors)
 
 See `docs/security/LOGIN_API_SECURITY_AUDIT_2026-04-26.md`: RustDesk access-token hashing migration; CSP hardening (`unsafe-inline` / `unsafe-eval`).

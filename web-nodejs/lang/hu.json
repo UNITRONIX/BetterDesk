@@ -4229,6 +4229,8 @@
     "server_build_failed": "A szerver fordítása nem sikerült",
     "server_stale_title": "A szerver bináris fájlja elavult",
     "server_stale_desc": "A Go server forrás frissítése megtörtént, de a futó bináris fájl nem épült újra. Építse újra most a biztonsági és a könyvtári frissítések alkalmazásához.",
+    "console_native_mismatch": "A konzol natív moduljai nem ehhez a Node.js verzióhoz készültek",
+    "console_native_hint": "A fordított modulok ({packages}) más Node.js ABI-hoz készültek, ezért a konzol indulásnál összeomlik (status=11/SEGV, nincs logkimenet). Futó Node {node} (ABI {abi}). Javítás: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "A root frissítési közvetítő karbantartást igényel",
     "broker_maintenance_missing": "A rögzített root frissítési közvetítő nincs telepítve. A szolgáltatásokat újraindító vagy a Go-kiszolgáló binárist telepítő panel-frissítések nem fejeződhetnek be, amíg nincs telepítve.",
     "broker_maintenance_stale": "A telepített root frissítési közvetítő régebbi ennél a panelnél (v{installed} < v{required}). Futtassa az alábbi egyszeri root parancsot, majd kattintson az Újraellenőrzés gombra.",

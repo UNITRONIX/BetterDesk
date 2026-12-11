@@ -4296,6 +4296,8 @@
     "server_build_failed": "服务器编译失败",
     "server_stale_title": "服务器二进制文件已过期",
     "server_stale_desc": "Go 服务器源代码已更新，但正在运行的二进制文件尚未重新编译。立即重新编译以应用安全和库更新。",
+    "console_native_mismatch": "控制台原生模块与此 Node.js 不匹配",
+    "console_native_hint": "已编译模块（{packages}）是为其他 Node.js ABI 构建的，启动时会导致控制台崩溃（status=11/SEGV，无日志输出）。当前运行 Node {node}（ABI {abi}）。修复：sudo betterdesk.sh -> Repair -> Repair console dependencies。",
     "broker_maintenance_title": "Root 更新代理需要维护",
     "broker_maintenance_missing": "固定的 root 更新代理尚未安装。在安装之前，会重启服务或部署 Go 服务器二进制文件的面板更新无法完成。",
     "broker_maintenance_stale": "已安装的 root 更新代理早于此面板（v{installed} < v{required}）。请先运行下面的一次性 root 命令，然后点击重新检查。",

@@ -4323,6 +4323,8 @@
     "server_build_failed": "服務器編譯失敗",
     "server_stale_title": "服務器二進制文件已過期",
     "server_stale_desc": "Go 服務器源代碼已更新，但正在運行的二進制文件尚未重新編譯。立即重新編譯以應用安全和庫更新。",
+    "console_native_mismatch": "主控台原生模組與此 Node.js 不相符",
+    "console_native_hint": "已編譯模組（{packages}）是為其他 Node.js ABI 建置的，啟動時會使主控台崩潰（status=11/SEGV，沒有日誌輸出）。目前執行 Node {node}（ABI {abi}）。修正：sudo betterdesk.sh -> Repair -> Repair console dependencies。",
     "broker_maintenance_title": "Root 更新代理需要維護",
     "broker_maintenance_missing": "固定的 root 更新代理尚未安裝。在安裝之前，會重新啟動服務或部署 Go 伺服器二進位檔的面板更新無法完成。",
     "broker_maintenance_stale": "已安裝的 root 更新代理早於此面板（v{installed} < v{required}）。請先執行下面的一次性 root 命令，然後按重新檢查。",

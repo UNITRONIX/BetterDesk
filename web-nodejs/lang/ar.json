@@ -4230,6 +4230,8 @@
     "server_build_failed": "فشل تجميع الخادم",
     "server_stale_title": "الخادم الثنائي قديم",
     "server_stale_desc": "تم تحديث مصدر Go server ولكن لم تتم إعادة بناء الثنائي قيد التشغيل. أعد بنائه الآن لتطبيق تحديثات الأمان والمكتبة.",
+    "console_native_mismatch": "وحدات وحدة التحكم الأصلية لا تتوافق مع إصدار Node.js هذا",
+    "console_native_hint": "الوحدات المترجمة ({packages}) بُنيت لـ ABI مختلف من Node.js وتؤدي إلى تعطل وحدة التحكم عند البدء (status=11/SEGV، بلا مخرجات في السجل). الإصدار العامل هو Node {node} (ABI {abi}). الإصلاح: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "وسيط تحديث root يحتاج إلى صيانة",
     "broker_maintenance_missing": "وسيط تحديث root الثابت غير مثبت. لا يمكن إكمال تحديثات اللوحة التي تعيد تشغيل الخدمات أو تنشر الملف الثنائي لخادم Go حتى يتم تثبيته.",
     "broker_maintenance_stale": "وسيط تحديث root المثبت أقدم من هذه اللوحة (v{installed} < v{required}). نفّذ أمر root لمرة واحدة أدناه، ثم انقر إعادة التحقق.",

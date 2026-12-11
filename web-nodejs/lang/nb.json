@@ -4229,6 +4229,8 @@
     "server_build_failed": "Serverkompilering mislyktes",
     "server_stale_title": "Server binær utdatert",
     "server_stale_desc": "Go server-kilden ble oppdatert, men den kjørende binære filen ble ikke gjenoppbygd. Bygg den på nytt nå for å bruke sikkerhets- og bibliotekoppdateringer.",
+    "console_native_mismatch": "Innebygde konsollmoduler passer ikke denne Node.js",
+    "console_native_hint": "Kompilerte moduler ({packages}) ble bygget for en annen Node.js-ABI og krasjer konsollen ved oppstart (status=11/SEGV, ingen loggutdata). Kjørende Node {node} (ABI {abi}). Løsning: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root-oppdateringsmegler trenger vedlikehold",
     "broker_maintenance_missing": "Den faste root-oppdateringsmegleren er ikke installert. Paneloppdateringer som starter tjenester på nytt eller ruller ut Go-serverbinæren, kan ikke fullføres før den er installert.",
     "broker_maintenance_stale": "Den installerte root-oppdateringsmegleren er eldre enn dette panelet (v{installed} < v{required}). Kjør den engangs root-kommandoen nedenfor, og klikk deretter Sjekk på nytt.",

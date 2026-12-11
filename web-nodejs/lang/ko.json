@@ -4223,6 +4223,8 @@
     "server_build_failed": "서버 컴파일 실패",
     "server_stale_title": "서버 바이너리가 오래됨",
     "server_stale_desc": "Go server 소스가 업데이트되었지만 실행 중인 바이너리가 다시 빌드되지 않았습니다. 보안 및 라이브러리 업데이트를 적용하려면 지금 다시 빌드하세요.",
+    "console_native_mismatch": "콘솔 네이티브 모듈이 이 Node.js와 일치하지 않습니다",
+    "console_native_hint": "컴파일된 모듈({packages})이 다른 Node.js ABI용으로 빌드되어 시작 시 콘솔이 종료됩니다(status=11/SEGV, 로그 출력 없음). 실행 중인 Node는 {node} (ABI {abi}). 해결: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "루트 업데이트 브로커 유지보수가 필요합니다",
     "broker_maintenance_missing": "고정 루트 업데이트 브로커가 설치되어 있지 않습니다. 서비스를 재시작하거나 Go 서버 바이너리를 배포하는 패널 업데이트는 설치될 때까지 완료할 수 없습니다.",
     "broker_maintenance_stale": "설치된 루트 업데이트 브로커가 이 패널보다 오래되었습니다(v{installed} < v{required}). 아래 일회성 루트 명령을 실행한 다음 다시 확인을 클릭하세요.",

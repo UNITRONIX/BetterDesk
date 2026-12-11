@@ -17,6 +17,7 @@ const serverBackend = require('../services/serverBackend');
 const backupService = require('../services/backupService');
 const scheduledBackupService = require('../services/scheduledBackupService');
 const updateService = require('../services/updateService');
+const consoleNativeInstall = require('../lib/consoleNpmInstall');
 const { resolveChildPath } = require('../lib/safePath');
 const { unlinkMulterFiles } = require('../lib/multerCleanup');
 const { canScheduleConsoleRestart } = require('../lib/updateFailurePolicy');
@@ -1800,6 +1801,59 @@ router.get('/api/settings/updates/server-binary/status', requireAuth, requirePer
         });
     } catch (err) {
         console.error('Server binary status error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * Cache for the console dependency probe. Each probe spawns a child process per
+ * native addon, so the Settings page (which loads this on every visit) must not
+ * re-run it on every request. Short TTL only: a repair has to become visible
+ * without a restart.
+ */
+const CONSOLE_NATIVE_PROBE_TTL_MS = 60000;
+let consoleNativeProbeCache = null;
+
+function readConsoleNativeStatus(rootDir) {
+    const now = Date.now();
+    if (consoleNativeProbeCache && (now - consoleNativeProbeCache.at) < CONSOLE_NATIVE_PROBE_TTL_MS) {
+        return consoleNativeProbeCache.value;
+    }
+    const probe = consoleNativeInstall.probeConsoleNativeModules(rootDir);
+    const stamp = consoleNativeInstall.inspectConsoleAbiStamp(rootDir);
+    const value = {
+        nodeVersion: process.version,
+        abi: process.versions.modules,
+        arch: process.arch,
+        stamp: stamp.stamp || null,
+        stampCurrent: stamp.current,
+        stampReason: stamp.reason,
+        native: probe,
+        // A stale stamp alone is informational; a failing probe means the next
+        // console start is expected to die.
+        mismatch: !probe.ok || (!!probe.crashed && probe.crashed.length > 0),
+    };
+    consoleNativeProbeCache = { at: now, value };
+    return value;
+}
+
+/**
+ * GET /api/settings/updates/console-dependencies/status - Report whether the
+ * console's native addons still load under the running Node.
+ *
+ * `node_modules` survives updates, so an addon built for another Node ABI stays
+ * in place and segfaults on the first `require`: systemd shows
+ * `status=11/SEGV` with no Node output, and the panel itself cannot report it
+ * because the panel is the process that dies (#577).
+ */
+router.get('/api/settings/updates/console-dependencies/status', requireAuth, requirePermission('server.config'), (req, res) => {
+    try {
+        res.json({
+            success: true,
+            data: readConsoleNativeStatus(path.join(__dirname, '..')),
+        });
+    } catch (err) {
+        console.error('Console dependencies status error:', err);
         res.status(500).json({ success: false, error: req.t('errors.server_error') });
     }
 });

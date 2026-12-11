@@ -4323,6 +4323,8 @@
     "server_build_failed": "Kompilacja serwera nie powiodła się",
     "server_stale_title": "Nieaktualna binarka serwera",
     "server_stale_desc": "Źródła serwera Go zostały zaktualizowane, ale działająca binarka nie została przebudowana. Przebuduj ją teraz, aby zastosować aktualizacje bezpieczeństwa i bibliotek.",
+    "console_native_mismatch": "Moduły natywne konsoli nie pasują do tego Node.js",
+    "console_native_hint": "Skompilowane moduły ({packages}) zostały zbudowane dla innego ABI Node.js i wywalają konsolę przy starcie (status=11/SEGV, brak logów). Działa Node {node} (ABI {abi}). Napraw: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Broker aktualizacji root wymaga konserwacji",
     "broker_maintenance_missing": "Stały broker aktualizacji root nie jest zainstalowany. Aktualizacje z panelu, które restartują usługi lub wdrażają binarkę serwera Go, nie dokończą się, dopóki go nie zainstalujesz.",
     "broker_maintenance_stale": "Zainstalowany broker aktualizacji root jest starszy niż ten panel (v{installed} < v{required}). Uruchom jednorazową komendę root poniżej, a potem kliknij Sprawdź ponownie.",

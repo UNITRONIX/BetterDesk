@@ -46,7 +46,8 @@ const { readProductVersion, readEmbeddedServerVersion } = require('../lib/produc
 const updateManifestSignature = require('../lib/updateManifestSignature');
 const { createConsoleDeployGraph } = require('../lib/consoleDeployGraph');
 const { resolveChildPath, resolvePathUnderRoot, existsConfinedChild, removeConfinedChild } = require('../lib/safePath');
-const { runConsoleNpmInstall } = require('../lib/consoleNpmInstall');
+const consoleNpmInstall = require('../lib/consoleNpmInstall');
+const { runConsoleNpmInstall } = consoleNpmInstall;
 const {
     NON_CRITICAL_UPDATE_FAILURES,
     isNonCriticalUpdateFailure,
@@ -2913,10 +2914,32 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             results.failed.push({ file: 'console-repair', error: err.message });
         }
 
-        // npm install when package.json changed
-        if (consoleFiles.some(f => f.localPath === 'package.json')) {
-            const npmResult = runConsoleNpmInstall({ rootDir: ROOT_DIR, dataDir: config.dataDir, execSync });
-            if (npmResult.success) {
+        // npm install when package.json changed; a probe decides whether the
+        // preserved node_modules tree still loads its native addons (#577).
+        // Existing installs have no ABI stamp, so the probe — not the stamp —
+        // must decide, and it only triggers a rebuild when an addon is broken.
+        const nativeProbe = consoleNpmInstall.probeConsoleNativeModules(ROOT_DIR);
+        // An error with no addon named means the probe could not run at all;
+        // do not force a full rebuild on that, only on a confirmed failure.
+        const nativeBroken = !nativeProbe.ok
+            && ((nativeProbe.failed || []).length > 0 || (nativeProbe.crashed || []).length > 0);
+        const packageChanged = consoleFiles.some(f => f.localPath === 'package.json');
+        if (nativeBroken) {
+            console.warn(
+                `[UPDATE] Console native addons do not load (${(nativeProbe.failed || []).join(', ')}); rebuilding`
+            );
+        }
+        if (packageChanged || nativeBroken) {
+            const npmResult = runConsoleNpmInstall({
+                rootDir: ROOT_DIR,
+                dataDir: config.dataDir,
+                execSync,
+                // A stale addon is exactly the case `npm install` does not fix:
+                // the tree and the lock are unchanged, so the old binaries stay.
+                rebuild: nativeBroken,
+            });
+            results.consoleNative = npmResult.native;
+            if (npmResult.success && npmResult.nativeOk !== false) {
                 results.npmInstalled = true;
             } else {
                 results.failed.push({

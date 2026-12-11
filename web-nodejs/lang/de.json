@@ -4223,6 +4223,8 @@
     "server_build_failed": "Server-Kompilierung fehlgeschlagen",
     "server_stale_title": "Server-Binary veraltet",
     "server_stale_desc": "Der Quellcode des Go-Servers wurde aktualisiert, aber das laufende Binary wurde nicht neu gebaut. Bauen Sie es jetzt neu, um Sicherheits- und Bibliotheksupdates anzuwenden.",
+    "console_native_mismatch": "Native Konsolenmodule passen nicht zu dieser Node.js-Version",
+    "console_native_hint": "Kompilierte Module ({packages}) wurden für eine andere Node.js-ABI gebaut und lassen die Konsole beim Start abstürzen (status=11/SEGV, keine Logausgabe). Laufendes Node {node} (ABI {abi}). Behebung: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root-Update-Broker benötigt Wartung",
     "broker_maintenance_missing": "Der feste Root-Update-Broker ist nicht installiert. Panel-Updates, die Dienste neu starten oder die Go-Server-Binary bereitstellen, können erst danach abgeschlossen werden.",
     "broker_maintenance_stale": "Der installierte Root-Update-Broker ist älter als dieses Panel (v{installed} < v{required}). Führen Sie den einmaligen Root-Befehl unten aus und klicken Sie dann auf Erneut prüfen.",

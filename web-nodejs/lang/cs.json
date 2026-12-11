@@ -4223,6 +4223,8 @@
     "server_build_failed": "Kompilace serveru selhala",
     "server_stale_title": "Binární soubor serveru je zastaralý",
     "server_stale_desc": "Zdrojový kód serveru Go byl aktualizován, ale spuštěný binární soubor nebyl znovu sestaven. Sestavte jej nyní, aby se použily aktualizace zabezpečení a knihoven.",
+    "console_native_mismatch": "Nativní moduly konzole neodpovídají tomuto Node.js",
+    "console_native_hint": "Kompilované moduly ({packages}) byly sestaveny pro jiné ABI Node.js a způsobují pád konzole při startu (status=11/SEGV, žádný výstup v logu). Běží Node {node} (ABI {abi}). Oprava: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root broker aktualizací vyžaduje údržbu",
     "broker_maintenance_missing": "Pevný root broker aktualizací není nainstalován. Aktualizace z panelu, které restartují služby nebo nasazují binárku Go serveru, nemohou skončit, dokud nebude nainstalován.",
     "broker_maintenance_stale": "Nainstalovaný root broker aktualizací je starší než tento panel (v{installed} < v{required}). Spusťte jednorázový root příkaz níže a pak klikněte na Znovu zkontrolovat.",

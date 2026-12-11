@@ -67,8 +67,19 @@ cat > "$FAKE_BIN/node" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
+# `-p` queries feed the console ABI check (#577); `--version` feeds the
+# installer's runtime check. Anything else keeps the historic behaviour.
+if [ "${1:-}" = "-p" ]; then
+    case "${2:-}" in
+        *versions.modules*) printf '%s\n' "${BETTERDESK_NODE_TEST_ABI:-127}" ;;
+        *process.arch*)     printf '%s\n' "${BETTERDESK_NODE_TEST_ARCH:-x64}" ;;
+        *)                  printf '%s\n' '' ;;
+    esac
+    exit 0
+fi
+
 if [ -f "$BETTERDESK_NODE_TEST_STATE/node22" ] || [ "$BETTERDESK_NODE_TEST_NODE" = "22" ]; then
-    printf '%s\n' 'v22.23.2'
+    printf '%s\n' "${BETTERDESK_NODE_TEST_VERSION:-v22.23.2}"
 else
     printf '%s\n' 'v12.22.9'
 fi
@@ -136,5 +147,72 @@ fi
 
 run_case success 22 missing false
 assert_failed_with "npm is missing or not executable."
+
+# --- Console ABI stamp / rebuild decision (#577) ----------------------------
+# A preserved node_modules tree built for another Node must be detected so the
+# update path can run `npm rebuild` instead of a no-op `npm install`.
+ABI_TREE="$TEST_ROOT/console"
+mkdir -p "$ABI_TREE/node_modules"
+
+run_fn() {
+    local fn="$1"
+    shift
+    local output
+    local status
+    set +e
+    output=$(
+        PATH="$FAKE_BIN:$PATH"
+        CONSOLE_PATH="$ABI_TREE"
+        BETTERDESK_NODE_TEST_STATE="$STATE_DIR"
+        BETTERDESK_NODE_TEST_NODE="22"
+        export PATH CONSOLE_PATH BETTERDESK_NODE_TEST_STATE BETTERDESK_NODE_TEST_NODE
+        source "$FUNCTIONS_FILE" --auto
+        "$fn" "$@"
+    )
+    status=$?
+    set -e
+    TEST_OUTPUT="$output"
+    TEST_STATUS="$status"
+}
+
+assert_status() {
+    local expected="$1"
+    local label="$2"
+    if [ "$TEST_STATUS" -ne "$expected" ]; then
+        printf 'Expected exit %s for %s, got %s.\n%s\n' \
+            "$expected" "$label" "$TEST_STATUS" "$TEST_OUTPUT" >&2
+        exit 1
+    fi
+}
+
+# No stamp at all is stale: the tree predates the stamp or was built elsewhere.
+run_fn console_native_abi_current "$ABI_TREE"
+assert_status 1 "missing ABI stamp"
+
+# A stamp for the running ABI is accepted.
+printf '{"abi":"127","nodeVersion":"v22.23.2","arch":"x64"}\n' > "$ABI_TREE/node_modules/.betterdesk-abi"
+run_fn console_native_abi_current "$ABI_TREE"
+assert_status 0 "matching ABI stamp"
+
+# A different ABI forces the rebuild branch.
+BETTERDESK_NODE_TEST_ABI=999 run_fn console_native_abi_current "$ABI_TREE"
+assert_status 1 "stale ABI stamp"
+
+# A different architecture invalidates it too.
+BETTERDESK_NODE_TEST_ARCH=arm64 run_fn console_native_abi_current "$ABI_TREE"
+assert_status 1 "stale arch stamp"
+
+# Node newer than 22 warns but does not fail the installer.
+run_fn warn_on_newer_node_than_22 v24.9.0
+assert_status 0 "Node 24 warning"
+if [[ "$TEST_OUTPUT" != *"newer than the supported 22 LTS line"* ]]; then
+    printf 'Expected a Node 24 warning.\n%s\n' "$TEST_OUTPUT" >&2
+    exit 1
+fi
+run_fn warn_on_newer_node_than_22 v22.23.2
+if [[ "$TEST_OUTPUT" == *"newer than the supported 22 LTS line"* ]]; then
+    printf 'Node 22 must not warn.\n%s\n' "$TEST_OUTPUT" >&2
+    exit 1
+fi
 
 printf '%s\n' "Native Node.js installer regression checks passed."

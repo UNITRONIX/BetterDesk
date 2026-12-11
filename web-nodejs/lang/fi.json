@@ -4229,6 +4229,8 @@
     "server_build_failed": "Palvelimen käännös epäonnistui",
     "server_stale_title": "Palvelimen binaari on vanhentunut",
     "server_stale_desc": "Go server-lähde päivitettiin, mutta käynnissä olevaa binaaria ei rakennettu uudelleen. Rakenna se uudelleen nyt ottaaksesi käyttöön tietoturva- ja kirjastopäivitykset.",
+    "console_native_mismatch": "Konsolin natiivimoduulit eivät vastaa tätä Node.js-versiota",
+    "console_native_hint": "Käännetyt moduulit ({packages}) on rakennettu toiselle Node.js-ABI:lle ja kaatavat konsolin käynnistyksessä (status=11/SEGV, ei lokitulostetta). Käytössä Node {node} (ABI {abi}). Korjaus: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root-päivitysvälittäjä tarvitsee huoltoa",
     "broker_maintenance_missing": "Kiinteää root-päivitysvälittäjää ei ole asennettu. Paneelin päivitykset, jotka käynnistävät palvelut uudelleen tai ottavat käyttöön Go-palvelimen binäärin, eivät valmistu ennen asennusta.",
     "broker_maintenance_stale": "Asennettu root-päivitysvälittäjä on vanhempi kuin tämä paneeli (v{installed} < v{required}). Suorita alla oleva kertaluonteinen root-komento ja napsauta sitten Tarkista uudelleen.",

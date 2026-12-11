@@ -2325,6 +2325,17 @@
                     </div>
                 </div>
 
+                <!-- Console native addon mismatch (#577) -->
+                <div class="update-stale-warning win11-updates-alert" id="update-console-native-warning" style="display:none;">
+                    <div class="update-stale-icon">
+                        <span class="material-icons" aria-hidden="true">memory</span>
+                    </div>
+                    <div class="update-stale-body">
+                        <strong>${_('updates.console_native_mismatch')}</strong>
+                        <p id="update-console-native-detail">${_('updates.console_native_hint')}</p>
+                    </div>
+                </div>
+
                 <!-- Sticky rebuild failure with copyable root command (#535) -->
                 <div class="update-stale-warning win11-updates-alert" id="update-rebuild-error" style="display:none;" role="alert">
                     <div class="update-stale-icon">

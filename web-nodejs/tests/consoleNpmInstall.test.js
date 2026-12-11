@@ -79,4 +79,87 @@ describe('consoleNpmInstall', () => {
         expect(fs.existsSync(path.join(dataDir, 'npm-cache'))).toBe(true);
         expect(fs.existsSync(path.join(dataDir, 'service-home', '.npm'))).toBe(true);
     });
+
+    test('rebuild runs npm rebuild after install and reports the probe (#577)', () => {
+        const commands = [];
+        const execSync = (command) => {
+            commands.push(command);
+        };
+        const probe = jest.fn(() => ({ ok: true, modules: [], failed: [], crashed: [], degraded: [] }));
+
+        const result = runConsoleNpmInstall({
+            rootDir: tmpRoot,
+            dataDir,
+            execSync,
+            rebuild: true,
+            probe,
+        });
+
+        expect(result.success).toBe(true);
+        expect(result.rebuilt).toBe(true);
+        expect(result.nativeOk).toBe(true);
+        expect(commands[0]).toContain('npm install');
+        expect(commands[1]).toContain('npm rebuild');
+        expect(commands[1]).not.toContain('--build-from-source');
+    });
+
+    test('rebuild falls back to --build-from-source when the first rebuild fails', () => {
+        const commands = [];
+        const execSync = (command) => {
+            commands.push(command);
+            if (command.includes('npm rebuild') && !command.includes('--build-from-source')) {
+                const err = new Error('prebuilt binary download failed');
+                err.stderr = Buffer.from('npm ERR! prebuild-install');
+                throw err;
+            }
+        };
+        const probe = jest.fn(() => ({ ok: true, modules: [], failed: [], crashed: [], degraded: [] }));
+
+        const result = runConsoleNpmInstall({
+            rootDir: tmpRoot,
+            dataDir,
+            execSync,
+            rebuild: true,
+            probe,
+        });
+
+        expect(result.rebuilt).toBe(true);
+        expect(commands.some((c) => c.includes('--build-from-source'))).toBe(true);
+    });
+
+    test('a failing probe after a successful install is reported, not hidden', () => {
+        const execSync = () => { /* install succeeds */ };
+        const probe = jest.fn(() => ({
+            ok: false,
+            modules: [],
+            failed: ['better-sqlite3'],
+            crashed: [{ pkg: 'better-sqlite3', signal: 'SIGSEGV' }],
+            degraded: [],
+        }));
+
+        const result = runConsoleNpmInstall({
+            rootDir: tmpRoot,
+            dataDir,
+            execSync,
+            rebuild: true,
+            probe,
+        });
+
+        expect(result.success).toBe(true);
+        expect(result.nativeOk).toBe(false);
+        expect(result.nodeModulesOk).toBe(false);
+        expect(result.error).toMatch(/better-sqlite3/);
+    });
+
+    test('no rebuild is requested unless asked for', () => {
+        const commands = [];
+        const probe = jest.fn(() => ({ ok: true, modules: [], failed: [], crashed: [], degraded: [] }));
+        runConsoleNpmInstall({
+            rootDir: tmpRoot,
+            dataDir,
+            execSync: (command) => { commands.push(command); },
+            probe,
+        });
+        expect(commands.some((c) => c.includes('npm rebuild'))).toBe(false);
+    });
 });

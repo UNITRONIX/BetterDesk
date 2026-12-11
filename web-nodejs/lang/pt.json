@@ -4302,6 +4302,8 @@
     "confirm_no_backup": "Nenhum backup será criado (continue por sua conta e risco).",
     "server_stale_title": "Binário do servidor desatualizado",
     "server_stale_desc": "O código-fonte do servidor Go foi atualizado, mas o binário em execução não foi recompilado. Recompile agora para aplicar atualizações de segurança e bibliotecas.",
+    "console_native_mismatch": "Os módulos nativos da consola não correspondem a este Node.js",
+    "console_native_hint": "Os módulos compilados ({packages}) foram criados para outra ABI de Node.js e derrubam a consola ao iniciar (status=11/SEGV, sem saída de log). Node em execução {node} (ABI {abi}). Correção: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "O intermediário de atualização root precisa de manutenção",
     "broker_maintenance_missing": "O intermediário fixo de atualização root não está instalado. As atualizações do painel que reiniciam serviços ou implantam o binário do servidor Go não podem terminar até que seja instalado.",
     "broker_maintenance_stale": "O intermediário de atualização root instalado é mais antigo do que este painel (v{installed} < v{required}). Execute o comando root único abaixo e depois clique em Verificar novamente.",

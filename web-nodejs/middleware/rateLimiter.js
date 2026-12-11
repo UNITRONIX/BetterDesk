@@ -63,6 +63,7 @@ const PANEL_READ_PATHS = new Set([
     '/api/settings/updates/channel',
     '/api/settings/updates/last-result',
     '/api/settings/updates/server-binary/status',
+    '/api/settings/updates/console-dependencies/status',
     '/api/settings/backup/retention',
     '/api/settings/enrollment',
     '/api/settings/client-sessions',

@@ -4386,6 +4386,8 @@
     "server_build_failed": "Server compilation failed",
     "server_stale_title": "Server binary out of date",
     "server_stale_desc": "The Go server source was updated but the running binary was not rebuilt. Rebuild it now to apply security and library updates.",
+    "console_native_mismatch": "Console native addons do not match this Node.js",
+    "console_native_hint": "Compiled modules ({packages}) were built for another Node.js ABI and crash the console on start (status=11/SEGV, no log output). Running Node {node} (ABI {abi}). Fix: sudo betterdesk.sh -> Repair -> Repair console dependencies.",
     "broker_maintenance_title": "Root update broker needs maintenance",
     "broker_maintenance_missing": "The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.",
     "broker_maintenance_stale": "The installed root update broker is older than this panel (v{installed} < v{required}). Run the one-time root command below, then click Recheck.",

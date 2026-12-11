@@ -3573,6 +3573,7 @@
         document.getElementById('update-rebuild-error-dismiss')
             ?.addEventListener('click', hideRebuildServerError);
         loadServerBinaryStatus();
+        loadConsoleNativeStatus();
 
         const brokerRecheckBtn = document.getElementById('update-broker-recheck-btn');
         brokerRecheckBtn?.addEventListener('click', () => loadBrokerMaintenanceStatus({ notifyOk: true }));
@@ -3750,6 +3751,36 @@
             } else {
                 warning.style.display = 'none';
             }
+        } catch (_e) {
+            warning.style.display = 'none';
+        }
+    }
+
+    function consoleNativeMismatchText(status) {
+        const native = status && status.native ? status.native : {};
+        const crashed = (native.crashed || []).map((entry) => `${entry.pkg} (${entry.signal})`);
+        const failed = native.failed || [];
+        const names = crashed.length ? crashed : failed;
+        return updateI18n(
+            'updates.console_native_hint',
+            'A console dependency was built for a different Node ABI and crashes on load (status=11/SEGV with no log output). Run: sudo betterdesk.sh → Repair → Repair console dependencies.'
+        ).replace('{packages}', names.join(', ') || '?')
+            .replace('{node}', String(status.nodeVersion || '?'))
+            .replace('{abi}', String(status.abi || '?'));
+    }
+
+    async function loadConsoleNativeStatus() {
+        const warning = document.getElementById('update-console-native-warning');
+        if (!warning) return;
+        try {
+            const status = await Utils.api('/api/settings/updates/console-dependencies/status');
+            if (!status || !status.mismatch) {
+                warning.style.display = 'none';
+                return;
+            }
+            const detailEl = document.getElementById('update-console-native-detail');
+            if (detailEl) detailEl.textContent = consoleNativeMismatchText(status);
+            warning.style.display = '';
         } catch (_e) {
             warning.style.display = 'none';
         }
@@ -5147,12 +5178,14 @@
             setUpdatePhase('done', 'done', _('updates.complete_with_errors'));
             showUpdateCompletionModal(result);
             loadServerBinaryStatus();
+            loadConsoleNativeStatus();
         } else {
             setUpdatePhase('restart', 'skipped', _('updates.no_restart_needed'));
             setUpdatePhase('done', 'done', _('updates.complete'));
             showUpdateCompletionModal(result);
             enableUpdateInstallBtn();
             loadServerBinaryStatus();
+            loadConsoleNativeStatus();
         }
     }
 
