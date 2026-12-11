@@ -1320,6 +1320,11 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			(path == "/api/panel/session" && r.Method == http.MethodPost) ||
 			(path == "/api/panel/session/totp" && r.Method == http.MethodPost) ||
 			path == "/api/server/pubkey" ||
+			// Quick Support: an agent pins its instance signing key before it has
+			// any credentials. The response carries its own attestation, signed by
+			// the rendezvous key the client already trusts, so it proves its origin
+			// without a session.
+			path == "/api/quick-support/instance-keys" ||
 			path == "/api/login" || path == "/api/login-options" || path == "/api/logout" ||
 			path == "/api/oidc/auth" || path == "/api/oidc/auth-query" || path == "/api/oidc/callback" ||
 			path == "/api/heartbeat" || path == "/api/sysinfo" || path == "/api/sysinfo_ver" ||

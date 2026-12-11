@@ -25,6 +25,13 @@ func TestAuthMiddlewarePublicBootstrapEndpoints(t *testing.T) {
 		{name: "branding read", method: http.MethodGet, path: "/api/branding", status: http.StatusNoContent},
 		{name: "branding write", method: http.MethodPost, path: "/api/branding", status: http.StatusUnauthorized},
 		{name: "protected peers", method: http.MethodGet, path: "/api/peers", status: http.StatusUnauthorized},
+		// An agent pins its instance signing key before it has credentials, and the
+		// response is self-authenticating (public keys plus a rendezvous-key
+		// attestation). Leaving it off this allowlist made the whole Quick Support
+		// pinning flow unreachable in a real deployment while unit tests passed.
+		{name: "quick support instance keys", method: http.MethodGet, path: "/api/quick-support/instance-keys", status: http.StatusNoContent},
+		// Signing is a privileged operation and must stay authenticated.
+		{name: "quick support sign requires auth", method: http.MethodPost, path: "/api/quick-support/sign", status: http.StatusUnauthorized},
 	}
 
 	for _, test := range tests {
