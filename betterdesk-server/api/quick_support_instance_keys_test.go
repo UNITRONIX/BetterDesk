@@ -152,8 +152,9 @@ func TestRequestInstanceHostStripsPortAndLowercases(t *testing.T) {
 	cases := map[string]string{
 		"desk.example.com:21114": "desk.example.com",
 		"Desk.Example.COM":       "desk.example.com",
-		"192.168.0.110:21114":    "192.168.0.110",
-		"":                       "unknown",
+		// TEST-NET-3 address (RFC 5737): a documented placeholder, never a real host.
+		"203.0.113.10:21114": "203.0.113.10",
+		"":                   "unknown",
 	}
 	for input, want := range cases {
 		req := httptest.NewRequest(http.MethodGet, "/", nil)
