@@ -1,0 +1,192 @@
+/* BetterDesk Quick Support — agent wizard + list. */
+
+.qs-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: 20px;
+    align-items: start;
+}
+
+@media (max-width: 1100px) {
+    .qs-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+.qs-group-title {
+    font-size: 13px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary, #8b949e);
+    margin: 18px 0 10px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+}
+
+.qs-group-title:first-of-type {
+    margin-top: 0;
+}
+
+.qs-full {
+    grid-column: 1 / -1;
+}
+
+.qs-checkbox-field {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.qs-mono {
+    font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px;
+    word-break: break-all;
+}
+
+.qs-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 20px;
+    flex-wrap: wrap;
+}
+
+/* Signing readiness banner — blocks creation when the key cannot be proven. */
+
+.qs-banner {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    padding: 14px 16px;
+    margin-bottom: 18px;
+    border-radius: 10px;
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    background: rgba(245, 158, 11, 0.1);
+    color: var(--text-primary, #e6edf3);
+}
+
+.qs-banner .material-icons {
+    color: #f59e0b;
+    flex: 0 0 auto;
+}
+
+.qs-banner-body strong {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.qs-banner-body p {
+    margin: 0;
+    font-size: 13px;
+    color: var(--text-secondary, #8b949e);
+}
+
+/* Agent list */
+
+.qs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.qs-agent {
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.08));
+    border-radius: 10px;
+    padding: 14px 16px;
+    background: var(--surface-raised, rgba(255, 255, 255, 0.02));
+}
+
+.qs-agent-revoked {
+    opacity: 0.55;
+}
+
+.qs-agent-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+}
+
+.qs-agent-head h3 {
+    font-size: 15px;
+    margin: 0 0 4px;
+}
+
+.qs-agent-meta {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 0;
+    font-size: 12px;
+    color: var(--text-secondary, #8b949e);
+    flex-wrap: wrap;
+}
+
+.qs-agent-meta code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.qs-version {
+    font-weight: 600;
+    color: var(--text-primary, #e6edf3);
+}
+
+.qs-rev {
+    opacity: 0.75;
+}
+
+.qs-agent-actions {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.qs-agent-conn {
+    margin: 10px 0 0;
+    font-size: 12px;
+    color: var(--text-secondary, #8b949e);
+    word-break: break-all;
+}
+
+.qs-builds {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.qs-build {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(255, 255, 255, 0.1));
+    color: var(--text-secondary, #8b949e);
+}
+
+.qs-build-state {
+    font-weight: 600;
+    text-transform: lowercase;
+}
+
+.qs-build-ready .qs-build-state {
+    color: #22c55e;
+}
+
+.qs-build-failed .qs-build-state {
+    color: #ef4444;
+}
+
+.qs-build-building .qs-build-state,
+.qs-build-queued .qs-build-state {
+    color: #f59e0b;
+}
+
+#qs-form-status.is-error {
+    color: #ef4444;
+}

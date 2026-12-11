@@ -18,6 +18,10 @@ const ROUTE_RULES = [
     { prefix: '/cross-platform', section: 'cross-platform' },
     { prefix: '/reports', section: 'reports' },
     { prefix: '/agents', section: 'agents' },
+    // Quick Support replaces the retired in-panel generator; it reuses the
+    // "agents" section so no new Go catalog entry is required.
+    { prefix: '/quick-support', section: 'agents' },
+    { prefix: '/api/quick-support', section: 'agents' },
     { prefix: '/toolkit', section: 'toolkit' },
     { prefix: '/keys', section: 'settings' },
     { prefix: '/tokens', section: 'settings' },

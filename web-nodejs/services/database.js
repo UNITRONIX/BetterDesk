@@ -252,6 +252,17 @@ const facade = {
     promoteAgentBundleGeneration: (brandingHash) =>
         adapter.promoteAgentBundleGeneration(brandingHash),
 
+    // ---- Quick Support agents (replaces agent_bundles for new work) ----
+    createQuickSupportAgent:      (data) => adapter.createQuickSupportAgent(data),
+    getQuickSupportAgent:         (agentId) => adapter.getQuickSupportAgent(agentId),
+    listQuickSupportAgents:       (opts) => adapter.listQuickSupportAgents(opts),
+    updateQuickSupportAgent:      (agentId, fields) => adapter.updateQuickSupportAgent(agentId, fields),
+    deleteQuickSupportAgent:      (agentId) => adapter.deleteQuickSupportAgent(agentId),
+    incrementQuickSupportAgentDownload: (agentId) => adapter.incrementQuickSupportAgentDownload(agentId),
+    upsertQuickSupportBuild:      (data) => adapter.upsertQuickSupportBuild(data),
+    getQuickSupportBuild:         (q) => adapter.getQuickSupportBuild(q),
+    listQuickSupportBuilds:       (agentId) => adapter.listQuickSupportBuilds(agentId),
+
     // ---- User Groups ----
     getAllUserGroups:    () => adapter.getAllUserGroups(),
     getUserGroupByGuid: (guid) => adapter.getUserGroupByGuid(guid),

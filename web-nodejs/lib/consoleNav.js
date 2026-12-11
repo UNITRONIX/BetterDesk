@@ -110,9 +110,9 @@ const SECTIONS = [
             { page: 'keys', section: 'settings', href: '/keys', label: 'nav.keys', icon: 'vpn_key', core: true, group: 'nav.group_clients', keywords: 'keys public key qr client setup rustdesk config klucze' },
             { page: 'tokens', section: 'settings', href: '/tokens', label: 'nav.tokens', icon: 'token', group: 'nav.group_clients', keywords: 'tokens enrollment mode api access tokeny' },
             {
-                page: 'agents', section: 'agents', href: '/agents', label: 'nav.agents', icon: 'support_agent',
-                alsoActiveFor: ['generator'], group: 'nav.group_clients',
-                keywords: 'agents installers downloads builds generator packages agenci instalatory',
+                page: 'quick-support', section: 'agents', href: '/quick-support', label: 'nav.quick_support',
+                icon: 'support_agent', group: 'nav.group_clients',
+                keywords: 'quick support agents quick support agenci wsparcie pomoc builder paczki',
             },
             { page: 'client-branding', section: 'settings', href: '/client-branding', label: 'nav.client_branding', icon: 'branding_watermark', group: 'nav.group_clients', keywords: 'client branding white label branding klienta' },
             { page: 'policies', section: 'settings', href: '/policies', label: 'nav.policies', icon: 'policy', group: 'nav.group_rules', keywords: 'policies rules guardrails polityki' },

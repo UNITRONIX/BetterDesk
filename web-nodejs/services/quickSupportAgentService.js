@@ -1,0 +1,439 @@
+'use strict';
+
+/**
+ * Quick Support agents.
+ *
+ * One agent = one signed connection profile plus the packages assembled from it.
+ * The console never compiles a client here: it signs a profile that turns a
+ * released BetterDesk client into an incoming-only support agent, and packages
+ * that profile with an already-published binary.
+ *
+ * Version rule: `client_version` always comes from the BetterDesk-Client release
+ * tag (`support-v1.5.2` -> `1.5.2`), never from the console version. See
+ * `lib/agentVersion.js`.
+ */
+
+const crypto = require('crypto');
+const db = require('./database');
+const keyService = require('./keyService');
+const signing = require('../lib/agentSigning');
+const profileLib = require('./../lib/agentProfile');
+const version = require('../lib/agentVersion');
+const connectionLib = require('../lib/agentConnection');
+const brandingService = require('./brandingService');
+
+/** Packaging targets. A target is only offered when a build for it exists. */
+const PLATFORMS = Object.freeze([
+    { platform: 'windows', arch: 'x64', format: 'portable', label: 'Windows x64' },
+    { platform: 'windows', arch: 'arm64', format: 'portable', label: 'Windows ARM64' },
+    { platform: 'linux', arch: 'x64', format: 'tar', label: 'Linux x64' },
+    { platform: 'linux', arch: 'x64', format: 'deb', label: 'Linux x64 (.deb)' },
+    { platform: 'linux', arch: 'arm64', format: 'tar', label: 'Linux ARM64' },
+    { platform: 'linux', arch: 'arm64', format: 'deb', label: 'Linux ARM64 (.deb)' },
+]);
+
+const AGENT_ID_RE = /^[a-z0-9][a-z0-9-]{2,63}$/;
+
+function agentIdFromName(name) {
+    const base = String(name || '')
+        .toLowerCase()
+        .normalize('NFKD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '')
+        .slice(0, 48);
+    const suffix = crypto.randomBytes(3).toString('hex');
+    return AGENT_ID_RE.test(base) ? `${base}-${suffix}` : `quick-support-${suffix}`;
+}
+
+function parseJson(value, fallback) {
+    if (value === null || value === undefined) return fallback;
+    if (typeof value === 'object') return value;
+    try {
+        return JSON.parse(value);
+    } catch (_) {
+        return fallback;
+    }
+}
+
+/**
+ * Resolve the client version for a new agent.
+ *
+ * @param {string} tag release tag such as `support-v1.5.2`
+ * @returns {{ valid: boolean, error?: string, tag?: string, version?: string }}
+ */
+function resolveClientVersion(tag) {
+    const raw = String(tag || '').trim();
+    if (!raw) return { valid: false, error: 'client_tag_required' };
+    if (!version.isSupportReleaseTag(raw)) {
+        // Rejecting anything else keeps a console version (3.6.x) or an
+        // arbitrary string from becoming an agent version.
+        return { valid: false, error: 'client_tag_invalid' };
+    }
+    const parsed = version.parseReleaseTag(raw);
+    if (!parsed) return { valid: false, error: 'client_tag_invalid' };
+    return { valid: true, tag: raw, version: parsed.version };
+}
+
+/**
+ * Serialize a row for the panel. Never leaks the seed or the private profile.
+ *
+ * @param {object} row
+ * @param {Array} [builds]
+ * @returns {object|null}
+ */
+function serializeAgent(row, builds = []) {
+    if (!row) return null;
+    const branded = parseJson(row.branding_json, {});
+    return {
+        agent_id: row.agent_id,
+        name: row.name,
+        client_version: row.client_version,
+        agent_version: row.agent_version,
+        client_tag: row.client_tag,
+        profile_revision: Number(row.profile_revision || 0),
+        profile_fingerprint: row.profile_fingerprint,
+        connection: parseJson(row.connection_json, {}),
+        session: parseJson(row.session_json, {}),
+        branding: branded,
+        revoked: Boolean(row.revoked),
+        download_count: Number(row.download_count || 0),
+        created_at: row.created_at,
+        updated_at: row.updated_at,
+        builds: builds.map((build) => ({
+            platform: build.platform,
+            arch: build.arch,
+            format: build.format,
+            status: build.status,
+            size: Number(build.artifact_size || 0),
+            sha256: build.artifact_sha256 || null,
+            error: build.error_message || '',
+        })),
+        download_url: `/qs/${row.agent_id}/download`,
+    };
+}
+
+/**
+ * Resolve the connection section, filling the server key from the console when
+ * the operator did not pin one.
+ *
+ * @param {object} input
+ * @returns {Promise<{ valid: boolean, errors: string[], connection: object }>}
+ */
+async function resolveConnection(input = {}) {
+    const provided = { ...input };
+    if (!provided.public_key && !provided.publicKey) {
+        const key = await keyService.resolvePublicKey();
+        if (key) provided.public_key = key;
+    }
+    return connectionLib.normalizeConnection(provided);
+}
+
+/**
+ * Build and sign a profile, returning the signed payload plus what the panel
+ * needs to display.
+ *
+ * @param {{ connection: object, name: string, session?: object, branding?: object }} input
+ * @returns {Promise<{ signed: string, payload: object, fingerprint: string }>}
+ */
+async function signAgentProfile(input) {
+    const status = await signing.getSigningStatus();
+    if (!status.ready) {
+        const err = new Error(status.error || 'signing_not_ready');
+        err.code = status.error || 'signing_not_ready';
+        throw err;
+    }
+    const loaded = await signing.loadSeed();
+    const payload = profileLib.buildProfile({
+        connection: input.connection,
+        appName: input.name,
+        session: input.session,
+        enrollment: true,
+    });
+    const { content } = profileLib.signProfile(payload, loaded.seed);
+
+    // Prove the profile the panel just produced is one a released client accepts.
+    const check = profileLib.verifyProfile(content, signing.expectedPublicKey());
+    if (!check.valid) {
+        const err = new Error('profile_signature_not_verified');
+        err.code = 'profile_signature_not_verified';
+        throw err;
+    }
+    return { signed: content, payload, fingerprint: profileLib.profileFingerprint(payload) };
+}
+
+/**
+ * Create a Quick Support agent.
+ *
+ * @param {object} input
+ * @returns {Promise<{ ok: boolean, error?: string, errors?: string[], agent?: object }>}
+ */
+async function createAgent(input = {}) {
+    const name = String(input.name || '').trim().slice(0, 100);
+    if (!name) return { ok: false, error: 'name_required' };
+
+    const versionInfo = resolveClientVersion(input.client_tag || input.clientTag);
+    if (!versionInfo.valid) return { ok: false, error: versionInfo.error };
+
+    const connection = await resolveConnection(input.connection || input);
+    if (!connection.valid) {
+        return { ok: false, error: 'connection_invalid', errors: connection.errors };
+    }
+
+    let signed;
+    try {
+        signed = await signAgentProfile({
+            connection: connection.connection,
+            name,
+            session: input.session,
+        });
+    } catch (err) {
+        return { ok: false, error: err.code || 'signing_failed' };
+    }
+
+    const agentId = String(input.agent_id || input.agentId || '').trim() || agentIdFromName(name);
+    if (!AGENT_ID_RE.test(agentId)) return { ok: false, error: 'agent_id_invalid' };
+
+    const agentVersion = version.formatAgentVersion(versionInfo.version, 1);
+
+    const branding = input.branding && typeof input.branding === 'object' ? input.branding : {};
+    const platforms = Array.isArray(input.platforms) && input.platforms.length
+        ? input.platforms.filter((p) => PLATFORMS.some((known) => (
+            known.platform === p.platform && known.arch === p.arch && known.format === p.format
+        )))
+        : PLATFORMS.slice();
+
+    try {
+        const row = await db.createQuickSupportAgent({
+            agentId,
+            name,
+            profileJson: JSON.stringify(signed.payload),
+            profileSigned: signed.signed,
+            profileFingerprint: signed.fingerprint,
+            profileRevision: 1,
+            clientVersion: versionInfo.version,
+            agentVersion,
+            clientTag: versionInfo.tag,
+            connectionJson: JSON.stringify(connection.connection),
+            sessionJson: JSON.stringify(input.session || {}),
+            brandingJson: JSON.stringify(branding),
+            platformsJson: JSON.stringify(platforms),
+            createdBy: input.createdBy || null,
+        });
+        return { ok: true, agent: serializeAgent(row, []) };
+    } catch (err) {
+        if (/UNIQUE|duplicate/i.test(String(err.message || ''))) {
+            return { ok: false, error: 'agent_id_taken' };
+        }
+        throw err;
+    }
+}
+
+/**
+ * Update an agent. A changed connection or session re-signs the profile and
+ * bumps the revision so agents can pick the change up without a new client.
+ *
+ * @param {string} agentId
+ * @param {object} input
+ * @returns {Promise<{ ok: boolean, error?: string, errors?: string[], agent?: object }>}
+ */
+async function updateAgent(agentId, input = {}) {
+    const existing = await db.getQuickSupportAgent(agentId);
+    if (!existing) return { ok: false, error: 'not_found' };
+
+    const fields = {};
+    if (input.name !== undefined) {
+        const name = String(input.name).trim().slice(0, 100);
+        if (!name) return { ok: false, error: 'name_required' };
+        fields.name = name;
+    }
+
+    const wantsResign = input.connection !== undefined || input.session !== undefined;
+    if (wantsResign) {
+        const connection = await resolveConnection(
+            input.connection !== undefined
+                ? input.connection
+                : parseJson(existing.connection_json, {})
+        );
+        if (!connection.valid) {
+            return { ok: false, error: 'connection_invalid', errors: connection.errors };
+        }
+        const session = input.session !== undefined
+            ? input.session
+            : parseJson(existing.session_json, {});
+        const previousFingerprint = existing.profile_fingerprint;
+
+        let signed;
+        try {
+            signed = await signAgentProfile({
+                connection: connection.connection,
+                name: fields.name || existing.name,
+                session,
+            });
+        } catch (err) {
+            return { ok: false, error: err.code || 'signing_failed' };
+        }
+
+        fields.connection_json = JSON.stringify(connection.connection);
+        fields.session_json = JSON.stringify(session || {});
+        fields.profile_json = JSON.stringify(signed.payload);
+        fields.profile_signed = signed.signed;
+        fields.profile_fingerprint = signed.fingerprint;
+        // Revision moves only when the signed payload actually changes.
+        if (signed.fingerprint !== previousFingerprint) {
+            const revision = Number(existing.profile_revision || 0) + 1;
+            fields.profile_revision = revision;
+            fields.agent_version = version.formatAgentVersion(existing.client_version, revision);
+        }
+    }
+
+    if (input.branding !== undefined) {
+        fields.branding_json = JSON.stringify(
+            input.branding && typeof input.branding === 'object' ? input.branding : {}
+        );
+    }
+    if (input.platforms !== undefined) {
+        const platforms = Array.isArray(input.platforms)
+            ? input.platforms.filter((p) => PLATFORMS.some((known) => (
+                known.platform === p.platform && known.arch === p.arch && known.format === p.format
+            )))
+            : [];
+        fields.platforms_json = JSON.stringify(platforms);
+    }
+    if (input.revoked !== undefined) fields.revoked = Boolean(input.revoked);
+
+    if (!Object.keys(fields).length) {
+        return { ok: true, agent: serializeAgent(existing, []) };
+    }
+
+    const row = await db.updateQuickSupportAgent(agentId, fields);
+    const builds = await db.listQuickSupportBuilds(agentId);
+    return { ok: true, agent: serializeAgent(row, builds) };
+}
+
+async function getAgent(agentId) {
+    const row = await db.getQuickSupportAgent(agentId);
+    if (!row) return null;
+    const builds = await db.listQuickSupportBuilds(agentId);
+    return serializeAgent(row, builds);
+}
+
+async function listAgents({ includeRevoked = false } = {}) {
+    const rows = await db.listQuickSupportAgents({ includeRevoked });
+    const out = [];
+    for (const row of rows || []) {
+        out.push(serializeAgent(row, await db.listQuickSupportBuilds(row.agent_id)));
+    }
+    return out;
+}
+
+async function deleteAgent(agentId) {
+    const existing = await db.getQuickSupportAgent(agentId);
+    if (!existing) return { ok: false, error: 'not_found' };
+    const removed = await db.deleteQuickSupportAgent(agentId);
+    return { ok: removed, error: removed ? undefined : 'not_found' };
+}
+
+/**
+ * The signed profile a client downloads. Served only for active agents.
+ *
+ * @param {string} agentId
+ * @returns {Promise<{ ok: boolean, error?: string, content?: string }>}
+ */
+async function readSignedProfile(agentId) {
+    const row = await db.getQuickSupportAgent(agentId);
+    if (!row) return { ok: false, error: 'not_found' };
+    if (row.revoked) return { ok: false, error: 'revoked' };
+    if (!row.profile_signed) return { ok: false, error: 'profile_missing' };
+    return { ok: true, content: row.profile_signed };
+}
+
+/**
+ * Update manifest consumed by agents and the update channel.
+ *
+ * Only a Support release tag may drive it, and only when strictly newer than
+ * the agent's installed client version.
+ *
+ * @param {string} agentId
+ * @param {{ latestTag: string, platforms?: object }} input
+ * @returns {Promise<object|null>}
+ */
+async function buildUpdateManifest(agentId, input = {}) {
+    const row = await db.getQuickSupportAgent(agentId);
+    if (!row || row.revoked) return null;
+    const latest = resolveClientVersion(input.latestTag);
+    if (!latest.valid) return null;
+    if (!version.isNewer(latest.tag, row.client_version)) return null;
+
+    return {
+        schema_version: 1,
+        agent_id: row.agent_id,
+        current_version: row.client_version,
+        latest_version: latest.version,
+        tag: latest.tag,
+        profile_revision: Number(row.profile_revision || 0),
+        platforms: input.platforms || PLATFORMS,
+    };
+}
+
+/**
+ * Branding the download page renders, merged with console defaults so a
+ * half-filled agent still looks coherent.
+ *
+ * @param {string} agentId
+ * @returns {Promise<object|null>}
+ */
+async function buildDownloadBranding(agentId) {
+    const row = await db.getQuickSupportAgent(agentId);
+    if (!row) return null;
+    const agentBranding = parseJson(row.branding_json, {});
+    let global = {};
+    try {
+        const gb = brandingService.getBranding();
+        global = {
+            appName: gb.appName || 'BetterDesk',
+            logoUrl: gb.logoType === 'image' ? gb.logoUrl : '',
+            showPoweredBy: gb.agentShowPoweredBy !== 'false',
+            background: brandingService.buildBackgroundValue(
+                gb.agentBgType,
+                gb.agentBgColor,
+                gb.agentBgGradient,
+                gb.agentBgImageUrl
+            ),
+        };
+    } catch (_) {
+        global = {};
+    }
+    return {
+        agent_id: row.agent_id,
+        name: row.name,
+        company_name: agentBranding.company_name || global.appName || 'BetterDesk',
+        logo_url: agentBranding.logo_url || agentBranding.logo_data_url || global.logoUrl || '',
+        primary_color: agentBranding.primary_color || '#2563eb',
+        background: agentBranding.background || global.background || '',
+        short_text: agentBranding.short_text || '',
+        contact_email: agentBranding.contact_email || '',
+        contact_phone: agentBranding.contact_phone || '',
+        contact_url: agentBranding.contact_url || '',
+        show_powered_by: global.showPoweredBy !== false,
+        client_version: row.client_version,
+    };
+}
+
+module.exports = {
+    PLATFORMS,
+    AGENT_ID_RE,
+    agentIdFromName,
+    resolveClientVersion,
+    resolveConnection,
+    signAgentProfile,
+    createAgent,
+    updateAgent,
+    getAgent,
+    listAgents,
+    deleteAgent,
+    readSignedProfile,
+    buildUpdateManifest,
+    buildDownloadBranding,
+    serializeAgent,
+};

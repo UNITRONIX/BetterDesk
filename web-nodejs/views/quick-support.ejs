@@ -1,0 +1,136 @@
+<%- include('layouts/main', {
+    title: _('quick_support.title'),
+    pageStyles: ['pages', 'quick-support'],
+    pageScripts: ['quick-support'],
+    currentPage: 'quick-support',
+    breadcrumb: [{ label: _('nav.quick_support') }],
+    body: `
+        <div class="page-header">
+            <h1 class="page-title">
+                <span class="material-icons" aria-hidden="true">support_agent</span>
+                ${_('quick_support.title')}
+            </h1>
+            <p class="page-subtitle">${_('quick_support.subtitle')}</p>
+        </div>
+
+        <div id="qs-signing-banner" class="qs-banner" hidden>
+            <span class="material-icons" aria-hidden="true">warning</span>
+            <div class="qs-banner-body">
+                <strong id="qs-signing-title"></strong>
+                <p id="qs-signing-detail"></p>
+            </div>
+        </div>
+
+        <div class="qs-layout">
+            <section class="card qs-form-card">
+                <div class="card-header">
+                    <h2 class="card-title">
+                        <span class="material-icons" aria-hidden="true">add_circle</span>
+                        ${_('quick_support.create_title')}
+                    </h2>
+                </div>
+                <div class="card-body">
+                    <form id="qs-form" autocomplete="off">
+                        <h3 class="qs-group-title">${_('quick_support.group_identity')}</h3>
+                        <div class="form-grid">
+                            <label class="form-field">
+                                <span>${_('quick_support.name')}</span>
+                                <input class="form-input" type="text" id="qs-name" maxlength="100" required
+                                    placeholder="${_('quick_support.name_placeholder')}">
+                                <span class="form-hint">${_('quick_support.name_hint')}</span>
+                            </label>
+                            <label class="form-field">
+                                <span>${_('quick_support.client_version')}</span>
+                                <input class="form-input" type="text" id="qs-client-tag" required
+                                    placeholder="support-v1.5.2">
+                                <span class="form-hint">${_('quick_support.client_version_hint')}</span>
+                            </label>
+                        </div>
+
+                        <h3 class="qs-group-title">${_('quick_support.group_connection')}</h3>
+                        <div class="form-grid">
+                            <label class="form-field">
+                                <span>${_('quick_support.server_host')}</span>
+                                <input class="form-input" type="text" id="qs-server-host" required
+                                    placeholder="desk.example.com">
+                                <span class="form-hint">${_('quick_support.server_host_hint')}</span>
+                            </label>
+                            <label class="form-field">
+                                <span>${_('quick_support.relay_host')}</span>
+                                <input class="form-input" type="text" id="qs-relay-host"
+                                    placeholder="${_('quick_support.relay_placeholder')}">
+                            </label>
+                            <label class="form-field">
+                                <span>${_('quick_support.api_port')}</span>
+                                <input class="form-input" type="number" id="qs-api-port" min="1" max="65535">
+                            </label>
+                            <label class="form-field qs-checkbox-field">
+                                <input type="checkbox" id="qs-use-https" checked>
+                                <span>${_('quick_support.use_https')}</span>
+                            </label>
+                            <label class="form-field qs-full">
+                                <span>${_('quick_support.public_key')}</span>
+                                <textarea class="form-input qs-mono" id="qs-public-key" rows="2"
+                                    placeholder="${_('quick_support.public_key_hint')}"></textarea>
+                                <span class="form-hint">${_('quick_support.public_key_auto')}</span>
+                            </label>
+                        </div>
+
+                        <h3 class="qs-group-title">${_('quick_support.group_session')}</h3>
+                        <div class="form-grid">
+                            <label class="form-field">
+                                <span>${_('quick_support.approve_mode')}</span>
+                                <select class="form-input" id="qs-approve-mode">
+                                    <option value="">${_('quick_support.option_default')}</option>
+                                    <option value="password">password</option>
+                                    <option value="click">click</option>
+                                    <option value="both">both</option>
+                                </select>
+                            </label>
+                            <label class="form-field">
+                                <span>${_('quick_support.verification_method')}</span>
+                                <select class="form-input" id="qs-verification-method">
+                                    <option value="">${_('quick_support.option_default')}</option>
+                                    <option value="use-both-passwords">use-both-passwords</option>
+                                    <option value="use-permanent-password">use-permanent-password</option>
+                                    <option value="use-temporary-password">use-temporary-password</option>
+                                </select>
+                            </label>
+                        </div>
+
+                        <div class="qs-actions">
+                            <button type="submit" class="btn btn-primary" id="qs-create">
+                                <span class="material-icons" aria-hidden="true">build</span>
+                                ${_('quick_support.create_button')}
+                            </button>
+                            <button type="button" class="btn btn-secondary" id="qs-use-defaults">
+                                <span class="material-icons" aria-hidden="true">auto_fix_high</span>
+                                ${_('quick_support.use_defaults')}
+                            </button>
+                        </div>
+                        <p id="qs-form-status" class="form-hint" role="status"></p>
+                    </form>
+                </div>
+            </section>
+
+            <section class="card qs-list-card">
+                <div class="card-header">
+                    <h2 class="card-title">
+                        <span class="material-icons" aria-hidden="true">inventory_2</span>
+                        ${_('quick_support.list_title')}
+                    </h2>
+                    <button type="button" class="btn btn-secondary btn-sm" id="qs-refresh">
+                        <span class="material-icons" aria-hidden="true">refresh</span>
+                        ${_('quick_support.refresh')}
+                    </button>
+                </div>
+                <div class="card-body">
+                    <p class="form-hint">${_('quick_support.list_hint')}</p>
+                    <div id="qs-list" class="qs-list">
+                        <span class="text-muted">${_('quick_support.list_empty')}</span>
+                    </div>
+                </div>
+            </section>
+        </div>
+    `
+}) %>

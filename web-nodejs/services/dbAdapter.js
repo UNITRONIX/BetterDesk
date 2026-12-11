@@ -30,6 +30,19 @@ const { redactAuditDetails } = require('../lib/logRedact');
 const { normalizeProductType, normalizeBuildStatus } = require('../lib/generatorBuildTypes');
 const { assertSafeSqlIdent, isSafeSqlIdent } = require('../lib/safeSqlIdent');
 
+/**
+ * Build status for Quick Support packages.
+ *
+ * Local on purpose: the Quick Support path must survive removal of the retired
+ * generator stack (`lib/generatorBuildTypes`), so it cannot borrow from there.
+ */
+const QS_BUILD_STATUSES = new Set(['queued', 'building', 'ready', 'failed']);
+function normalizeQuickSupportBuildStatus(status) {
+    const value = String(status || '').trim().toLowerCase();
+    if (value === 'pending') return 'queued';
+    return QS_BUILD_STATUSES.has(value) ? value : 'queued';
+}
+
 // Lazy-loaded drivers — keeps startup fast when one backend isn't installed.
 let _sqlite = null;
 
@@ -1161,6 +1174,55 @@ function createSqliteAdapter(config) {
         migrateAgentBundleProductTypesSqlite(db);
     }
 
+    // -- Quick Support agents (replaces agent_bundles for new work) ---------
+    // A Quick Support agent is one signed profile plus the assembled packages
+    // built from it. `agent_version` is the CLIENT version (1.5.2), never the
+    // console version (3.6.x); see lib/agentVersion.js.
+    function ensureQuickSupportAgentTables(db) {
+        db.exec(`
+            CREATE TABLE IF NOT EXISTS quick_support_agents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_id TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                profile_json TEXT NOT NULL DEFAULT '{}',
+                profile_signed TEXT NOT NULL DEFAULT '',
+                profile_fingerprint TEXT NOT NULL DEFAULT '',
+                profile_revision INTEGER NOT NULL DEFAULT 0,
+                client_version TEXT NOT NULL DEFAULT '',
+                agent_version TEXT NOT NULL DEFAULT '',
+                client_tag TEXT NOT NULL DEFAULT '',
+                connection_json TEXT NOT NULL DEFAULT '{}',
+                session_json TEXT NOT NULL DEFAULT '{}',
+                branding_json TEXT NOT NULL DEFAULT '{}',
+                platforms_json TEXT NOT NULL DEFAULT '[]',
+                revoked INTEGER NOT NULL DEFAULT 0,
+                download_count INTEGER NOT NULL DEFAULT 0,
+                created_by INTEGER DEFAULT NULL,
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+            );
+            CREATE INDEX IF NOT EXISTS idx_qs_agents_agent_id ON quick_support_agents (agent_id);
+            CREATE INDEX IF NOT EXISTS idx_qs_agents_client_tag ON quick_support_agents (client_tag);
+
+            CREATE TABLE IF NOT EXISTS quick_support_agent_builds (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                agent_id TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                arch TEXT NOT NULL,
+                format TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                artifact_path TEXT DEFAULT NULL,
+                artifact_size INTEGER NOT NULL DEFAULT 0,
+                artifact_sha256 TEXT DEFAULT NULL,
+                error_message TEXT DEFAULT '',
+                created_at TEXT NOT NULL DEFAULT (datetime('now')),
+                updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+                UNIQUE (agent_id, platform, arch, format)
+            );
+            CREATE INDEX IF NOT EXISTS idx_qs_builds_agent ON quick_support_agent_builds (agent_id);
+        `);
+    }
+
     // -- Multi-tenancy tables ----------------------------------------------
     function ensureTenantTables(db) {
         db.exec(`
@@ -1457,6 +1519,7 @@ function createSqliteAdapter(config) {
             ensureTenantTables(main);
             ensureRegistrationTables(main);
             ensureAgentBundleTables(main);
+            ensureQuickSupportAgentTables(main);
             ensureAuthTables(auth);
             console.log('[DB] SQLite adapter initialized');
         },
@@ -4231,6 +4294,160 @@ function createSqliteAdapter(config) {
             return this.getAgentBundleBuild({ brandingHash, platform, arch, format });
         },
 
+        // ---- Quick Support agents ----
+
+        async createQuickSupportAgent({
+            agentId,
+            name,
+            profileJson,
+            profileSigned,
+            profileFingerprint,
+            profileRevision,
+            clientVersion,
+            agentVersion,
+            clientTag,
+            connectionJson,
+            sessionJson,
+            brandingJson,
+            platformsJson,
+            createdBy,
+        }) {
+            const db = openMain();
+            db.prepare(`
+                INSERT INTO quick_support_agents (
+                    agent_id, name, profile_json, profile_signed, profile_fingerprint,
+                    profile_revision, client_version, agent_version, client_tag,
+                    connection_json, session_json, branding_json, platforms_json, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            `).run(
+                String(agentId),
+                String(name).slice(0, 100),
+                String(profileJson || '{}'),
+                String(profileSigned || ''),
+                String(profileFingerprint || ''),
+                Number(profileRevision || 0),
+                String(clientVersion || ''),
+                String(agentVersion || ''),
+                String(clientTag || ''),
+                String(connectionJson || '{}'),
+                String(sessionJson || '{}'),
+                String(brandingJson || '{}'),
+                String(platformsJson || '[]'),
+                createdBy == null ? null : Number(createdBy)
+            );
+            return this.getQuickSupportAgent(agentId);
+        },
+
+        async getQuickSupportAgent(agentId) {
+            return openMain()
+                .prepare('SELECT * FROM quick_support_agents WHERE agent_id = ?')
+                .get(String(agentId)) || null;
+        },
+
+        async listQuickSupportAgents({ includeRevoked = false } = {}) {
+            const sql = includeRevoked
+                ? 'SELECT * FROM quick_support_agents ORDER BY id DESC'
+                : 'SELECT * FROM quick_support_agents WHERE revoked = 0 ORDER BY id DESC';
+            return openMain().prepare(sql).all();
+        },
+
+        async updateQuickSupportAgent(agentId, fields = {}) {
+            const allowed = {
+                name: (v) => String(v).slice(0, 100),
+                profile_json: (v) => String(v || '{}'),
+                profile_signed: (v) => String(v || ''),
+                profile_fingerprint: (v) => String(v || ''),
+                profile_revision: (v) => Number(v || 0),
+                client_version: (v) => String(v || ''),
+                agent_version: (v) => String(v || ''),
+                client_tag: (v) => String(v || ''),
+                connection_json: (v) => String(v || '{}'),
+                session_json: (v) => String(v || '{}'),
+                branding_json: (v) => String(v || '{}'),
+                platforms_json: (v) => String(v || '[]'),
+                revoked: (v) => (v ? 1 : 0),
+            };
+            const sets = [];
+            const values = [];
+            for (const [column, cast] of Object.entries(allowed)) {
+                if (fields[column] === undefined) continue;
+                sets.push(`${column} = ?`);
+                values.push(cast(fields[column]));
+            }
+            if (!sets.length) return this.getQuickSupportAgent(agentId);
+            sets.push("updated_at = datetime('now')");
+            values.push(String(agentId));
+            openMain()
+                .prepare(`UPDATE quick_support_agents SET ${sets.join(', ')} WHERE agent_id = ?`)
+                .run(...values);
+            return this.getQuickSupportAgent(agentId);
+        },
+
+        async deleteQuickSupportAgent(agentId) {
+            const db = openMain();
+            const info = db
+                .prepare('DELETE FROM quick_support_agents WHERE agent_id = ?')
+                .run(String(agentId));
+            db.prepare('DELETE FROM quick_support_agent_builds WHERE agent_id = ?').run(String(agentId));
+            return info.changes > 0;
+        },
+
+        async incrementQuickSupportAgentDownload(agentId) {
+            openMain()
+                .prepare('UPDATE quick_support_agents SET download_count = download_count + 1 WHERE agent_id = ?')
+                .run(String(agentId));
+        },
+
+        async upsertQuickSupportBuild({
+            agentId,
+            platform,
+            arch,
+            format,
+            status,
+            artifactPath,
+            artifactSize,
+            artifactSha256,
+            errorMessage,
+        }) {
+            openMain().prepare(`
+                INSERT INTO quick_support_agent_builds (
+                    agent_id, platform, arch, format, status,
+                    artifact_path, artifact_size, artifact_sha256, error_message
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(agent_id, platform, arch, format) DO UPDATE SET
+                    status = excluded.status,
+                    artifact_path = COALESCE(excluded.artifact_path, quick_support_agent_builds.artifact_path),
+                    artifact_size = COALESCE(NULLIF(excluded.artifact_size, 0), quick_support_agent_builds.artifact_size),
+                    artifact_sha256 = COALESCE(excluded.artifact_sha256, quick_support_agent_builds.artifact_sha256),
+                    error_message = excluded.error_message,
+                    updated_at = datetime('now')
+            `).run(
+                String(agentId),
+                String(platform),
+                String(arch),
+                String(format),
+                normalizeQuickSupportBuildStatus(status),
+                artifactPath || null,
+                Number(artifactSize || 0),
+                artifactSha256 || null,
+                String(errorMessage || '')
+            );
+            return this.getQuickSupportBuild({ agentId, platform, arch, format });
+        },
+
+        async getQuickSupportBuild({ agentId, platform, arch, format }) {
+            return openMain().prepare(`
+                SELECT * FROM quick_support_agent_builds
+                WHERE agent_id = ? AND platform = ? AND arch = ? AND format = ?
+            `).get(String(agentId), String(platform), String(arch), String(format)) || null;
+        },
+
+        async listQuickSupportBuilds(agentId) {
+            return openMain()
+                .prepare('SELECT * FROM quick_support_agent_builds WHERE agent_id = ? ORDER BY platform, arch, format')
+                .all(String(agentId));
+        },
+
         // ---- Integration Housekeeping ----
 
         async runIntegrationHousekeeping() {
@@ -4921,6 +5138,53 @@ function createPostgresAdapter() {
         await q("ALTER TABLE agent_bundle_builds ADD COLUMN IF NOT EXISTS progress_phase TEXT DEFAULT ''");
         await q('CREATE INDEX IF NOT EXISTS idx_agent_bundle_builds_hash ON agent_bundle_builds (branding_hash)');
         await q('CREATE INDEX IF NOT EXISTS idx_agent_bundle_builds_status ON agent_bundle_builds (status)');
+
+        // -- Quick Support agents (replaces agent_bundles for new work).
+        // `agent_version` is the CLIENT version (1.5.2), never the console
+        // version; see lib/agentVersion.js.
+        await q(`
+            CREATE TABLE IF NOT EXISTS quick_support_agents (
+                id SERIAL PRIMARY KEY,
+                agent_id TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                profile_json TEXT NOT NULL DEFAULT '{}',
+                profile_signed TEXT NOT NULL DEFAULT '',
+                profile_fingerprint TEXT NOT NULL DEFAULT '',
+                profile_revision INTEGER NOT NULL DEFAULT 0,
+                client_version TEXT NOT NULL DEFAULT '',
+                agent_version TEXT NOT NULL DEFAULT '',
+                client_tag TEXT NOT NULL DEFAULT '',
+                connection_json TEXT NOT NULL DEFAULT '{}',
+                session_json TEXT NOT NULL DEFAULT '{}',
+                branding_json TEXT NOT NULL DEFAULT '{}',
+                platforms_json TEXT NOT NULL DEFAULT '[]',
+                revoked BOOLEAN NOT NULL DEFAULT FALSE,
+                download_count INTEGER NOT NULL DEFAULT 0,
+                created_by INTEGER DEFAULT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        `);
+        await q('CREATE INDEX IF NOT EXISTS idx_qs_agents_agent_id ON quick_support_agents (agent_id)');
+        await q('CREATE INDEX IF NOT EXISTS idx_qs_agents_client_tag ON quick_support_agents (client_tag)');
+        await q(`
+            CREATE TABLE IF NOT EXISTS quick_support_agent_builds (
+                id SERIAL PRIMARY KEY,
+                agent_id TEXT NOT NULL,
+                platform TEXT NOT NULL,
+                arch TEXT NOT NULL,
+                format TEXT NOT NULL,
+                status TEXT NOT NULL DEFAULT 'queued',
+                artifact_path TEXT DEFAULT NULL,
+                artifact_size BIGINT NOT NULL DEFAULT 0,
+                artifact_sha256 TEXT DEFAULT NULL,
+                error_message TEXT DEFAULT '',
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                UNIQUE (agent_id, platform, arch, format)
+            )
+        `);
+        await q('CREATE INDEX IF NOT EXISTS idx_qs_builds_agent ON quick_support_agent_builds (agent_id)');
 
         // -- RustDesk Client Integration tables --
         await q(`
@@ -8098,6 +8362,162 @@ function createPostgresAdapter() {
                 Math.max(0, Math.min(100, Number(progressPercent || 0))),
                 String(progressPhase || ''),
             ]);
+        },
+
+        // ---- Quick Support agents ----
+
+        async createQuickSupportAgent({
+            agentId,
+            name,
+            profileJson,
+            profileSigned,
+            profileFingerprint,
+            profileRevision,
+            clientVersion,
+            agentVersion,
+            clientTag,
+            connectionJson,
+            sessionJson,
+            brandingJson,
+            platformsJson,
+            createdBy,
+        }) {
+            return one(`
+                INSERT INTO quick_support_agents (
+                    agent_id, name, profile_json, profile_signed, profile_fingerprint,
+                    profile_revision, client_version, agent_version, client_tag,
+                    connection_json, session_json, branding_json, platforms_json, created_by
+                ) VALUES (
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+                )
+                RETURNING *
+            `, [
+                String(agentId),
+                String(name).slice(0, 100),
+                String(profileJson || '{}'),
+                String(profileSigned || ''),
+                String(profileFingerprint || ''),
+                Number(profileRevision || 0),
+                String(clientVersion || ''),
+                String(agentVersion || ''),
+                String(clientTag || ''),
+                String(connectionJson || '{}'),
+                String(sessionJson || '{}'),
+                String(brandingJson || '{}'),
+                String(platformsJson || '[]'),
+                createdBy == null ? null : Number(createdBy),
+            ]);
+        },
+
+        async getQuickSupportAgent(agentId) {
+            return one('SELECT * FROM quick_support_agents WHERE agent_id = $1', [String(agentId)]);
+        },
+
+        async listQuickSupportAgents({ includeRevoked = false } = {}) {
+            const sql = includeRevoked
+                ? 'SELECT * FROM quick_support_agents ORDER BY id DESC'
+                : 'SELECT * FROM quick_support_agents WHERE revoked = FALSE ORDER BY id DESC';
+            return all(sql);
+        },
+
+        async updateQuickSupportAgent(agentId, fields = {}) {
+            const allowed = {
+                name: (v) => String(v).slice(0, 100),
+                profile_json: (v) => String(v || '{}'),
+                profile_signed: (v) => String(v || ''),
+                profile_fingerprint: (v) => String(v || ''),
+                profile_revision: (v) => Number(v || 0),
+                client_version: (v) => String(v || ''),
+                agent_version: (v) => String(v || ''),
+                client_tag: (v) => String(v || ''),
+                connection_json: (v) => String(v || '{}'),
+                session_json: (v) => String(v || '{}'),
+                branding_json: (v) => String(v || '{}'),
+                platforms_json: (v) => String(v || '[]'),
+                revoked: (v) => Boolean(v),
+            };
+            const sets = [];
+            const values = [];
+            for (const [column, cast] of Object.entries(allowed)) {
+                if (fields[column] === undefined) continue;
+                values.push(cast(fields[column]));
+                sets.push(`${column} = $${values.length}`);
+            }
+            if (!sets.length) return this.getQuickSupportAgent(agentId);
+            values.push(String(agentId));
+            return one(`
+                UPDATE quick_support_agents
+                SET ${sets.join(', ')}, updated_at = NOW()
+                WHERE agent_id = $${values.length}
+                RETURNING *
+            `, values);
+        },
+
+        async deleteQuickSupportAgent(agentId) {
+            const row = await one(
+                'DELETE FROM quick_support_agents WHERE agent_id = $1 RETURNING agent_id',
+                [String(agentId)]
+            );
+            await q('DELETE FROM quick_support_agent_builds WHERE agent_id = $1', [String(agentId)]);
+            return Boolean(row);
+        },
+
+        async incrementQuickSupportAgentDownload(agentId) {
+            await q(
+                'UPDATE quick_support_agents SET download_count = download_count + 1 WHERE agent_id = $1',
+                [String(agentId)]
+            );
+        },
+
+        async upsertQuickSupportBuild({
+            agentId,
+            platform,
+            arch,
+            format,
+            status,
+            artifactPath,
+            artifactSize,
+            artifactSha256,
+            errorMessage,
+        }) {
+            return one(`
+                INSERT INTO quick_support_agent_builds (
+                    agent_id, platform, arch, format, status,
+                    artifact_path, artifact_size, artifact_sha256, error_message
+                ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+                ON CONFLICT (agent_id, platform, arch, format) DO UPDATE SET
+                    status = EXCLUDED.status,
+                    artifact_path = COALESCE(EXCLUDED.artifact_path, quick_support_agent_builds.artifact_path),
+                    artifact_size = COALESCE(NULLIF(EXCLUDED.artifact_size, 0), quick_support_agent_builds.artifact_size),
+                    artifact_sha256 = COALESCE(EXCLUDED.artifact_sha256, quick_support_agent_builds.artifact_sha256),
+                    error_message = EXCLUDED.error_message,
+                    updated_at = NOW()
+                RETURNING *
+            `, [
+                String(agentId),
+                String(platform),
+                String(arch),
+                String(format),
+                normalizeQuickSupportBuildStatus(status),
+                artifactPath || null,
+                Number(artifactSize || 0),
+                artifactSha256 || null,
+                String(errorMessage || ''),
+            ]);
+        },
+
+        async getQuickSupportBuild({ agentId, platform, arch, format }) {
+            return one(`
+                SELECT * FROM quick_support_agent_builds
+                WHERE agent_id = $1 AND platform = $2 AND arch = $3 AND format = $4
+            `, [String(agentId), String(platform), String(arch), String(format)]);
+        },
+
+        async listQuickSupportBuilds(agentId) {
+            return all(
+                'SELECT * FROM quick_support_agent_builds WHERE agent_id = $1 ORDER BY platform, arch, format',
+                [String(agentId)]
+            );
         },
 
         // ---- Integration Housekeeping ----
