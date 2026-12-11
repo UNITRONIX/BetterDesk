@@ -21,109 +21,97 @@
             flex-direction: column;
             justify-content: center;
             align-items: center;
-            padding: 48px 20px;
+            padding: 48px 24px;
             text-align: center;
         }
-        .qs-logo { max-width: 220px; max-height: 88px; margin-bottom: 32px; }
-        .qs-logo-fallback {
+        .qs-logo { max-width: 220px; max-height: 88px; margin-bottom: 36px; }
+        .qs-logo-svg { display: block; width: 72px; height: 72px; margin-bottom: 36px; color: <%= branding.primary_color %>; }
+        .qs-logo-svg svg { width: 100%; height: 100%; fill: currentColor; }
+        .qs-logo-icon {
             width: 72px; height: 72px; border-radius: 16px;
             background: <%= branding.primary_color %>; color: #fff;
             display: flex; align-items: center; justify-content: center;
-            font-size: 34px; font-weight: 700; margin-bottom: 32px;
+            font-size: 36px; margin-bottom: 36px;
         }
-        .qs-company { font-size: 20px; font-weight: 600; margin-bottom: 10px; }
-        .qs-status { font-size: 17px; color: #4b5563; margin-bottom: 8px; }
-        .qs-hint { font-size: 14px; color: #6b7280; margin-bottom: 28px; max-width: 520px; }
-        .qs-primary {
-            display: inline-flex; align-items: center; gap: 10px;
-            background: <%= branding.primary_color %>; color: #fff;
-            text-decoration: none; font-weight: 600; font-size: 16px;
-            padding: 14px 28px; border-radius: 10px;
+        .qs-logo-text {
+            font-size: 28px; font-weight: 700; letter-spacing: -0.02em;
+            margin-bottom: 36px; color: <%= branding.primary_color %>;
         }
-        .qs-primary:hover { opacity: .92; }
-        .qs-spinner {
-            width: 16px; height: 16px; border-radius: 50%;
-            border: 2px solid rgba(255,255,255,.4); border-top-color: #fff;
-            animation: qs-spin .8s linear infinite;
+        .qs-logo-text .qs-accent { opacity: .65; }
+        .qs-status {
+            font-size: 18px;
+            line-height: 1.5;
+            color: #374151;
+            max-width: 560px;
         }
-        @keyframes qs-spin { to { transform: rotate(360deg); } }
-        .qs-others { margin-top: 36px; font-size: 13px; color: #9ca3af; }
-        .qs-others a { color: #6b7280; text-decoration: underline; margin: 0 6px; }
-        .qs-contact { margin-top: 32px; font-size: 14px; color: #4b5563; }
-        .qs-contact a { color: <%= branding.primary_color %>; }
-        .qs-footer { margin-top: 40px; font-size: 12px; color: #9ca3af; }
-        .qs-no-build { margin-top: 24px; font-size: 14px; color: #b45309; }
+        .qs-status strong { font-weight: 600; }
+        .qs-link {
+            display: inline-block;
+            margin-top: 28px;
+            font-size: 14px;
+            color: <%= branding.primary_color %>;
+            text-decoration: underline;
+        }
+        .qs-link[hidden] { display: none; }
+        .qs-empty {
+            margin-top: 20px;
+            font-size: 15px;
+            color: #b45309;
+        }
+        .qs-empty[hidden] { display: none; }
         @media (prefers-color-scheme: dark) {
             html, body { background: <%= branding.background || '#0b1020' %>; color: #e5e7eb; }
             .qs-status { color: #cbd5e1; }
-            .qs-hint { color: #94a3b8; }
         }
     </style>
 </head>
 <body>
     <%
     // Auto-detect the visitor's OS/arch on the client, then start the matching
-    // download. The page still works with JS disabled: every package is linked.
+    // download. The page still works with JS disabled: every ready package is
+    // reachable through the fallback link.
     const ready = (builds || []).filter((b) => b.status === 'ready');
-    const byKey = {};
-    for (const build of ready) {
-        byKey[`${build.platform}/${build.arch}/${build.format}`] = build;
-    }
+    const readyKeys = ready.map((b) => `${b.platform}/${b.arch}/${b.format}`);
     %>
 
     <main class="qs-page">
-        <% if (branding.logo_url) { %>
+        <% if (branding.logo_type === 'image' && branding.logo_url) { %>
             <img class="qs-logo" src="<%= branding.logo_url %>" alt="<%= branding.company_name %>">
-        <% } else { %>
-            <div class="qs-logo-fallback"><%= (branding.company_name || 'B').slice(0, 1).toUpperCase() %></div>
-        <% } %>
-
-        <p class="qs-company"><%= branding.company_name %></p>
-        <p class="qs-status" id="qs-status">Preparing your download…</p>
-        <p class="qs-hint" id="qs-hint">
-            The support app connects this device to your support team instantly.
-            Run the downloaded file and give your ID to the person helping you.
-        </p>
-
-        <a class="qs-primary" id="qs-primary" href="#" hidden>
-            <span class="material-icons" aria-hidden="true">download</span>
-            <span id="qs-primary-label">Download</span>
-            <span class="qs-spinner" id="qs-spinner" hidden></span>
-        </a>
-
-        <p class="qs-no-build" id="qs-no-build" hidden>
-            No package is available yet for your system. Please contact your administrator.
-        </p>
-
-        <% if (branding.contact_email || branding.contact_phone || branding.contact_url) { %>
-            <p class="qs-contact">
-                <% if (branding.contact_email) { %>
-                    <a href="mailto:<%= branding.contact_email %>"><%= branding.contact_email %></a>
-                <% } %>
-                <% if (branding.contact_phone) { %>
-                    &nbsp;·&nbsp;<a href="tel:<%= branding.contact_phone %>"><%= branding.contact_phone %></a>
-                <% } %>
-                <% if (branding.contact_url) { %>
-                    &nbsp;·&nbsp;<a href="<%= branding.contact_url %>" target="_blank" rel="noopener"><%= branding.contact_url %></a>
-                <% } %>
+        <% } else if (branding.logo_type === 'svg' && branding.logo_svg) { %>
+            <span class="qs-logo-svg"><%- branding.logo_svg %></span>
+        <% } else if (branding.logo_type === 'text' && branding.logo_text) { %>
+            <p class="qs-logo-text">
+                <%= branding.logo_text %><% if (branding.logo_text_accent) { %><span class="qs-accent"><%= branding.logo_text_accent %></span><% } %>
             </p>
+        <% } else { %>
+            <div class="qs-logo-icon">
+                <span class="material-icons" aria-hidden="true"><%= branding.logo_icon || 'support_agent' %></span>
+            </div>
         <% } %>
 
-        <p class="qs-others" id="qs-others" hidden>Other systems:</p>
+        <p class="qs-status" id="qs-status">
+            <strong>Quick Support download started.</strong><br>
+            <span id="qs-status-detail">Preparing the version for your operating system…</span>
+        </p>
 
-        <% if (branding.show_powered_by) { %>
-            <p class="qs-footer">Powered by <strong>BetterDesk</strong></p>
-        <% } %>
+        <a class="qs-link" id="qs-fallback" href="#" hidden>Download again</a>
+        <p class="qs-empty" id="qs-empty" hidden>No package is available for your system yet.</p>
     </main>
 
     <script nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>">
         (function () {
             'use strict';
             var AGENT = <%= safeJsonScript(agent.agent_id) %>;
-            var READY = <%= safeJsonScript(Object.keys(byKey)) %>;
+            var READY = <%= safeJsonScript(readyKeys) %>;
 
-            function base(url) {
-                return '/qs/' + encodeURIComponent(AGENT) + '/download/' + url;
+            var PLATFORM_LABEL = {
+                windows: 'Windows',
+                linux: 'Linux',
+                macos: 'macOS'
+            };
+
+            function url(key) {
+                return '/qs/' + encodeURIComponent(AGENT) + '/download/' + key;
             }
 
             // userAgentData is the only reliable source for CPU architecture;
@@ -136,11 +124,11 @@
                     var data = navigator.userAgentData;
                     if (data && data.platform) platform = data.platform;
                     if (data && data.getHighEntropyValues) {
-                        return data.getHighEntropyValues(['architecture', 'bitness', 'platform'])
+                        return data.getHighEntropyValues(['architecture', 'platform'])
                             .then(function (values) {
                                 return {
                                     platform: (values.platform || platform || '').toLowerCase(),
-                                    arch: (values.architecture || '').toLowerCase(),
+                                    arch: (values.architecture || '').toLowerCase()
                                 };
                             })
                             .catch(function () {
@@ -151,7 +139,6 @@
 
                 if (/windows/i.test(ua)) platform = 'windows';
                 else if (/macintosh|mac os x/i.test(ua)) platform = 'macos';
-                else if (/android/i.test(ua)) platform = 'android';
                 else if (/linux|x11/i.test(ua)) platform = 'linux';
 
                 // arm64 appears explicitly on Windows-on-ARM and aarch64 UA strings;
@@ -162,11 +149,10 @@
             }
 
             function pick(detected) {
-                var keys = READY;
-                if (!keys.length) return null;
+                if (!READY.length) return null;
                 function find(p, a, f) {
                     var key = p + '/' + a + '/' + f;
-                    return keys.indexOf(key) >= 0 ? key : null;
+                    return READY.indexOf(key) >= 0 ? key : null;
                 }
 
                 if (detected.platform === 'windows') {
@@ -177,42 +163,35 @@
                     return find('linux', detected.arch || 'x64', 'deb')
                         || find('linux', detected.arch || 'x64', 'tar');
                 }
+                if (detected.platform === 'macos') {
+                    return find('macos', detected.arch || 'arm64', 'tar');
+                }
                 // Unknown platform: first available package, so the page never dead-ends.
-                return keys[0];
-            }
-
-            function renderOthers(activeKey) {
-                var host = document.getElementById('qs-others');
-                if (!host || READY.length <= 1) return;
-                var links = READY.filter(function (key) { return key !== activeKey; })
-                    .map(function (key) {
-                        return '<a href="' + base(key) + '">' + key.replace(/\//g, ' · ') + '</a>';
-                    });
-                if (!links.length) return;
-                host.innerHTML = 'Other systems: ' + links.join('');
-                host.hidden = false;
+                return READY[0];
             }
 
             function start() {
                 detect().then(function (detected) {
                     var key = pick(detected || {});
-                    var primary = document.getElementById('qs-primary');
-                    var status = document.getElementById('qs-status');
-                    var spinner = document.getElementById('qs-spinner');
+                    var detail = document.getElementById('qs-status-detail');
+                    var fallback = document.getElementById('qs-fallback');
 
                     if (!key) {
-                        document.getElementById('qs-no-build').hidden = false;
-                        if (status) status.textContent = 'No build available';
+                        document.getElementById('qs-empty').hidden = false;
+                        if (detail) detail.textContent = '';
                         return;
                     }
 
-                    var href = base(key);
-                    if (primary) {
-                        primary.href = href;
-                        primary.hidden = false;
+                    var href = url(key);
+                    var parts = key.split('/');
+                    var label = (PLATFORM_LABEL[parts[0]] || parts[0]) + ' (' + parts[1] + ')';
+                    if (detail) {
+                        detail.textContent = 'Quick Support for ' + label + ' is downloading now.';
                     }
-                    if (status) status.textContent = 'Downloading…';
-                    if (spinner) spinner.hidden = false;
+                    if (fallback) {
+                        fallback.href = href;
+                        fallback.hidden = false;
+                    }
 
                     // Start immediately; the visible link stays as a retry path.
                     var frame = document.createElement('iframe');
@@ -221,13 +200,8 @@
                     document.body.appendChild(frame);
 
                     setTimeout(function () {
-                        if (spinner) spinner.hidden = true;
-                        if (status) status.textContent = 'Your download should start automatically.';
-                        var label = document.getElementById('qs-primary-label');
-                        if (label) label.textContent = 'Download again';
-                    }, 4000);
-
-                    renderOthers(key);
+                        if (fallback) fallback.textContent = 'Download did not start? Click here';
+                    }, 5000);
                 });
             }
 

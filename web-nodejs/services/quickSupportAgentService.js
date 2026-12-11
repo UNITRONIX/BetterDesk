@@ -380,6 +380,10 @@ async function buildUpdateManifest(agentId, input = {}) {
  * Branding the download page renders, merged with console defaults so a
  * half-filled agent still looks coherent.
  *
+ * The page is deliberately minimal: logo + one line of status. Contact
+ * details, package lists and "powered by" are not shown, so only what the page
+ * actually renders is returned here.
+ *
  * @param {string} agentId
  * @returns {Promise<object|null>}
  */
@@ -392,8 +396,12 @@ async function buildDownloadBranding(agentId) {
         const gb = brandingService.getBranding();
         global = {
             appName: gb.appName || 'BetterDesk',
+            logoType: gb.logoType || 'icon',
+            logoIcon: gb.logoIcon || 'dns',
+            logoSvg: gb.logoSvg || '',
             logoUrl: gb.logoType === 'image' ? gb.logoUrl : '',
-            showPoweredBy: gb.agentShowPoweredBy !== 'false',
+            logoText: gb.logoType === 'text' ? gb.logoText : '',
+            logoTextAccent: gb.logoType === 'text' ? gb.logoTextAccent : '',
             background: brandingService.buildBackgroundValue(
                 gb.agentBgType,
                 gb.agentBgColor,
@@ -404,18 +412,24 @@ async function buildDownloadBranding(agentId) {
     } catch (_) {
         global = {};
     }
+
+    // An agent may override the logo with its own image; otherwise the console
+    // logo (in whatever form it takes) is used.
+    const agentLogo = agentBranding.logo_url || agentBranding.logo_data_url || '';
+    const logoType = agentLogo ? 'image' : (global.logoType || 'icon');
+
     return {
         agent_id: row.agent_id,
         name: row.name,
         company_name: agentBranding.company_name || global.appName || 'BetterDesk',
-        logo_url: agentBranding.logo_url || agentBranding.logo_data_url || global.logoUrl || '',
+        logo_type: logoType,
+        logo_url: agentLogo || global.logoUrl || '',
+        logo_svg: logoType === 'svg' ? (global.logoSvg || '') : '',
+        logo_icon: global.logoIcon || 'dns',
+        logo_text: logoType === 'text' ? (global.logoText || '') : '',
+        logo_text_accent: logoType === 'text' ? (global.logoTextAccent || '') : '',
         primary_color: agentBranding.primary_color || '#2563eb',
         background: agentBranding.background || global.background || '',
-        short_text: agentBranding.short_text || '',
-        contact_email: agentBranding.contact_email || '',
-        contact_phone: agentBranding.contact_phone || '',
-        contact_url: agentBranding.contact_url || '',
-        show_powered_by: global.showPoweredBy !== false,
         client_version: row.client_version,
     };
 }
