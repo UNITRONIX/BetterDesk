@@ -1195,6 +1195,7 @@ function createSqliteAdapter(config) {
                 session_json TEXT NOT NULL DEFAULT '{}',
                 branding_json TEXT NOT NULL DEFAULT '{}',
                 platforms_json TEXT NOT NULL DEFAULT '[]',
+                instance_key_json TEXT NOT NULL DEFAULT '{}',
                 revoked INTEGER NOT NULL DEFAULT 0,
                 download_count INTEGER NOT NULL DEFAULT 0,
                 created_by INTEGER DEFAULT NULL,
@@ -1221,6 +1222,14 @@ function createSqliteAdapter(config) {
             );
             CREATE INDEX IF NOT EXISTS idx_qs_builds_agent ON quick_support_agent_builds (agent_id);
         `);
+        // Existing installs predate the attested instance key column; adding it
+        // here keeps an upgraded database working without a manual migration.
+        const agentColumns = new Set(
+            db.prepare('PRAGMA table_info(quick_support_agents)').all().map((column) => column.name)
+        );
+        if (!agentColumns.has('instance_key_json')) {
+            db.exec("ALTER TABLE quick_support_agents ADD COLUMN instance_key_json TEXT NOT NULL DEFAULT '{}'");
+        }
     }
 
     // -- Multi-tenancy tables ----------------------------------------------
@@ -4310,6 +4319,7 @@ function createSqliteAdapter(config) {
             sessionJson,
             brandingJson,
             platformsJson,
+            instanceKeyJson,
             createdBy,
         }) {
             const db = openMain();
@@ -4317,8 +4327,9 @@ function createSqliteAdapter(config) {
                 INSERT INTO quick_support_agents (
                     agent_id, name, profile_json, profile_signed, profile_fingerprint,
                     profile_revision, client_version, agent_version, client_tag,
-                    connection_json, session_json, branding_json, platforms_json, created_by
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    connection_json, session_json, branding_json, platforms_json,
+                    instance_key_json, created_by
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             `).run(
                 String(agentId),
                 String(name).slice(0, 100),
@@ -4333,6 +4344,7 @@ function createSqliteAdapter(config) {
                 String(sessionJson || '{}'),
                 String(brandingJson || '{}'),
                 String(platformsJson || '[]'),
+                String(instanceKeyJson || '{}'),
                 createdBy == null ? null : Number(createdBy)
             );
             return this.getQuickSupportAgent(agentId);
@@ -5158,6 +5170,7 @@ function createPostgresAdapter() {
                 session_json TEXT NOT NULL DEFAULT '{}',
                 branding_json TEXT NOT NULL DEFAULT '{}',
                 platforms_json TEXT NOT NULL DEFAULT '[]',
+                instance_key_json TEXT NOT NULL DEFAULT '{}',
                 revoked BOOLEAN NOT NULL DEFAULT FALSE,
                 download_count INTEGER NOT NULL DEFAULT 0,
                 created_by INTEGER DEFAULT NULL,
@@ -5185,6 +5198,8 @@ function createPostgresAdapter() {
             )
         `);
         await q('CREATE INDEX IF NOT EXISTS idx_qs_builds_agent ON quick_support_agent_builds (agent_id)');
+        // Existing installs predate the attested instance key column.
+        await q("ALTER TABLE quick_support_agents ADD COLUMN IF NOT EXISTS instance_key_json TEXT NOT NULL DEFAULT '{}'");
 
         // -- RustDesk Client Integration tables --
         await q(`
@@ -8380,15 +8395,17 @@ function createPostgresAdapter() {
             sessionJson,
             brandingJson,
             platformsJson,
+            instanceKeyJson,
             createdBy,
         }) {
             return one(`
                 INSERT INTO quick_support_agents (
                     agent_id, name, profile_json, profile_signed, profile_fingerprint,
                     profile_revision, client_version, agent_version, client_tag,
-                    connection_json, session_json, branding_json, platforms_json, created_by
+                    connection_json, session_json, branding_json, platforms_json,
+                    instance_key_json, created_by
                 ) VALUES (
-                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14
+                    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15
                 )
                 RETURNING *
             `, [
@@ -8405,6 +8422,7 @@ function createPostgresAdapter() {
                 String(sessionJson || '{}'),
                 String(brandingJson || '{}'),
                 String(platformsJson || '[]'),
+                String(instanceKeyJson || '{}'),
                 createdBy == null ? null : Number(createdBy),
             ]);
         },

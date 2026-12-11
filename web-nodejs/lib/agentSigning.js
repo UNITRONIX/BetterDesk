@@ -88,6 +88,7 @@ async function signProfile(payload) {
         publicKey: data.public_key,
         attestation: data.attestation || '',
         instanceHost: data.instance_host || '',
+        rendezvousPublicKey: data.rendezvous_public_key || '',
         fingerprint: require('./agentProfile').profileFingerprint(payload),
     };
 }

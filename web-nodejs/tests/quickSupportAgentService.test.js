@@ -301,6 +301,84 @@ describe('quickSupportAgentService', () => {
         });
     });
 
+    describe('assembly happens on create, not on download', () => {
+        test('createAgent assembles the package set exactly once', async () => {
+            // The other half of the guarantee: the work happens here, once, so
+            // every later download is a pure read.
+            const packages = require('../services/quickSupportPackageService');
+            const ensureSpy = jest.spyOn(packages, 'ensure').mockResolvedValue({
+                assembled: 0,
+                skipped: 1,
+                failed: [],
+            });
+
+            const result = await service.createAgent(validInput());
+            expect(result.ok).toBe(true);
+            expect(ensureSpy).toHaveBeenCalledTimes(1);
+
+            // The agent is returned together with the assembly outcome, so the
+            // panel can show "no package" without a second round trip.
+            expect(result.assembly).toBeTruthy();
+            ensureSpy.mockRestore();
+        });
+
+        test('a failed assembly does not fail the agent', async () => {
+            // A missing release asset must not lose the record: the operator can
+            // fix the release and rebuild, and the agent id stays stable.
+            const packages = require('../services/quickSupportPackageService');
+            const ensureSpy = jest.spyOn(packages, 'ensure').mockResolvedValue({
+                assembled: 0,
+                skipped: 0,
+                failed: [{ error: 'release_asset_missing' }],
+            });
+
+            const result = await service.createAgent(validInput());
+            expect(result.ok).toBe(true);
+            expect(result.assembly.failed).toHaveLength(1);
+            expect(await service.listAgents()).toHaveLength(1);
+            ensureSpy.mockRestore();
+        });
+
+        test('a rename does not reassemble', async () => {
+            const packages = require('../services/quickSupportPackageService');
+            const ensureSpy = jest.spyOn(packages, 'ensure').mockResolvedValue({
+                assembled: 0,
+                skipped: 0,
+                failed: [],
+            });
+
+            const created = await service.createAgent(validInput());
+            ensureSpy.mockClear();
+
+            await service.updateAgent(created.agent.agent_id, { name: 'Renamed' });
+            expect(ensureSpy).not.toHaveBeenCalled();
+            ensureSpy.mockRestore();
+        });
+
+        test('a connection change reassembles once', async () => {
+            const packages = require('../services/quickSupportPackageService');
+            const ensureSpy = jest.spyOn(packages, 'ensure').mockResolvedValue({
+                assembled: 0,
+                skipped: 0,
+                failed: [],
+            });
+
+            const created = await service.createAgent(validInput());
+            ensureSpy.mockClear();
+
+            await service.updateAgent(created.agent.agent_id, {
+                connection: {
+                    server_host: 'other.example.com',
+                    use_https: true,
+                    api_port: '443',
+                    public_key: 'KEY2',
+                },
+            });
+            expect(ensureSpy).toHaveBeenCalledTimes(1);
+            ensureSpy.mockRestore();
+        });
+    });
+
     describe('serializeAgent', () => {
         test('never exposes key material or the raw profile blob', async () => {
             const created = await service.createAgent(validInput());

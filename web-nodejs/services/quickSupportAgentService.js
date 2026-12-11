@@ -21,6 +21,7 @@ const profileLib = require('./../lib/agentProfile');
 const version = require('../lib/agentVersion');
 const connectionLib = require('../lib/agentConnection');
 const brandingService = require('./brandingService');
+const packages = require('./quickSupportPackageService');
 
 /**
  * Packaging targets.
@@ -189,6 +190,63 @@ async function signAgentProfile(input) {
 }
 
 /**
+ * Bootstrap data the agent reads beside `custom.txt` on first start.
+ *
+ * The agent must pin the instance key before it can verify the profile, and it
+ * has no network yet at that point. Shipping the key with the server's
+ * attestation and the rendezvous key lets it verify offline, against the same
+ * secret that protects the connection.
+ *
+ * @param {{ publicKey: string, attestation: string, instanceHost: string }} signed
+ * @returns {object}
+ */
+function buildInstanceKeyBootstrap(signed) {
+    return {
+        instance_host: signed.instanceHost || '',
+        profile_public_key: signed.publicKey || '',
+        profile_attestation: signed.attestation || '',
+        // The trust anchor: the agent already knows this key from its
+        // connection profile, so it can verify the attestation offline.
+        rendezvous_public_key: signed.rendezvousPublicKey || '',
+    };
+}
+
+/**
+ * Assemble every requested target for one agent, once.
+ *
+ * Called after create and after a profile change — never from a download handler.
+ * Failure is reported, not thrown: an agent whose release asset is missing is
+ * still a valid record, and the download page shows "no package" rather than the
+ * creation failing.
+ *
+ * @param {string} agentId
+ * @returns {Promise<{ assembled: number, skipped: number, failed: Array }>}
+ */
+async function assembleNow(agentId) {
+    const row = await getAgentRow(agentId);
+    if (!row) return { assembled: 0, skipped: 0, failed: [] };
+    const platforms = parseSafe(row.platforms_json, []);
+    if (!Array.isArray(platforms) || !platforms.length) {
+        return { assembled: 0, skipped: 0, failed: [] };
+    }
+    try {
+        return await packages.ensure(row, platforms);
+    } catch (err) {
+        console.error(`[quick-support] assembly failed for ${agentId}: ${err.message}`);
+        return { assembled: 0, skipped: 0, failed: [{ error: err.message }] };
+    }
+}
+
+function parseSafe(value, fallback) {
+    if (!value) return fallback;
+    try {
+        return JSON.parse(value);
+    } catch (_) {
+        return fallback;
+    }
+}
+
+/**
  * Create a Quick Support agent.
  *
  * @param {object} input
@@ -244,9 +302,20 @@ async function createAgent(input = {}) {
             sessionJson: JSON.stringify(input.session || {}),
             brandingJson: JSON.stringify(branding),
             platformsJson: JSON.stringify(platforms),
+            // What the agent needs to pin its instance key before the profile:
+            // the key, the server's attestation of it, and the rendezvous key
+            // that makes the attestation verifiable offline.
+            instanceKeyJson: JSON.stringify(buildInstanceKeyBootstrap(signed)),
             createdBy: input.createdBy || null,
         });
-        return { ok: true, agent: serializeAgent(row, []) };
+
+        // Assemble once, here, before returning. Downloads afterwards only read
+        // the cache, so a support request never waits for a build and a burst of
+        // downloads does not multiply the work. Assembly is a copy of an already
+        // published binary, so this is seconds rather than a compile.
+        const assembly = await assembleNow(agentId);
+
+        return { ok: true, agent: serializeAgent(row, []), assembly };
     } catch (err) {
         if (/UNIQUE|duplicate/i.test(String(err.message || ''))) {
             return { ok: false, error: 'agent_id_taken' };
@@ -333,8 +402,19 @@ async function updateAgent(agentId, input = {}) {
     }
 
     const row = await db.updateQuickSupportAgent(agentId, fields);
+
+    // A changed profile or target list needs new packages; a rename does not.
+    // Rebuilding here, once, keeps every later download a pure read.
+    const profileChanged = fields.profile_fingerprint !== undefined
+        && fields.profile_fingerprint !== existing.profile_fingerprint;
+    const platformsChanged = fields.platforms_json !== undefined;
+    let assembly = null;
+    if (profileChanged || platformsChanged) {
+        assembly = await assembleNow(agentId);
+    }
+
     const builds = await db.listQuickSupportBuilds(agentId);
-    return { ok: true, agent: serializeAgent(row, builds) };
+    return { ok: true, agent: serializeAgent(row, builds), assembly };
 }
 
 async function getAgent(agentId) {
@@ -342,6 +422,30 @@ async function getAgent(agentId) {
     if (!row) return null;
     const builds = await db.listQuickSupportBuilds(agentId);
     return serializeAgent(row, builds);
+}
+
+/**
+ * Raw row for internal callers (package assembly needs the signed profile and the
+ * attested key, which are not part of the public view).
+ *
+ * @param {string} agentId
+ * @returns {Promise<object|null>}
+ */
+async function getAgentRow(agentId) {
+    const row = await db.getQuickSupportAgent(agentId);
+    if (!row) return null;
+    const parse = (value, fallback) => {
+        if (!value) return fallback;
+        try {
+            return JSON.parse(value);
+        } catch (_) {
+            return fallback;
+        }
+    };
+    return {
+        ...row,
+        instance_key: parse(row.instance_key_json, {}),
+    };
 }
 
 async function listAgents({ includeRevoked = false } = {}) {
@@ -470,6 +574,7 @@ module.exports = {
     createAgent,
     updateAgent,
     getAgent,
+    getAgentRow,
     listAgents,
     deleteAgent,
     readSignedProfile,

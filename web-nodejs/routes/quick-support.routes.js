@@ -25,6 +25,7 @@ const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
 const { fileAccessLimiter } = require('../middleware/rateLimiter');
 const agentService = require('../services/quickSupportAgentService');
+const packages = require('../services/quickSupportPackageService');
 const signing = require('../lib/agentSigning');
 const db = require('../services/database');
 
@@ -276,14 +277,31 @@ router.get('/qs/:agentId/download/:platform/:arch/:format', fileAccessLimiter, a
     noIndex(res);
     try {
         const { agentId, platform, arch, format } = req.params;
-        const build = await db.getQuickSupportBuild({ agentId, platform, arch, format });
-        // Only a finished artifact may be served; a queued build is a 404, not
-        // an empty file the user would download and fail to run.
-        if (!build || build.status !== 'ready' || !build.artifact_path) {
+
+        // Read only. Assembling here would turn every download into a rebuild,
+        // which is exactly the behaviour the cache exists to prevent. Packages
+        // are assembled once, when the agent is created or its profile changes.
+        const agent = await agentService.getAgentRow(agentId);
+        if (!agent || agent.revoked) {
+            return res.status(404).json({ success: false, error: 'not_found' });
+        }
+
+        const artifact = await packages.read(
+            agentId,
+            { platform, arch, format },
+            {
+                profileFingerprint: agent.profile_fingerprint,
+                clientVersion: agent.client_version,
+            }
+        );
+        if (!artifact) {
+            // Not assembled yet (a build is still pending) or the target was
+            // never requested. Either way there is nothing valid to send.
             return res.status(404).json({ success: false, error: 'build_not_ready' });
         }
+
         await db.incrementQuickSupportAgentDownload(agentId);
-        return res.download(build.artifact_path);
+        return res.download(artifact.path);
     } catch (err) {
         console.error('[quick-support] download error:', err.message);
         res.status(500).json({ success: false });

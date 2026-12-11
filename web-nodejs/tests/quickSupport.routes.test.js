@@ -215,6 +215,28 @@ describe('quick-support routes', () => {
         expect(res.body.error).toBe('build_not_ready');
     });
 
+    test('downloading never assembles a package', async () => {        // The guarantee: assembly happens once, after create or a profile change.
+        // A download that assembled on miss would rebuild on every request, so
+        // this asserts the package service is only ever read from this route.
+        const app = buildApp();
+        const created = await request(app).post('/api/quick-support/agents').send(validBody).expect(201);
+        const agentId = created.body.data.agent.agent_id;
+
+        const packages = require('../services/quickSupportPackageService');
+        const ensureSpy = jest.spyOn(packages, 'ensure');
+        const readSpy = jest.spyOn(packages, 'read');
+
+        // Several downloads in a row, the realistic burst after an update.
+        for (let i = 0; i < 3; i += 1) {
+            await request(app).get(`/qs/${agentId}/download/windows/x64/exe`).expect(404);
+        }
+
+        expect(ensureSpy).not.toHaveBeenCalled();
+        expect(readSpy).toHaveBeenCalledTimes(3);
+        ensureSpy.mockRestore();
+        readSpy.mockRestore();
+    });
+
     test('deletes an agent', async () => {
         const app = buildApp();
         const created = await request(app).post('/api/quick-support/agents').send(validBody).expect(201);
