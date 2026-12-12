@@ -29,6 +29,13 @@
   root ensure command in the response, identical to the Node helper's maintenance banner.
   `GET /api/system/control-plane/status` now reports the updater owner dynamically
   (`node` / `hostexec(broker)` / `hostexec(hostd)`).
+  **Verified on the test host (2026-12-12): the `betterdesk-server` systemd unit ships
+  `NoNewPrivileges=yes`, so the Go service cannot invoke sudo and the broker bridge stays
+  unavailable there by design — the route reports `host_path_unavailable` with the ensure
+  command instead of degrading the unit. A broker path from the Go server only works on hosts
+  that remove that hardening; the intended Go-native path is the hostd local socket (stage H1),
+  which needs no privilege transition. Default `HOST_UPDATE_MODE=off` keeps today's behaviour
+  everywhere.**
 - **Go data directory modes (#568):** `$RUSTDESK_PATH` (typically `/opt/rustdesk`) is **`2770 root:betterdesk`** so SQLite can create `-wal`/`-shm` when services run as `User=betterdesk`. `$RUSTDESK_PATH/ssl` stays **`2750`**. The Go binary remains **`/usr/local/bin/betterdesk-server`** (`root:root`). Ensure refuses to migrate `User=root` → `User=betterdesk` until the service account can write the data directory. Do not add `betterdesk` to the root group.
 - **Broker protocol version (audit H10, 2026-11-13):** the panel reads `version` from a stdin `{ action: 'check' }` call — the same argv sudoers allows. An extra `--check` argument does not match the exact sudoers rule and is reported as "broker not installed". A broker installed by an older release predates the secrets cleanup and must be replaced by rerunning the ensure script; the panel treats a stale broker as unavailable rather than assuming feature parity. **Version 3** adds the gated `deploy_server_binary` action. **Version 4** adds an allowlisted stop operation and a dedicated SQLite→PostgreSQL environment commit. **Version 5** adds a backup operation restricted to the configured SQLite database and its sidecars; none of these actions adds database secrets to the general managed-key manifest. A host whose broker predates v5 needs one root run of `node web-nodejs/scripts/linux-ensure-console-user.js` before using the migration wizard. The ensure script also moves `betterdesk-server` from `User=root` (or a missing `User=`) to `User=betterdesk`; a custom service account is left unchanged and still needs the manual binary deploy.
 - The fixed broker also permits only validated BetterDesk `.env` writes and
