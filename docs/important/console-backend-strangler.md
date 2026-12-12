@@ -257,10 +257,12 @@ throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
   `no-store` for HTML and immutable `?v=` caching for assets.
-- `PANEL_UI=go` (default) renders pages in Go. `PANEL_UI=node` proxies every
-  non-API request to the Node console at `PANEL_NODE_URL`, so the operator can
-  keep one URL while pages migrate. Without a valid URL the Go pages are served
-  instead and a warning is logged.
+- `CONSOLE_UI=node` is the default: the Go console listener stays off and the
+  Node console keeps serving every page. Enabling `CONSOLE_UI=go` is opt-in;
+  then `PANEL_UI=node` (default) proxies every non-API request to the Node
+  console at `PANEL_NODE_URL`, so the operator keeps using Node while pages
+  migrate. `PANEL_UI=go` renders pages in Go instead. Without a valid Node URL
+  the Go pages are served and a warning is logged.
 
 Rollback stays `CONSOLE_UI=node` (no Go listener at all). The production
 console, its updater, and privileged host operations stay on Node. PostgreSQL
