@@ -1,0 +1,28 @@
+{{define "migration_page"}}<div class="dashboard-shell">
+    <section class="dashboard-hero" aria-labelledby="migration-title">
+        <div class="dashboard-hero-copy">
+            <span class="dashboard-eyebrow">{{.AppName}}</span>
+            <h1 id="migration-title">{{.Title}}</h1>
+            <p class="welcome-subtitle">{{.Message}}</p>
+        </div>
+    </section>
+
+    <section class="client-config-card">
+        <div class="client-config-body">
+            <div class="client-config-header">
+                <div>
+                    <h2 class="section-title"><span class="material-icons" aria-hidden="true">construction</span>{{.TOr "console.migration_title" "Sekcja w migracji"}}</h2>
+                    <p class="client-config-subtitle">{{.TOr "console.migration_body" "Ta strona działa jeszcze w konsoli Node. Interfejs i sesja są już obsługiwane przez serwer Go; zawartość zostanie przeniesiona w kolejnym etapie."}}</p>
+                </div>
+            </div>
+            {{if .NodeURL}}
+            <div class="client-config-links">
+                <a class="btn btn-primary" href="{{.NodeURL}}" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">open_in_new</span>
+                    {{.TOr "console.open_node" "Otwórz konsolę Node"}}
+                </a>
+            </div>
+            {{end}}
+        </div>
+    </section>
+</div>{{end}}

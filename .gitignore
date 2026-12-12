@@ -158,7 +158,7 @@ hbbr-v[0-7]-patched
 dev_modules/
 scripts/legacy/
 migrations/
-templates/
+/templates/
 test_api.sh
 build_windows.sh
 _write_readme.py

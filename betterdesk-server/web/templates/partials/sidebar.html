@@ -1,0 +1,49 @@
+{{define "sidebar"}}<aside class="ux35-sidebar" id="ux35-sidebar" aria-label="{{.T "nav.main"}}">
+    <div class="ux35-sidebar-resize" id="ux35-sidebar-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="{{.TOr "ux35.resize_sidebar" "Resize sidebar"}}" aria-valuemin="200" aria-valuemax="320" aria-valuenow="220"></div>
+    <div class="ux35-sidebar-filter">
+        <label class="sr-only" for="ux35-sidebar-filter-input">{{.TOr "ux35.filter_menu" "Search console"}}</label>
+        <input type="search" id="ux35-sidebar-filter-input" class="ux35-sidebar-filter-input form-input" placeholder="{{.TOr "ux35.filter_menu_placeholder" "Search pages, settings…"}}" autocomplete="off">
+    </div>
+    <nav class="ux35-sidebar-nav" id="ux35-sidebar-nav">
+        {{range .Nav}}
+        <div class="ux35-sidebar-section{{if .Collapsed}} is-collapsed{{end}}" data-panel="{{.Key}}"{{if .Collapsed}} data-default-collapsed="true"{{end}}>
+            <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="{{if .Collapsed}}false{{else}}true{{end}}">
+                <span class="ux35-sidebar-heading-label">
+                    <span class="material-icons ux35-sidebar-heading-icon" aria-hidden="true">{{.Icon}}</span>
+                    <span>{{$.TOr .LabelKey .Fallback}}</span>
+                </span>
+                <span class="material-icons ux35-section-chevron" aria-hidden="true">{{if .Collapsed}}expand_more{{else}}expand_less{{end}}</span>
+            </button>
+            {{range .Items}}
+            {{if .HelpPanel}}
+            <button type="button" class="ux35-sidebar-item" id="ux35-help-btn" title="{{$.TOr .LabelKey .Fallback}}">
+                <span class="material-icons" aria-hidden="true">{{.Icon}}</span>
+                <span>{{$.TOr .LabelKey .Fallback}}</span>
+            </button>
+            {{else}}
+            <a href="{{.Href}}" class="ux35-sidebar-item{{if and (eq .Page $.ActivePage) (or (eq .Tab "") (eq .Tab $.ActiveTab))}} active{{end}}{{if .External}} sidebar-link-external{{end}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>
+                <span class="material-icons" aria-hidden="true">{{.Icon}}</span>
+                <span>{{$.TOr .LabelKey .Fallback}}</span>
+                {{if .Badge}}<span class="badge-sidebar" style="background:linear-gradient(135deg,#ff7b72,#d29922);color:#fff;">{{.Badge}}</span>{{end}}
+                {{if .External}}<span class="material-icons sidebar-link-external" aria-hidden="true">open_in_new</span>{{end}}
+            </a>
+            {{end}}
+            {{end}}
+        </div>
+        {{end}}
+    </nav>
+
+    <div class="ux35-sidebar-footer">
+        <div class="ux35-sidebar-user" id="user-menu-trigger">
+            <div class="ux35-sidebar-user-avatar">{{if .Viewer}}{{slice .Viewer.Username 0 1}}{{else}}A{{end}}</div>
+            <div class="ux35-sidebar-user-info">
+                <div class="ux35-sidebar-user-name">{{if .Viewer}}{{.Viewer.Username}}{{else}}Admin{{end}}</div>
+                <div class="ux35-sidebar-user-role">{{if .Viewer}}{{.Viewer.Role}}{{else}}admin{{end}}</div>
+            </div>
+        </div>
+        <div class="ux35-sidebar-attribution">
+            <span>{{.T "branding.powered_by"}} {{.AppName}}</span>
+        </div>
+    </div>
+</aside>
+<div class="ux35-sidebar-overlay" id="ux35-sidebar-overlay" hidden></div>{{end}}

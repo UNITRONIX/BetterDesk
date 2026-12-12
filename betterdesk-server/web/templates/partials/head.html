@@ -1,0 +1,9 @@
+{{define "head"}}<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{{if .Title}}{{.Title}} - {{end}}{{.AppName}}</title>
+<link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+<link rel="stylesheet" href="/css/main.css?v={{.AssetV}}">
+<link rel="stylesheet" href="/css/theme.css?v={{.AssetV}}">
+<link rel="stylesheet" href="/css/ui-polish.css?v={{.AssetV}}">
+<link rel="stylesheet" href="/css/console-go.css?v={{.AssetV}}">{{end}}

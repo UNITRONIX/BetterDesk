@@ -1,0 +1,92 @@
+{{define "users_page"}}<div class="users-page" id="users-page"
+     data-can-create="{{.HasPermission "user.create"}}"
+     data-can-edit="{{.HasPermission "user.edit"}}"
+     data-can-delete="{{.HasPermission "user.delete"}}"
+     data-self="{{.Viewer.Username}}">
+    <div class="users-header">
+        <div class="page-title">
+            <h1>{{.TOr "users.title" "Users"}}</h1>
+            <p class="subtitle">{{.TOr "users.subtitle" "Console and API accounts, their roles and sign-in methods."}}</p>
+        </div>
+        <div class="page-actions">
+            {{if .HasPermission "user.create"}}
+            <button class="btn btn-primary" id="add-user-btn">
+                <span class="material-icons" aria-hidden="true">person_add</span>
+                {{.TOr "users.add_user" "Add user"}}
+            </button>
+            {{end}}
+        </div>
+    </div>
+
+    <div class="users-layout-main">
+        <div class="users-table-container">
+            <div class="table-wrapper">
+                <table class="users-table table" id="users-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "users.username" "Username"}}</th>
+                            <th>{{.TOr "users.role" "Role"}}</th>
+                            <th>{{.TOr "users.provider" "Provider"}}</th>
+                            <th>{{.TOr "users.two_factor" "2FA"}}</th>
+                            <th>{{.TOr "users.created" "Created"}}</th>
+                            <th>{{.TOr "users.last_login" "Last login"}}</th>
+                            <th class="col-actions"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="users-tbody">
+                        <tr class="loading-row">
+                            <td colspan="7" style="text-align:center;padding:40px">
+                                <span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="users-empty hidden" id="users-empty">
+            <span class="material-icons users-empty-icon" aria-hidden="true">group</span>
+            <h3 class="users-empty-title">{{.TOr "users.empty_title" "No user accounts"}}</h3>
+            <p class="users-empty-text">{{.TOr "users.empty_text" "Create an account to let another operator sign in."}}</p>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="user-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="user-modal-title">{{.TOr "users.add_user" "Add user"}}</h2>
+                <button type="button" class="btn-icon" id="user-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body user-form" id="user-form">
+                <div class="form-group">
+                    <label class="form-label" for="user-username">{{.TOr "users.username" "Username"}}</label>
+                    <input class="form-input" id="user-username" name="username" autocomplete="off" pattern="[a-zA-Z0-9_]{3,32}" required>
+                    <span class="form-hint">{{.TOr "users.username_hint" "3-32 characters: letters, digits and underscore."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="user-password">{{.TOr "users.password" "Password"}}</label>
+                    <input class="form-input" id="user-password" name="password" type="password" autocomplete="new-password">
+                    <span class="form-hint" id="user-password-hint">{{.TOr "users.password_optional" "Leave empty to keep the current password."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="user-role">{{.TOr "users.role" "Role"}}</label>
+                    <select class="form-select" id="user-role" name="role">
+                        <option value="viewer">viewer</option>
+                        <option value="operator">operator</option>
+                        <option value="server_admin">server_admin</option>
+                        <option value="global_admin">global_admin</option>
+                        <option value="admin">admin</option>
+                        <option value="super_admin">super_admin</option>
+                        <option value="pro">pro</option>
+                    </select>
+                </div>
+                <p class="form-error" id="user-form-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="user-form-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="user-form-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>{{end}}

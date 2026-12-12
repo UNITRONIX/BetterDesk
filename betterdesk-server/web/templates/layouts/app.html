@@ -1,0 +1,56 @@
+{{define "app"}}<!DOCTYPE html>
+<html lang="{{.Lang}}" dir="{{.Dir}}" data-theme="dark" data-theme-mode="dark" data-ui-shell="ux35">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="description" content="{{.AppName}} console">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{.Title}} - {{.AppName}}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/main.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/theme.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ui-polish.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/transitions.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/notif-center.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/accessibility.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux35-tokens.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux35.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/database-migration.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/mobile-shell.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/help-panel.css?v={{.AssetV}}">
+    {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
+    {{end}}
+</head>
+<body class="app-page ux35-page {{.BodyClass}}">
+    <div class="ux35-shell" id="app">
+        {{template "topbar" .}}
+        <div class="ux35-body">
+            {{template "sidebar" .}}
+            <div class="ux35-main">
+                <main class="ux35-content main-content" id="ux35-content">
+                    {{.Content}}
+                </main>
+            </div>
+            {{template "help_panel" .}}
+        </div>
+        {{template "mobile_nav" .}}
+    </div>
+
+    <div id="modal-container"></div>
+    <div id="toast-container" class="toast-container"></div>
+
+    <script nonce="{{.Nonce}}">
+        window.BetterDesk = {
+            lang: {{.Lang}},
+            cacheVersion: {{.AssetV}},
+            csrfToken: {{.CSRF}},
+            user: {{if .Viewer}}{username: {{.Viewer.Username}}, role: {{.Viewer.Role}}}{{else}}null{{end}},
+            branding: {themeMode: 'dark'},
+            uiShell: 'ux35'
+        };
+    </script>
+    <script defer src="/js/console.js?v={{.AssetV}}"></script>
+    {{range .Scripts}}<script defer src="/js/{{.}}.js?v={{$.AssetV}}"></script>
+    {{end}}
+</body>
+</html>{{end}}

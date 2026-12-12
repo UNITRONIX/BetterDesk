@@ -1,0 +1,150 @@
+{{define "automation_page"}}<div class="console-page automation-page" id="automation-page"
+     data-can-write="{{.HasPermission "server.config"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "automation.title" "Automation"}}</h1>
+            <p class="subtitle">{{.TOr "automation.subtitle" "Alert rules evaluated against device metrics and the alerts they produce."}}</p>
+        </div>
+        <div class="page-actions">
+            {{if .HasPermission "server.config"}}
+            <button type="button" class="btn btn-primary" id="automation-add-rule">
+                <span class="material-icons" aria-hidden="true">add_alert</span>
+                {{.TOr "automation.add_rule" "Add rule"}}
+            </button>
+            {{end}}
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">rule</span>
+            <span class="console-card-title">{{.TOr "automation.rules" "Alert rules"}}</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "automation.rule_name" "Name"}}</th>
+                        <th>{{.TOr "automation.condition" "Condition"}}</th>
+                        <th>{{.TOr "automation.threshold" "Threshold"}}</th>
+                        <th>{{.TOr "automation.severity" "Severity"}}</th>
+                        <th>{{.TOr "automation.scope" "Scope"}}</th>
+                        <th>{{.TOr "automation.enabled" "Enabled"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="automation-rules-body">
+                    <tr><td colspan="7" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">notification_important</span>
+            <span class="console-card-title">{{.TOr "automation.alerts" "Recent alerts"}}</span>
+            <button type="button" class="btn btn-secondary btn-sm console-card-action" id="automation-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "actions.refresh" "Refresh"}}
+            </button>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "automation.triggered" "Triggered"}}</th>
+                        <th>{{.TOr "automation.rule_name" "Rule"}}</th>
+                        <th>{{.TOr "automation.device" "Device"}}</th>
+                        <th>{{.TOr "automation.severity" "Severity"}}</th>
+                        <th>{{.TOr "automation.message" "Message"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="automation-alerts-body">
+                    <tr><td colspan="6" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="modal-overlay" id="automation-rule-modal" role="dialog" aria-modal="true" aria-labelledby="automation-rule-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="automation-rule-title">{{.TOr "automation.add_rule" "Add rule"}}</h2>
+                <button type="button" class="btn-icon" id="automation-rule-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="automation-rule-form">
+                <div class="form-group">
+                    <label class="form-label" for="automation-rule-name">{{.TOr "automation.rule_name" "Name"}}</label>
+                    <input class="form-input" id="automation-rule-name" required maxlength="200">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="automation-rule-description">{{.TOr "automation.description" "Description"}}</label>
+                    <textarea class="form-input" id="automation-rule-description" rows="2" maxlength="5000"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="automation-rule-condition">{{.TOr "automation.condition" "Condition"}}</label>
+                        <select class="form-select" id="automation-rule-condition">
+                            <option value="cpu_usage">CPU usage</option>
+                            <option value="memory_usage">Memory usage</option>
+                            <option value="disk_usage">Disk usage</option>
+                            <option value="offline_duration">Offline duration</option>
+                            <option value="idle_duration">Idle duration</option>
+                            <option value="custom">Custom</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="automation-rule-operator">{{.TOr "automation.operator" "Operator"}}</label>
+                        <select class="form-select" id="automation-rule-operator">
+                            <option value="gt">&gt;</option>
+                            <option value="gte">&ge;</option>
+                            <option value="lt">&lt;</option>
+                            <option value="lte">&le;</option>
+                            <option value="eq">=</option>
+                            <option value="neq">&ne;</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="automation-rule-value">{{.TOr "automation.threshold" "Threshold"}}</label>
+                        <input class="form-input" id="automation-rule-value" type="number" step="any" value="90">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="automation-rule-severity">{{.TOr "automation.severity" "Severity"}}</label>
+                        <select class="form-select" id="automation-rule-severity">
+                            <option value="info">info</option>
+                            <option value="warning" selected>warning</option>
+                            <option value="critical">critical</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="automation-rule-cooldown">{{.TOr "automation.cooldown" "Cooldown (seconds)"}}</label>
+                        <input class="form-input" id="automation-rule-cooldown" type="number" min="0" max="86400" value="300">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="automation-rule-scope">{{.TOr "automation.scope_device" "Device scope (optional)"}}</label>
+                    <input class="form-input" id="automation-rule-scope" placeholder="device id" maxlength="255">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="automation-rule-emails">{{.TOr "automation.notify_emails" "Notify emails (optional)"}}</label>
+                    <input class="form-input" id="automation-rule-emails" placeholder="ops@example.com, oncall@example.com" maxlength="2000">
+                </div>
+                <label class="form-check">
+                    <input type="checkbox" id="automation-rule-enabled" checked>
+                    <span>{{.TOr "automation.enabled" "Enabled"}}</span>
+                </label>
+                <p class="form-error" id="automation-rule-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="automation-rule-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="automation-rule-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>{{end}}

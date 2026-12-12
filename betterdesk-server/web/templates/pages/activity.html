@@ -1,0 +1,95 @@
+{{define "activity_page"}}<div class="console-page activity-console-page" id="activity-console-page">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "activity.title" "Device activity"}}</h1>
+            <p class="subtitle">{{.TOr "activity.subtitle" "Application-usage sessions reported by managed devices."}}</p>
+        </div>
+        <div class="console-page-filters">
+            <label class="console-filter">
+                <span>{{.TOr "activity.from" "From"}}</span>
+                <input class="form-input form-input-sm" type="date" id="activity-from">
+            </label>
+            <label class="console-filter">
+                <span>{{.TOr "activity.to" "To"}}</span>
+                <input class="form-input form-input-sm" type="date" id="activity-to">
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="activity-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "actions.refresh" "Refresh"}}
+            </button>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">devices</span>
+            <span class="console-card-title">{{.TOr "activity.devices" "Reporting devices"}}</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "activity.device" "Device"}}</th>
+                        <th>{{.TOr "activity.idle" "Idle"}}</th>
+                        <th>{{.TOr "activity.sessions" "Sessions"}}</th>
+                        <th>{{.TOr "activity.active" "Active time"}}</th>
+                        <th>{{.TOr "activity.details" "Details"}}</th>
+                        <th>{{.TOr "activity.reported" "Reported"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="activity-summary-body">
+                    <tr><td colspan="6" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="console-card" id="activity-detail" hidden>
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">insights</span>
+            <span class="console-card-title" id="activity-detail-title">{{.TOr "activity.details" "Device details"}}</span>
+            <button type="button" class="btn btn-secondary btn-sm console-card-action" id="activity-detail-close">
+                <span class="material-icons" aria-hidden="true">close</span>
+                {{.TOr "actions.close" "Close"}}
+            </button>
+        </div>
+        <div class="activity-detail-grid">
+            <div>
+                <h3 class="console-subtitle">{{.TOr "activity.top_apps" "Top applications"}}</h3>
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>{{.TOr "activity.app" "Application"}}</th>
+                                <th>{{.TOr "activity.category" "Category"}}</th>
+                                <th>{{.TOr "activity.duration" "Duration"}}</th>
+                                <th>{{.TOr "activity.sessions" "Sessions"}}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="activity-top-body">
+                            <tr><td colspan="4" style="text-align:center;padding:24px">-</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div>
+                <h3 class="console-subtitle">{{.TOr "activity.recent_sessions" "Recent sessions"}}</h3>
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>{{.TOr "activity.app" "Application"}}</th>
+                                <th>{{.TOr "activity.window" "Window"}}</th>
+                                <th>{{.TOr "activity.started" "Started"}}</th>
+                                <th>{{.TOr "activity.duration" "Duration"}}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="activity-sessions-body">
+                            <tr><td colspan="4" style="text-align:center;padding:24px">-</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </section>
+</div>{{end}}

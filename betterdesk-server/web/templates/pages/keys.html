@@ -1,0 +1,56 @@
+{{define "keys_page"}}<div class="console-page keys-page" id="keys-page" data-node-url="{{.NodeURL}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "keys.title" "Server keys"}}</h1>
+            <p class="subtitle">{{.TOr "keys.subtitle" "Public identity used by RustDesk clients and servers talking to this instance."}}</p>
+        </div>
+    </div>
+
+    <div class="keys-grid">
+        <article class="console-card key-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">vpn_key</span>
+                <span class="console-card-title">{{.TOr "keys.public_key" "Server public key"}}</span>
+            </div>
+            <div class="key-value-row">
+                <code class="public-key-text is-masked" id="keys-public-key">
+                    <span class="skeleton skeleton-text" style="width:100%"></span>
+                </code>
+                <button type="button" class="btn-icon" id="keys-reveal" title="{{.TOr "actions.show_value" "Show value"}}"
+                        aria-label="{{.TOr "actions.show_value" "Show value"}}" aria-pressed="false">
+                    <span class="material-icons" aria-hidden="true">visibility</span>
+                </button>
+                <button type="button" class="btn-icon" id="keys-copy" title="{{.TOr "actions.copy" "Copy"}}"
+                        aria-label="{{.TOr "actions.copy" "Copy"}}">
+                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                </button>
+            </div>
+            <p class="console-muted">{{.TOr "keys.fingerprint" "SHA-256 fingerprint"}}: <code id="keys-fingerprint">-</code></p>
+            <div class="key-actions">
+                <button type="button" class="btn btn-secondary btn-sm" id="keys-download">
+                    <span class="material-icons" aria-hidden="true">download</span>
+                    {{.TOr "keys.download" "Download .pub"}}
+                </button>
+                {{if .NodeURL}}
+                <a class="btn btn-secondary btn-sm" href="{{.NodeURL}}/keys" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">qr_code</span>
+                    {{.TOr "keys.show_qr" "Show QR"}}
+                </a>
+                {{end}}
+            </div>
+        </article>
+
+        <article class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">dns</span>
+                <span class="console-card-title">{{.TOr "keys.server_info" "Client endpoints"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server.id_server" "ID / Server"}}</span><span class="server-detail-value" id="keys-server-id">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server.relay_server" "Relay server"}}</span><span class="server-detail-value" id="keys-relay-server">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server.api_server" "API server"}}</span><span class="server-detail-value" id="keys-api-url">-</span></div>
+            </div>
+            <p class="console-muted">{{.TOr "keys.server_info_hint" "Use these values in the RustDesk client under Network settings."}}</p>
+        </article>
+    </div>
+</div>{{end}}

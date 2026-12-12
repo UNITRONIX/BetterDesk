@@ -1,0 +1,67 @@
+{{define "security_audit_page"}}<div class="console-page security-audit-page" id="security-audit-page">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "nav.security_audit" "Security audit"}}</h1>
+            <p class="subtitle">{{.TOr "security_audit.subtitle" "Administrative and security events recorded by this server, newest first."}}</p>
+        </div>
+        <div class="console-page-filters">
+            <label class="console-filter">
+                <span>{{.TOr "security_audit.action" "Action"}}</span>
+                <select class="form-select form-input-sm" id="audit-action">
+                    <option value="">All actions</option>
+                    <option value="auth_login">auth_login</option>
+                    <option value="auth_login_failed">auth_login_failed</option>
+                    <option value="admin_login">admin_login</option>
+                    <option value="user_created">user_created</option>
+                    <option value="user_updated">user_updated</option>
+                    <option value="user_deleted">user_deleted</option>
+                    <option value="peer_banned">peer_banned</option>
+                    <option value="peer_unbanned">peer_unbanned</option>
+                    <option value="peer_deleted">peer_deleted</option>
+                    <option value="peer_restored">peer_restored</option>
+                    <option value="config_changed">config_changed</option>
+                    <option value="apikey_created">apikey_created</option>
+                    <option value="apikey_revoked">apikey_revoked</option>
+                    <option value="enrollment_pending">enrollment_pending</option>
+                </select>
+            </label>
+            <label class="console-filter">
+                <span>{{.TOr "security_audit.limit" "Limit"}}</span>
+                <select class="form-select form-input-sm" id="audit-limit">
+                    <option value="50">50</option>
+                    <option value="100" selected>100</option>
+                    <option value="250">250</option>
+                    <option value="500">500</option>
+                </select>
+            </label>
+            <button type="button" class="btn btn-secondary btn-sm" id="audit-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "actions.refresh" "Refresh"}}
+            </button>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">history</span>
+            <span class="console-card-title">{{.TOr "security_audit.events" "Events"}}</span>
+            <span class="console-card-meta" id="audit-meta"></span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "security_audit.time" "Time"}}</th>
+                        <th>{{.TOr "security_audit.action" "Action"}}</th>
+                        <th>{{.TOr "security_audit.actor" "Actor"}}</th>
+                        <th>{{.TOr "security_audit.target" "Target"}}</th>
+                        <th>{{.TOr "security_audit.details" "Details"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="audit-events-body">
+                    <tr><td colspan="5" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>{{end}}

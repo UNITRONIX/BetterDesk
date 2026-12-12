@@ -1,0 +1,238 @@
+{{define "dashboard_page"}}<div class="dashboard-shell" id="welcome-section">
+    <section class="dashboard-hero" aria-labelledby="welcome-greeting-text">
+        <div class="dashboard-hero-copy">
+            <span class="dashboard-eyebrow">{{.T "dashboard.title"}}</span>
+            <h1 id="welcome-greeting-text"
+                data-dashboard-greeting-night="{{.T "dashboard.greeting_night"}}"
+                data-dashboard-greeting-morning="{{.T "dashboard.greeting_morning"}}"
+                data-dashboard-greeting-afternoon="{{.T "dashboard.greeting_afternoon"}}"
+                data-dashboard-greeting-evening="{{.T "dashboard.greeting_evening"}}"><span class="skeleton skeleton-text" style="width:260px;display:inline-block"></span></h1>
+            <p class="welcome-subtitle">{{.T "dashboard.subtitle"}}</p>
+        </div>
+    </section>
+
+    <div class="dashboard-tip" id="welcome-tip">
+        <span class="material-icons tip-icon" aria-hidden="true">lightbulb</span>
+        <span class="tip-text" id="tip-text" data-tip="{{.T "dashboard.tip_desktop_mode"}}"></span>
+        <button class="tip-dismiss" id="tip-dismiss" title="{{.T "actions.dismiss"}}" aria-label="{{.T "actions.dismiss"}}">
+            <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+    </div>
+
+    <div class="dashboard-layout">
+        <main class="dashboard-primary" aria-label="{{.T "dashboard.title"}}">
+            <section class="dashboard-stats" aria-label="{{.T "dashboard.health_overview"}}">
+                <article class="dashboard-stat-card" data-accent="devices">
+                    <div class="dashboard-stat-icon devices"><span class="material-icons" aria-hidden="true">devices</span></div>
+                    <div class="dashboard-stat-content">
+                        <div class="dashboard-stat-value" id="stat-total"><span class="skeleton skeleton-text"></span></div>
+                        <div class="dashboard-stat-label">{{.T "dashboard.total_devices"}}</div>
+                    </div>
+                </article>
+                <article class="dashboard-stat-card" data-accent="online">
+                    <div class="dashboard-stat-icon online"><span class="material-icons" aria-hidden="true">wifi</span></div>
+                    <div class="dashboard-stat-content">
+                        <div class="dashboard-stat-value" id="stat-online"><span class="skeleton skeleton-text"></span></div>
+                        <div class="dashboard-stat-label">{{.T "dashboard.online_now"}}</div>
+                    </div>
+                </article>
+                <article class="dashboard-stat-card" data-accent="banned">
+                    <div class="dashboard-stat-icon banned"><span class="material-icons" aria-hidden="true">block</span></div>
+                    <div class="dashboard-stat-content">
+                        <div class="dashboard-stat-value" id="stat-banned"><span class="skeleton skeleton-text"></span></div>
+                        <div class="dashboard-stat-label">{{.T "dashboard.banned"}}</div>
+                    </div>
+                </article>
+                <article class="dashboard-stat-card" data-accent="offline">
+                    <div class="dashboard-stat-icon offline"><span class="material-icons" aria-hidden="true">cloud_off</span></div>
+                    <div class="dashboard-stat-content">
+                        <div class="dashboard-stat-value" id="stat-connections"><span class="skeleton skeleton-text"></span></div>
+                        <div class="dashboard-stat-label">{{.T "dashboard.offline_devices"}}</div>
+                    </div>
+                </article>
+                <article class="dashboard-stat-card" data-accent="uptime">
+                    <div class="dashboard-stat-icon uptime"><span class="material-icons" aria-hidden="true">schedule</span></div>
+                    <div class="dashboard-stat-content">
+                        <div class="dashboard-stat-value" id="stat-uptime"><span class="skeleton skeleton-text"></span></div>
+                        <div class="dashboard-stat-label">{{.T "dashboard.server_uptime"}}</div>
+                    </div>
+                </article>
+            </section>
+
+            <section class="client-config-card" aria-labelledby="client-config-title" id="client-config-card">
+                <div class="client-config-body" id="client-config-body">
+                    <div class="client-config-header">
+                        <div>
+                            <span class="dashboard-eyebrow">{{.T "dashboard.client_config_eyebrow"}}</span>
+                            <h2 class="section-title" id="client-config-title">
+                                <span class="material-icons" aria-hidden="true">integration_instructions</span>
+                                {{.T "dashboard.client_config_title"}}
+                            </h2>
+                            <p class="client-config-subtitle">{{.T "dashboard.client_config_subtitle"}}</p>
+                        </div>
+                        <div class="client-config-actions" role="toolbar" aria-label="{{.T "dashboard.client_config_title"}}">
+                            <button type="button" class="client-config-tool" id="copy-client-config-btn" title="{{.T "dashboard.copy_all_config"}}" aria-label="{{.T "dashboard.copy_all_config"}}">
+                                <span class="material-icons" aria-hidden="true">content_copy</span>
+                            </button>
+                            <button type="button" class="client-config-tool" id="copy-deploy-string-btn" title="{{.T "dashboard.copy_deploy_string"}}" aria-label="{{.T "dashboard.copy_deploy_string"}}">
+                                <span class="material-icons" aria-hidden="true">terminal</span>
+                            </button>
+                            {{if .HasPermission "enrollment.approve"}}
+                            <button type="button" class="client-config-tool client-config-tool-primary" id="activate-agent-code-btn" title="{{.T "dashboard.pair_with_code"}}" aria-label="{{.T "dashboard.pair_with_code"}}">
+                                <span class="material-icons" aria-hidden="true">pin</span>
+                            </button>
+                            {{end}}
+                        </div>
+                    </div>
+
+                    <div class="client-config-section" id="betterdesk-agents-section" aria-labelledby="betterdesk-agents-heading">
+                        <div class="client-config-section-header">
+                            <h3 class="client-config-section-title" id="betterdesk-agents-heading">
+                                <span class="material-icons" aria-hidden="true">support_agent</span>
+                                {{.T "dashboard.betterdesk_agents_section"}}
+                            </h3>
+                            <p class="client-config-section-hint">{{.T "dashboard.betterdesk_server_url_hint"}}</p>
+                        </div>
+                        <div class="client-config-field client-config-field-wide">
+                            <span class="client-config-label">{{.T "dashboard.betterdesk_server_url_label"}}</span>
+                            <code class="client-config-value" id="betterdesk-server-url"><span class="skeleton skeleton-text"></span></code>
+                            <button type="button" class="client-config-copy" data-copy-target="betterdesk-server-url" title="{{.T "actions.copy"}}" aria-label="{{.T "actions.copy"}}">
+                                <span class="material-icons" aria-hidden="true">content_copy</span>
+                            </button>
+                        </div>
+                        <div class="client-config-links" role="group" aria-label="{{.T "dashboard.betterdesk_agents_section"}}">
+                            <a class="btn btn-secondary btn-sm" href="/agents"><span class="material-icons" aria-hidden="true">download</span>{{.T "dashboard.open_agents"}}</a>
+                            <a class="btn btn-secondary btn-sm" href="/pairing"><span class="material-icons" aria-hidden="true">pin</span>{{.T "dashboard.pair_with_code"}}</a>
+                        </div>
+                    </div>
+
+                    <div class="client-config-section" id="rustdesk-config-section" aria-labelledby="rustdesk-config-heading">
+                        <div class="client-config-section-header">
+                            <h3 class="client-config-section-title" id="rustdesk-config-heading">
+                                <span class="material-icons" aria-hidden="true">lan</span>
+                                {{.T "dashboard.rustdesk_section"}}
+                            </h3>
+                            <p class="client-config-section-hint">{{.T "dashboard.client_config_hint"}}</p>
+                        </div>
+                        <div class="client-config-grid">
+                            <div class="client-config-field">
+                                <span class="client-config-label">{{.T "dashboard.config_server_id"}}</span>
+                                <code class="client-config-value" id="client-config-server-id"><span class="skeleton skeleton-text"></span></code>
+                                <button type="button" class="client-config-copy" data-copy-target="client-config-server-id" title="{{.T "actions.copy"}}" aria-label="{{.T "actions.copy"}}">
+                                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                                </button>
+                            </div>
+                            <div class="client-config-field">
+                                <span class="client-config-label">{{.T "dashboard.config_relay_server"}}</span>
+                                <code class="client-config-value" id="client-config-relay-server"><span class="skeleton skeleton-text"></span></code>
+                                <button type="button" class="client-config-copy" data-copy-target="client-config-relay-server" title="{{.T "actions.copy"}}" aria-label="{{.T "actions.copy"}}">
+                                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                                </button>
+                            </div>
+                            <div class="client-config-field">
+                                <span class="client-config-label">{{.T "dashboard.config_api_server"}}</span>
+                                <code class="client-config-value" id="client-config-api-url"><span class="skeleton skeleton-text"></span></code>
+                                <button type="button" class="client-config-copy" data-copy-target="client-config-api-url" title="{{.T "actions.copy"}}" aria-label="{{.T "actions.copy"}}">
+                                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                                </button>
+                            </div>
+                            <div class="client-config-field client-config-field-wide">
+                                <span class="client-config-label">{{.T "dashboard.config_key"}}</span>
+                                <code class="client-config-value is-masked" id="client-config-public-key"><span class="skeleton skeleton-text"></span></code>
+                                <button type="button" class="client-config-reveal" id="client-config-key-reveal" title="{{.T "actions.show_value"}}" aria-label="{{.T "actions.show_value"}}" aria-pressed="false">
+                                    <span class="material-icons" aria-hidden="true">visibility</span>
+                                </button>
+                                <button type="button" class="client-config-copy" data-copy-target="client-config-public-key" title="{{.T "actions.copy"}}" aria-label="{{.T "actions.copy"}}">
+                                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="server-status-section">
+                <div class="section-header">
+                    <h2 class="section-title"><span class="material-icons" aria-hidden="true">dns</span>{{.T "dashboard.server_status"}}</h2>
+                </div>
+                <div class="server-status-grid">
+                    <article class="server-status-card">
+                        <div class="server-status-header">
+                            <span class="server-status-title"><span class="material-icons" aria-hidden="true">router</span>Signal Server</span>
+                            <span class="server-status-indicator" id="hbbs-status"><span class="status-dot"></span><span class="status-text">{{.T "status.checking"}}</span></span>
+                        </div>
+                        <div class="server-status-details">
+                            <div class="server-detail-row"><span class="server-detail-label">Signal (TCP/UDP)</span><span class="server-detail-value" id="hbbs-port">-</span></div>
+                            <div class="server-detail-row"><span class="server-detail-label">NAT Test (TCP)</span><span class="server-detail-value" id="nat-port">-</span></div>
+                            <div class="server-detail-row"><span class="server-detail-label">WS Signal</span><span class="server-detail-value" id="ws-signal-port">-</span></div>
+                            <div class="server-detail-row"><span class="server-detail-label">REST API (HTTP)</span><span class="server-detail-value" id="api-port">-</span></div>
+                        </div>
+                    </article>
+                    <article class="server-status-card">
+                        <div class="server-status-header">
+                            <span class="server-status-title"><span class="material-icons" aria-hidden="true">swap_horiz</span>Relay Server</span>
+                            <span class="server-status-indicator" id="hbbr-status"><span class="status-dot"></span><span class="status-text">{{.T "status.checking"}}</span></span>
+                        </div>
+                        <div class="server-status-details">
+                            <div class="server-detail-row"><span class="server-detail-label">Relay (TCP)</span><span class="server-detail-value" id="hbbr-port">-</span></div>
+                            <div class="server-detail-row"><span class="server-detail-label">WS Relay</span><span class="server-detail-value" id="ws-relay-port">-</span></div>
+                        </div>
+                    </article>
+                    <article class="server-status-card">
+                        <div class="server-status-header">
+                            <span class="server-status-title"><span class="material-icons" aria-hidden="true">web</span>Web Console</span>
+                            <span class="server-status-indicator running"><span class="status-dot"></span><span class="status-text">{{.T "status.running"}}</span></span>
+                        </div>
+                        <div class="server-status-details">
+                            <div class="server-detail-row"><span class="server-detail-label">Console (HTTP)</span><span class="server-detail-value" id="console-port">-</span></div>
+                            <div class="server-detail-row"><span class="server-detail-label">Client API (HTTP)</span><span class="server-detail-value" id="client-api-port">-</span></div>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </main>
+
+        <aside class="dashboard-side-panel" aria-label="{{.T "dashboard.activity_feed"}}">
+            <section class="activity-feed-section">
+                <div class="section-header">
+                    <h2 class="section-title"><span class="material-icons" aria-hidden="true">history</span>{{.T "dashboard.activity_feed"}}</h2>
+                    <a href="/settings#audit" class="btn btn-secondary btn-sm"><span class="material-icons" aria-hidden="true">open_in_new</span>{{.TOr "dashboard.view_audit_log" "View all"}}</a>
+                </div>
+                <div class="activity-list" id="activity-feed">
+                    <div class="activity-empty"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></div>
+                </div>
+            </section>
+        </aside>
+    </div>
+
+    <div class="modal-overlay dashboard-pair-code-modal" id="dashboard-pair-code-modal" role="dialog" aria-modal="true" aria-labelledby="dashboard-pair-code-title" hidden>
+        <div class="modal dashboard-pair-code-dialog">
+            <div class="modal-header">
+                <h2 id="dashboard-pair-code-title">{{.T "pairing.title"}}</h2>
+                <button type="button" class="btn-icon" id="dashboard-pair-code-close" aria-label="{{.T "actions.close"}}"><span class="material-icons" aria-hidden="true">close</span></button>
+            </div>
+            <div class="modal-body dashboard-pair-code-body">
+                <p class="form-hint">{{.T "pairing.subtitle"}}</p>
+                <label class="form-label" for="dashboard-pair-code-host">{{.T "pairing.host_field"}}</label>
+                <input class="form-input" id="dashboard-pair-code-host" autocomplete="off" placeholder="desk.example.com">
+                <small class="settings-row-hint">{{.T "pairing.host_hint"}}</small>
+                <label class="form-label" for="dashboard-pair-code-label">{{.T "pairing.label_field"}}</label>
+                <input class="form-input" id="dashboard-pair-code-label" maxlength="64" autocomplete="off" placeholder="{{.T "pairing.label_placeholder"}}">
+                <div class="dashboard-pair-code-actions">
+                    <button type="button" class="btn btn-primary" id="dashboard-pair-code-generate"><span class="material-icons" aria-hidden="true">vpn_key</span>{{.T "pairing.generate_button"}}</button>
+                    <a class="btn btn-secondary btn-sm" href="/pairing"><span class="material-icons" aria-hidden="true">open_in_new</span>{{.T "nav.pairing"}}</a>
+                </div>
+                <div class="dashboard-pair-code-result" id="dashboard-pair-code-result" hidden>
+                    <p class="form-hint">{{.T "pairing.code_hint"}}</p>
+                    <div class="dashboard-pair-code-value" id="dashboard-pair-code-value" aria-live="polite"></div>
+                    <div class="dashboard-pair-code-meta">
+                        <span>{{.T "pairing.host_field"}}: <strong id="dashboard-pair-code-host-out"></strong></span>
+                        <span>{{.T "pairing.expires_in"}}: <strong id="dashboard-pair-code-ttl"></strong></span>
+                    </div>
+                    <button type="button" class="btn btn-secondary btn-sm" id="dashboard-pair-code-copy"><span class="material-icons" aria-hidden="true">content_copy</span>{{.T "pairing.copy"}}</button>
+                </div>
+                <p class="dashboard-pair-code-status" id="dashboard-pair-code-status" aria-live="polite"></p>
+            </div>
+        </div>
+    </div>
+</div>{{end}}

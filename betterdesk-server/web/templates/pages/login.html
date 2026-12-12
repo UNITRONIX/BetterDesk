@@ -1,0 +1,230 @@
+{{define "login"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+{{template "head" .}}
+<link rel="stylesheet" href="/css/login.css?v={{.AssetV}}">
+</head>
+<body class="login-page">
+<div class="login-main">
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="login-logo">
+                    <span class="material-icons">dns</span>
+                    <span class="login-logo-text">{{.AppName}}</span>
+                </div>
+            </div>
+            <div class="login-heading">
+                <h1 class="login-title">{{.T "auth.login_title"}}</h1>
+                <p class="login-subtitle">{{.T "auth.login_subtitle"}}</p>
+            </div>
+
+            <div class="login-error hidden" id="login-error" role="alert">
+                <span class="material-icons">error</span>
+                <span id="error-message"></span>
+            </div>
+
+            <form class="login-form" id="login-form" autocomplete="on">
+                <div class="form-group">
+                    <label class="form-label" for="username">
+                        <span class="material-icons" style="font-size: 16px;">person</span>
+                        {{.T "auth.username"}}
+                    </label>
+                    <input type="text" id="username" name="username" class="form-input"
+                           placeholder="{{.T "auth.username_placeholder"}}"
+                           autocomplete="username" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">
+                        <span class="material-icons" style="font-size: 16px;">lock</span>
+                        {{.T "auth.password"}}
+                    </label>
+                    <div class="password-wrapper">
+                        <input type="password" id="password" name="password" class="form-input"
+                               placeholder="{{.T "auth.password_placeholder"}}"
+                               autocomplete="current-password" required>
+                        <button type="button" class="password-toggle" id="password-toggle"
+                                aria-label="{{.T "auth.password"}}">
+                            <span class="material-icons">visibility</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="login-options">
+                    <div class="login-language-picker" title="{{.T "settings.language"}}">
+                        <span class="material-icons" aria-hidden="true">language</span>
+                        <select id="login-language-select" aria-label="{{.T "settings.language"}}">
+                            {{range .Langs}}<option value="{{.Code}}"{{if eq .Code $.Lang}} selected{{end}}>{{.Native}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="login-btn">
+                    <span class="material-icons">login</span>
+                    {{.T "auth.login"}}
+                </button>
+            </form>
+
+            <form class="login-form hidden" id="totp-form">
+                <div class="totp-header">
+                    <span class="material-icons totp-icon">verified_user</span>
+                    <h2 class="totp-title">{{.T "auth.totp_title"}}</h2>
+                    <p class="totp-subtitle">{{.T "auth.totp_subtitle"}}</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="totp-code">
+                        <span class="material-icons" style="font-size: 16px;">pin</span>
+                        {{.T "auth.totp_code"}}
+                    </label>
+                    <input type="text" id="totp-code" name="totp-code" class="form-input totp-input"
+                           placeholder="000000" autocomplete="one-time-code" inputmode="numeric"
+                           pattern="[0-9]{6}" maxlength="6" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="totp-btn">
+                    <span class="material-icons">verified_user</span>
+                    {{.T "auth.totp_verify"}}
+                </button>
+                <div class="totp-back-link">
+                    <a href="#" id="totp-back">
+                        <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                        {{.T "auth.totp_back_to_login"}}
+                    </a>
+                </div>
+            </form>
+
+            <p class="console-go-note">{{.T "dashboard.subtitle"}}</p>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{.Nonce}}">
+(() => {
+    "use strict";
+    const messages = {
+        invalid: {{.T "auth.invalid_credentials"}},
+        failed: {{.T "auth.login_failed"}},
+        tooMany: {{.T "auth.too_many_attempts"}},
+        totpInvalid: {{.T "auth.totp_invalid_code"}},
+        totpExpired: {{.T "auth.totp_session_expired"}},
+        network: {{.T "common.error"}}
+    };
+
+    const loginForm = document.getElementById("login-form");
+    const totpForm = document.getElementById("totp-form");
+    const errorBox = document.getElementById("login-error");
+    const errorText = document.getElementById("error-message");
+    const loginBtn = document.getElementById("login-btn");
+    const totpBtn = document.getElementById("totp-btn");
+    let pendingToken = "";
+
+    function showError(text) {
+        errorText.textContent = text;
+        errorBox.classList.remove("hidden");
+    }
+    function hideError() {
+        errorBox.classList.add("hidden");
+        errorText.textContent = "";
+    }
+    function setBusy(button, busy) {
+        button.disabled = busy;
+    }
+
+    async function postJSON(url, payload) {
+        const response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        let body = {};
+        try { body = await response.json(); } catch (_) { body = {}; }
+        return { response, body };
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideError();
+        setBusy(loginBtn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/session", {
+                username: document.getElementById("username").value.trim(),
+                password: document.getElementById("password").value
+            });
+            if (response.ok) {
+                if (body.requires_2fa) {
+                    pendingToken = body.pending_token || "";
+                    loginForm.classList.add("hidden");
+                    totpForm.classList.remove("hidden");
+                    document.getElementById("totp-code").focus();
+                    return;
+                }
+                window.location.replace("/");
+                return;
+            }
+            if (response.status === 401) showError(messages.invalid);
+            else if (response.status === 429) showError(messages.tooMany);
+            else showError(body.error || messages.failed);
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(loginBtn, false);
+        }
+    });
+
+    totpForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideError();
+        setBusy(totpBtn, true);
+        try {
+            const code = document.getElementById("totp-code").value.trim();
+            const { response, body } = await postJSON("/api/panel/session/totp", {
+                pending_token: pendingToken,
+                code: code
+            });
+            if (response.ok) {
+                window.location.replace("/");
+                return;
+            }
+            if (response.status === 401) {
+                const expired = /expired|sign in again/i.test(String(body.error || ""));
+                showError(expired ? messages.totpExpired : messages.totpInvalid);
+            } else if (response.status === 429) {
+                showError(messages.tooMany);
+            } else {
+                showError(body.error || messages.failed);
+            }
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(totpBtn, false);
+        }
+    });
+
+    document.getElementById("totp-back").addEventListener("click", (event) => {
+        event.preventDefault();
+        pendingToken = "";
+        hideError();
+        totpForm.classList.add("hidden");
+        loginForm.classList.remove("hidden");
+        document.getElementById("username").focus();
+    });
+
+    document.getElementById("password-toggle").addEventListener("click", () => {
+        const input = document.getElementById("password");
+        const icon = document.querySelector("#password-toggle .material-icons");
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        icon.textContent = show ? "visibility_off" : "visibility";
+    });
+
+    document.getElementById("login-language-select").addEventListener("change", (event) => {
+        window.location.assign("/login?lang=" + encodeURIComponent(event.target.value));
+    });
+
+    fetch("/api/panel/session", { credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then((response) => { if (response.ok) window.location.replace("/"); })
+        .catch(() => {});
+})();
+</script>
+</body>
+</html>
+{{end}}
