@@ -117,7 +117,8 @@ describe('Registration status secret', () => {
 
         const first = await request(app)
             .get('/api/bd/register-status')
-            .query({ device_id: 'DEV-SEC-2', status_secret: secret });
+            .set('X-Registration-Secret', secret)
+            .query({ device_id: 'DEV-SEC-2' });
         expect(first.body.config).toEqual({
             console_url: 'https://panel.example',
             server_address: 'example:21116',
@@ -145,10 +146,24 @@ describe('Registration status secret', () => {
 
         const wrong = await request(app)
             .get('/api/bd/register-status')
-            .query({
-                device_id: 'DEV-SEC-3',
-                status_secret: crypto.randomBytes(32).toString('hex'),
-            });
+            .set('X-Registration-Secret', crypto.randomBytes(32).toString('hex'))
+            .query({ device_id: 'DEV-SEC-3' });
         expect(wrong.body.config).toBeUndefined();
+    });
+
+    it('ignores status_secret supplied in the query string', async () => {
+        const create = await request(app)
+            .post('/api/bd/register-request')
+            .send({ device_id: 'DEV-SEC-4' });
+        const secret = create.body.status_secret;
+        const row = store.get(create.body.id);
+        row.status = 'approved';
+        row.server_key = 'pubkey';
+        row.access_token = 'tokensecret';
+
+        const res = await request(app)
+            .get('/api/bd/register-status')
+            .query({ device_id: 'DEV-SEC-4', status_secret: secret });
+        expect(res.body.config).toBeUndefined();
     });
 });

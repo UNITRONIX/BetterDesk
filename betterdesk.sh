@@ -324,10 +324,10 @@ done
 GO_SERVER_SOURCE="$SCRIPT_DIR/betterdesk-server"
 
 # Minimum Go version required for compilation (must match betterdesk-server/go.mod
-# toolchain go1.26.11). Do not follow a newer Go line from here.
-GO_MIN_VERSION="1.26.11"
+# toolchain go1.26.12). Do not follow a newer Go line from here.
+GO_MIN_VERSION="1.26.12"
 # Point release downloaded when system Go is missing/outdated (must exist on go.dev/dl).
-GO_DOWNLOAD_VERSION="1.26.11"
+GO_DOWNLOAD_VERSION="1.26.12"
 # Maximum time allowed for the first module download on a native install.
 GO_MODULE_DOWNLOAD_TIMEOUT="${GO_MODULE_DOWNLOAD_TIMEOUT:-600}"
 # Maximum time allowed to validate the downloaded module graph.
