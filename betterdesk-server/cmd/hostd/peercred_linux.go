@@ -9,9 +9,11 @@ import (
 	"syscall"
 )
 
-// listenOn creates the Unix socket; the installer (or systemd socket unit)
-// owns the directory and mode, guardTransport rejects anything group/world
-// writable before the daemon starts serving.
+// listenOn creates the Unix socket. The mode is set here rather than left to
+// the ambient umask: a daemon-started socket must stay group-connectable (the
+// service account is the intended client) and never world-writable, which
+// guardTransport re-checks before serving. Under systemd socket activation the
+// socket unit owns the mode and this path is not used.
 func listenOn(path string, cfg *Config) (net.Listener, error) {
 	// A stale socket from a crashed run would make Bind fail; the daemon owns
 	// the path in HOSTD_LISTEN mode, so removing it first is safe.
@@ -24,6 +26,10 @@ func listenOn(path string, cfg *Config) (net.Listener, error) {
 	}
 	if uc, ok := ln.(*net.UnixListener); ok {
 		uc.SetUnlinkOnClose(false)
+	}
+	if err := os.Chmod(path, 0o660); err != nil {
+		ln.Close()
+		return nil, err
 	}
 	return ln, nil
 }
@@ -39,8 +45,11 @@ func guardTransport(path string) error {
 	if err != nil {
 		return err
 	}
-	if info.Mode().Perm()&0o022 != 0 {
-		return fmt.Errorf("socket %s is group/world writable", path)
+	// Group write is the designed access path (root:betterdesk 0660); peer
+	// credentials still gate every request. Only a world-writable socket means
+	// the transport itself was misconfigured.
+	if info.Mode().Perm()&0o002 != 0 {
+		return fmt.Errorf("socket %s is world writable", path)
 	}
 	return nil
 }

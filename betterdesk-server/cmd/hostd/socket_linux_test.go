@@ -21,26 +21,32 @@ import (
 func TestSocketRoundTrip(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "hostd.sock")
-	ln, err := net.Listen("unix", path)
+	ln, err := listenOn(path, &Config{})
 	if err != nil {
 		t.Skipf("unix sockets unavailable: %v", err)
 	}
 	defer ln.Close()
-	if err := os.Chmod(path, 0o660); err != nil {
+	info, err := os.Stat(path)
+	if err != nil {
 		t.Fatal(err)
+	}
+	if perm := info.Mode().Perm(); perm != 0o660 {
+		t.Fatalf("daemon socket mode = %o, want 660", perm)
 	}
 	if err := guardTransport(path); err != nil {
 		t.Fatalf("own socket rejected: %v", err)
 	}
 	world := filepath.Join(dir, "world.sock")
-	ln2, err := net.Listen("unix", world)
+	ln2, err := listenOn(world, &Config{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer ln2.Close()
-	os.Chmod(world, 0o666)
+	if err := os.Chmod(world, 0o666); err != nil {
+		t.Fatal(err)
+	}
 	if err := guardTransport(world); err == nil {
-		t.Fatal("group/world writable socket accepted")
+		t.Fatal("world writable socket accepted")
 	}
 
 	d, calls := newDaemon()
