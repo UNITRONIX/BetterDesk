@@ -4,7 +4,7 @@ const fs = require('fs');
 const path = require('path');
 
 const repoRoot = path.resolve(__dirname, '..', '..');
-const dockerfiles = ['Dockerfile', 'Dockerfile.console', 'Dockerfile.server'];
+const dockerfiles = ['docker/Dockerfile', 'docker/Dockerfile.console', 'docker/Dockerfile.server'];
 
 function copySources(dockerfile) {
     return fs.readFileSync(path.join(repoRoot, dockerfile), 'utf8')
@@ -48,10 +48,10 @@ describe('Docker admin bootstrap contract', () => {
     const composeFiles = [
         'docker-compose.yml',
         'docker-compose.single.yml',
-        'docker-compose.quick.yml',
-        'docker-compose.quick.single.yml',
-        'docker-compose.quick.macvlan.yml',
-        'docker-compose.quick.single.macvlan.yml',
+        'docker/compose/docker-compose.quick.yml',
+        'docker/compose/docker-compose.quick.single.yml',
+        'docker/compose/docker-compose.quick.macvlan.yml',
+        'docker/compose/docker-compose.quick.single.macvlan.yml',
     ];
 
     test.each(composeFiles)('%s forwards all admin password aliases', composeFile => {
@@ -63,7 +63,10 @@ describe('Docker admin bootstrap contract', () => {
     });
 
     test('split Compose variants use the shared primary SQLite path', () => {
-        for (const composeFile of ['docker-compose.quick.yml', 'docker-compose.quick.macvlan.yml']) {
+        for (const composeFile of [
+            'docker/compose/docker-compose.quick.yml',
+            'docker/compose/docker-compose.quick.macvlan.yml',
+        ]) {
             const contents = fs.readFileSync(path.join(repoRoot, composeFile), 'utf8');
 
             expect(contents).toContain('DB_URL=/opt/rustdesk/db_v2.sqlite3');
@@ -161,10 +164,10 @@ describe('Docker admin bootstrap contract', () => {
     test.each([
         'docker-compose.yml',
         'docker-compose.single.yml',
-        'docker-compose.quick.yml',
-        'docker-compose.quick.single.yml',
-        'docker-compose.quick.macvlan.yml',
-        'docker-compose.quick.single.macvlan.yml',
+        'docker/compose/docker-compose.quick.yml',
+        'docker/compose/docker-compose.quick.single.yml',
+        'docker/compose/docker-compose.quick.macvlan.yml',
+        'docker/compose/docker-compose.quick.single.macvlan.yml',
     ])('%s exposes optional TRUST_PROXY configuration', composeFile => {
         const contents = fs.readFileSync(path.join(repoRoot, composeFile), 'utf8');
 
@@ -175,10 +178,10 @@ describe('Docker admin bootstrap contract', () => {
 describe('Docker compose layout contract (Discussion #452)', () => {
     const sourceBuildCompose = ['docker-compose.yml', 'docker-compose.single.yml'];
     const ghcrQuickCompose = [
-        'docker-compose.quick.yml',
-        'docker-compose.quick.single.yml',
-        'docker-compose.quick.macvlan.yml',
-        'docker-compose.quick.single.macvlan.yml',
+        'docker/compose/docker-compose.quick.yml',
+        'docker/compose/docker-compose.quick.single.yml',
+        'docker/compose/docker-compose.quick.macvlan.yml',
+        'docker/compose/docker-compose.quick.single.macvlan.yml',
     ];
 
     test.each(sourceBuildCompose)('%s is source-build (local tags, pull never)', composeFile => {
@@ -222,7 +225,10 @@ describe('Docker compose layout contract (Discussion #452)', () => {
     });
 
     test('split GHCR compose documents preferred Client API on 21114', () => {
-        const contents = fs.readFileSync(path.join(repoRoot, 'docker-compose.quick.yml'), 'utf8');
+        const contents = fs.readFileSync(
+            path.join(repoRoot, 'docker/compose/docker-compose.quick.yml'),
+            'utf8'
+        );
 
         expect(contents).toContain('21114:21114');
         expect(contents).toContain('21118:21118');
@@ -236,7 +242,7 @@ describe('Docker compose layout contract (Discussion #452)', () => {
 
     test('single-container quick compose exposes Client API on 21121', () => {
         const contents = fs.readFileSync(
-            path.join(repoRoot, 'docker-compose.quick.single.yml'),
+            path.join(repoRoot, 'docker/compose/docker-compose.quick.single.yml'),
             'utf8'
         );
 

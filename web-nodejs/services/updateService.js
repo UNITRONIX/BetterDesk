@@ -207,10 +207,13 @@ const COMPONENTS = {
         // matched by exact file names, not prefix
         files: [
             'install.sh', 'betterdesk.sh', 'betterdesk.ps1', 'betterdesk-docker.sh',
-            'docker-compose.yml', 'docker-compose.single.yml', 'docker-compose.quick.yml',
-            'docker-compose.quick.single.yml', 'docker-compose.quick.single.macvlan.yml',
-            'Dockerfile', 'Dockerfile.server', 'Dockerfile.console',
-            'docker-entrypoint.sh', 'docker/entrypoint.sh',
+            'docker-compose.yml', 'docker-compose.single.yml',
+            'docker/compose/docker-compose.quick.yml',
+            'docker/compose/docker-compose.quick.single.yml',
+            'docker/compose/docker-compose.quick.macvlan.yml',
+            'docker/compose/docker-compose.quick.single.macvlan.yml',
+            'docker/Dockerfile', 'docker/Dockerfile.server', 'docker/Dockerfile.console',
+            'docker/docker-entrypoint.sh', 'docker/entrypoint.sh',
             'docker/server-entrypoint.sh', 'docker/console-entrypoint.sh',
             'docker/supervisord.conf', 'scripts/installer-protocol-check.js'
         ],
@@ -625,7 +628,7 @@ function getDockerUpdateInstructions() {
             images: [
                 `ghcr.io/${owner}/betterdesk:${tag}`
             ],
-            composeHint: 'docker-compose.quick.single.yml',
+            composeHint: 'docker/compose/docker-compose.quick.single.yml',
             layout: 'single'
         };
     }
@@ -641,7 +644,7 @@ function getDockerUpdateInstructions() {
             `ghcr.io/${owner}/betterdesk-console:${tag}`,
             `ghcr.io/${owner}/betterdesk-server:${tag}`
         ],
-        composeHint: 'docker-compose.quick.yml',
+        composeHint: 'docker/compose/docker-compose.quick.yml',
         layout: 'split'
     };
 }

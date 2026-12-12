@@ -13,8 +13,8 @@ const path = require('path');
 const REPO_ROOT = path.resolve(__dirname, '..', '..');
 
 const COMPOSE_FILES = [
-    'docker-compose.quick.single.yml',
-    'docker-compose.quick.yml',
+    'docker/compose/docker-compose.quick.single.yml',
+    'docker/compose/docker-compose.quick.yml',
     'docker-compose.single.yml',
     'docker-compose.yml',
 ];

@@ -233,7 +233,7 @@ cp hbbs-patch-v2/src/http_api_v3.rs hbbs-patch-v2/src/http_api.rs
 
 Następnie skompiluj:
 ```bash
-./build-betterdesk.sh --auto
+sudo ./betterdesk.sh --auto
 ```
 
 ---

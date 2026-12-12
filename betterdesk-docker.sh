@@ -38,7 +38,7 @@ ROOT_EXECUTED_SCRIPT_NAMES=(
     betterdesk.sh
     install.sh
     betterdesk-docker.sh
-    docker-entrypoint.sh
+    docker/docker-entrypoint.sh
     docker/entrypoint.sh
     docker/server-entrypoint.sh
     docker/console-entrypoint.sh
@@ -1058,7 +1058,7 @@ services:
         container_name: $AIO_CONTAINER
         build:
             context: .
-            dockerfile: Dockerfile
+            dockerfile: docker/Dockerfile
         image: betterdesk:local
         pull_policy: never
         ports:
@@ -1305,7 +1305,7 @@ EOF
         container_name: $SERVER_CONTAINER
         build:
             context: .
-            dockerfile: Dockerfile.server
+            dockerfile: docker/Dockerfile.server
         pull_policy: never
         command: ["/usr/local/bin/betterdesk-server", "-mode", "all", "-api-port", "21121", "-key-file", "/opt/rustdesk/id_ed25519"]
         ports:
@@ -1363,7 +1363,7 @@ EOF
         container_name: $CONSOLE_CONTAINER
         build:
             context: .
-            dockerfile: Dockerfile.console
+            dockerfile: docker/Dockerfile.console
         pull_policy: never
         ports:
             - "5000:5000"
@@ -1822,7 +1822,7 @@ switch_update_channel() {
 }
 
 # Pull latest project files from GitHub before rebuilding Docker images.
-# This ensures the Dockerfiles, compose files, and source code (Go server,
+# This ensures the docker/Dockerfiles, compose files, and source code (Go server,
 # Node.js console) are up-to-date before docker compose build.
 update_docker_from_github() {
     local clone_dir="/tmp/betterdesk-docker-update-$$"
@@ -1924,10 +1924,11 @@ update_docker_from_github() {
     rm -rf "$SCRIPT_DIR/betterdesk-server.pre-update" 2>/dev/null || true
     files_updated=$((files_updated + 1))
 
-    # Update Dockerfiles and compose files
-    for df in Dockerfile Dockerfile.server Dockerfile.console \
-              docker-compose.yml docker-compose.single.yml docker-compose.quick.yml \
-              docker-compose.quick.single.yml docker-compose.quick.single.macvlan.yml \
+    # Update docker/Dockerfiles and compose files
+    for df in docker/Dockerfile docker/Dockerfile.server docker/Dockerfile.console \
+              docker/docker-entrypoint.sh docker-compose.yml docker-compose.single.yml \
+              docker/compose/docker-compose.quick.yml docker/compose/docker-compose.quick.single.yml \
+              docker/compose/docker-compose.quick.macvlan.yml docker/compose/docker-compose.quick.single.macvlan.yml \
               docker/entrypoint.sh docker/supervisord.conf docker/server-entrypoint.sh docker/console-entrypoint.sh \
               betterdesk-docker.sh betterdesk.sh betterdesk.ps1 VERSION; do
         if [ -f "$clone_dir/$df" ]; then

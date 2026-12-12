@@ -23,10 +23,9 @@ result.
 When releasing this file onto `main`, set that channel to `main` (operators can
 still override with `--branch` / `BETTERDESK_BRANCH`).
 
-The `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` are
-development or migration tools. They must not silently replace the official
-installer lifecycle or be presented as the primary production installation
-path.
+The legacy `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` were
+removed in 3.6.x. Use the official entries above; they are the only supported
+production install and update paths.
 
 ## Lifecycle guarantees
 

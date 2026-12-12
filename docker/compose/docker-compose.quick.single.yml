@@ -11,7 +11,7 @@
 #   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/install.sh | sudo bash
 #
 # Usage (manual):
-#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 #   docker compose pull && docker compose up -d
 #
 # Pin a specific release:
@@ -22,10 +22,10 @@
 # Default credentials are written to the shared credentials file:
 #   docker compose exec betterdesk betterdesk-show-admin-credentials
 #
-# Legacy two-container layout (split images): use docker-compose.quick.yml or
+# Legacy two-container layout (split images): use docker/compose/docker-compose.quick.yml or
 #   curl .../install.sh | sudo bash -s -- --split
 #
-# MACVLAN / dedicated LAN IP: use docker-compose.quick.single.macvlan.yml instead.
+# MACVLAN / dedicated LAN IP: use docker/compose/docker-compose.quick.single.macvlan.yml instead.
 # See docs/docker/DOCKER_QUICKSTART.md
 #
 # TROUBLESHOOTING: If you get "denied" or "pull access denied" error,

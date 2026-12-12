@@ -3601,9 +3601,10 @@ function Update-FromGitHub {
     Print-Step "Updating installer scripts..."
     $scriptFiles = @(
         "install.sh", "betterdesk.sh", "betterdesk.ps1", "betterdesk-docker.sh",
-        "docker-compose.yml", "docker-compose.single.yml", "docker-compose.quick.yml",
-        "docker-compose.quick.single.yml", "docker-compose.quick.single.macvlan.yml",
-        "Dockerfile", "Dockerfile.server", "Dockerfile.console", "docker-entrypoint.sh",
+        "docker-compose.yml", "docker-compose.single.yml", "docker/compose/docker-compose.quick.yml",
+        "docker/compose/docker-compose.quick.single.yml", "docker/compose/docker-compose.quick.macvlan.yml",
+        "docker/compose/docker-compose.quick.single.macvlan.yml",
+        "docker/Dockerfile", "docker/Dockerfile.server", "docker/Dockerfile.console", "docker/docker-entrypoint.sh",
         "docker\entrypoint.sh", "docker\server-entrypoint.sh", "docker\console-entrypoint.sh",
         "docker\supervisord.conf", "scripts\installer-protocol-check.js", "VERSION"
     )
@@ -3611,7 +3612,12 @@ function Update-FromGitHub {
     foreach ($sf in $scriptFiles) {
         $src = Join-Path $cloneDir $sf
         if (Test-Path $src) {
-            Copy-Item -Path $src -Destination (Join-Path $script:ScriptDir $sf) -Force -ErrorAction SilentlyContinue
+            $dest = Join-Path $script:ScriptDir $sf
+            $destDir = Split-Path -Parent $dest
+            if ($destDir) {
+                New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            }
+            Copy-Item -Path $src -Destination $dest -Force -ErrorAction SilentlyContinue
             $scriptsUpdated++
         }
     }

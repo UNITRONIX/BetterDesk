@@ -70,6 +70,8 @@ logs/
 # --- Runtime state (must NEVER be committed; corrupts user installs on update) ---
 web-nodejs/data/
 !web-nodejs/data/.gitkeep
+# Root-level installer/runtime state (DB, keys, update markers)
+/data/
 .session_secret
 .update_sha
 .api_key
@@ -211,9 +213,10 @@ betterdesk-server/test_*.go
 betterdesk-server/_test_*
 
 # --- Root-level image duplicates (originals in web-nodejs/public/img/) ---
-/betterdesk.png
+# /betterdesk.png stays tracked: the wiki hero uses the root raw URL.
 /betterdesk_icon.png
 /betterdesk_wallpaper.png
+/BD_icon_small.png
 
 # --- Screenshots ---
 screenshots/*.png
@@ -222,6 +225,7 @@ web-nodejs/uploads/
 
 # --- Deployment temporary files & artifacts ---
 _deploy_tmp/
+/artifacts/
 _server_checksums.txt
 deploy_console.tar.gz
 *.tar.gz

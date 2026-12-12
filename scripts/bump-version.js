@@ -106,7 +106,7 @@ const FILE_RULES = [
     },
     {
         id: 'dockerfile',
-        path: 'Dockerfile',
+        path: 'docker/Dockerfile',
         extract: (content) => content.match(/LABEL version="([^"]+)"/)?.[1],
         apply: (content, version) => {
             const fileVersion = content.match(/LABEL version="([^"]+)"/)?.[1];
@@ -116,7 +116,7 @@ const FILE_RULES = [
     },
     {
         id: 'dockerfile-server',
-        path: 'Dockerfile.server',
+        path: 'docker/Dockerfile.server',
         extract: (content) => content.match(/LABEL version="([^"]+)"/)?.[1],
         apply: (content, version) => {
             const fileVersion = content.match(/LABEL version="([^"]+)"/)?.[1];
@@ -126,7 +126,7 @@ const FILE_RULES = [
     },
     {
         id: 'dockerfile-console',
-        path: 'Dockerfile.console',
+        path: 'docker/Dockerfile.console',
         extract: (content) => content.match(/LABEL version="([^"]+)"/)?.[1],
         apply: (content, version) => {
             const fileVersion = content.match(/LABEL version="([^"]+)"/)?.[1];
@@ -155,7 +155,7 @@ const FILE_RULES = [
     },
     {
         id: 'docker-compose-quick',
-        path: 'docker-compose.quick.yml',
+        path: 'docker/compose/docker-compose.quick.yml',
         extract: (content) => {
             const m = content.match(/\$\{BETTERDESK_IMAGE_TAG:-([^}]+)\}/);
             return m?.[1];
@@ -165,7 +165,7 @@ const FILE_RULES = [
     },
     {
         id: 'docker-compose-quick-single',
-        path: 'docker-compose.quick.single.yml',
+        path: 'docker/compose/docker-compose.quick.single.yml',
         extract: (content) => {
             const m = content.match(/\$\{BETTERDESK_IMAGE_TAG:-([^}]+)\}/);
             return m?.[1];
@@ -177,7 +177,7 @@ const FILE_RULES = [
     },
     {
         id: 'docker-compose-quick-single-macvlan',
-        path: 'docker-compose.quick.single.macvlan.yml',
+        path: 'docker/compose/docker-compose.quick.single.macvlan.yml',
         extract: (content) => {
             const m = content.match(/\$\{BETTERDESK_IMAGE_TAG:-([^}]+)\}/);
             return m?.[1];
@@ -187,7 +187,7 @@ const FILE_RULES = [
     },
     {
         id: 'docker-compose-quick-macvlan',
-        path: 'docker-compose.quick.macvlan.yml',
+        path: 'docker/compose/docker-compose.quick.macvlan.yml',
         extract: (content) => {
             const m = content.match(/\$\{BETTERDESK_IMAGE_TAG:-([^}]+)\}/);
             return m?.[1];
@@ -210,7 +210,7 @@ const FILE_RULES = [
     },
     {
         id: 'docker-entrypoint-root',
-        path: 'docker-entrypoint.sh',
+        path: 'docker/docker-entrypoint.sh',
         extract: (content) => content.match(/\$\{BETTERDESK_IMAGE_VERSION:-([^}]+)\}/)?.[1],
         apply: (content, version) => {
             const fileVersion = content.match(/\$\{BETTERDESK_IMAGE_VERSION:-([^}]+)\}/)?.[1];

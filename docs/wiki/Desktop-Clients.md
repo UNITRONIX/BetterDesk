@@ -46,7 +46,7 @@ BetterDesk provides two Tauri v2 desktop applications and a headless Go agent fo
 4. Share the public hub link `/d/:slug`
 5. After panel updates that change agent source, bundles are requeued automatically
 
-See also [`betterdesk-support-agent/README.md`](../../betterdesk-support-agent/README.md).
+See also the [BetterDesk-Client repository](https://github.com/UNITRONIX/BetterDesk-Client).
 
 ---
 

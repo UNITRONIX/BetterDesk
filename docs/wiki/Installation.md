@@ -150,7 +150,7 @@ Services are registered via NSSM and can be managed from `services.msc`.
 All-in-one image (server + relay + web console in one container) — recommended:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 docker compose exec betterdesk betterdesk-show-admin-credentials
 ```
@@ -161,7 +161,7 @@ Open **http://your-server:5000** (plain HTTP, not HTTPS) and log in with the pas
 <summary>Legacy two-container layout</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 docker compose exec console betterdesk-show-admin-credentials
 ```

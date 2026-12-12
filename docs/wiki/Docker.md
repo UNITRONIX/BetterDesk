@@ -9,7 +9,7 @@ Run BetterDesk in containers. Quickest path uses pre-built GHCR images.
 Prefer the official **all-in-one** image (no build required):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml \
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml \
   -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
@@ -17,7 +17,7 @@ docker compose pull && docker compose up -d
 Legacy **split** GHCR images:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.yml \
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.yml \
   -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
@@ -35,7 +35,7 @@ Node console images target **Node.js 22** (avoid Node 24.19.x for the panel).
 
 | File | Images | Update |
 |------|--------|--------|
-| `docker-compose.quick*.yml` | `ghcr.io/unitronix/…` | `docker compose pull && docker compose up -d` |
+| `docker/compose/docker-compose.quick*.yml` | `ghcr.io/unitronix/…` | `docker compose pull && docker compose up -d` |
 | `docker-compose.yml` / `.single.yml` | `betterdesk-*:local` (`pull_policy: never`) | `git pull` then `docker compose up -d --build` |
 
 `docker compose pull` does **not** refresh local source-build tags. See [DOCKER_QUICKSTART](../docker/DOCKER_QUICKSTART.md#source-build-vs-prebuilt-ghcr-do-not-mix-update-commands) and [initiator_token_rejected](../docker/DOCKER_TROUBLESHOOTING.md#problem-logged-in-client-fails-with-initiator_token_rejected).
@@ -209,10 +209,10 @@ docker compose build
 
 ```bash
 # Go server
-docker build -f Dockerfile.server -t betterdesk-server .
+docker build -f docker/Dockerfile.server -t betterdesk-server .
 
 # Node.js console
-docker build -f Dockerfile.console -t betterdesk-console .
+docker build -f docker/Dockerfile.console -t betterdesk-console .
 
 # Single container (all-in-one)
 docker build -t betterdesk .

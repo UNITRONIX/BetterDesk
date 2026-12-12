@@ -69,7 +69,7 @@ ROOT_EXECUTED_SCRIPT_NAMES=(
     betterdesk.sh
     install.sh
     betterdesk-docker.sh
-    docker-entrypoint.sh
+    docker/docker-entrypoint.sh
     docker/entrypoint.sh
     docker/server-entrypoint.sh
     docker/console-entrypoint.sh
@@ -6677,14 +6677,15 @@ update_from_github() {
     # ---- Step 4: Update installer scripts ----
     print_step "Updating installer scripts..."
     local scripts_updated=0
-    # Dockerfile.single + docker-compose.single-go.yml are experimental and opt-in (CONSOLE_UI=go).
     for script_file in install.sh betterdesk.sh betterdesk.ps1 betterdesk-docker.sh \
-                       docker-compose.yml docker-compose.single.yml docker-compose.quick.yml \
-                       docker-compose.quick.single.yml docker-compose.quick.single.macvlan.yml \
-                       docker-compose.single-go.yml Dockerfile Dockerfile.single Dockerfile.server Dockerfile.console docker-entrypoint.sh \
+                       docker-compose.yml docker-compose.single.yml docker/compose/docker-compose.quick.yml \
+                       docker/compose/docker-compose.quick.single.yml docker/compose/docker-compose.quick.macvlan.yml \
+                       docker/compose/docker-compose.quick.single.macvlan.yml \
+                       docker/Dockerfile docker/Dockerfile.server docker/Dockerfile.console docker/docker-entrypoint.sh \
                        docker/entrypoint.sh docker/server-entrypoint.sh docker/console-entrypoint.sh \
                        docker/supervisord.conf scripts/installer-protocol-check.js VERSION; do
         if [ -f "$clone_dir/$script_file" ]; then
+            mkdir -p "$(dirname "$SCRIPT_DIR/$script_file")"
             cp "$clone_dir/$script_file" "$SCRIPT_DIR/$script_file" 2>/dev/null || true
             lock_down_installer_artifact "$SCRIPT_DIR/$script_file"
             scripts_updated=$((scripts_updated + 1))

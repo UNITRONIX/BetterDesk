@@ -17,7 +17,7 @@
 # Usage:
 #   export MACVLAN_IPV4=192.168.1.51
 #   export RELAY_SERVERS=${MACVLAN_IPV4}:21117
-#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.macvlan.yml -o docker-compose.yml
+#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.macvlan.yml -o docker-compose.yml
 #   docker compose pull && docker compose up -d
 #
 # Web console: http://MACVLAN_IPV4:5000

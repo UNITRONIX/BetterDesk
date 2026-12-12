@@ -11,9 +11,9 @@ const { resolveServerSourceRootForUpdate } = require('../services/updateService'
 describe('updateService non-critical failures', () => {
     test('treats root-owned installer scripts as non-critical', () => {
         expect(isNonCriticalUpdateFailure('betterdesk.sh')).toBe(true);
-        expect(isNonCriticalUpdateFailure('Dockerfile.server')).toBe(true);
-        expect(isNonCriticalUpdateFailure('docker-compose.quick.single.yml')).toBe(true);
-        expect(isNonCriticalUpdateFailure('docker-compose.quick.single.macvlan.yml')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker/Dockerfile.server')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker/compose/docker-compose.quick.single.yml')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker/compose/docker-compose.quick.single.macvlan.yml')).toBe(true);
     });
 
     test('treats npm install and service unit cleanup as non-critical', () => {

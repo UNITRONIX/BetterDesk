@@ -50,7 +50,7 @@ The following components are in scope:
 - **Desktop Client** (`betterdesk-client/`) — Tauri app, Rust backend, TypeScript frontend
 - **CDAP Agent** (`betterdesk-agent/`) — Go agent binary
 - **Installer Scripts** (`betterdesk.sh`, `betterdesk.ps1`, `betterdesk-docker.sh`)
-- **Docker Images** (`Dockerfile*`, `docker-compose*.yml`)
+- **Docker Images** (`docker/Dockerfile*`, `docker-compose*.yml`)
 - **SDKs** (`sdks/python/`, `sdks/nodejs/`)
 
 ### Out of Scope

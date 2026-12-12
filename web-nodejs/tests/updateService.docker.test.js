@@ -106,7 +106,7 @@ describe('updateService docker image deployment', () => {
         const instructions = updateService.getDockerUpdateInstructions();
         expect(instructions.layout).toBe('split');
         expect(instructions.images).toHaveLength(2);
-        expect(instructions.composeHint).toBe('docker-compose.quick.yml');
+        expect(instructions.composeHint).toBe('docker/compose/docker-compose.quick.yml');
     });
 
     test('getDockerUpdateInstructions returns single all-in-one image', () => {
@@ -119,7 +119,7 @@ describe('updateService docker image deployment', () => {
         const instructions = updateService.getDockerUpdateInstructions();
         expect(instructions.layout).toBe('single');
         expect(instructions.images).toEqual(['ghcr.io/unitronix/betterdesk:latest']);
-        expect(instructions.composeHint).toBe('docker-compose.quick.single.yml');
+        expect(instructions.composeHint).toBe('docker/compose/docker-compose.quick.single.yml');
     });
 
     test('setUpdateChannel is rejected in Docker image mode (#299)', () => {

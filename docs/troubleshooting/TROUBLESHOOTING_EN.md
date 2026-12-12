@@ -36,7 +36,7 @@ Custom functions `Write-Error`, `Write-Warning`, and `Write-Info` in `install-im
 
 ### Fix 1: Docker - Add bash
 
-**Modified file:** `Dockerfile.console`
+**Modified file:** `docker/Dockerfile.console`
 
 **Before:**
 ```dockerfile
@@ -153,7 +153,7 @@ docker logs rustdesk-console
 
 ## 📝 Changed Files
 
-### 1. Dockerfile.console
+### 1. docker/Dockerfile.console
 **Lines changed:** 1  
 **Location:** Line ~15 (RUN apt-get install)  
 **Impact:** Docker image now includes bash
@@ -228,7 +228,7 @@ Always use unique function names, e.g., `Write-CustomError` or `Write-ErrorMsg`.
 
 ## ✅ Checklist
 
-- [x] Docker: Added bash to Dockerfile.console
+- [x] Docker: Added bash to docker/Dockerfile.console
 - [x] Docker: Tested building the image
 - [x] Docker: Tested starting containers
 - [x] PowerShell: Renamed Write-Error → Write-ErrorMsg

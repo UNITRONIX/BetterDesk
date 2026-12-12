@@ -34,7 +34,7 @@ describe('updateFailurePolicy', () => {
 
     test('treats root-owned installer scripts as non-critical', () => {
         expect(isNonCriticalUpdateFailure('install.sh')).toBe(true);
-        expect(isNonCriticalUpdateFailure('docker-entrypoint.sh')).toBe(true);
+        expect(isNonCriticalUpdateFailure('docker/docker-entrypoint.sh')).toBe(true);
         expect(isNonCriticalUpdateFailure('docker/entrypoint.sh')).toBe(true);
         expect(isNonCriticalUpdateFailure('betterdesk.sh')).toBe(true);
         expect(isNonCriticalUpdateFailure('betterdesk-docker.sh')).toBe(true);
@@ -49,7 +49,7 @@ describe('updateFailurePolicy', () => {
                 { file: 'docker/entrypoint.sh', error: 'EACCES: permission denied' },
                 { file: 'betterdesk.sh', error: 'EACCES: permission denied' },
                 { file: 'betterdesk-docker.sh', error: 'EACCES: permission denied' },
-                { file: 'docker-entrypoint.sh', error: 'EACCES: permission denied' },
+                { file: 'docker/docker-entrypoint.sh', error: 'EACCES: permission denied' },
                 { file: 'web-nodejs/services/dbAdapter.js', error: 'disk full' },
             ],
         });
@@ -59,7 +59,7 @@ describe('updateFailurePolicy', () => {
             'docker/entrypoint.sh',
             'betterdesk.sh',
             'betterdesk-docker.sh',
-            'docker-entrypoint.sh',
+            'docker/docker-entrypoint.sh',
         ]);
     });
 

@@ -448,11 +448,11 @@ install_docker_mode() {
     local relay tmp_compose compose_src layout_label api_health_url
 
     if [ "$DOCKER_LAYOUT" = "split" ]; then
-        compose_src="docker-compose.quick.yml"
+        compose_src="docker/compose/docker-compose.quick.yml"
         layout_label="split (legacy)"
         api_health_url="http://127.0.0.1:21114/api/health"
     else
-        compose_src="docker-compose.quick.single.yml"
+        compose_src="docker/compose/docker-compose.quick.single.yml"
         layout_label="single (official)"
         api_health_url="http://127.0.0.1:21121/api/health"
     fi

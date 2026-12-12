@@ -268,7 +268,7 @@ If you already run the legacy **two-container** quick-start (`betterdesk-server`
 cd /opt/betterdesk/docker   # or your compose directory
 docker compose down
 
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 
 # Keep BETTERDESK_IMAGE_TAG / RELAY_SERVERS from your existing .env
 docker compose --env-file .env pull
@@ -279,7 +279,7 @@ docker compose exec betterdesk betterdesk-show-admin-credentials
 
 **Client change:** if you configured the RustDesk API server, update from port `21114` to `21121` (`http://YOUR_HOST:21121`).
 
-To stay on split images, use `install.sh --split` or keep `docker-compose.quick.yml`.
+To stay on split images, use `install.sh --split` or keep `docker/compose/docker-compose.quick.yml`.
 
 ---
 

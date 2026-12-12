@@ -4,7 +4,7 @@
 # The BetterDesk server is a single binary that replaces both hbbs and hbbr.
 # It provides: signal (UDP/TCP/WS), relay (TCP/WS), HTTP API, admin console.
 #
-# Build: docker build -f Dockerfile.server -t betterdesk-server:local .
+# Build: docker build -f docker/Dockerfile.server -t betterdesk-server:local .
 
 # ---- Build stage ----
 FROM golang:1.26.11-alpine AS builder

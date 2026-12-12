@@ -1,38 +1,32 @@
 # BetterDesk - Building from Source
 
-This guide explains how to build BetterDesk enhanced binaries from source code.
+> **Legacy document (RustDesk patch era).** BetterDesk is now a Go server.
+> Build it with `cd betterdesk-server && go build -o betterdesk-server .`
+> or install/update with `sudo ./betterdesk.sh --auto` on Linux and
+> `.\betterdesk.ps1` on Windows. The RustDesk patch steps below are kept for
+> historical reference and are not part of the current build.
 
-## Overview
-
-BetterDesk is built on top of the official RustDesk Server with additional modifications:
-- HTTP API for device management
-- Real-time online status tracking
-- Device banning capabilities
-- Enhanced database schema
-
-## Quick Start
+## Current build (Go)
 
 ### Linux
 ```bash
-# Interactive build
-./build-betterdesk.sh
-
-# Automatic build with defaults
-./build-betterdesk.sh --auto
+cd betterdesk-server
+go build -o betterdesk-server .
+# or use the installer
+sudo ./betterdesk.sh --auto
 ```
 
 ### Windows
 ```powershell
-# Interactive build
-.\build-betterdesk.ps1
-
-# Automatic build with defaults
-.\build-betterdesk.ps1 -Auto
+cd betterdesk-server
+go build -o betterdesk-server.exe .
+# or use the installer
+.\betterdesk.ps1
 ```
 
 ---
 
-## Manual Build Process
+## Historical: RustDesk patch build
 
 ### Prerequisites
 
@@ -197,25 +191,9 @@ as a substitute for an exact commit.
 
 ## Build Script Options
 
-### Linux (build-betterdesk.sh)
-
-| Option | Description |
-|--------|-------------|
-| `--auto` | Non-interactive mode with defaults |
-| `--clean` | Clean build directory |
-| `--version VERSION` | Specify RustDesk version |
-| `--platform PLATFORM` | Target: linux-x64, linux-arm64, windows-x64 |
-| `--help` | Show help |
-
-### Windows (build-betterdesk.ps1)
-
-| Option | Description |
-|--------|-------------|
-| `-Auto` | Non-interactive mode |
-| `-Clean` | Clean build directory |
-| `-Version VERSION` | Specify RustDesk version |
-| `-Platform PLATFORM` | Target platform |
-| `-Help` | Show help |
+The legacy `build-betterdesk.sh` / `build-betterdesk.ps1` wrappers were removed
+in 3.6.x. Use the Go build commands in **Current build (Go)** above or the
+official installers.
 
 ---
 

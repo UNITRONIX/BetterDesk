@@ -46,7 +46,7 @@
 
 ### C-01 — Brak walidacji `Origin` na WebSocketach (CSWSH)
 
-**Pliki:** [web-nodejs/services/wsRelay.js](web-nodejs/services/wsRelay.js#L70), [web-nodejs/services/chatRelay.js](web-nodejs/services/chatRelay.js#L499), [web-nodejs/services/remoteRelay.js](web-nodejs/services/remoteRelay.js#L250), [web-nodejs/services/bdRelay.js](web-nodejs/services/bdRelay.js#L211)
+**Pliki:** [web-nodejs/services/wsRelay.js](../../web-nodejs/services/wsRelay.js#L70), [web-nodejs/services/chatRelay.js](../../web-nodejs/services/chatRelay.js#L499), [web-nodejs/services/remoteRelay.js](../../web-nodejs/services/remoteRelay.js#L250), [web-nodejs/services/bdRelay.js](../../web-nodejs/services/bdRelay.js#L211)
 
 **Opis:** Wszystkie handlery `server.on('upgrade', ...)` w konsoli Node.js weryfikują sesję (`req.session.userId`), ale **nie sprawdzają nagłówka `Origin`**. SOP (Same-Origin Policy) **nie chroni** WebSocketów — przeglądarka pozwoli stronie atakującego (`evil.example.com`) otworzyć `ws://panel.firma.pl/ws/remote`, wysyłając ciasteczko sesyjne uwierzytelnionego operatora.
 
@@ -79,7 +79,7 @@ Dla połączeń z Tauri (klienty bez Origin) → wymagać Bearer token zamiast c
 
 ### C-02 — CSRF pomijane na podstawie spoofowalnego `Origin`
 
-**Plik:** [web-nodejs/server.js](web-nodejs/server.js)
+**Plik:** [web-nodejs/server.js](../../web-nodejs/server.js)
 
 **Opis:** W middleware CSRF logika `skipCsrf` zwalnia z double-submit cookie wszystkie żądania, których `Origin` pasuje do listy `http://localhost:1420`, `tauri://localhost`, `https://tauri.localhost`. Nagłówek `Origin` jest **w pełni kontrolowany** przez non-browser HTTP klienty (curl, Postman, skrypt atakujący). Przeglądarka go nie ustawi dla cross-origin POST jeśli atakujący nie chce.
 
@@ -91,7 +91,7 @@ Dla połączeń z Tauri (klienty bez Origin) → wymagać Bearer token zamiast c
 
 ### C-03 — Nieaktualne / podatne zależności Node.js
 
-**Plik:** [web-nodejs/package.json](web-nodejs/package.json)
+**Plik:** [web-nodejs/package.json](../../web-nodejs/package.json)
 
 | Pakiet | Wersja | Problem |
 |--------|--------|---------|
@@ -115,7 +115,7 @@ Dla połączeń z Tauri (klienty bez Origin) → wymagać Bearer token zamiast c
 
 ### H-01 — Auto-create-local-user fallback w `tryGoServerAuth`
 
-**Plik:** [web-nodejs/services/authService.js](web-nodejs/services/authService.js#L200)
+**Plik:** [web-nodejs/services/authService.js](../../web-nodejs/services/authService.js#L200)
 
 **Opis:** Jeżeli logowanie do lokalnej bazy Node nie powiedzie się, `authService` próbuje auth przez serwer Go (`/api/auth/login`). Po sukcesie **automatycznie tworzy lokalne konto** z rolą zwróconą przez Go. Oznacza to: kompromitacja serwera Go = automatyczne tworzenie kont admin w panelu Node.
 
@@ -123,7 +123,7 @@ Dla połączeń z Tauri (klienty bez Origin) → wymagać Bearer token zamiast c
 
 ### H-02 — CSRF wyłączony dla `/api/bd/*` przy auth sesyjnej
 
-**Plik:** [web-nodejs/routes/bd-api.routes.js](web-nodejs/routes/bd-api.routes.js#L134)
+**Plik:** [web-nodejs/routes/bd-api.routes.js](../../web-nodejs/routes/bd-api.routes.js#L134)
 
 **Opis:** `requireDeviceAuth` akceptuje **Bearer token lub session cookie**. CSRF jest pomijane dla tej trasy (zakłada się Bearer). Przeglądarka atakującego trafia w POST `/api/bd/operator/sessions` z cookie sesyjnym → operacja wykonana.
 
@@ -131,7 +131,7 @@ Dla połączeń z Tauri (klienty bez Origin) → wymagać Bearer token zamiast c
 
 ### H-03 — Publiczne endpointy Go bez per-endpoint rate-limitu
 
-**Plik:** [betterdesk-server/api/auth_handlers.go](betterdesk-server/api/auth_handlers.go#L850)
+**Plik:** [betterdesk-server/api/auth_handlers.go](../../betterdesk-server/api/auth_handlers.go#L850)
 
 **Lista publiczna:** `/api/health`, `/metrics`, `/api/auth/login`, `/api/auth/login/2fa`, `/api/server/pubkey`, `/api/server/stats`, `/api/login`, `/api/login-options`, `/api/logout`, `/api/heartbeat`, `/api/sysinfo`, `/api/sysinfo_ver`, `/api/branding`, `/api/org/login`, `/ws/bd-mgmt/*`, `/api/devices/register`, `/api/devices/register/status`.
 
@@ -141,7 +141,7 @@ Większość ma rate-limit (loginLimiter, heartbeatLimiter), ale `/metrics`, `/a
 
 ### H-04 — `RUSTDESK_API_DISABLE_TOTP` jako ścieżka obejścia 2FA
 
-**Plik:** [web-nodejs/config/config.js](web-nodejs/config/config.js)
+**Plik:** [web-nodejs/config/config.js](../../web-nodejs/config/config.js)
 
 **Opis:** Issue #104 wprowadziło flagę `RUSTDESK_API_DISABLE_TOTP=true` która **wyłącza TOTP wyłącznie na porcie 21121 (RustDesk Client API, WAN-facing)**. Konsola panelu (5000) nadal wymaga TOTP. Komentarz w kodzie ostrzega o ryzyku, ale operator może to ustawić nieświadomie.
 
@@ -152,7 +152,7 @@ Większość ma rate-limit (loginLimiter, heartbeatLimiter), ale `/metrics`, `/a
 
 ### H-05 — Własny PBKDF2, niska liczba iteracji
 
-**Plik:** [betterdesk-server/auth/password.go](betterdesk-server/auth/password.go#L15)
+**Plik:** [betterdesk-server/auth/password.go](../../betterdesk-server/auth/password.go#L15)
 
 **Opis:** `pbkdfIterations = 100_000` z SHA-256. OWASP 2023 dla PBKDF2-SHA256 rekomenduje **600 000**. Dodatkowo to **własna implementacja PBKDF2** zamiast stdlib `golang.org/x/crypto/pbkdf2`.
 
@@ -166,16 +166,16 @@ Większość ma rate-limit (loginLimiter, heartbeatLimiter), ale `/metrics`, `/a
 ## 4. Średnie (skrócona lista)
 
 ### M-01 — Ręczny JWT bez `nbf`/`iss`/`aud`
-**Plik:** [betterdesk-server/auth/jwt.go](betterdesk-server/auth/jwt.go). Polecam `github.com/golang-jwt/jwt/v5`. Dodać `iss=betterdesk`, `aud` per service, walidację `nbf`.
+**Plik:** [betterdesk-server/auth/jwt.go](../../betterdesk-server/auth/jwt.go). Polecam `github.com/golang-jwt/jwt/v5`. Dodać `iss=betterdesk`, `aud` per service, walidację `nbf`.
 
 ### M-02 — CSP: `unsafe-inline` dla `scriptSrcAttr`, `unsafe-eval` dla `/remote*`
-**Plik:** [web-nodejs/middleware/security.js](web-nodejs/middleware/security.js). Refaktoryzować inline event handlers w EJS do nazwanych funkcji JS i dołączać `addEventListener`. Dla `/remote*` rozważyć WASM-only protobuf żeby zlikwidować `unsafe-eval`.
+**Plik:** [web-nodejs/middleware/security.js](../../web-nodejs/middleware/security.js). Refaktoryzować inline event handlers w EJS do nazwanych funkcji JS i dołączać `addEventListener`. Dla `/remote*` rozważyć WASM-only protobuf żeby zlikwidować `unsafe-eval`.
 
 ### M-03 — `apiLimiter.skip()` po `Referer`
-**Plik:** [web-nodejs/middleware/rateLimiter.js](web-nodejs/middleware/rateLimiter.js). `Referer` jest kontrolowany przez klienta. Zamiast tego: dedykowany endpoint widgetów z osobnym limiterem (np. 600/min) bez `skip`.
+**Plik:** [web-nodejs/middleware/rateLimiter.js](../../web-nodejs/middleware/rateLimiter.js). `Referer` jest kontrolowany przez klienta. Zamiast tego: dedykowany endpoint widgetów z osobnym limiterem (np. 600/min) bez `skip`.
 
 ### M-04 — `eval "$cmd"` w `betterdesk.sh`
-**Plik:** [betterdesk.sh:4569](betterdesk.sh#L4569). Przepisać na array execution:
+**Plik:** [betterdesk.sh:4569](../../betterdesk.sh#L4569). Przepisać na array execution:
 ```bash
 local args=("-mode" "nodejs2go" "-src" "$src_db")
 [ -f "$auth_db" ] && args+=("-node-auth" "$auth_db")
@@ -184,13 +184,13 @@ local args=("-mode" "nodejs2go" "-src" "$src_db")
 ```
 
 ### M-05 — Słabsze hasła admina z `head -c 16`
-**Pliki:** [betterdesk.sh:1515](betterdesk.sh#L1515), [betterdesk.sh:3108](betterdesk.sh#L3108). Generować: `openssl rand -base64 24 | tr -d '/+=' | head -c 20` (≥120 bit entropii). Albo `openssl rand -hex 16` (128 bit, jednoznaczna długość 32 znaków).
+**Pliki:** [betterdesk.sh:1515](../../betterdesk.sh#L1515), [betterdesk.sh:3108](../../betterdesk.sh#L3108). Generować: `openssl rand -base64 24 | tr -d '/+=' | head -c 20` (≥120 bit entropii). Albo `openssl rand -hex 16` (128 bit, jednoznaczna długość 32 znaków).
 
 ### M-06 — Endpointy systemowe dostępne dla `viewer`
-**Plik:** [web-nodejs/routes/system.routes.js](web-nodejs/routes/system.routes.js#L111). Dodać `requirePermission('metrics.view')` lub `requireRole('operator')` do `/api/logs/recent`, `/api/system/info`, `/api/database/stats`, `/api/docker/containers`.
+**Plik:** [web-nodejs/routes/system.routes.js](../../web-nodejs/routes/system.routes.js#L111). Dodać `requirePermission('metrics.view')` lub `requireRole('operator')` do `/api/logs/recent`, `/api/system/info`, `/api/database/stats`, `/api/docker/containers`.
 
 ### M-07 — Brak per-username rate-limitu dla loginów
-**Plik:** [betterdesk-server/api/auth_handlers.go](betterdesk-server/api/auth_handlers.go). `loginLimiter.Allow(clientIP)` — przy NAT cała sieć dzieli limit. Dodać równoległy `loginLimiter.Allow("user:"+body.Username)`.
+**Plik:** [betterdesk-server/api/auth_handlers.go](../../betterdesk-server/api/auth_handlers.go). `loginLimiter.Allow(clientIP)` — przy NAT cała sieć dzieli limit. Dodać równoległy `loginLimiter.Allow("user:"+body.Username)`.
 
 ---
 

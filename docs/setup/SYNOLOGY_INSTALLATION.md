@@ -36,7 +36,7 @@ services:
   betterdesk:
     build:
       context: https://github.com/UNITRONIX/Rustdesk-FreeConsole.git
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: betterdesk
     restart: unless-stopped
     ports:
@@ -91,7 +91,7 @@ git clone https://github.com/UNITRONIX/Rustdesk-FreeConsole.git .
 ```bash
 # Build the single container image
 cd /volume1/docker/betterdesk
-sudo docker build -t betterdesk:latest -f Dockerfile .
+sudo docker build -t betterdesk:latest -f docker/Dockerfile .
 ```
 
 ### Step 4: Create Container in Container Manager
@@ -153,7 +153,7 @@ services:
   betterdesk:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: betterdesk
     restart: unless-stopped
     network_mode: host

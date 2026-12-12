@@ -2,7 +2,7 @@
 # BetterDesk Console - Quick Start (Pre-built Images) — legacy split layout
 # =============================================================================
 # NO BUILD REQUIRED — uses pre-built images from GitHub Container Registry (ghcr.io).
-# Prefer the official all-in-one image: docker-compose.quick.single.yml (or install.sh).
+# Prefer the official all-in-one image: docker/compose/docker-compose.quick.single.yml (or install.sh).
 #
 # THIS FILE is the GHCR path: `docker compose pull` refreshes betterdesk-server /
 # betterdesk-console. Do NOT confuse with docker-compose.yml (source build),
@@ -16,7 +16,7 @@
 #   # legacy split:  … | sudo bash -s -- --split
 #
 # Usage (manual):
-#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.yml -o docker-compose.yml
+#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.yml -o docker-compose.yml
 #   docker compose pull && docker compose up -d
 #
 # Pin a specific release / channel:
@@ -37,7 +37,7 @@
 # Default credentials are written to the shared credentials file:
 #   docker compose exec console betterdesk-show-admin-credentials
 #
-# MACVLAN / dedicated LAN IP: use docker-compose.quick.macvlan.yml instead
+# MACVLAN / dedicated LAN IP: use docker/compose/docker-compose.quick.macvlan.yml instead
 # (console shares the server network namespace; that file may use DB_PATH under
 # /app/data). See docs/docker/DOCKER_QUICKSTART.md
 #
@@ -215,7 +215,7 @@ services:
 
   # ---------------------------------------------------------------------------
   # HTTPS edge with automatic Let's Encrypt certificates (optional).
-  # See docker-compose.quick.single.yml for the full description.
+  # See docker/compose/docker-compose.quick.single.yml for the full description.
   # ---------------------------------------------------------------------------
   traefik:
     image: traefik:v3.1

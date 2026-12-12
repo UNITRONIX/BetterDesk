@@ -1,5 +1,5 @@
 # check=skip=SecretsUsedInArgOrEnv
-# Dockerfile for BetterDesk Console (Node.js)
+# docker/Dockerfile for BetterDesk Console (Node.js)
 # Multi-stage build for smaller production image
 #
 # Stage 1: Install dependencies (cached layer)
@@ -61,7 +61,7 @@ RUN printf '%s\n' "${BETTERDESK_COMMIT_SHA}" > /app/.image-commit
 
 # Copy entrypoint scripts
 COPY docker/ensure-app-user.sh /ensure-app-user.sh
-COPY docker-entrypoint.sh /app/docker-entrypoint.sh
+COPY docker/docker-entrypoint.sh /app/docker-entrypoint.sh
 COPY docker/console-entrypoint.sh /console-entrypoint.sh
 COPY docker/bootstrap-admin-credentials.sh /docker/bootstrap-admin-credentials.sh
 COPY docker/guard-sqlite-auth-split.sh /docker/guard-sqlite-auth-split.sh
@@ -97,7 +97,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 EXPOSE 5000
 
 # Note: Container starts as root so console-entrypoint.sh can fix volume permissions.
-# It drops to betterdesk user via su-exec before running docker-entrypoint.sh.
+# It drops to betterdesk user via su-exec before running docker/docker-entrypoint.sh.
 
 # Use tini as init to handle signals properly
 ENTRYPOINT ["/sbin/tini", "--"]

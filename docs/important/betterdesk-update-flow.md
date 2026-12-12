@@ -107,16 +107,15 @@ harness distinguishes TCP reachability from HTTP success, accepts a recorded
 | `betterdesk-docker.sh` GitHub rebuild | Yes — host `web-nodejs/data` + running console volume |
 | `docker compose pull` (GHCR images) | Yes — console startup syncs image SHA and prunes stale result |
 
-## Experimental Go-only single-container image
+## Retired Go-only single-container image
 
-`Dockerfile.single` and `docker-compose.single-go.yml` are an experimental
-single-process path that serves the embedded console with `CONSOLE_UI=go`.
-They are opt-in and do not replace the default Node + Go deployment or provide
-native Go updater/restore parity yet.
+`Dockerfile.single` and `docker-compose.single-go.yml` were removed in 3.6.x.
+Use the official installers or the single Go binary. `CONSOLE_UI=go` remains an
+opt-in runtime mode, but it is no longer packaged as a separate image.
 
 ## Docker Compose (GHCR images)
 
-When the console runs from `ghcr.io/.../betterdesk-console` (see `docker-compose.quick.yml`):
+When the console runs from `ghcr.io/.../betterdesk-console` (see `docker/compose/docker-compose.quick.yml`):
 
 - Updates are **image-based**, not in-app GitHub file download + Go compile.
 - Each console image embeds the build commit (`BETTERDESK_IMAGE_SHA` / `/app/.image-commit`). On startup the panel syncs `data/.update_sha` to that value, clears stale `.server_binary_stale` markers, and drops obsolete `data/.last_update_result.json` from earlier in-app attempts (#192).

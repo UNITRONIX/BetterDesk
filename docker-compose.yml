@@ -11,9 +11,9 @@
 #   # or: docker compose build --no-cache && docker compose up -d --force-recreate
 #
 # PREBUILT GHCR (no local build) — use instead:
-#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.yml -o docker-compose.yml
+#   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.yml -o docker-compose.yml
 #   docker compose pull && docker compose up -d
-# Prefer the official all-in-one image: docker-compose.quick.single.yml
+# Prefer the official all-in-one image: docker/compose/docker-compose.quick.single.yml
 #
 # Port map (split layout):
 #   :5000  — web panel (Node)
@@ -31,7 +31,7 @@ services:
   server:
     build:
       context: .
-      dockerfile: Dockerfile.server
+      dockerfile: docker/Dockerfile.server
     image: betterdesk-server:local
     pull_policy: never
     container_name: betterdesk-server
@@ -107,7 +107,7 @@ services:
   console:
     build:
       context: .
-      dockerfile: Dockerfile.console
+      dockerfile: docker/Dockerfile.console
     image: betterdesk-console:local
     pull_policy: never
     container_name: betterdesk-console
@@ -201,7 +201,7 @@ services:
 
   # ---------------------------------------------------------------------------
   # HTTPS edge with automatic Let's Encrypt certificates (optional).
-  # See docker-compose.quick.single.yml for the variables and caveats.
+  # See docker/compose/docker-compose.quick.single.yml for the variables and caveats.
   #
   #   BETTERDESK_DOMAIN=desk.example.com BETTERDESK_ACME_EMAIL=admin@example.com \
   #     docker compose --profile https up -d

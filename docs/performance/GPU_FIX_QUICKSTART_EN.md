@@ -108,7 +108,7 @@ checkFPS();
 
 ## 📚 Full Documentation
 
-Detailed information and advanced options in: [GPU_OPTIMIZATION.md](GPU_OPTIMIZATION.md)
+Detailed information and advanced options in: [GPU_OPTIMIZATION_EN.md](GPU_OPTIMIZATION_EN.md)
 
 ## ✅ Checklist
 
