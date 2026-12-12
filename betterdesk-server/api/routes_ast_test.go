@@ -315,11 +315,11 @@ func TestNoRawMuxHandleFunc(t *testing.T) {
 }
 
 // unmigratedRouteFiles lists the files still allowed to call ServeMux.HandleFunc
-// directly. Every migration commit removes entries; the E0 exit condition is an empty
-// map. Adding a file here is a decision, so it shows up in review.
-var unmigratedRouteFiles = map[string]bool{
-	"api/server.go": true,
-}
+// directly. The migration filled it down to nothing: every mount on the API listener now
+// goes through routereg.Set.Add, so the map is empty and stays the escape hatch for a
+// file somebody has not converted yet. Adding an entry here is a decision, and it shows
+// up in review.
+var unmigratedRouteFiles = map[string]bool{}
 
 func readGolden(t *testing.T, rel string) []string {
 	t.Helper()

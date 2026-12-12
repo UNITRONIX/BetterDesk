@@ -386,18 +386,15 @@ func (s *Server) InitOIDC() {
 // rather than five hundred lines of Start so the route manifest, the middleware chain
 // and the listener setup can each be read on their own.
 //
-// mux is the ServeMux Start builds into its handler chain, so every registration below
-// reaches exactly the mux it reached before. While the surface moves behind
-// routereg.Set the file keeps mounting with HandleFunc; api/routes_ast_test.go allows
-// that only while api/server.go is listed as unmigrated.
+// Every mount goes through the registry, so the manifest and the ServeMux are built by
+// the same call: Start chains middleware on the mux it handed to routereg.New, and this
+// file no longer touches it directly.
 func (s *Server) registerAPIRoutes(rs *routereg.Set) {
-	mux := rs.Mux()
-
 	// Health and public key are needed for client bootstrap. The health response
 	// is deliberately minimal (status + version); the full operational payload
 	// lives on /api/health/detail behind the same policy as Prometheus metrics
 	// (audit H1, 2026-11-13).
-	mux.HandleFunc("GET /api/health", s.handleHealth)
+	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/health", "none", s.handleHealth)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/health/detail", "metrics-guard", s.metricsGuard(s.handleHealthDetail))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/server/stats", "metrics-guard", s.metricsGuard(s.handleServerStats))
 	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/server/pubkey", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handlePubKey))
@@ -487,7 +484,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 
 	// Organizations — org membership enforced on org-specific routes
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/org", "perm:org.create", s.requirePermission(auth.PermOrgCreate, s.handleCreateOrg))
-	mux.HandleFunc("GET /api/org", s.handleListOrgs) // data-scoped in handler
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org", "none", s.handleListOrgs) // data-scoped in handler
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org/{id}", "org:membership", s.requireOrgMembership("id", s.handleGetOrg))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleUpdateOrg)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}", "perm:org.delete", s.requirePermission(auth.PermOrgDelete, s.handleDeleteOrg))
@@ -508,7 +505,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleSetOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleClearOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/peers/{id}/connect-password", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetPeerConnectPassword))
-	mux.HandleFunc("POST /api/org/login", s.handleOrgLogin) // public — no auth required
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/org/login", "none", s.handleOrgLogin) // public — no auth required
 
 	// User-Org Linking (Issue #106)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org/{id}/available-users", "perm:org.manage_users + org:membership", s.requirePermission(auth.PermOrgManageUsers, s.requireOrgMembership("id", s.handleListAvailableUsers)))
@@ -536,34 +533,34 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/connection/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSetConnectionConfig))
 
 	// Auth (public — no auth required, handled by middleware exclusion)
-	mux.HandleFunc("POST /api/auth/login", s.handleLogin)
-	mux.HandleFunc("POST /api/panel/session", s.handlePanelBrowserSessionLogin)
-	mux.HandleFunc("POST /api/panel/session/logout", s.handlePanelBrowserSessionLogout)
-	mux.HandleFunc("GET /api/panel/session", s.handlePanelBrowserSessionMe)
-	mux.HandleFunc("POST /api/auth/login/2fa", s.handleLogin2FA)
-	mux.HandleFunc("GET /api/auth/me", s.handleAuthMe)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/auth/login", "none", s.handleLogin)
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/session", "none", s.handlePanelBrowserSessionLogin)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/session/logout", "none", s.handlePanelBrowserSessionLogout)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/session", "none", s.handlePanelBrowserSessionMe)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/auth/login/2fa", "none", s.handleLogin2FA)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/auth/me", "none", s.handleAuthMe)
 
 	// RustDesk Client API (same consolidated HTTP port as REST — default :21121).
 	// Clients with an explicit API Server URL use that; otherwise some builds
 	// fall back to signal_port - 2 (21114).
-	mux.HandleFunc("POST /api/login", s.handleClientLogin)
-	mux.HandleFunc("GET /api/login-options", s.handleClientLoginOptions)
-	mux.HandleFunc("POST /api/oidc/auth", s.handleClientOIDCAuth)
-	mux.HandleFunc("GET /api/oidc/auth-query", s.handleClientOIDCAuthQuery)
-	mux.HandleFunc("GET /api/oidc/callback", s.handleOIDCCallback) // alias; same IdP Redirect URL family
-	mux.HandleFunc("POST /api/logout", s.handleClientLogout)
-	mux.HandleFunc("GET /api/currentUser", s.handleClientCurrentUser)
-	mux.HandleFunc("POST /api/currentUser", s.handleClientCurrentUser)
-	mux.HandleFunc("GET /api/ab", s.handleClientAddressBook)
-	mux.HandleFunc("POST /api/ab", s.handleClientAddressBook)
-	mux.HandleFunc("GET /api/ab/personal", s.handleClientAddressBookPersonal)
-	mux.HandleFunc("POST /api/ab/personal", s.handleClientAddressBookPersonal)
-	mux.HandleFunc("GET /api/ab/tags", s.handleClientAddressBookTags)
-	mux.HandleFunc("POST /api/ab/settings", s.handleAbSettings)
-	mux.HandleFunc("POST /api/ab/shared/profiles", s.handleAbSharedProfiles)
-	mux.HandleFunc("POST /api/ab/peers", s.handleAbPeers)
-	mux.HandleFunc("POST /api/ab/tags/{guid}", s.handleAbTagsByGuid)
-	mux.HandleFunc("PUT /api/ab/peer/update/{guid}", s.handleRejectAbPeerUpdate)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/login", "none", s.handleClientLogin)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/login-options", "none", s.handleClientLoginOptions)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/oidc/auth", "none", s.handleClientOIDCAuth)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/oidc/auth-query", "none", s.handleClientOIDCAuthQuery)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/oidc/callback", "none", s.handleOIDCCallback) // alias; same IdP Redirect URL family
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/logout", "none", s.handleClientLogout)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/currentUser", "none", s.handleClientCurrentUser)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/currentUser", "none", s.handleClientCurrentUser)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/ab", "none", s.handleClientAddressBook)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab", "none", s.handleClientAddressBook)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/ab/personal", "none", s.handleClientAddressBookPersonal)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab/personal", "none", s.handleClientAddressBookPersonal)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/ab/tags", "none", s.handleClientAddressBookTags)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab/settings", "none", s.handleAbSettings)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab/shared/profiles", "none", s.handleAbSharedProfiles)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab/peers", "none", s.handleAbPeers)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/ab/tags/{guid}", "none", s.handleAbTagsByGuid)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "PUT /api/ab/peer/update/{guid}", "none", s.handleRejectAbPeerUpdate)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/account/peer-passwords", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleListUserPeerPasswords))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/account/peer-passwords/{peerId}", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetUserPeerPassword))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/account/peer-passwords/{peerId}", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handlePutUserPeerPassword))
@@ -573,33 +570,33 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// the {total,data,msg} envelope; without them the device list never finishes
 	// loading.  We expose empty-but-valid responses so the UI gracefully falls
 	// back to address-book mode.  Idea credit: progloto (PR #81).
-	mux.HandleFunc("GET /api/group", s.handleClientGroupList)
-	mux.HandleFunc("GET /api/group/get", s.handleClientGroupList)
-	mux.HandleFunc("POST /api/group/get", s.handleClientGroupList)
-	mux.HandleFunc("GET /api/device-group", s.handleClientGroupList)
-	mux.HandleFunc("GET /api/device-group/accessible", s.handleClientGroupList)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/group", "none", s.handleClientGroupList)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/group/get", "none", s.handleClientGroupList)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/group/get", "none", s.handleClientGroupList)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/device-group", "none", s.handleClientGroupList)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/device-group/accessible", "none", s.handleClientGroupList)
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "POST /api/device-group", "panel-admin", s.requirePanelAdmin(s.handleDeviceGroupsPost))
-	mux.HandleFunc("GET /api/peers/list", s.handleClientGroupPeers)
-	mux.HandleFunc("POST /api/peers/list", s.handleClientGroupPeers)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/peers/list", "none", s.handleClientGroupPeers)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "POST /api/peers/list", "none", s.handleClientGroupPeers)
 
-	mux.HandleFunc("POST /api/heartbeat", s.handleClientHeartbeat)
-	mux.HandleFunc("POST /api/sysinfo", s.handleClientSysinfo)
-	mux.HandleFunc("POST /api/sysinfo_ver", s.handleClientSysinfoVer)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/heartbeat", "none", s.handleClientHeartbeat)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/sysinfo", "none", s.handleClientSysinfo)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/sysinfo_ver", "none", s.handleClientSysinfoVer)
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/telemetry/key", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleTelemetryKey))
 
 	// RustDesk client compat (Phase A — handlers in client_*.go, mirrored from Node :21121).
 	// Public key distribution stays anonymous (clients need it before login) but is rate-limited.
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/server-key", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleServerKey))
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/server-key/fingerprint", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleServerKeyFingerprint))
-	mux.HandleFunc("GET /api/software", s.handleClientSoftware)
-	mux.HandleFunc("GET /api/software/client-download-link", s.handleClientSoftwareDownloadLink)
-	mux.HandleFunc("GET /api/user/group", s.handleClientUserGroup)
-	mux.HandleFunc("GET /api/user-groups", s.handleUserGroupsGet)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software", "none", s.handleClientSoftware)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software/client-download-link", "none", s.handleClientSoftwareDownloadLink)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/user/group", "none", s.handleClientUserGroup)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/user-groups", "none", s.handleUserGroupsGet)
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "POST /api/user-groups", "panel-admin", s.requirePanelAdmin(s.handleUserGroupsPost))
-	mux.HandleFunc("GET /api/strategies", s.handleStrategiesGet)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/strategies", "none", s.handleStrategiesGet)
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "POST /api/strategies", "panel-admin", s.requirePanelAdmin(s.handleStrategiesPost))
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "POST /api/strategies/assign", "panel-admin", s.requirePanelAdmin(s.handleStrategiesAssign))
-	mux.HandleFunc("GET /api/strategies/{guid}", s.handleStrategiesGetByGUID)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/strategies/{guid}", "none", s.handleStrategiesGetByGUID)
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "PUT /api/strategies/{guid}/status", "panel-admin", s.requirePanelAdmin(s.handleStrategiesStatus))
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "DELETE /api/strategies/{guid}", "panel-admin", s.requirePanelAdmin(s.handleStrategiesDelete))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/devices", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleProDevicesList))
@@ -611,7 +608,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/audit/alarm", "limit:auditWriteLimiter", s.rateLimitPublic(s.auditWriteLimiter, s.handleAuditAlarmPost))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/audit/alarm", "perm:audit.view", s.requirePermission(auth.PermAuditView, s.handleAuditAlarmGet))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/audit", "perm:audit.view", s.requirePermission(auth.PermAuditView, s.handleClientAuditSummary))
-	mux.HandleFunc("GET /api/peer-key/{id}", s.handlePeerKey)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/peer-key/{id}", "none", s.handlePeerKey)
 
 	// User management (permission-based)
 	// Issue #138: RustDesk client calls GET /api/users?accessible&pageSize=100
@@ -619,7 +616,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// if it fails (403), _getPeers() is never called and the Available Devices
 	// tab stays empty. Use a wrapper that detects client requests and returns
 	// only the current user before the permission check.
-	mux.HandleFunc("GET /api/users", s.handleUsersWithClientFallback)
+	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/users", "none", s.handleUsersWithClientFallback)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/users", "perm:user.create", s.requirePermission(auth.PermUserCreate, s.handleCreateUser))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/users/{id}", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handleUpdateUser))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/users/{id}", "perm:user.delete", s.requirePermission(auth.PermUserDelete, s.handleDeleteUser))
@@ -689,26 +686,26 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal
 	// may read it: each role needs it to render its own navigation.
-	mux.HandleFunc("GET /api/panel/catalog", s.handlePanelCatalog)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/catalog", "none", s.handlePanelCatalog)
 	// Dashboard payload for the Go console: totals, uptime, ports, public key
 	// and the RustDesk client fields, in one request.
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/dashboard", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelDashboard))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/keys", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handlePanelKeys))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/keys/qr.png", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handlePanelKeysQR))
 	// Console browser session: sign-in, second factor, session probe, sign-out.
-	mux.HandleFunc("POST /api/panel/session/totp", s.handlePanelBrowserSessionTOTP)
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/session/totp", "none", s.handlePanelBrowserSessionTOTP)
 	// One-time ticket for the live channels below. Requires an authenticated
 	// principal (console session or panel-trust bridge), which the global auth
 	// middleware already enforces for this path.
-	mux.HandleFunc("POST /api/panel/ws-ticket", s.handleWSTicket)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/ws-ticket", "none", s.handleWSTicket)
 	// Injected panel events (LAN discovery, alert rules) published by the console
 	// process so there is one fan-out path to the browser.
-	mux.HandleFunc("POST /api/panel/ws-publish", s.handleWSPublish)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/ws-publish", "none", s.handleWSPublish)
 	// Live channels served by Go directly (no console relay hop). The ticket is
 	// a query parameter because a browser cannot set headers on a WebSocket
 	// handshake; it is single-use and expires in 30 seconds.
-	mux.HandleFunc("GET /ws/device-status", s.handleWSDeviceStatus)
-	mux.HandleFunc("GET /ws/panel-events", s.handleWSPanelEvents)
+	rs.Add(routereg.ClassInternal, routereg.AudOperator, "GET /ws/device-status", "ticket-in-query", s.handleWSDeviceStatus)
+	rs.Add(routereg.ClassInternal, routereg.AudOperator, "GET /ws/panel-events", "ticket-in-query", s.handleWSPanelEvents)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/address-book/peers/{id}/alias", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelAddressBookAlias))
 
 	// Time sync / billing (commercialization)
@@ -754,23 +751,23 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/auth/ldap/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetLDAPConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/auth/ldap/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSaveLDAPConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/auth/ldap/test", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleTestLDAPConnection))
-	mux.HandleFunc("POST /api/auth/ldap/verify", s.handleLDAPVerifyCredentials)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/auth/ldap/verify", "none", s.handleLDAPVerifyCredentials)
 
 	// OIDC/OAuth2 configuration (server.config permission)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/auth/oidc/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetOIDCConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/auth/oidc/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSaveOIDCConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/auth/oidc/test", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleTestOIDCDiscovery))
 	// OIDC public endpoints (no auth — used by login page and IdP callback)
-	mux.HandleFunc("GET /api/auth/oidc/status", s.handleOIDCLoginStatus)
-	mux.HandleFunc("GET /api/auth/oidc/authorize", s.handleOIDCAuthorize)
-	mux.HandleFunc("GET /api/auth/oidc/callback", s.handleOIDCCallback)
-	mux.HandleFunc("GET /api/auth/oidc/session", s.handleOIDCSessionRedirect)
-	mux.HandleFunc("POST /api/auth/oidc/exchange", s.handleOIDCExchange)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/auth/oidc/status", "none", s.handleOIDCLoginStatus)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/auth/oidc/authorize", "none", s.handleOIDCAuthorize)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/auth/oidc/callback", "none", s.handleOIDCCallback)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/auth/oidc/session", "none", s.handleOIDCSessionRedirect)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/auth/oidc/exchange", "none", s.handleOIDCExchange)
 
 	// Combined SSO status — public, used by Node.js console to detect
 	// whether LDAP or OIDC is enabled and auto-provision LDAP-authenticated
 	// users on first login (#148).
-	mux.HandleFunc("GET /api/auth/sso/status", s.handleSSOStatus)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/auth/sso/status", "none", s.handleSSOStatus)
 
 	// Branding (GET is public for desktop clients, POST is admin)
 	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/branding", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleGetBranding))
@@ -786,13 +783,13 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/pairing/codes/{id}", "role:operator", s.requireRole(auth.RoleOperator, s.handleDeletePairingCode))
 
 	// CDAP device management (requires CDAP gateway to be enabled)
-	mux.HandleFunc("GET /api/cdap/status", s.handleCDAPStatus)
-	mux.HandleFunc("GET /api/cdap/devices", s.handleCDAPListDevices)
-	mux.HandleFunc("GET /api/cdap/devices/{id}", s.handleCDAPDeviceInfo)
-	mux.HandleFunc("GET /api/cdap/devices/{id}/manifest", s.handleCDAPDeviceManifest)
-	mux.HandleFunc("GET /api/cdap/devices/{id}/state", s.handleCDAPDeviceState)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/status", "none", s.handleCDAPStatus)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices", "none", s.handleCDAPListDevices)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}", "none", s.handleCDAPDeviceInfo)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/manifest", "none", s.handleCDAPDeviceManifest)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/state", "none", s.handleCDAPDeviceState)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/cdap/devices/{id}/command", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPSendCommand))
-	mux.HandleFunc("GET /api/cdap/alerts", s.handleCDAPAlerts)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/alerts", "none", s.handleCDAPAlerts)
 
 	// CDAP auth delegation (admin only)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "POST /api/cdap/delegate", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPDelegateCreate))
@@ -824,16 +821,16 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/terminal", "perm:mesh.terminal", s.requirePermission(auth.PermMeshTerminal, s.handleMeshTerminalTunnel))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/files", "perm:mesh.files", s.requirePermission(auth.PermMeshFiles, s.handleMeshFilesTunnel))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/share", "role:operator", s.requireRole(auth.RoleOperator, s.handleMeshShareCreate))
-	mux.HandleFunc("GET /api/mesh/share/validate", s.handleMeshShareValidate)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/mesh/share/validate", "none", s.handleMeshShareValidate)
 
 	// Guest Access Links (temporary RdClient allowlist links)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/guest/access-links", "perm:guest.create", s.requirePermission(auth.PermGuestCreate, s.handleGuestAccessCreate))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/guest/access-links", "perm:guest.create", s.requirePermission(auth.PermGuestCreate, s.handleGuestAccessList))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/guest/access-links/{id}", "perm:guest.create", s.requirePermission(auth.PermGuestCreate, s.handleGuestAccessRevoke))
-	mux.HandleFunc("GET /api/guest/access-links/validate", s.handleGuestAccessValidate)
+	rs.Add(routereg.ClassPublic, routereg.AudBetterdeskClient, "GET /api/guest/access-links/validate", "none", s.handleGuestAccessValidate)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/guest/access-links/consume", "perm:guest.create", s.requirePermission(auth.PermGuestCreate, s.handleGuestAccessConsume))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/guest/access-links/events", "perm:guest.create", s.requirePermission(auth.PermGuestCreate, s.handleGuestAccessEvent))
-	mux.HandleFunc("GET /api/guest/access-links/peers", s.handleGuestAccessPeers)
+	rs.Add(routereg.ClassPublic, routereg.AudBetterdeskClient, "GET /api/guest/access-links/peers", "none", s.handleGuestAccessPeers)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/tcp", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleMeshTcpRelay))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/udp", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleMeshUdpRelay))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/mesh/devices/{id}/power", "perm:mesh.power", s.requirePermission(auth.PermMeshPower, s.handleMeshPower))
@@ -849,11 +846,11 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	}
 
 	// BetterDesk desktop client management WebSocket (no API key — device auth)
-	mux.HandleFunc("GET /ws/bd-mgmt/{device_id}", s.handleBdMgmt)
+	rs.Add(routereg.ClassInternal, routereg.AudBetterdeskAgent, "GET /ws/bd-mgmt/{device_id}", "ticket-in-query", s.handleBdMgmt)
 	// Management REST endpoints (admin/operator only)
-	mux.HandleFunc("GET /api/bd/mgmt/{device_id}/status", s.handleBdMgmtStatus)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/bd/mgmt/{device_id}/status", "none", s.handleBdMgmtStatus)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/bd/mgmt/{device_id}/send", "role:operator", s.requireRole(auth.RoleOperator, s.handleBdMgmtSend))
-	mux.HandleFunc("GET /api/bd/mgmt/connected", s.handleBdMgmtConnected)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/bd/mgmt/connected", "none", s.handleBdMgmtConnected)
 
 	// Prometheus metrics. Gated via H-03 — see handleMetrics for the actual
 	// IP-allowlist / auth check. We register a wrapper here that enforces the
@@ -864,25 +861,34 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Go's default ServeMux returns HTML which breaks RustDesk (Dart) client parsing.
 	// Logs every miss so missing client compatibility endpoints are easy to spot.
 	// Diagnostics suggestion credit: progloto (PR #81).
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		ip, _, _ := net.SplitHostPort(r.RemoteAddr)
-		if ip == "" {
-			ip = r.RemoteAddr
-		}
-		ua := r.Header.Get("User-Agent")
-		if len(ua) > 80 {
-			ua = ua[:80] + "…"
-		}
-		log.Printf("[api] 404 %s %s from %s ua=%q", r.Method, r.URL.Path, ip, ua)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusNotFound)
-		w.Write([]byte(`{"error":"not found"}`))
-	})
+	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "/", "none", s.handleNotFound)
+}
+
+// handleNotFound answers every unmatched request. Go's default ServeMux replies with
+// HTML, which breaks RustDesk's (Dart) JSON parsing, so the miss is answered here in
+// JSON and logged: the log line is how a client calling an endpoint that was never
+// mounted shows up during a release.
+func (s *Server) handleNotFound(w http.ResponseWriter, r *http.Request) {
+	ip, _, _ := net.SplitHostPort(r.RemoteAddr)
+	if ip == "" {
+		ip = r.RemoteAddr
+	}
+	ua := r.Header.Get("User-Agent")
+	if len(ua) > 80 {
+		ua = ua[:80] + "…"
+	}
+	log.Printf("[api] 404 %s %s from %s ua=%q", r.Method, r.URL.Path, ip, ua)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusNotFound)
+	w.Write([]byte(`{"error":"not found"}`))
 }
 
 // Start launches the HTTP API server.
 func (s *Server) Start(ctx context.Context) error {
-	mux := http.NewServeMux()
+	// The registry owns the mux. Everything the chain below can route is therefore
+	// something the manifest lists, which is what the route gates in routes_ast_test.go
+	// assert against source.
+	rs := routereg.New(http.NewServeMux())
 
 	// Server-owned lifetime: background loops (ticket janitor) must end when the
 	// server stops, not when the caller's context happens to be cancelled. Tests
@@ -890,12 +896,12 @@ func (s *Server) Start(ctx context.Context) error {
 	runCtx, cancelRun := context.WithCancel(ctx)
 	s.runCancel = cancelRun
 
-	s.registerAPIRoutes(routereg.New(mux))
+	s.registerAPIRoutes(rs)
 
 	addr := fmt.Sprintf(":%d", s.cfg.APIPort)
 	s.httpSrv = &http.Server{
 		Addr:        addr,
-		Handler:     s.compressMiddleware(s.countRequests(s.secureEnvelopeMiddleware(s.authMiddleware(mux)))),
+		Handler:     s.compressMiddleware(s.countRequests(s.secureEnvelopeMiddleware(s.authMiddleware(rs.Mux())))),
 		ReadTimeout: 10 * time.Second,
 		// No WriteTimeout — WebSocket connections need unlimited write time.
 		// Individual REST handlers are responsible for their own deadlines.
