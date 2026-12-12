@@ -8,19 +8,20 @@ import (
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 // Security-audit panel endpoints. The Node console computed these in its own
 // route file; the Go console reads the same server state directly so the
 // numbers cannot drift from the audit RBAC boundary.
 
-func (s *Server) registerPanelSecurityAuditRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelSecurityAuditRoutes(rs *routereg.Set) {
 	guard := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermAuditView, handler)
 	}
-	mux.HandleFunc("GET /api/panel/security-audit/overview", guard(s.handlePanelSecurityOverview))
-	mux.HandleFunc("GET /api/panel/security-audit/hardening", guard(s.handlePanelSecurityHardening))
-	mux.HandleFunc("GET /api/panel/security-audit/vulnerabilities", guard(s.handlePanelSecurityVulnerabilities))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/security-audit/overview", "perm:audit.view", guard(s.handlePanelSecurityOverview))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/security-audit/hardening", "perm:audit.view", guard(s.handlePanelSecurityHardening))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/security-audit/vulnerabilities", "perm:audit.view", guard(s.handlePanelSecurityVulnerabilities))
 }
 
 func (s *Server) handlePanelSecurityOverview(w http.ResponseWriter, r *http.Request) {

@@ -525,7 +525,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 
 	// Audit (audit.view permission required)
 	mux.HandleFunc("GET /api/audit/events", s.requirePermission(auth.PermAuditView, s.handleAuditEvents))
-	s.registerPanelSecurityAuditRoutes(mux)
+	s.registerPanelSecurityAuditRoutes(rs)
 
 	// WebSocket real-time events (audit.view permission required — events stream
 	// includes peer/auth/system telemetry intended for audit-capable roles only)
@@ -681,7 +681,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(mux)
 	// Generated reports and CSV exports over the same database surfaces.
-	s.registerPanelReportRoutes(mux)
+	s.registerPanelReportRoutes(rs)
 	// Console settings: SMTP delivery and the panel security policy.
 	s.registerPanelSettingsRoutes(mux)
 	s.registerPanelObserveRoutes(mux)

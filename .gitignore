@@ -258,4 +258,8 @@ tasks/todo.md
 # --- Local security findings (never publish remediation notes) ---
 SECURITY-REMEDIATION-PLAN.md
 
+# Route-classification dump from the throwaway E0 migration generator; it is written
+# wherever the generator runs, so match the name at any depth.
+classification.csv
+
 docs/security/PROJECT_SECURITY_ANALYSIS_2026-05-19.md

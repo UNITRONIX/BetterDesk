@@ -10,21 +10,21 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/internal/report"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 // registerPanelReportRoutes mounts the generated-report endpoints. Reads need
 // metrics.view; exports reuse the same generators as the JSON preview.
-func (s *Server) registerPanelReportRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelReportRoutes(rs *routereg.Set) {
 	read := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermMetricsView, handler)
 	}
-	mux.HandleFunc("GET /api/panel/reports/types", read(s.handlePanelReportTypes))
-	mux.HandleFunc("POST /api/panel/reports/generate", read(s.handlePanelReportGenerate))
-	mux.HandleFunc("GET /api/panel/reports/generate.csv", read(s.handlePanelReportCSV))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/reports/types", "perm:metrics.view", read(s.handlePanelReportTypes))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/reports/generate", "perm:metrics.view", read(s.handlePanelReportGenerate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/reports/generate.csv", "perm:metrics.view", read(s.handlePanelReportCSV))
 	// Activity CSV predates the generic report screen in the Node console, so
 	// keep its route shape and permission (audit.view).
-	mux.HandleFunc("GET /api/panel/activity/export.csv",
-		s.requirePermission(auth.PermAuditView, s.handlePanelActivityCSV))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/activity/export.csv", "perm:audit.view", s.requirePermission(auth.PermAuditView, s.handlePanelActivityCSV))
 }
 
 func (s *Server) handlePanelReportTypes(w http.ResponseWriter, _ *http.Request) {

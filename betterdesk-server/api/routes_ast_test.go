@@ -130,7 +130,10 @@ func collectRoutes(t *testing.T) []routeReg {
 						return true
 					}
 					pattern, ok := stringArg(call.Args, 2)
-					if !ok || !strings.HasPrefix(pattern, "/") {
+					// The path, not the pattern: "GET /api/x" is a route, "abc" is not, so a
+					// method-qualified mount is recognised the same way ServeMux reads it.
+					_, path := splitRoutePattern(pattern)
+					if !ok || !strings.HasPrefix(path, "/") {
 						return true
 					}
 					guard, _ := stringArg(call.Args, 3)
@@ -306,16 +309,14 @@ func TestNoRawMuxHandleFunc(t *testing.T) {
 // directly. Every migration commit removes entries; the E0 exit condition is an empty
 // map. Adding a file here is a decision, so it shows up in review.
 var unmigratedRouteFiles = map[string]bool{
-	"api/server.go":                        true,
-	"api/panel_groups_handlers.go":         true,
-	"api/panel_identity_handlers.go":       true,
-	"api/panel_network_handlers.go":        true,
-	"api/panel_ops_handlers.go":            true,
-	"api/panel_report_handlers.go":         true,
-	"api/panel_security_audit_handlers.go": true,
-	"api/panel_settings_handlers.go":       true,
-	"api/panel_tickets_handlers.go":        true,
-	"meshcentral/gateway.go":               true,
+	"api/server.go":                  true,
+	"api/panel_groups_handlers.go":   true,
+	"api/panel_identity_handlers.go": true,
+	"api/panel_network_handlers.go":  true,
+	"api/panel_ops_handlers.go":      true,
+	"api/panel_settings_handlers.go": true,
+	"api/panel_tickets_handlers.go":  true,
+	"meshcentral/gateway.go":         true,
 }
 
 func readGolden(t *testing.T, rel string) []string {
