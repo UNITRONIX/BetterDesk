@@ -17,6 +17,8 @@
 *.toml text eol=lf
 *.sql text eol=lf
 *.proto text eol=lf
+# Checked-in CI artifacts compared byte-for-byte against generated output
+*.golden.txt text eol=lf
 Dockerfile* text eol=lf
 .gitignore text eol=lf
 .gitattributes text eol=lf
