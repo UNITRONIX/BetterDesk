@@ -1,0 +1,5 @@
+/agent.ashx	public	meshcentral-agent	mesh-binary-auth
+/bettercore.js	public	meshcentral-agent	static-asset
+/control.ashx	panel	operator	mesh-jwt-x-meshauth
+/meshcore.js	public	meshcentral-agent	static-asset
+/meshrelay.ashx	public	meshcentral-agent	mesh-binary-auth

@@ -10,9 +10,11 @@ package api
 // compare the declared auth class against.
 
 import (
+	"bytes"
 	"flag"
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"os"
 	"path/filepath"
@@ -43,16 +45,28 @@ var apiMuxSources = []string{
 
 // routeReg is one mount found in source.
 type routeReg struct {
-	Pkg     string // package clause of the file that mounted the route
-	File    string // base name
-	Line    int
-	Mount   string // "mux" (raw ServeMux.HandleFunc) or "registry" (routereg.Set.Add)
-	Pattern string // the pattern literal verbatim, method prefix included when present
-	Guard   string // registry mounts only
+	Pkg      string // package clause of the file that mounted the route
+	File     string // base name
+	Line     int
+	Mount    string // "mux" (raw ServeMux.HandleFunc) or "registry" (routereg.Set.Add)
+	Pattern  string // the pattern literal verbatim, method prefix included when present
+	Guard    string // registry mounts only
+	Class    string // registry mounts only, as written ("ClassPanel")
+	Audience string // registry mounts only, as written ("AudMeshAgent")
+	Handler  string // handler argument as written, whitespace collapsed
+	Wrapper  bool   // the handler argument is a call, i.e. something gated the route
 }
 
 // id is the "pkg/file" key the migration allowlist is written against.
 func (r routeReg) id() string { return r.Pkg + "/" + r.File }
+
+// splitPattern mirrors http.ServeMux: a leading token before the path is a method.
+func splitRoutePattern(pattern string) (method, path string) {
+	if i := strings.IndexByte(pattern, ' '); i >= 0 {
+		return pattern[:i], pattern[i+1:]
+	}
+	return "", pattern
+}
 
 func collectRoutes(t *testing.T) []routeReg {
 	t.Helper()
@@ -107,6 +121,7 @@ func collectRoutes(t *testing.T) []routeReg {
 						return true
 					}
 					reg.Mount, reg.Pattern = "mux", pattern
+					reg.describeHandler(fset, call.Args[1])
 					out = append(out, reg)
 				case "Add":
 					// routereg.Set.Add takes exactly five arguments and the pattern is the
@@ -120,6 +135,9 @@ func collectRoutes(t *testing.T) []routeReg {
 					}
 					guard, _ := stringArg(call.Args, 3)
 					reg.Mount, reg.Pattern, reg.Guard = "registry", pattern, guard
+					reg.Class = exprText(fset, call.Args[0])
+					reg.Audience = exprText(fset, call.Args[1])
+					reg.describeHandler(fset, call.Args[4])
 					out = append(out, reg)
 				}
 				return true
@@ -138,6 +156,48 @@ func collectRoutes(t *testing.T) []routeReg {
 	})
 	return out
 }
+
+// describeHandler records how a route was mounted, not only where. The distinction is
+// what the frozen surfaces are checked against: a bare handler argument means the
+// handler scopes itself, a call means a wrapper gate is mounted in front of it.
+func (r *routeReg) describeHandler(fset *token.FileSet, expr ast.Expr) {
+	r.Handler = collapse(exprText(fset, expr))
+	if runes := []rune(r.Handler); len(runes) > 120 {
+		r.Handler = string(runes[:120]) + "…"
+	}
+	if _, isCall := expr.(*ast.CallExpr); isCall {
+		r.Wrapper = true
+	}
+}
+
+// exprText renders an argument the way it was written. Class and audience are package
+// constants rather than literals, so their source text is the only thing the AST can
+// report — and it is enough, because authClassIdent and audienceIdent below turn the
+// written name back into the value the registry records at runtime.
+func exprText(fset *token.FileSet, expr ast.Expr) string {
+	var buf bytes.Buffer
+	if err := printer.Fprint(&buf, fset, expr); err != nil {
+		return "<unprintable>"
+	}
+	return collapse(buf.String())
+}
+
+func collapse(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// authClassIdent and audienceIdent map the constant names used at a registration site
+// to the values routereg records. An identifier outside these tables is a new class or
+// audience nobody thought about, so the frozen-surface tests refuse to guess it.
+var (
+	authClassIdent = map[string]string{
+		"ClassPublic": "public", "ClassClient": "client", "ClassPanel": "panel",
+		"ClassAdmin": "admin", "ClassInternal": "internal",
+	}
+	audienceIdent = map[string]string{
+		"AudOperator": "operator", "AudRustdeskClient": "rustdesk-client",
+		"AudBetterdeskClient": "betterdesk-client", "AudBetterdeskAgent": "betterdesk-agent",
+		"AudMeshAgent": "meshcentral-agent", "AudAnonymous": "anonymous",
+	}
+)
 
 // isMuxHandle distinguishes ServeMux.HandleFunc from the many other HandleFunc helpers
 // in this package (none today) by the type of the receiver expression: an identifier
