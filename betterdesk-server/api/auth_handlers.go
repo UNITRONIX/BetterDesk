@@ -1306,54 +1306,13 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// Public endpoints — no auth required.
-		//
-		// SECURITY (audit H1/H5, 2026-11-13):
-		//   - `/metrics` is NOT public. It is served by metricsGuard, which
-		//     enforces METRICS_IP_ALLOWLIST or a valid API key. Listing it here
-		//     bypassed that guard entirely, so anyone on the Internet could read
-		//     fleet size, relay sessions, goroutines and memory.
-		//   - `/api/auth/ldap/verify` is NOT public either: it is a credential
-		//     oracle for the customer's directory. Panel-trust/loopback only.
-		if path == "/api/health" ||
-			path == "/api/auth/login" || path == "/api/auth/login/2fa" ||
-			(path == "/api/panel/session" && r.Method == http.MethodPost) ||
-			(path == "/api/panel/session/totp" && r.Method == http.MethodPost) ||
-			// Console identity: the visitor has no session yet (forgot password,
-			// reset link, invitation acceptance). Handlers rate-limit themselves.
-			strings.HasPrefix(path, "/api/panel/auth/") ||
-			path == "/api/server/pubkey" ||
-			// Quick Support: an agent pins its instance signing key before it has
-			// any credentials. The response carries its own attestation, signed by
-			// the rendezvous key the client already trusts, so it proves its origin
-			// without a session.
-			path == "/api/quick-support/instance-keys" ||
-			path == "/api/login" || path == "/api/login-options" || path == "/api/logout" ||
-			path == "/api/oidc/auth" || path == "/api/oidc/auth-query" || path == "/api/oidc/callback" ||
-			path == "/api/heartbeat" || path == "/api/sysinfo" || path == "/api/sysinfo_ver" ||
-			path == "/api/telemetry/key" ||
-			(path == "/api/branding" && r.Method == http.MethodGet) ||
-			path == "/api/server-key" || path == "/api/server-key/fingerprint" ||
-			path == "/api/software" || path == "/api/software/client-download-link" ||
-			path == "/api/audit/conn" && r.Method == http.MethodPost ||
-			path == "/api/audit/file" && r.Method == http.MethodPost ||
-			path == "/api/audit/alarm" && r.Method == http.MethodPost ||
-			path == "/api/org/login" ||
-			path == "/api/auth/oidc/status" || path == "/api/auth/oidc/authorize" || path == "/api/auth/oidc/callback" ||
-			path == "/api/auth/oidc/session" || path == "/api/auth/oidc/exchange" || path == "/api/auth/sso/status" ||
-			strings.HasPrefix(path, "/ws/bd-mgmt/") ||
-			// Live channels authenticate with a single-use ticket in the query
-			// string, because a browser cannot attach headers to a WebSocket
-			// handshake. The handler validates and burns the ticket itself.
-			path == "/ws/device-status" || path == "/ws/panel-events" ||
-			path == "/api/devices/register" || path == "/api/devices/register/status" ||
-			path == "/api/devices/self/access-policy" || path == "/api/devices/self/help-request" ||
-			path == "/api/devices/self/totp" ||
-			// Short-code pairing: client has no credentials yet; codes are one-time + rate-limited.
-			(path == "/api/pairing/redeem" && r.Method == http.MethodPost) ||
-			(path == "/api/pairing/config" && r.Method == http.MethodPost) ||
-			path == "/api/guest/access-links/validate" ||
-			path == "/api/guest/access-links/peers" {
+		// Public endpoints — no auth required. The decision is a table
+		// (auth_public_paths.go) so it can be cross-checked against the route manifest
+		// in both directions: a row that matches no mounted route is a hole left behind
+		// by a removed endpoint, a mounted route with no row is a client that 401s.
+		// /metrics and /api/auth/ldap/verify are deliberately absent from that table —
+		// see the security notes recorded with it (audit H1/H5, 2026-11-13).
+		if isPublicPath(path, r.Method) {
 			next.ServeHTTP(w, r)
 			return
 		}
