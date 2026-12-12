@@ -1,0 +1,288 @@
+package web
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+func testViewer() *Viewer {
+	return &Viewer{
+		Username: "operator",
+		Role:     "admin",
+		Permissions: map[string]bool{
+			"enrollment.approve": true,
+			"server.config":      true,
+			"server.attestation": true,
+		},
+		SectionRead: map[string]string{},
+	}
+}
+
+func newTestHandler(t *testing.T) (http.Handler, *Renderer) {
+	t.Helper()
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	api := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/api/health":
+			_, _ = w.Write([]byte(`{"status":"ok","version":"9.9.9"}`))
+		default:
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(`{"error":"not found"}`))
+		}
+	})
+	identity := func(*http.Request) (*Viewer, bool) { return testViewer(), true }
+	return NewHandler(api, nil, renderer, HandlerOptions{
+		Identity: identity,
+		NodeURL:  "http://node.test:5000",
+	}), renderer
+}
+
+func newLoginTestHandler(t *testing.T) http.Handler {
+	t.Helper()
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	return NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{})
+}
+
+var noncePattern = regexp.MustCompile(`'nonce-([^']+)'`)
+
+func TestLoginRendersWithNonceAndLanguage(t *testing.T) {
+	handler := newLoginTestHandler(t)
+
+	req := httptest.NewRequest(http.MethodGet, "/login?lang=pl", nil)
+	req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	match := noncePattern.FindStringSubmatch(csp)
+	if len(match) != 2 {
+		t.Fatalf("CSP has no nonce: %q", csp)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, `nonce="`+match[1]+`"`) {
+		t.Fatal("inline script nonce does not match the CSP nonce")
+	}
+	if !strings.Contains(body, "login-page") {
+		t.Fatal("login page did not render its shell")
+	}
+	if !strings.Contains(body, "?v=9.9.9.") {
+		t.Fatal("assets are not cache-busted with the product version")
+	}
+	cookie := rec.Header().Get("Set-Cookie")
+	if !strings.Contains(cookie, "betterdesk_lang=pl") {
+		t.Fatalf("?lang=pl did not persist the language cookie: %q", cookie)
+	}
+	if !strings.Contains(body, `lang="pl"`) {
+		t.Fatal("page did not render in the requested locale")
+	}
+}
+
+func TestDashboardRenders(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{"dashboard-page", "dashboard-shell", `id="welcome-greeting-text"`, "/js/dashboard.js"} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("dashboard shell is missing %q", want)
+		}
+	}
+}
+
+func TestUnauthenticatedPagesRedirectToLogin(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{})
+
+	for _, path := range []string{"/", "/devices", "/users"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/login" {
+			t.Fatalf("%s: status = %d, location = %q", path, rec.Code, rec.Header().Get("Location"))
+		}
+	}
+}
+
+func TestSectionPagesRender(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	cases := map[string]string{
+		"/devices":           "devices-page",
+		"/users":             "users-page",
+		"/registrations":     "registrations-page",
+		"/server-management": "server-management-page",
+		"/keys":              "keys-page",
+		"/automation":        "automation-page",
+		"/activity":          "activity-console-page",
+		"/security-audit":    "security-audit-page",
+	}
+	for path, marker := range cases {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", path, rec.Code)
+		}
+		if !strings.Contains(rec.Body.String(), marker) {
+			t.Fatalf("%s did not render %q", path, marker)
+		}
+	}
+}
+
+func TestSectionPermissionDenied(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"devices": "device.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/devices", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestMigrationPageLinksToNodeConsole(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/tickets", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	if !strings.Contains(body, "migration-page") {
+		t.Fatal("migration placeholder did not render")
+	}
+	if !strings.Contains(body, "http://node.test:5000") {
+		t.Fatal("migration placeholder does not link to the Node console")
+	}
+}
+
+func TestAPIProxyAndNodeProxy(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	api := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("go-api"))
+	})
+	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("node-page"))
+	})
+	handler := NewHandler(api, node, renderer, HandlerOptions{})
+
+	apiRec := httptest.NewRecorder()
+	handler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	if !strings.Contains(apiRec.Body.String(), "go-api") {
+		t.Fatalf("API traffic did not reach the Go handler: %q", apiRec.Body.String())
+	}
+
+	pageRec := httptest.NewRecorder()
+	handler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if !strings.Contains(pageRec.Body.String(), "node-page") {
+		t.Fatalf("PANEL_UI=node did not proxy pages: %q", pageRec.Body.String())
+	}
+}
+
+func TestAssetsAreCached(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/css/main.css?v=abc", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if got := rec.Header().Get("Cache-Control"); !strings.Contains(got, "immutable") {
+		t.Fatalf("asset cache = %q", got)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/css") {
+		t.Fatalf("asset content-type = %q", ct)
+	}
+}
+
+func TestLocalizedErrorPage(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/no-such-page", nil))
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if !strings.Contains(rec.Body.String(), "404") {
+		t.Fatal("error page does not show the status code")
+	}
+}
+
+func TestI18nCatalogueEndpoint(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/panel/i18n/pl", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	var payload struct {
+		Lang         string         `json:"lang"`
+		Translations map[string]any `json:"translations"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("bad JSON: %v", err)
+	}
+	if payload.Lang != "pl" || len(payload.Translations) == 0 {
+		t.Fatalf("payload = %#v", payload)
+	}
+
+	missing := httptest.NewRecorder()
+	handler.ServeHTTP(missing, httptest.NewRequest(http.MethodGet, "/api/panel/i18n/../secret", nil))
+	if missing.Code != http.StatusNotFound {
+		t.Fatalf("invalid locale status = %d", missing.Code)
+	}
+}
+
+func TestSecurityHeaders(t *testing.T) {
+	handler := newLoginTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/login", nil))
+
+	for header, want := range map[string]string{
+		"X-Content-Type-Options": "nosniff",
+		"X-Frame-Options":        "SAMEORIGIN",
+		"Referrer-Policy":        "strict-origin-when-cross-origin",
+		"Cache-Control":          "no-store",
+	} {
+		if got := rec.Header().Get(header); got != want {
+			t.Errorf("%s = %q, want %q", header, got, want)
+		}
+	}
+	if !strings.Contains(rec.Header().Get("Content-Security-Policy"), "frame-ancestors 'self'") {
+		t.Error("CSP is missing frame-ancestors")
+	}
+}

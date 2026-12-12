@@ -33,9 +33,14 @@ type Config struct {
 	Mode string // "all", "signal", "relay"
 
 	// Console UI rollout: CONSOLE_UI=node (default) leaves the Node panel in
-	// charge; CONSOLE_UI=go serves the embedded Go UI on CONSOLE_UI_PORT (5000).
+	// charge; CONSOLE_UI=go serves the Go console on CONSOLE_UI_PORT (5000).
+	// PANEL_UI selects the page layer when the Go console is enabled:
+	// "go" (default) renders pages in Go, "node" proxies pages to the Node
+	// console at PANEL_NODE_URL so the operator has one URL during migration.
 	ConsoleUI     string
 	ConsoleUIPort int
+	PanelUI       string
+	PanelNodeURL  string
 
 	// PprofPort enables the Go profiler listener (CPU, heap, goroutine) on a
 	// loopback-only port. 0 disables it, which is the default: the profiler is
@@ -308,6 +313,7 @@ func DefaultConfig() *Config {
 		Mode:                      "all",
 		ConsoleUI:                 "node",
 		ConsoleUIPort:             5000,
+		PanelUI:                   "go",
 		DBPath:                    "./db_v2.sqlite3",
 		KeyFile:                   "id_ed25519",
 		JWTExpiry:                 24,
@@ -386,6 +392,12 @@ func (c *Config) LoadEnv() {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
 			c.ConsoleUIPort = n
 		}
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PANEL_UI"))); v == "go" || v == "node" {
+		c.PanelUI = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PANEL_NODE_URL")); v != "" {
+		c.PanelNodeURL = v
 	}
 	if v := strings.TrimSpace(os.Getenv("PPROF_PORT")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {

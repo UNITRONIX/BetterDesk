@@ -13,7 +13,7 @@
 | P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |
 | P4 — branding | **done behind flag** (`BACKEND_PANEL_BRANDING=go`) | branding handlers |
 | P5 — support/operations domains | **done behind flags** for tickets, activity, automation, reports, network, DataGuard | `api/panel_ops_handlers.go`, `api/panel_network_handlers.go` |
-| P6 — UI serving model | **experimental** (`CONSOLE_UI=go` embedded shell + browser session/CSRF). Production console stays Node | `betterdesk-server/ui`, `api/panel_browser_session.go` |
+| P6 — UI serving model | **in progress** — W1 SSR foundation: login/dashboard/errors, embedded assets, 27 locales, CSP; `CONSOLE_UI=go` + `PANEL_UI=go\|node`. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
 
 ## Why
 
@@ -240,10 +240,32 @@ results through Go, so there is one writer for the rows.
 
 ## Stage P6 — decide the UI serving model
 
-`CONSOLE_UI=go` serves the small embedded shell and can mint an HttpOnly browser
-session with a CSRF token. The production console, its updater, and privileged
-host operations stay on Node. PostgreSQL `pg_dump` backups are available from
-Go when `pg_dump` is installed; otherwise the Node backup path remains.
+`CONSOLE_UI=go` mints an HttpOnly browser session with a CSRF token and serves
+the Go console on `CONSOLE_UI_PORT`. The console itself moved from the
+throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
+
+- `web/` embeds `html/template` layouts/partials, the CSS/font/favicon assets
+  copied from `web-nodejs/public`, and the 27 locale JSON files; the locale
+  catalogue is parsed lazily per request (`web/i18n`), and `i18n_test.go`
+  replaces `npm run i18n:check` by failing when a shipped locale misses an
+  English key.
+- SSR pages so far: `/login` (local password + TOTP, language picker), `/`
+  (dashboard shell with session/health/catalog islands), and the 404/403/500
+  pages. The login form posts to the existing `/api/panel/session` and
+  `/api/panel/session/totp` JSON routes, so no second auth path exists.
+- `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
+- Security headers mirror `middleware/security.js`: per-request CSP nonce,
+  `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
+  `no-store` for HTML and immutable `?v=` caching for assets.
+- `PANEL_UI=go` (default) renders pages in Go. `PANEL_UI=node` proxies every
+  non-API request to the Node console at `PANEL_NODE_URL`, so the operator can
+  keep one URL while pages migrate. Without a valid URL the Go pages are served
+  instead and a warning is logged.
+
+Rollback stays `CONSOLE_UI=node` (no Go listener at all). The production
+console, its updater, and privileged host operations stay on Node. PostgreSQL
+`pg_dump` backups are available from Go when `pg_dump` is installed; otherwise
+the Node backup path remains.
 
 ## What must never move casually
 

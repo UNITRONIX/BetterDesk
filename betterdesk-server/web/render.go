@@ -1,0 +1,248 @@
+package web
+
+import (
+	"bytes"
+	"fmt"
+	"html/template"
+	"log"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/unitronix/betterdesk-server/web/i18n"
+)
+
+// Options configures the renderer. ProductVersion and AppName surface in the
+// page chrome; DefaultLanguage is the fallback when the browser requests a
+// locale the console does not ship.
+type Options struct {
+	ProductVersion  string
+	AppName         string
+	DefaultLanguage string
+}
+
+// Renderer owns the parsed template set, the locale registry and the asset
+// cache-busting version. It is safe for concurrent use.
+type Renderer struct {
+	opts   Options
+	reg    *i18n.Registry
+	tmpl   *template.Template
+	assetV string
+}
+
+// New parses the embedded templates and locale catalogue.
+func New(opts Options) (*Renderer, error) {
+	if opts.AppName == "" {
+		opts.AppName = "BetterDesk"
+	}
+	if opts.DefaultLanguage == "" {
+		opts.DefaultLanguage = "en"
+	}
+	reg, err := i18n.New(opts.DefaultLanguage)
+	if err != nil {
+		return nil, err
+	}
+	// A per-process suffix mirrors the Node console's cacheVersion: assets are
+	// immutable per deployment, so an update can never serve a stale stylesheet.
+	assetV := fmt.Sprintf("%s.%d", opts.ProductVersion, time.Now().UnixNano())
+
+	tmpl, err := template.New("root").Option("missingkey=error").ParseFS(templateSources(),
+		"layouts/*.html", "partials/*.html", "pages/*.html", "errors/*.html")
+	if err != nil {
+		return nil, fmt.Errorf("web: parse templates: %w", err)
+	}
+	return &Renderer{opts: opts, reg: reg, tmpl: tmpl, assetV: assetV}, nil
+}
+
+// Languages exposes the shipped locale list (for the language picker).
+func (r *Renderer) Languages() []i18n.Language { return r.reg.Languages() }
+
+// PageData is the template payload. T and Tf are bound to the request locale.
+type PageData struct {
+	Lang      string
+	Dir       string
+	RTL       bool
+	Title     string
+	AppName   string
+	Version   string
+	AssetV    string
+	Nonce     string
+	BodyClass string
+	CSRF      string
+	Langs     []i18n.Language
+	Status    int
+	Message   string
+
+	// Console shell state (authenticated pages only).
+	Viewer     *Viewer
+	Nav        []NavSection
+	ActivePage string
+	ActiveTab  string
+	NodeURL    string
+	Styles     []string
+	Scripts    []string
+	Content    template.HTML
+
+	reg *i18n.Registry
+}
+
+// HasPermission exposes the viewer's effective permission set to templates.
+func (d *PageData) HasPermission(perm string) bool { return d.Viewer.Has(perm) }
+
+// T resolves a translation key for the page locale.
+func (d *PageData) T(key string) string {
+	return d.reg.Translate(d.Lang, key)
+}
+
+// Tf resolves a translation key and substitutes {name} placeholders from
+// alternating name/value pairs.
+func (d *PageData) Tf(key string, vars ...string) string {
+	return d.reg.Translate(d.Lang, key, vars...)
+}
+
+// TOr resolves a key and falls back to a literal when the locale does not ship
+// it (the Node templates use the same pattern for newer labels).
+func (d *PageData) TOr(key, fallback string) string {
+	if value := d.reg.Translate(d.Lang, key); value != "" && value != key {
+		return value
+	}
+	return fallback
+}
+
+// ResolveLanguage picks the request locale using the Node console's priority:
+// ?lang=, then the betterdesk_lang cookie, then Accept-Language, then the
+// default. It reports whether the query parameter should be persisted.
+func (r *Renderer) ResolveLanguage(req *http.Request) (lang string, persist bool) {
+	if query := strings.TrimSpace(req.URL.Query().Get("lang")); query != "" && i18n.Has(canonicalLocale(query)) {
+		return canonicalLocale(query), true
+	}
+	if cookie, err := req.Cookie("betterdesk_lang"); err == nil {
+		if code := canonicalLocale(cookie.Value); i18n.Has(code) {
+			return code, false
+		}
+	}
+	if header := req.Header.Get("Accept-Language"); header != "" {
+		if code := r.matchAcceptLanguage(header); code != "" {
+			return code, false
+		}
+	}
+	return r.reg.DefaultCode(), false
+}
+
+func (r *Renderer) matchAcceptLanguage(header string) string {
+	type candidate struct {
+		code string
+		q    float64
+	}
+	var candidates []candidate
+	for _, part := range strings.Split(header, ",") {
+		fields := strings.Split(part, ";")
+		raw := strings.TrimSpace(fields[0])
+		if raw == "" || raw == "*" {
+			continue
+		}
+		q := 1.0
+		for _, param := range fields[1:] {
+			param = strings.TrimSpace(param)
+			if strings.HasPrefix(param, "q=") {
+				if parsed, err := strconv.ParseFloat(strings.TrimPrefix(param, "q="), 64); err == nil {
+					q = parsed
+				}
+			}
+		}
+		candidates = append(candidates, candidate{code: raw, q: q})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool { return candidates[i].q > candidates[j].q })
+	for _, cand := range candidates {
+		if code := canonicalLocale(cand.code); i18n.Has(code) {
+			return code
+		}
+		if base := strings.SplitN(cand.code, "-", 2)[0]; i18n.Has(base) {
+			return base
+		}
+	}
+	return ""
+}
+
+// canonicalLocale maps a case-insensitive tag (e.g. "zh-tw") onto the shipped
+// spelling ("zh-TW").
+func canonicalLocale(raw string) string {
+	raw = strings.TrimSpace(raw)
+	lower := strings.ToLower(raw)
+	for _, lang := range shippedLocaleCodes() {
+		if strings.ToLower(lang) == lower {
+			return lang
+		}
+	}
+	return lower
+}
+
+var localeCodes = func() []string {
+	out := make([]string, 0, 32)
+	for _, lang := range i18n.MetaList() {
+		out = append(out, lang.Code)
+	}
+	return out
+}()
+
+func shippedLocaleCodes() []string { return localeCodes }
+
+// newPageData builds the template payload for one request.
+func (r *Renderer) newPageData(req *http.Request, nonce, title string) *PageData {
+	lang, _ := r.ResolveLanguage(req)
+	meta, _ := i18n.Meta(lang)
+	dir := "ltr"
+	if meta.RTL {
+		dir = "rtl"
+	}
+	csrf := ""
+	if cookie, err := req.Cookie("bd_console_csrf"); err == nil {
+		csrf = cookie.Value
+	}
+	return &PageData{
+		Lang:    lang,
+		Dir:     dir,
+		RTL:     meta.RTL,
+		Title:   title,
+		AppName: r.opts.AppName,
+		Version: r.opts.ProductVersion,
+		AssetV:  r.assetV,
+		Nonce:   nonce,
+		CSRF:    csrf,
+		Langs:   r.reg.Languages(),
+		reg:     r.reg,
+	}
+}
+
+// render executes a page template into a buffer so a template error never
+// produces a half-written response.
+// renderPage executes a page fragment and then the shared console shell. Go
+// templates have no inheritance, so the shell receives the rendered fragment as
+// trusted HTML produced by the same process.
+func (r *Renderer) renderPage(w http.ResponseWriter, status int, pageTemplate string, data *PageData) {
+	var fragment bytes.Buffer
+	if err := r.tmpl.ExecuteTemplate(&fragment, pageTemplate, data); err != nil {
+		log.Printf("[console-web] render %s: %v", pageTemplate, err)
+		http.Error(w, "console template error", http.StatusInternalServerError)
+		return
+	}
+	data.Content = template.HTML(fragment.String())
+	r.render(w, status, "app", data)
+}
+
+func (r *Renderer) render(w http.ResponseWriter, status int, name string, data *PageData) {
+	var buf bytes.Buffer
+	if err := r.tmpl.ExecuteTemplate(&buf, name, data); err != nil {
+		log.Printf("[console-web] render %s: %v", name, err)
+		http.Error(w, "console template error", http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	if _, err := buf.WriteTo(w); err != nil {
+		log.Printf("[console-web] write %s: %v", name, err)
+	}
+}

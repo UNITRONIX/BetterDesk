@@ -101,7 +101,7 @@ type Server struct {
 	browserSessions            *browserSessionStore
 	wsTickets                  *wsTicketStore
 	runCancel                  context.CancelFunc // stops server-owned background loops
-	panelStore                 db.PanelSyncStore // device groups, folders, ACL (PostgreSQL or legacy auth.db)
+	panelStore                 db.PanelSyncStore  // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
 	panelActivityStore         db.PanelActivityStore
@@ -115,15 +115,15 @@ type Server struct {
 	// Per-instance Quick Support signing keys, generated on first use and stored
 	// beside the server key with 0600. Never shared between instances: an agent
 	// built here must trust only this server.
-	instanceKeys               *instancekeys.Manager
-	addressBookMu              sync.Mutex       // serializes legacy AB read/modify/write operations
-	timeSync                   *timesync.Service
-	billing                    *billing.Service
-	peerVault                  *peervault.Vault // AES-GCM for org peer credentials (#367)
-	remoteTargetVault          *peervault.Vault // Dedicated AES-GCM vault for RDP/VNC credentials
-	httpSrv                    *http.Server
-	wg                         sync.WaitGroup
-	version                    string
+	instanceKeys      *instancekeys.Manager
+	addressBookMu     sync.Mutex // serializes legacy AB read/modify/write operations
+	timeSync          *timesync.Service
+	billing           *billing.Service
+	peerVault         *peervault.Vault // AES-GCM for org peer credentials (#367)
+	remoteTargetVault *peervault.Vault // Dedicated AES-GCM vault for RDP/VNC credentials
+	httpSrv           *http.Server
+	wg                sync.WaitGroup
+	version           string
 }
 
 // SetPanelStore attaches the panel data source for RustDesk group/folder sync.
@@ -680,6 +680,10 @@ func (s *Server) Start(ctx context.Context) error {
 	// role-default definitions (strangler stage P3). Every signed-in principal
 	// may read it: each role needs it to render its own navigation.
 	mux.HandleFunc("GET /api/panel/catalog", s.handlePanelCatalog)
+	// Dashboard payload for the Go console: totals, uptime, ports, public key
+	// and the RustDesk client fields, in one request.
+	mux.HandleFunc("GET /api/panel/dashboard", s.requirePermission(auth.PermDeviceView, s.handlePanelDashboard))
+	mux.HandleFunc("GET /api/panel/keys", s.requirePermission(auth.PermServerConfig, s.handlePanelKeys))
 	// Console browser session: sign-in, second factor, session probe, sign-out.
 	mux.HandleFunc("POST /api/panel/session/totp", s.handlePanelBrowserSessionTOTP)
 	// One-time ticket for the live channels below. Requires an authenticated
@@ -1208,8 +1212,8 @@ func (s *Server) handleQuickSupportInstanceKey(w http.ResponseWriter, r *http.Re
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
-		"schema_version": 1,
-		"instance_host":  host,
+		"schema_version":        1,
+		"instance_host":         host,
 		"rendezvous_public_key": s.keyPair.PublicKeyBase64(),
 		"profile": map[string]string{
 			"public_key":  profileKey,
@@ -1247,7 +1251,6 @@ func requestInstanceHost(r *http.Request) string {
 	}
 	return strings.ToLower(host)
 }
-
 
 func (s *Server) handleServerStats(w http.ResponseWriter, r *http.Request) {
 	total, online, _ := s.db.GetPeerCount()

@@ -42,7 +42,7 @@ import (
 	"github.com/unitronix/betterdesk-server/security"
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
-	"github.com/unitronix/betterdesk-server/ui"
+	"github.com/unitronix/betterdesk-server/web"
 )
 
 var (
@@ -622,7 +622,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleUI(cfg)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -691,7 +691,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleUI(cfg)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -731,11 +731,23 @@ func main() {
 	log.Printf("Server stopped")
 }
 
-// startConsoleUI is opt-in. The embedded shell and same-origin API proxy run
-// on CONSOLE_UI_PORT, independently from the Go API listener.
-func startConsoleUI(cfg *config.Config) (func(), error) {
+// startConsoleWeb is opt-in (CONSOLE_UI=go). The SSR console and its
+// same-origin API proxy run on CONSOLE_UI_PORT, independently from the Go API
+// listener. PANEL_UI=node proxies page requests to the Node console at
+// PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
+// (the default) serves the Go pages.
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
+	}
+
+	renderer, err := web.New(web.Options{
+		ProductVersion:  Version,
+		AppName:         envOr("APP_NAME", "BetterDesk"),
+		DefaultLanguage: envOr("DEFAULT_LANGUAGE", "en"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("console web renderer: %w", err)
 	}
 
 	scheme := "http"
@@ -748,8 +760,25 @@ func startConsoleUI(cfg *config.Config) (func(), error) {
 	}
 	apiProxy := httputil.NewSingleHostReverseProxy(apiTarget)
 	apiProxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
-		log.Printf("[console-ui] API proxy failed: %v", err)
+		log.Printf("[console-web] API proxy failed: %v", err)
 		http.Error(w, "API unavailable", http.StatusBadGateway)
+	}
+
+	var nodeProxy http.Handler
+	if strings.EqualFold(strings.TrimSpace(cfg.PanelUI), "node") {
+		target := strings.TrimSpace(cfg.PanelNodeURL)
+		parsed, parseErr := url.Parse(target)
+		if target == "" || parseErr != nil || parsed.Scheme == "" || parsed.Host == "" {
+			log.Printf("[console-web] PANEL_UI=node needs a valid PANEL_NODE_URL (got %q); serving Go pages", target)
+		} else {
+			proxy := httputil.NewSingleHostReverseProxy(parsed)
+			proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+				log.Printf("[console-web] Node page proxy failed: %v", err)
+				http.Error(w, "console unavailable", http.StatusBadGateway)
+			}
+			nodeProxy = proxy
+			log.Printf("[console-web] proxying pages to Node console at %s", parsed.Redacted())
+		}
 	}
 
 	addr := fmt.Sprintf(":%d", cfg.ConsoleUIPort)
@@ -758,26 +787,36 @@ func startConsoleUI(cfg *config.Config) (func(), error) {
 		return nil, fmt.Errorf("listen %s: %w", addr, err)
 	}
 	server := &http.Server{
-		Addr:              addr,
-		Handler:           ui.Handler(apiProxy),
+		Addr: addr,
+		Handler: web.NewHandler(apiProxy, nodeProxy, renderer, web.HandlerOptions{
+			Identity: identity,
+			NodeURL:  cfg.PanelNodeURL,
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	go func() {
 		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
-			log.Printf("[console-ui] server error: %v", err)
+			log.Printf("[console-web] server error: %v", err)
 		}
 	}()
-	log.Printf("[console-ui] Go console listening on %s (API proxy → %s)", addr, apiTarget)
+	log.Printf("[console-web] Go console listening on %s (API proxy → %s)", addr, apiTarget)
 
 	return func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		if err := server.Shutdown(ctx); err != nil {
-			log.Printf("[console-ui] shutdown: %v", err)
+			log.Printf("[console-web] shutdown: %v", err)
 			_ = server.Close()
 		}
 	}, nil
+}
+
+func envOr(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
 }
 
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {
