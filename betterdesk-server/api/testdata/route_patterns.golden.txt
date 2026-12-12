@@ -210,6 +210,7 @@ GET /api/system/backup/list
 GET /api/system/control-plane/status
 GET /api/system/database-status
 GET /api/system/database/migrate-postgres/{job_id}
+GET /api/system/host/status
 GET /api/tags/{tag}/peers
 GET /api/telemetry/key
 GET /api/timesync/config
@@ -351,7 +352,12 @@ POST /api/strategies/assign
 POST /api/sysinfo
 POST /api/sysinfo_ver
 POST /api/system/backup/create
+POST /api/system/daemon/reload
 POST /api/system/database/migrate-postgres
+POST /api/system/server-binary/check
+POST /api/system/server-binary/deploy
+POST /api/system/service/restart
+POST /api/system/service/stop
 POST /api/system/updater/check
 POST /api/timesync/check
 POST /api/tokens

@@ -91,6 +91,16 @@ Priorities from the largest gain/risk.
 ### P1 — Host daemon (`hostd`) and full host operations  *(size: L)*
 The only area that cannot be moved safely into a network process without splitting privileges.
 
+**Progress (2026-12-12, stage H0):** the Go server can now drive the existing fixed
+root-owned update broker behind `HOST_UPDATE_MODE=off|broker` (default `off` — today's
+behaviour). New panel routes: `GET /api/system/host/status`,
+`POST /api/system/service/{restart,stop}`, `POST /api/system/daemon/reload`,
+`POST /api/system/server-binary/{check,deploy}` (all class `panel`, `perm:server.config`),
+with the allowlists mirrored on both sides and `control-plane/status` reporting the
+updater owner dynamically (`node` while the bridge is off or the broker is stale).
+Stages H1–H3 (hostd daemon, file actions, restore + native update install) follow the
+approved plan; the sudoers rule is unchanged and the Node console keeps its own path.
+
 - update install/rollback with signature and version verification,
 - `systemctl restart` for selected services, config read/write behind a key allowlist,
 - backup restore (Go has create/list; restore is missing),

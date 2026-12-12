@@ -33,6 +33,7 @@ import (
 	"github.com/unitronix/betterdesk-server/crypto/peervault"
 	"github.com/unitronix/betterdesk-server/db"
 	eventsModule "github.com/unitronix/betterdesk-server/events"
+	"github.com/unitronix/betterdesk-server/hostexec"
 	"github.com/unitronix/betterdesk-server/meshcentral"
 	"github.com/unitronix/betterdesk-server/metrics"
 	"github.com/unitronix/betterdesk-server/peer"
@@ -124,9 +125,15 @@ type Server struct {
 	billing           *billing.Service
 	peerVault         *peervault.Vault // AES-GCM for org peer credentials (#367)
 	remoteTargetVault *peervault.Vault // Dedicated AES-GCM vault for RDP/VNC credentials
-	httpSrv           *http.Server
-	wg                sync.WaitGroup
-	version           string
+	// hostMu guards the lazily built privileged host-operation runner and the
+	// short updater-ownership cache, both read from panel request goroutines.
+	hostMu           sync.Mutex
+	hostRunnerCached hostexec.Runner
+	updaterOwnerName string
+	updaterOwnerAt   time.Time
+	httpSrv          *http.Server
+	wg               sync.WaitGroup
+	version          string
 }
 
 // SetPanelStore attaches the panel data source for RustDesk group/folder sync.
@@ -414,6 +421,16 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/system/database/migrate-postgres/{job_id}", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleDatabaseMigratePostgresStatus))
 	// Native Go updater ownership is deferred until deployment and rollback parity exists.
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/updater/check", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleUpdaterCheck))
+	// Host operations (strangler stage P1/H0): the panel drives the fixed
+	// root-owned update broker behind HOST_UPDATE_MODE. Default mode "off"
+	// leaves these routes answering 503 host_mode_off; the Node console and the
+	// client-facing surface are untouched either way.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/system/host/status", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleHostStatus))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/service/restart", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleServiceRestart))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/service/stop", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleServiceStop))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/daemon/reload", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleDaemonReload))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/server-binary/check", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleServerBinaryCheck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/server-binary/deploy", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleServerBinaryDeploy))
 
 	// Peers (permission-based access control)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/peers", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleListPeers))

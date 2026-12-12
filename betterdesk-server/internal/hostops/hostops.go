@@ -1,0 +1,73 @@
+// Package hostops defines the privileged host-operation broker protocol used
+// by the Go panel. It mirrors the root-owned Linux update broker installed at
+// /usr/local/libexec/betterdesk/betterdesk-privileged-update.js so both the
+// Node console and the Go server drive the same compiled-in action set.
+//
+// The broker is versioned independently of the panel: it is root-owned, it is
+// refreshed only by a one-time root ensure step, and every call must first
+// negotiate the protocol version. An older broker may still expose actions the
+// panel no longer trusts, so a stale version fails closed.
+package hostops
+
+// BrokerProtocolVersion is the broker protocol this panel expects.
+// It must match BROKER_VERSION in betterdesk-privileged-update.js.
+//
+//	3 — adds the gated deploy_server_binary action.
+//	4 — adds the database migration environment commit and the allowlisted stop.
+//	5 — adds the validated root-owned SQLite backup action.
+const BrokerProtocolVersion = 5
+
+// BrokerPath is the fixed root-owned broker location. The broker must never be
+// executed from a panel-writable directory.
+const BrokerPath = "/usr/local/libexec/betterdesk/betterdesk-privileged-update.js"
+
+// MaxPayloadBytes is the broker's stdin cap (MAX_PAYLOAD_BYTES).
+const MaxPayloadBytes = 16 * 1024
+
+// Action names accepted by the broker.
+const (
+	ActionCheck                  = "check"
+	ActionDaemonReload           = "daemon_reload"
+	ActionRestart                = "restart"
+	ActionStop                   = "stop"
+	ActionWriteConnectionEnv     = "write_connection_env"
+	ActionMigrateDatabase        = "migrate-database-to-postgres"
+	ActionBackupSQLite           = "backup-sqlite-database"
+	ActionWriteEnv               = "write_env"
+	ActionRestoreEnv             = "restore_env"
+	ActionDeployServerBinary     = "deploy_server_binary"
+	ActionDeployServerBinaryStub = "deploy_server_binary_check"
+)
+
+// Service allowlists mirrored from the broker. The panel enforces them before
+// invoking so a typo cannot reach sudo; the broker enforces them again.
+var (
+	RestartableServices = map[string]bool{"betterdesk-console": true, "betterdesk-server": true}
+	StoppableServices   = map[string]bool{"betterdesk-server": true}
+)
+
+// Response is the broker's stdout JSON. Success responses carry the echoed
+// action plus action-specific fields; refusals arrive as {success:false,
+// error:"..."} on exit code 1.
+type Response struct {
+	Success bool   `json:"success"`
+	Action  string `json:"action,omitempty"`
+	Version int    `json:"version,omitempty"`
+	Error   string `json:"error,omitempty"`
+
+	Service    string `json:"service,omitempty"`
+	Allowed    *bool  `json:"allowed,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	TargetPath string `json:"targetPath,omitempty"`
+	BackupPath string `json:"backupPath,omitempty"`
+}
+
+// Request is one broker call. Fields beyond Action are action-specific, and
+// the JSON encoder drops the empty ones so the payload matches what the Node
+// helper sends today.
+type Request struct {
+	Action  string         `json:"action"`
+	Service string         `json:"service,omitempty"`
+	Source  string         `json:"source,omitempty"`
+	Vars    map[string]any `json:"vars,omitempty"`
+}
