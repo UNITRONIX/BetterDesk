@@ -325,8 +325,8 @@ func readGolden(t *testing.T, rel string) []string {
 	t.Helper()
 	data, err := os.ReadFile(rel)
 	if err != nil {
-		t.Fatalf("read golden %s: %v (run `go test ./api -run TestRoutePatternSnapshot -update` "+
-			"if the surface changed on purpose)", rel, err)
+		t.Fatalf("read golden %s: %v (run `go test ./api -update` to rewrite the checked-in "+
+			"manifests from source, then read the diff)", rel, err)
 	}
 	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
 	out := make([]string, 0, len(lines))
