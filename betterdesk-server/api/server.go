@@ -38,6 +38,7 @@ import (
 	"github.com/unitronix/betterdesk-server/peer"
 	"github.com/unitronix/betterdesk-server/ratelimit"
 	"github.com/unitronix/betterdesk-server/relay"
+	"github.com/unitronix/betterdesk-server/routereg"
 	"github.com/unitronix/betterdesk-server/security"
 	"github.com/unitronix/betterdesk-server/timesync"
 
@@ -381,15 +382,16 @@ func (s *Server) InitOIDC() {
 	}
 }
 
-// Start launches the HTTP API server.
-func (s *Server) Start(ctx context.Context) error {
-	mux := http.NewServeMux()
-
-	// Server-owned lifetime: background loops (ticket janitor) must end when the
-	// server stops, not when the caller's context happens to be cancelled. Tests
-	// pass a context that never ends, so Stop must be able to cancel them.
-	runCtx, cancelRun := context.WithCancel(ctx)
-	s.runCancel = cancelRun
+// registerAPIRoutes mounts the HTTP surface of the API listener. It is a function
+// rather than five hundred lines of Start so the route manifest, the middleware chain
+// and the listener setup can each be read on their own.
+//
+// mux is the ServeMux Start builds into its handler chain, so every registration below
+// reaches exactly the mux it reached before. While the surface moves behind
+// routereg.Set the file keeps mounting with HandleFunc; api/routes_ast_test.go allows
+// that only while api/server.go is listed as unmigrated.
+func (s *Server) registerAPIRoutes(rs *routereg.Set) {
+	mux := rs.Mux()
 
 	// Health and public key are needed for client bootstrap. The health response
 	// is deliberately minimal (status + version); the full operational payload
@@ -879,6 +881,19 @@ func (s *Server) Start(ctx context.Context) error {
 		w.WriteHeader(http.StatusNotFound)
 		w.Write([]byte(`{"error":"not found"}`))
 	})
+}
+
+// Start launches the HTTP API server.
+func (s *Server) Start(ctx context.Context) error {
+	mux := http.NewServeMux()
+
+	// Server-owned lifetime: background loops (ticket janitor) must end when the
+	// server stops, not when the caller's context happens to be cancelled. Tests
+	// pass a context that never ends, so Stop must be able to cancel them.
+	runCtx, cancelRun := context.WithCancel(ctx)
+	s.runCancel = cancelRun
+
+	s.registerAPIRoutes(routereg.New(mux))
 
 	addr := fmt.Sprintf(":%d", s.cfg.APIPort)
 	s.httpSrv = &http.Server{

@@ -146,6 +146,13 @@ func (rs *Set) Add(class AuthClass, audience Audience, pattern, guard string, ha
 	})
 }
 
+// Mux returns the wrapped ServeMux. It exists for the transition: the registration
+// code in api/ still mounts some routes directly, and every one of them has to move
+// through Add to appear in the manifest. The raw-mount gate in api/routes_ast_test.go
+// is what keeps this accessor from becoming the escape hatch — a file may only call
+// HandleFunc on it while it is listed there.
+func (rs *Set) Mux() *http.ServeMux { return rs.mux }
+
 // Entries returns the registrations in the order they were added. The slice is a
 // copy, so a caller cannot rewrite the recorded surface.
 func (rs *Set) Entries() []Entry {
