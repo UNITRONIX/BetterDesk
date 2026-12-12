@@ -311,8 +311,6 @@ func TestNoRawMuxHandleFunc(t *testing.T) {
 var unmigratedRouteFiles = map[string]bool{
 	"api/server.go":                  true,
 	"api/panel_identity_handlers.go": true,
-	"api/panel_network_handlers.go":  true,
-	"api/panel_ops_handlers.go":      true,
 	"meshcentral/gateway.go":         true,
 }
 

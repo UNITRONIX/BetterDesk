@@ -11,6 +11,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 const panelOpsMaxBody = 2 << 20
@@ -50,13 +51,13 @@ func (s *Server) getPanelReportsStore() (db.PanelReportsStore, bool) {
 	return store, ok
 }
 
-func (s *Server) registerPanelOpsRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelOpsRoutes(rs *routereg.Set) {
 	activityRead := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermAuditView, handler)
 	}
-	mux.HandleFunc("GET /api/panel/activity", activityRead(s.handlePanelActivityList))
-	mux.HandleFunc("GET /api/panel/activity/{id}", activityRead(s.handlePanelActivityDevice))
-	mux.HandleFunc("GET /api/panel/activity/{id}/top", activityRead(s.handlePanelActivityTop))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/activity", "perm:audit.view", activityRead(s.handlePanelActivityList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/activity/{id}", "perm:audit.view", activityRead(s.handlePanelActivityDevice))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/activity/{id}/top", "perm:audit.view", activityRead(s.handlePanelActivityTop))
 
 	automationRead := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermDeviceView, handler)
@@ -64,15 +65,15 @@ func (s *Server) registerPanelOpsRoutes(mux *http.ServeMux) {
 	automationWrite := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermServerConfig, handler)
 	}
-	mux.HandleFunc("GET /api/panel/automation/rules", automationRead(s.handlePanelAlertRulesList))
-	mux.HandleFunc("POST /api/panel/automation/rules", automationWrite(s.handlePanelAlertRuleCreate))
-	mux.HandleFunc("GET /api/panel/automation/rules/{id}", automationRead(s.handlePanelAlertRuleGet))
-	mux.HandleFunc("PATCH /api/panel/automation/rules/{id}", automationWrite(s.handlePanelAlertRuleUpdate))
-	mux.HandleFunc("DELETE /api/panel/automation/rules/{id}", automationWrite(s.handlePanelAlertRuleDelete))
-	mux.HandleFunc("GET /api/panel/automation/alerts", automationRead(s.handlePanelAlertHistory))
-	mux.HandleFunc("POST /api/panel/automation/alerts/{id}/ack", automationRead(s.handlePanelAlertAcknowledge))
-	mux.HandleFunc("GET /api/panel/automation/commands", automationRead(s.handlePanelRemoteCommandsList))
-	mux.HandleFunc("GET /api/panel/automation/commands/{id}", automationRead(s.handlePanelRemoteCommandGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/automation/rules", "perm:device.view", automationRead(s.handlePanelAlertRulesList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/automation/rules", "perm:server.config", automationWrite(s.handlePanelAlertRuleCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/automation/rules/{id}", "perm:device.view", automationRead(s.handlePanelAlertRuleGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/automation/rules/{id}", "perm:server.config", automationWrite(s.handlePanelAlertRuleUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/automation/rules/{id}", "perm:server.config", automationWrite(s.handlePanelAlertRuleDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/automation/alerts", "perm:device.view", automationRead(s.handlePanelAlertHistory))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/automation/alerts/{id}/ack", "perm:device.view", automationRead(s.handlePanelAlertAcknowledge))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/automation/commands", "perm:device.view", automationRead(s.handlePanelRemoteCommandsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/automation/commands/{id}", "perm:device.view", automationRead(s.handlePanelRemoteCommandGet))
 
 	reportRead := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermMetricsView, handler)
@@ -80,11 +81,11 @@ func (s *Server) registerPanelOpsRoutes(mux *http.ServeMux) {
 	reportWrite := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermReportManage, handler)
 	}
-	mux.HandleFunc("GET /api/panel/reports/saved", reportRead(s.handlePanelSavedReportsList))
-	mux.HandleFunc("GET /api/panel/reports/saved/{id}", reportRead(s.handlePanelSavedReportGet))
-	mux.HandleFunc("POST /api/panel/reports/saved", reportWrite(s.handlePanelSavedReportCreate))
-	mux.HandleFunc("PATCH /api/panel/reports/saved/{id}", reportWrite(s.handlePanelSavedReportUpdate))
-	mux.HandleFunc("DELETE /api/panel/reports/saved/{id}", reportWrite(s.handlePanelSavedReportDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/reports/saved", "perm:metrics.view", reportRead(s.handlePanelSavedReportsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/reports/saved/{id}", "perm:metrics.view", reportRead(s.handlePanelSavedReportGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/reports/saved", "perm:report.manage", reportWrite(s.handlePanelSavedReportCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/reports/saved/{id}", "perm:report.manage", reportWrite(s.handlePanelSavedReportUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/reports/saved/{id}", "perm:report.manage", reportWrite(s.handlePanelSavedReportDelete))
 }
 
 func parsePanelOpsID(w http.ResponseWriter, r *http.Request, kind string) (int64, bool) {

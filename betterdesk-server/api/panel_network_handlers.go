@@ -15,6 +15,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 var panelNetworkCheckTypes = map[string]bool{
@@ -31,7 +32,7 @@ func (s *Server) getPanelDataGuardStore() (db.PanelDataGuardStore, bool) {
 	return store, ok
 }
 
-func (s *Server) registerPanelObserveRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelObserveRoutes(rs *routereg.Set) {
 	config := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermServerConfig, handler)
 	}
@@ -41,24 +42,24 @@ func (s *Server) registerPanelObserveRoutes(mux *http.ServeMux) {
 	auditRead := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermAuditView, handler)
 	}
-	mux.HandleFunc("GET /api/panel/network/targets", config(s.handlePanelNetworkTargetsList))
-	mux.HandleFunc("POST /api/panel/network/targets", config(s.handlePanelNetworkTargetCreate))
-	mux.HandleFunc("GET /api/panel/network/targets/{id}", config(s.handlePanelNetworkTargetGet))
-	mux.HandleFunc("PATCH /api/panel/network/targets/{id}", config(s.handlePanelNetworkTargetUpdate))
-	mux.HandleFunc("DELETE /api/panel/network/targets/{id}", config(s.handlePanelNetworkTargetDelete))
-	mux.HandleFunc("GET /api/panel/network/targets/{id}/history", config(s.handlePanelNetworkHistory))
-	mux.HandleFunc("POST /api/panel/network/targets/{id}/checks", config(s.handlePanelNetworkRecordCheck))
-	mux.HandleFunc("POST /api/panel/network/targets/{id}/run-check", config(s.handlePanelNetworkRunCheck))
-	mux.HandleFunc("GET /api/panel/network/stats", config(s.handlePanelNetworkStats))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/network/targets", "perm:server.config", config(s.handlePanelNetworkTargetsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/network/targets", "perm:server.config", config(s.handlePanelNetworkTargetCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/network/targets/{id}", "perm:server.config", config(s.handlePanelNetworkTargetGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/network/targets/{id}", "perm:server.config", config(s.handlePanelNetworkTargetUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/network/targets/{id}", "perm:server.config", config(s.handlePanelNetworkTargetDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/network/targets/{id}/history", "perm:server.config", config(s.handlePanelNetworkHistory))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/network/targets/{id}/checks", "perm:server.config", config(s.handlePanelNetworkRecordCheck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/network/targets/{id}/run-check", "perm:server.config", config(s.handlePanelNetworkRunCheck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/network/stats", "perm:server.config", config(s.handlePanelNetworkStats))
 
-	mux.HandleFunc("GET /api/panel/dataguard/policies", deviceRead(s.handlePanelDlpPoliciesList))
-	mux.HandleFunc("POST /api/panel/dataguard/policies", config(s.handlePanelDlpPolicyCreate))
-	mux.HandleFunc("GET /api/panel/dataguard/policies/{id}", deviceRead(s.handlePanelDlpPolicyGet))
-	mux.HandleFunc("PATCH /api/panel/dataguard/policies/{id}", config(s.handlePanelDlpPolicyUpdate))
-	mux.HandleFunc("DELETE /api/panel/dataguard/policies/{id}", config(s.handlePanelDlpPolicyDelete))
-	mux.HandleFunc("GET /api/panel/dataguard/events", auditRead(s.handlePanelDlpEvents))
-	mux.HandleFunc("POST /api/panel/dataguard/events", config(s.handlePanelDlpEventCreate))
-	mux.HandleFunc("GET /api/panel/dataguard/stats", auditRead(s.handlePanelDlpStats))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/dataguard/policies", "perm:device.view", deviceRead(s.handlePanelDlpPoliciesList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/dataguard/policies", "perm:server.config", config(s.handlePanelDlpPolicyCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/dataguard/policies/{id}", "perm:device.view", deviceRead(s.handlePanelDlpPolicyGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/dataguard/policies/{id}", "perm:server.config", config(s.handlePanelDlpPolicyUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/dataguard/policies/{id}", "perm:server.config", config(s.handlePanelDlpPolicyDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/dataguard/events", "perm:audit.view", auditRead(s.handlePanelDlpEvents))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/dataguard/events", "perm:server.config", config(s.handlePanelDlpEventCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/dataguard/stats", "perm:audit.view", auditRead(s.handlePanelDlpStats))
 }
 
 func readPanelObserveBody(w http.ResponseWriter, r *http.Request, dest any) bool {

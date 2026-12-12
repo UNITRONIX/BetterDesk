@@ -679,12 +679,12 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).
-	s.registerPanelOpsRoutes(mux)
+	s.registerPanelOpsRoutes(rs)
 	// Generated reports and CSV exports over the same database surfaces.
 	s.registerPanelReportRoutes(rs)
 	// Console settings: SMTP delivery and the panel security policy.
 	s.registerPanelSettingsRoutes(rs)
-	s.registerPanelObserveRoutes(mux)
+	s.registerPanelObserveRoutes(rs)
 	// Console identity: password reset, invitations and account security.
 	s.registerPanelIdentityRoutes(mux)
 
