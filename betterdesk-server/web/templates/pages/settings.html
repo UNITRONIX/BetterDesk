@@ -1,0 +1,272 @@
+{{define "settings_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "general") (eq $tab "auth") (eq $tab "email") (eq $tab "time") (eq $tab "backup") (eq $tab "branding") (eq $tab "updates") (eq $tab "advanced"))}}{{$tab = "general"}}{{end}}<div class="console-page settings-page" id="settings-page"
+     data-tab="{{$tab}}" data-can-write="{{.HasPermission "server.config"}}" data-node-url="{{.NodeURL}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "settings.title" "Settings"}}</h1>
+            <p class="subtitle">{{.TOr "settings.subtitle" "Server, security, email, time and backup configuration for this BetterDesk instance."}}</p>
+        </div>
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "settings.title" "Settings"}}">
+        <a class="tab-btn{{if eq $tab "general"}} active{{end}}" href="/settings">
+            <span class="material-icons" aria-hidden="true">tune</span>
+            {{.TOr "settings.general" "General"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "auth"}} active{{end}}" href="/settings?tab=auth">
+            <span class="material-icons" aria-hidden="true">security</span>
+            {{.TOr "settings.auth" "Authentication"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "email"}} active{{end}}" href="/settings?tab=email">
+            <span class="material-icons" aria-hidden="true">mail</span>
+            {{.TOr "settings.email" "Email"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "time"}} active{{end}}" href="/settings?tab=time">
+            <span class="material-icons" aria-hidden="true">schedule</span>
+            {{.TOr "settings.time" "Time"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "backup"}} active{{end}}" href="/settings?tab=backup">
+            <span class="material-icons" aria-hidden="true">cloud_upload</span>
+            {{.TOr "settings.backup" "Backup"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "branding"}} active{{end}}" href="/settings?tab=branding">
+            <span class="material-icons" aria-hidden="true">palette</span>
+            {{.TOr "settings.branding" "Branding"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "updates"}} active{{end}}" href="/settings?tab=updates">
+            <span class="material-icons" aria-hidden="true">system_update</span>
+            {{.TOr "settings.updates" "Updates"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "advanced"}} active{{end}}" href="/settings?tab=advanced">
+            <span class="material-icons" aria-hidden="true">build</span>
+            {{.TOr "settings.advanced" "Advanced"}}
+        </a>
+    </nav>
+
+    {{if eq $tab "general"}}
+    <div class="settings-db-banner" id="settings-db-banner" hidden>
+        <span class="material-icons" aria-hidden="true">warning</span>
+        <div>
+            <strong>{{.TOr "settings.db_limit_title" "SQLite device ceiling"}}</strong>
+            <p id="settings-db-banner-text"></p>
+        </div>
+    </div>
+    <div class="settings-grid">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">dns</span>
+                <span class="console-card-title">{{.TOr "settings.server_info" "Server"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.version" "Version"}}</span><span class="server-detail-value" id="settings-version">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.host" "Host"}}</span><span class="server-detail-value" id="settings-host">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.console_ui" "Console UI"}}</span><span class="server-detail-value" id="settings-console-ui">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.uptime" "Uptime"}}</span><span class="server-detail-value" id="settings-uptime">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.ports" "Ports"}}</span><span class="server-detail-value" id="settings-ports">-</span></div>
+            </div>
+        </section>
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">storage</span>
+                <span class="console-card-title">{{.TOr "settings.database" "Database"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.engine" "Engine"}}</span><span class="server-detail-value" id="settings-db-engine">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.devices" "Active devices"}}</span><span class="server-detail-value" id="settings-db-devices">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.device_limit" "Device limit"}}</span><span class="server-detail-value" id="settings-db-limit">-</span></div>
+            </div>
+            <p class="settings-hint">{{.TOr "settings.db_hint" "SQLite is intended for small installations. Above 50 active devices install PostgreSQL; the server refuses new enrollments past the SQLite ceiling."}}</p>
+            <div class="settings-form" id="settings-migrate-block" hidden>
+                <p class="settings-hint">{{.TOr "settings.migrate_intro" "Enter the target PostgreSQL DSN. The copy runs from a consistent snapshot of the live database; the original SQLite file stays untouched and can be used for rollback. Use an empty target database."}}</p>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.migrate_dsn" "PostgreSQL DSN"}}</span>
+                    <input class="form-input" id="settings-migrate-dsn" type="password" autocomplete="off" spellcheck="false" placeholder="postgres://user:password@host:5432/betterdesk">
+                </label>
+                <div class="settings-form-actions">
+                    <button type="button" class="btn btn-primary" id="settings-migrate-start">{{.TOr "settings.migrate_start" "Start migration"}}</button>
+                </div>
+                <p class="form-error" id="settings-migrate-error" hidden></p>
+                <p class="settings-hint" id="settings-migrate-status" hidden></p>
+                <ul class="settings-hint" id="settings-migrate-steps" hidden></ul>
+            </div>
+        </section>
+    </div>
+    {{end}}
+
+    {{if eq $tab "auth"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">security</span>
+            <span class="console-card-title">{{.TOr "settings.panel_policy" "Panel security policy"}}</span>
+        </div>
+        <form class="settings-form" id="settings-security-form">
+            <label class="form-check">
+                <input type="checkbox" id="settings-require-totp">
+                <span>{{.TOr "settings.require_totp" "Require two-factor authentication for administrators"}}</span>
+            </label>
+            <p class="settings-hint">{{.TOr "settings.require_totp_hint" "Administrators without an authenticator are prompted to enrol on their next sign-in. Non-admin roles are unaffected."}}</p>
+            <div class="settings-form-actions">
+                <button type="submit" class="btn btn-primary" id="settings-security-save">{{.TOr "common.save" "Save"}}</button>
+            </div>
+            <p class="form-error" id="settings-security-error" hidden></p>
+        </form>
+    </section>
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">how_to_reg</span>
+            <span class="console-card-title">{{.TOr "settings.enrollment_mode" "Device enrollment"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-line"><span>{{.TOr "settings.enrollment_current" "Current mode"}}</span><strong id="settings-enrollment-mode">-</strong></p>
+            <p class="settings-hint" id="settings-enrollment-hint">{{.TOr "settings.enrollment_hint" "Change the enrollment mode on the Registrations page."}}</p>
+            <div class="settings-form-actions">
+                <a class="btn btn-secondary" href="/registrations">
+                    <span class="material-icons" aria-hidden="true">open_in_new</span>
+                    {{.TOr "settings.open_registrations" "Open registrations"}}
+                </a>
+            </div>
+        </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "email"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">mail</span>
+            <span class="console-card-title">{{.TOr "settings.smtp" "SMTP delivery"}}</span>
+        </div>
+        <form class="settings-form" id="settings-mail-form">
+            <label class="form-check">
+                <input type="checkbox" id="settings-mail-enabled">
+                <span>{{.TOr "settings.smtp_enabled" "Enable email delivery"}}</span>
+            </label>
+            <div class="settings-form-grid">
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_host" "SMTP host"}}</span>
+                    <input class="form-input" id="settings-mail-host" maxlength="255" placeholder="smtp.example.com">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_port" "Port"}}</span>
+                    <input class="form-input" type="number" id="settings-mail-port" min="1" max="65535" placeholder="587">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_username" "Username"}}</span>
+                    <input class="form-input" id="settings-mail-username" maxlength="255" autocomplete="off">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_password" "Password"}}</span>
+                    <input class="form-input" type="password" id="settings-mail-password" maxlength="255" autocomplete="new-password">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_from" "Sender address"}}</span>
+                    <input class="form-input" id="settings-mail-from" maxlength="255" placeholder="BetterDesk <betterdesk@example.com>">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "settings.smtp_alert_email" "Alert recipient"}}</span>
+                    <input class="form-input" id="settings-mail-alert-email" maxlength="255">
+                </label>
+            </div>
+            <div class="settings-checks">
+                <label class="form-check">
+                    <input type="checkbox" id="settings-mail-secure">
+                    <span>{{.TOr "settings.smtp_secure" "Implicit TLS (port 465)"}}</span>
+                </label>
+                <label class="form-check">
+                    <input type="checkbox" id="settings-mail-tls-verify">
+                    <span>{{.TOr "settings.smtp_tls_verify" "Verify the relay certificate"}}</span>
+                </label>
+            </div>
+            <p class="settings-hint" id="settings-mail-password-hint" hidden>{{.TOr "settings.smtp_password_saved" "A password is stored. Leave the field empty to keep it."}}</p>
+            <div class="settings-form-actions">
+                <button type="submit" class="btn btn-primary" id="settings-mail-save">{{.TOr "common.save" "Save"}}</button>
+                <button type="button" class="btn btn-secondary" id="settings-mail-test">{{.TOr "settings.send_test" "Send test email"}}</button>
+                <input class="form-input settings-test-recipient" id="settings-mail-test-to" maxlength="255" placeholder="{{.TOr "settings.test_recipient" "Recipient (optional)"}}">
+            </div>
+            <p class="settings-hint">{{.TOr "settings.email_hint" "Messages are plain text. Password reset and invitation emails reuse this relay once self-service identity is enabled."}}</p>
+            <p class="form-error" id="settings-mail-error" hidden></p>
+            <p class="settings-success" id="settings-mail-success" hidden></p>
+        </form>
+    </section>
+    {{end}}
+
+    {{if eq $tab "time"}}
+    <div class="settings-grid">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">schedule</span>
+                <span class="console-card-title">{{.TOr "settings.server_time" "Server time"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.local_time" "Local time"}}</span><span class="server-detail-value" id="settings-time-local">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.utc_time" "UTC"}}</span><span class="server-detail-value" id="settings-time-utc">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.timezone" "Timezone"}}</span><span class="server-detail-value" id="settings-time-zone">-</span></div>
+            </div>
+            <p class="settings-hint">{{.TOr "settings.time_hint" "The server uses the host clock. Configure NTP on the host so tokens, schedules and reports stay aligned."}}</p>
+        </section>
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">update</span>
+                <span class="console-card-title">{{.TOr "settings.clock_sync" "Clock sync"}}</span>
+            </div>
+            <div class="settings-form">
+                <p class="settings-line"><span>{{.TOr "settings.clock_source" "Source"}}</span><strong>{{.TOr "settings.clock_host" "Host operating system"}}</strong></p>
+                <p class="settings-hint">{{.TOr "settings.clock_hint" "Synchronise the host with an NTP source (chrony, systemd-timesyncd or w32time). The console reports the host clock verbatim."}}</p>
+            </div>
+        </section>
+    </div>
+    {{end}}
+
+    {{if eq $tab "backup"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">cloud_upload</span>
+            <span class="console-card-title">{{.TOr "settings.backups" "Control-plane backups"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-primary btn-sm" id="settings-backup-create">
+                    <span class="material-icons" aria-hidden="true">add</span>
+                    {{.TOr "settings.backup_create" "Create backup"}}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="settings-backup-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "settings.backup_name" "File"}}</th>
+                        <th>{{.TOr "settings.backup_size" "Size"}}</th>
+                        <th>{{.TOr "settings.backup_created" "Created"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="settings-backup-body">
+                    <tr><td colspan="3" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="settings-hint">{{.TOr "settings.backup_hint" "Backups run on the server against its own database engine (SQLite snapshot or PostgreSQL dump). Store the backup directory on durable storage."}}</p>
+        <p class="form-error" id="settings-backup-error" hidden></p>
+    </section>
+    {{end}}
+
+    {{if or (eq $tab "branding") (eq $tab "updates") (eq $tab "advanced")}}
+    <section class="console-card settings-deferred">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">construction</span>
+            <span class="console-card-title">{{if eq $tab "branding"}}{{.TOr "settings.branding" "Branding"}}{{else if eq $tab "updates"}}{{.TOr "settings.updates" "Updates"}}{{else}}{{.TOr "settings.advanced" "Advanced"}}{{end}}</span>
+        </div>
+        <div class="settings-form">
+            <p>{{if eq $tab "branding"}}{{.TOr "settings.branding_notice" "Logo, colours, themes and fonts are still served by the Node console. The Go console applies the active branding but does not edit it yet."}}{{else if eq $tab "updates"}}{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}{{else}}{{.TOr "settings.advanced_notice" "Raw configuration files and process restarts are still managed by the Node console."}}{{end}}</p>
+            {{if .NodeURL}}
+            <div class="settings-form-actions">
+                <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab={{$tab}}" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">open_in_new</span>
+                    {{.TOr "settings.open_node" "Open in the Node console"}}
+                </a>
+            </div>
+            {{end}}
+        </div>
+    </section>
+    {{end}}
+</div>{{end}}

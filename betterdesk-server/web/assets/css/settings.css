@@ -1,0 +1,100 @@
+/* BetterDesk Go console — settings hub. */
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--space-lg, 20px);
+}
+
+.settings-form {
+    padding: 16px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.settings-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px 18px;
+}
+
+.settings-form-grid .form-group {
+    margin: 0;
+}
+
+.settings-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+}
+
+.settings-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.settings-test-recipient {
+    max-width: 280px;
+}
+
+.settings-hint,
+.settings-muted {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.settings-line {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    margin: 0;
+    padding: 6px 0;
+}
+
+.settings-success {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--success, #2ecc71);
+}
+
+.settings-db-banner {
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    margin-bottom: var(--space-lg, 20px);
+    padding: 14px 18px;
+    border: 1px solid var(--warning-border, rgba(255, 193, 7, 0.45));
+    border-radius: 12px;
+    background: var(--warning-bg, rgba(255, 193, 7, 0.08));
+}
+
+.settings-db-banner .material-icons {
+    color: var(--warning, #ffc107);
+}
+
+.settings-db-banner p {
+    margin: 4px 0 0;
+    font-size: 0.87rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.settings-deferred .settings-form p {
+    margin: 0;
+    font-size: 0.92rem;
+    color: var(--text-secondary, #c3c9d4);
+}
+
+@media (max-width: 720px) {
+    .settings-form {
+        padding: 12px 14px 16px;
+    }
+
+    .settings-test-recipient {
+        max-width: none;
+        width: 100%;
+    }
+}
