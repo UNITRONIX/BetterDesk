@@ -164,30 +164,141 @@
         }
 
         var resize = $('ux35-sidebar-resize');
-        if (resize) {
-            var dragging = false;
-            resize.addEventListener('pointerdown', function (event) {
-                dragging = true;
-                resize.setPointerCapture(event.pointerId);
-                document.body.classList.add('ux35-is-resizing');
-            });
-            resize.addEventListener('pointermove', function (event) {
-                if (!dragging) return;
-                var width = Math.max(200, Math.min(320, event.clientX));
-                document.documentElement.style.setProperty('--ux35-sidebar-width', width + 'px');
-                try { localStorage.setItem('bd_sidebar_width', String(width)); } catch (e) { /* ignore */ }
-            });
-            resize.addEventListener('pointerup', function () {
-                dragging = false;
-                document.body.classList.remove('ux35-is-resizing');
-            });
-            try {
-                var stored = parseInt(localStorage.getItem('bd_sidebar_width') || '', 10);
-                if (stored >= 200 && stored <= 320) {
-                    document.documentElement.style.setProperty('--ux35-sidebar-width', stored + 'px');
-                }
-            } catch (e) { /* ignore */ }
+        if (resize) initResize(resize);
+    }
+
+    /* Sidebar width ------------------------------------------------------ */
+    var WIDTH_MIN = 200;
+    var WIDTH_MAX = 320;
+    var WIDTH_DEFAULT = 220;
+    var WIDTH_KEY = 'bd_ux35_sidebar_width';
+
+    function clampWidth (px) {
+        return Math.max(WIDTH_MIN, Math.min(WIDTH_MAX, px));
+    }
+
+    function applyWidth (px) {
+        var width = clampWidth(Math.round(px));
+        document.documentElement.style.setProperty('--ux35-sidebar-width', width + 'px');
+        var handle = $('ux35-sidebar-resize');
+        if (handle) handle.setAttribute('aria-valuenow', String(width));
+        return width;
+    }
+
+    function currentWidth () {
+        var raw = getComputedStyle(document.documentElement)
+            .getPropertyValue('--ux35-sidebar-width').trim();
+        var n = parseInt(raw, 10);
+        return (n && !isNaN(n)) ? n : WIDTH_DEFAULT;
+    }
+
+    function initResize (handle) {
+        var drawer = window.matchMedia('(max-width: 1099px)');
+        var dragging = false;
+        var startX = 0;
+        var startWidth = WIDTH_DEFAULT;
+        var pendingWidth = null;
+        var lastApplied = 0;
+        var rafId = 0;
+        var activePointerId = null;
+
+        /* ux35.css gates will-change and the main-column pointer lock on .ux35-shell. */
+        function setResizing (on) {
+            var shell = $('app');
+            if (shell) shell.classList.toggle('ux35-is-resizing', on);
+            document.body.classList.toggle('ux35-is-resizing', on);
+            handle.classList.toggle('active', on);
         }
+
+        function persist () {
+            try { localStorage.setItem(WIDTH_KEY, String(lastApplied)); } catch (e) { /* ignore */ }
+        }
+
+        function flushWidth () {
+            rafId = 0;
+            if (pendingWidth == null) return;
+            lastApplied = applyWidth(pendingWidth);
+            pendingWidth = null;
+        }
+
+        function endDrag (keepWidth) {
+            if (!dragging) return;
+            dragging = false;
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            if (pendingWidth != null) {
+                lastApplied = applyWidth(pendingWidth);
+                pendingWidth = null;
+            }
+            setResizing(false);
+            if (activePointerId != null) {
+                try {
+                    if (handle.hasPointerCapture && handle.hasPointerCapture(activePointerId)) {
+                        handle.releasePointerCapture(activePointerId);
+                    }
+                } catch (e) { /* ignore */ }
+                activePointerId = null;
+            }
+            if (keepWidth && lastApplied) persist();
+        }
+
+        handle.addEventListener('pointerdown', function (event) {
+            if (drawer.matches) return;
+            if (event.button != null && event.button !== 0) return;
+            dragging = true;
+            startX = event.clientX;
+            startWidth = currentWidth();
+            lastApplied = startWidth;
+            pendingWidth = null;
+            activePointerId = event.pointerId;
+            setResizing(true);
+            try { handle.setPointerCapture(event.pointerId); } catch (e) { /* ignore */ }
+            event.preventDefault();
+        });
+
+        handle.addEventListener('pointermove', function (event) {
+            if (!dragging) return;
+            pendingWidth = startWidth + (event.clientX - startX);
+            if (!rafId) rafId = requestAnimationFrame(flushWidth);
+        });
+
+        handle.addEventListener('pointerup', function () { endDrag(true); });
+        handle.addEventListener('pointercancel', function () { endDrag(true); });
+
+        handle.addEventListener('keydown', function (event) {
+            if (drawer.matches) return;
+            var current = currentWidth();
+            var next = null;
+            if (event.key === 'ArrowLeft') next = current - 10;
+            else if (event.key === 'ArrowRight') next = current + 10;
+            else if (event.key === 'Home') next = WIDTH_MIN;
+            else if (event.key === 'End') next = WIDTH_MAX;
+            if (next == null) return;
+            event.preventDefault();
+            lastApplied = applyWidth(next);
+            persist();
+        });
+
+        document.addEventListener('keydown', function (event) {
+            if (!dragging || event.key !== 'Escape') return;
+            if (rafId) {
+                cancelAnimationFrame(rafId);
+                rafId = 0;
+            }
+            pendingWidth = null;
+            applyWidth(startWidth);
+            lastApplied = startWidth;
+            endDrag(false);
+        });
+    }
+
+    function restoreSidebarWidth () {
+        if (window.matchMedia('(max-width: 1099px)').matches) return;
+        var stored = 0;
+        try { stored = parseInt(localStorage.getItem(WIDTH_KEY) || '', 10); } catch (e) { stored = 0; }
+        if (stored >= WIDTH_MIN && stored <= WIDTH_MAX) applyWidth(stored);
     }
 
     /* Help panel -------------------------------------------------------- */
@@ -275,6 +386,7 @@
         bindPopover('notif-btn', 'notif-dropdown');
         initLanguage();
         initLogout();
+        restoreSidebarWidth();
         initSidebar();
         initHelp();
         initDBBanner();
