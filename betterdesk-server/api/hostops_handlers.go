@@ -14,11 +14,6 @@ import (
 	"github.com/unitronix/betterdesk-server/internal/hostops"
 )
 
-// hostdStageAvailable reports whether HOST_UPDATE_MODE=hostd can be served in
-// this build. Stage H1 ships the hostd client; until then the mode is refused
-// instead of silently falling back to the broker.
-const hostdStageAvailable = false
-
 // hostRunner resolves the configured privileged-operation path once per server
 // (the client itself is stateless; mode changes need a restart, same as the
 // Node helper's process-level configuration).
@@ -26,9 +21,6 @@ func (s *Server) hostRunner() (hostexec.Runner, error) {
 	mode := hostexec.Mode()
 	if mode == hostexec.ModeOff {
 		return nil, hostexec.ErrModeOff
-	}
-	if mode == hostexec.ModeHostd && !hostdStageAvailable {
-		return nil, hostexec.ErrUnavailable
 	}
 	s.hostMu.Lock()
 	defer s.hostMu.Unlock()

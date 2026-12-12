@@ -40,10 +40,15 @@ const (
 )
 
 // Service allowlists mirrored from the broker. The panel enforces them before
-// invoking so a typo cannot reach sudo; the broker enforces them again.
+// invoking so a typo cannot reach sudo; the broker (or hostd config) enforces
+// them again. Linux systemd unit names and the Windows NSSM service names are
+// both listed; the daemon's own allowlist narrows it to what is installed.
 var (
-	RestartableServices = map[string]bool{"betterdesk-console": true, "betterdesk-server": true}
-	StoppableServices   = map[string]bool{"betterdesk-server": true}
+	RestartableServices = map[string]bool{
+		"betterdesk-console": true, "betterdesk-server": true,
+		"BetterDeskConsole": true, "BetterDeskServer": true,
+	}
+	StoppableServices = map[string]bool{"betterdesk-server": true, "BetterDeskServer": true}
 )
 
 // Response is the broker's stdout JSON. Success responses carry the echoed

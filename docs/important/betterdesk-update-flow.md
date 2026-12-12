@@ -36,6 +36,21 @@
   that remove that hardening; the intended Go-native path is the hostd local socket (stage H1),
   which needs no privilege transition. Default `HOST_UPDATE_MODE=off` keeps today's behaviour
   everywhere.**
+- **Host daemon (stage H1, 2026-12-13):** `betterdesk-server/cmd/hostd` is a small root-owned
+  daemon the Go panel talks to over `/run/betterdesk/hostd.sock` (systemd socket activation;
+  `SO_PEERCRED` must match the service uid) or `\\.\pipe\betterdesk-hostd` on Windows (pipe DACL
+  pinned to SYSTEM + the panel virtual account, token-SID peer check). Wire protocol lives in
+  `internal/hostproto`: one JSON envelope per connection (≤16 KB, 4-byte length framing),
+  HMAC-SHA256 over a canonical serialization with a domain separator, unix-ms timestamp inside
+  ±60 s, in-memory nonce FIFO (4096) against replay, fail-closed error codes the panel maps to
+  HTTP. Actions in H1 are `check`, `daemon_reload`, `restart`, `stop`, each service checked
+  against `/etc/betterdesk/hostd.json` allowlists (mirrored pre-invocation in the panel); file
+  and deploy actions follow in H2. The key is `/etc/betterdesk/hostd.key`
+  (`root:betterdesk 0640`, ≥16 bytes hex). Audit: one JSON line per request to journald plus
+  `/var/log/betterdesk/hostd-audit.log` (0600), secret-shaped payload fields redacted.
+  Installation is opt-in (`BETTERDESK_INSTALL_HOSTD=1` on both installers) and `HOST_UPDATE_MODE`
+  stays the single switch; when the daemon is unreachable the routes fail closed with
+  `host_path_unavailable` and never fall back to sudo or Node.
 - **Go data directory modes (#568):** `$RUSTDESK_PATH` (typically `/opt/rustdesk`) is **`2770 root:betterdesk`** so SQLite can create `-wal`/`-shm` when services run as `User=betterdesk`. `$RUSTDESK_PATH/ssl` stays **`2750`**. The Go binary remains **`/usr/local/bin/betterdesk-server`** (`root:root`). Ensure refuses to migrate `User=root` → `User=betterdesk` until the service account can write the data directory. Do not add `betterdesk` to the root group.
 - **Broker protocol version (audit H10, 2026-11-13):** the panel reads `version` from a stdin `{ action: 'check' }` call — the same argv sudoers allows. An extra `--check` argument does not match the exact sudoers rule and is reported as "broker not installed". A broker installed by an older release predates the secrets cleanup and must be replaced by rerunning the ensure script; the panel treats a stale broker as unavailable rather than assuming feature parity. **Version 3** adds the gated `deploy_server_binary` action. **Version 4** adds an allowlisted stop operation and a dedicated SQLite→PostgreSQL environment commit. **Version 5** adds a backup operation restricted to the configured SQLite database and its sidecars; none of these actions adds database secrets to the general managed-key manifest. A host whose broker predates v5 needs one root run of `node web-nodejs/scripts/linux-ensure-console-user.js` before using the migration wizard. The ensure script also moves `betterdesk-server` from `User=root` (or a missing `User=`) to `User=betterdesk`; a custom service account is left unchanged and still needs the manual binary deploy.
 - The fixed broker also permits only validated BetterDesk `.env` writes and

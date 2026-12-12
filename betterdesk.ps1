@@ -205,6 +205,7 @@ $script:COMMON_CONSOLE_PATHS = @(
 
 # Service names
 $script:SERVER_SERVICE = "BetterDeskServer"    # Go server (replaces HBBS + HBBR)
+$script:HOSTD_SERVICE = "BetterDeskHostd"      # Stage H1 privileged host daemon
 $script:HBBS_SERVICE = "BetterDeskSignal"      # Legacy Rust signal
 $script:HBBR_SERVICE = "BetterDeskRelay"       # Legacy Rust relay
 $script:CONSOLE_SERVICE = "BetterDeskConsole"
@@ -2043,6 +2044,79 @@ function Maybe-UpdateServices {
     Print-Info "Services present — patched in place (Repair → Repair services for full recreate)"
 }
 
+# Stage H1: the privileged host daemon, an opt-in LocalSystem service the
+# panel talks to over \\.\pipe\betterdesk-hostd. Nothing changes until
+# HOST_UPDATE_MODE=hostd is set in the console environment; installing the
+# daemon alone keeps the panel on its current path.
+function Install-BetterDeskHostd {
+    param([string]$Nssm)
+
+    if ($env:BETTERDESK_INSTALL_HOSTD -ne "1") { return }
+
+    $hostdSrc = @(
+        (Join-Path $script:RUSTDESK_PATH "betterdesk-hostd.exe"),
+        (Join-Path $script:ScriptDir "betterdesk-hostd-windows-amd64.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $hostdSrc) {
+        Print-Info "No betterdesk-hostd binary found; skipping host daemon install"
+        return
+    }
+
+    $hostdHome = Join-Path $env:ProgramData "BetterDesk\hostd"
+    New-Item -ItemType Directory -Force -Path $hostdHome | Out-Null
+    $hostdExe = Join-Path $hostdHome "betterdesk-hostd.exe"
+    Copy-Item $hostdSrc $hostdExe -Force
+
+    $keyPath = Join-Path $hostdHome "hostd.key"
+    if (-not (Test-Path $keyPath)) {
+        $bytes = New-Object byte[] 32
+        [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        (([System.BitConverter]::ToString($bytes)) -replace '-', '').ToLower() |
+            Set-Content -NoNewline -Encoding ascii $keyPath
+    }
+    $jsonPath = Join-Path $hostdHome "hostd.json"
+
+    # The panel runs as the NT SERVICE virtual account of its own service; the
+    # daemon pins that SID on the pipe, so resolve it from the installed
+    # BetterDeskServer service (must exist before this runs).
+    $svcAcct = "NT SERVICE\$($script:SERVER_SERVICE)"
+    $svcSid = $null
+    try {
+        $svcSid = (New-Object System.Security.Principal.NTAccount($svcAcct)).
+            Translate([System.Security.Principal.SecurityIdentifier]).Value
+    } catch { }
+    if (-not $svcSid) {
+        Print-Warning "Could not resolve the panel service SID; skipping host daemon install"
+        return
+    }
+
+    $cfg = [ordered]@{
+        serviceUser    = $svcAcct
+        serviceUserSid = $svcSid
+        allowRestart   = @("BetterDeskServer", "BetterDeskConsole")
+        allowStop      = @("BetterDeskServer")
+        keyPath        = $keyPath
+        auditPath      = (Join-Path $hostdHome "hostd-audit.log")
+    }
+    $cfg | ConvertTo-Json | Set-Content -Encoding ascii $jsonPath
+
+    # Only SYSTEM and the panel account reach the key and config; the pipe
+    # DACL in the daemon mirrors the same two principals.
+    icacls $keyPath /inheritance:r /grant "SYSTEM:F" "$($svcAcct):R" 2>$null | Out-Null
+    icacls $jsonPath /inheritance:r /grant "SYSTEM:F" "$($svcAcct):R" 2>$null | Out-Null
+
+    & $Nssm install $script:HOSTD_SERVICE $hostdExe ""
+    & $Nssm set $script:HOSTD_SERVICE DisplayName "BetterDesk Host Daemon"
+    & $Nssm set $script:HOSTD_SERVICE Description "BetterDesk privileged host operations daemon (named pipe)"
+    & $Nssm set $script:HOSTD_SERVICE ObjectName "LocalSystem"
+    & $Nssm set $script:HOSTD_SERVICE Start SERVICE_AUTO_START
+    & $Nssm set $script:HOSTD_SERVICE AppEnvironmentExtra "HOSTD_CONFIG=$jsonPath"
+    & $Nssm set $script:HOSTD_SERVICE AppStdout (Join-Path $hostdHome "hostd.log")
+    & $Nssm set $script:HOSTD_SERVICE AppStderr (Join-Path $hostdHome "hostd_error.log")
+    & $Nssm restart $script:HOSTD_SERVICE 2>$null | Out-Null
+    Print-Success "Installed $script:HOSTD_SERVICE (pipe \\.\pipe\betterdesk-hostd)"
+}
+
 function Setup-Services {
     Print-Step "Configuring Windows services..."
     
@@ -2131,6 +2205,8 @@ function Setup-Services {
     & $nssm remove $script:SERVER_SERVICE confirm 2>$null
     & $nssm stop $script:CONSOLE_SERVICE 2>$null
     & $nssm remove $script:CONSOLE_SERVICE confirm 2>$null
+    & $nssm stop $script:HOSTD_SERVICE 2>$null
+    & $nssm remove $script:HOSTD_SERVICE confirm 2>$null
     
     # Remove legacy Flask API service (deprecated in v2.3.0)
     & $nssm stop "BetterDeskAPI" 2>$null
@@ -2251,6 +2327,7 @@ function Setup-Services {
     Set-ServiceLeastPrivilege -ServiceName $script:SERVER_SERVICE -NssmPath $nssm -Paths @($script:RUSTDESK_PATH)
     
     Print-Success "Created BetterDesk Go Server service"
+    Install-BetterDeskHostd -Nssm $nssm
     
     # Console Service (Web Interface) - Node.js only
     if ($script:CONSOLE_TYPE -eq "nodejs") {
@@ -4806,6 +4883,7 @@ function Do-Uninstall {
         & $nssm remove $script:HBBS_SERVICE confirm 2>$null
         & $nssm remove $script:HBBR_SERVICE confirm 2>$null
         & $nssm remove $script:CONSOLE_SERVICE confirm 2>$null
+        & $nssm remove $script:HOSTD_SERVICE confirm 2>$null
     }
 
     # Also remove services directly when NSSM is unavailable or a stale
@@ -4815,6 +4893,7 @@ function Do-Uninstall {
         $script:HBBS_SERVICE,
         $script:HBBR_SERVICE,
         $script:CONSOLE_SERVICE,
+        $script:HOSTD_SERVICE,
         "BetterDeskAPI"
     )) {
         if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
@@ -4843,6 +4922,14 @@ function Do-Uninstall {
         Print-Info "Preserved console data: $script:CONSOLE_PATH"
     }
     
+    # The host daemon is a panel-only component: never leave a SYSTEM
+    # listener behind after an uninstall.
+    $hostdHome = Join-Path $env:ProgramData "BetterDesk\hostd"
+    if (Test-Path $hostdHome) {
+        Remove-Item -Path $hostdHome -Recurse -Force -ErrorAction SilentlyContinue
+        Print-Info "Removed host daemon binary, key, and configuration"
+    }
+
     Print-Success "BetterDesk has been uninstalled"
     Press-Enter
 }

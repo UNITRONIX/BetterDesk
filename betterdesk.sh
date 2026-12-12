@@ -362,6 +362,15 @@ SERVER_BINARY_INSTALL_PATH="${SERVER_BINARY_INSTALL_PATH:-/usr/local/bin/betterd
 # Unit that systemd starts for the Go server. Overridable so installer tests can
 # exercise ExecStart rewrites against a throwaway file.
 SERVER_UNIT_PATH="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
+# Host daemon (stage H1): the root-side helper the panel talks to over a local
+# socket instead of sudo. Off by default; installing it never changes panel
+# behaviour until HOST_UPDATE_MODE=hostd is set in the console environment.
+BETTERDESK_INSTALL_HOSTD="${BETTERDESK_INSTALL_HOSTD:-0}"
+HOSTD_BINARY_INSTALL_PATH="${HOSTD_BINARY_INSTALL_PATH:-/usr/local/bin/betterdesk-hostd}"
+HOSTD_CONFIG_PATH="${HOSTD_CONFIG_PATH:-/etc/betterdesk/hostd.json}"
+HOSTD_KEY_PATH="${HOSTD_KEY_PATH:-/etc/betterdesk/hostd.key}"
+HOSTD_SOCKET_PATH="${HOSTD_SOCKET_PATH:-/run/betterdesk/hostd.sock}"
+HOSTD_AUDIT_PATH="${HOSTD_AUDIT_PATH:-/var/log/betterdesk/hostd-audit.log}"
 
 # Database configuration
 USE_POSTGRESQL="${USE_POSTGRESQL:-false}"  # true = PostgreSQL, false = SQLite
@@ -475,6 +484,13 @@ repair_management_permissions() {
     local ensure_script="$CONSOLE_PATH/scripts/linux-ensure-console-user.js"
     if [ -f "$ensure_script" ] && command -v node >/dev/null 2>&1; then
         node "$ensure_script" || print_warning "Console permission repair reported issues"
+    fi
+    # An installed host daemon must keep its ownership and units current.
+    if [ -f /etc/systemd/system/betterdesk-hostd.service ]; then
+        local saved_hostd_flag="$BETTERDESK_INSTALL_HOSTD"
+        BETTERDESK_INSTALL_HOSTD=1
+        install_hostd || print_warning "Host daemon repair reported issues"
+        BETTERDESK_INSTALL_HOSTD="$saved_hostd_flag"
     fi
     repair_console_instance_modes
     harden_root_executed_scripts
@@ -5034,6 +5050,120 @@ install_binaries() {
     print_info "Single binary replaces both hbbs (signal) and hbbr (relay)"
 }
 
+# install_hostd renders the stage-H1 host daemon: key, config, binary, and the
+# socket-activated units. Idempotent and safe to rerun from repair. The panel
+# only uses it when HOST_UPDATE_MODE=hostd, so installing changes nothing else.
+install_hostd() {
+    [ "$BETTERDESK_INSTALL_HOSTD" = "1" ] || return 0
+
+    # The daemon ships next to the server binary in release trees; a source
+    # checkout builds it with the same toolchain pass that built the server.
+    local hostd_src=""
+    if [ -x "$RUSTDESK_PATH/betterdesk-hostd" ]; then
+        hostd_src="$RUSTDESK_PATH/betterdesk-hostd"
+    elif [ -d "$GO_SERVER_SOURCE/cmd/hostd" ] && command -v go >/dev/null 2>&1; then
+        print_info "Building betterdesk-hostd from source..."
+        ( cd "$GO_SERVER_SOURCE" && go build -o "$RUSTDESK_PATH/betterdesk-hostd" ./cmd/hostd ) || {
+            print_warning "hostd build failed; skipping host daemon install"
+            return 1
+        }
+        hostd_src="$RUSTDESK_PATH/betterdesk-hostd"
+    else
+        print_info "No betterdesk-hostd binary or source found; skipping host daemon install"
+        return 0
+    fi
+
+    install -m 0755 -o root -g root "$hostd_src" "$HOSTD_BINARY_INSTALL_PATH" 2>/dev/null \
+        || { cp "$hostd_src" "$HOSTD_BINARY_INSTALL_PATH" && chmod 0755 "$HOSTD_BINARY_INSTALL_PATH"; }
+    chown root:root "$HOSTD_BINARY_INSTALL_PATH" 2>/dev/null || true
+
+    mkdir -p /etc/betterdesk "$(dirname "$HOSTD_AUDIT_PATH")"
+    chmod 0755 /etc/betterdesk
+    chmod 0750 "$(dirname "$HOSTD_AUDIT_PATH")"
+
+    # HMAC key: generated once, group-readable so the panel (running as the
+    # service user) can sign envelopes; the daemon also pins peer credentials.
+    if [ ! -s "$HOSTD_KEY_PATH" ]; then
+        ( umask 077 && openssl rand -hex 32 > "$HOSTD_KEY_PATH" ) || {
+            print_error "Could not generate the hostd HMAC key"
+            return 1
+        }
+    fi
+    chown root:betterdesk "$HOSTD_KEY_PATH"
+    chmod 0640 "$HOSTD_KEY_PATH"
+
+    local service_uid
+    service_uid=$(id -u betterdesk 2>/dev/null || echo "")
+    if [ -z "$service_uid" ]; then
+        print_error "hostd needs the betterdesk service account to exist"
+        return 1
+    fi
+
+    cat > "$HOSTD_CONFIG_PATH" << EOF
+{
+  "serviceUser": "betterdesk",
+  "serviceUserUid": $service_uid,
+  "allowRestart": ["betterdesk-server", "betterdesk-console"],
+  "allowStop": ["betterdesk-server"],
+  "keyPath": "$HOSTD_KEY_PATH",
+  "auditPath": "$HOSTD_AUDIT_PATH",
+  "systemctlPath": "$(command -v systemctl || echo /usr/bin/systemctl)"
+}
+EOF
+    chown root:betterdesk "$HOSTD_CONFIG_PATH"
+    chmod 0640 "$HOSTD_CONFIG_PATH"
+    touch "$HOSTD_AUDIT_PATH"
+    chown root:root "$HOSTD_AUDIT_PATH"
+    chmod 0600 "$HOSTD_AUDIT_PATH"
+
+    cat > /etc/systemd/system/betterdesk-hostd.socket << 'EOF'
+[Unit]
+Description=BetterDesk host daemon socket
+
+[Socket]
+ListenStream=/run/betterdesk/hostd.sock
+SocketMode=0660
+SocketUser=betterdesk
+SocketGroup=betterdesk
+
+[Install]
+WantedBy=sockets.target
+EOF
+
+    cat > /etc/systemd/system/betterdesk-hostd.service << EOF
+[Unit]
+Description=BetterDesk privileged host daemon
+Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Requires=betterdesk-hostd.socket
+After=betterdesk-hostd.socket
+
+[Service]
+Type=simple
+User=0
+Group=0
+RuntimeDirectory=betterdesk
+Environment=HOSTD_CONFIG=$HOSTD_CONFIG_PATH
+ExecStart=$HOSTD_BINARY_INSTALL_PATH
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH")
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    chmod 0644 /etc/systemd/system/betterdesk-hostd.socket \
+        /etc/systemd/system/betterdesk-hostd.service
+
+    systemctl daemon-reload
+    systemctl enable --now betterdesk-hostd.socket
+    systemctl enable --now betterdesk-hostd.service
+    print_success "Installed betterdesk-hostd (socket $HOSTD_SOCKET_PATH)"
+}
+
 # Flask console removed in v2.3.0 - archived to archive/web-flask/
 
 install_console() {
@@ -5749,6 +5879,7 @@ EOF
     fi
 
     print_success "Created betterdesk-server.service (Go)"
+    install_hostd || print_warning "Host daemon installation reported issues"
     
     # Remove legacy Rust services if they exist
     if [ -f /etc/systemd/system/rustdesksignal.service ]; then
@@ -8571,6 +8702,8 @@ do_uninstall() {
     # Stop Go server (primary)
     systemctl stop betterdesk-server betterdesk-console 2>/dev/null || true
     systemctl disable betterdesk-server betterdesk-console 2>/dev/null || true
+    systemctl stop betterdesk-hostd betterdesk-hostd.socket 2>/dev/null || true
+    systemctl disable betterdesk-hostd betterdesk-hostd.socket 2>/dev/null || true
     # Stop legacy Rust services if they exist
     systemctl stop rustdesksignal rustdeskrelay betterdesk betterdesk-api betterdesk-go 2>/dev/null || true
     systemctl disable rustdesksignal rustdeskrelay betterdesk betterdesk-api betterdesk-go 2>/dev/null || true
@@ -8579,6 +8712,8 @@ do_uninstall() {
     # Remove Go services
     rm -f /etc/systemd/system/betterdesk-server.service
     rm -f /etc/systemd/system/betterdesk-console.service
+    rm -f /etc/systemd/system/betterdesk-hostd.service
+    rm -f /etc/systemd/system/betterdesk-hostd.socket
     # Remove legacy services
     rm -f /etc/systemd/system/rustdesksignal.service
     rm -f /etc/systemd/system/rustdeskrelay.service
@@ -8600,7 +8735,15 @@ do_uninstall() {
     else
         print_info "Preserved console data: $CONSOLE_PATH"
     fi
-    
+
+    # The host daemon is a panel-only component: no reason to leave a root
+    # listener behind, so it goes with the service files rather than the purge.
+    if [ -f "$HOSTD_BINARY_INSTALL_PATH" ] || [ -f "$HOSTD_CONFIG_PATH" ]; then
+        rm -f "$HOSTD_BINARY_INSTALL_PATH" "$HOSTD_CONFIG_PATH" "$HOSTD_KEY_PATH" "$HOSTD_AUDIT_PATH"
+        rmdir /etc/betterdesk 2>/dev/null || true
+        print_info "Removed host daemon binary, key, and configuration"
+    fi
+
     print_success "BetterDesk has been uninstalled"
     press_enter
 }

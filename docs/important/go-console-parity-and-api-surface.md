@@ -74,7 +74,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Attestation / server-attestation | — | N | no backend |
 | Agents (bundles/builds), generator | — | N | host work |
 | Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
-| Service restarts, raw config, host PTY | — | N | planned `hostd` daemon |
+| Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
 | Remote preview/terminal/file transfer (live sessions) | partially | N | target API in Go, session layer in Node |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
@@ -100,6 +100,21 @@ with the allowlists mirrored on both sides and `control-plane/status` reporting 
 updater owner dynamically (`node` while the bridge is off or the broker is stale).
 Stages H1–H3 (hostd daemon, file actions, restore + native update install) follow the
 approved plan; the sudoers rule is unchanged and the Node console keeps its own path.
+
+**Progress (2026-12-13, stage H1):** the hostd daemon itself is in the tree and is the
+Go-native path that works despite `NoNewPrivileges=yes` (no privilege transition: the panel
+connects to a local socket/named pipe and the root daemon checks the peer). Shipped pieces:
+`internal/hostproto` (HMAC-SHA256 envelope: 16 KB cap, 60 s timestamp window, bounded nonce
+set, canonical payload digest, one request per connection, 4-byte length framing),
+`cmd/hostd` (root daemon: `SO_PEERCRED` uid pinning on Linux, pipe DACL + token-SID pinning
+on Windows; actions `check`, `daemon_reload`, `restart`, `stop` behind the
+`/etc/betterdesk/hostd.json` allowlists; JSON audit lines with secret redaction), the
+`hostexec` hostd client (`HOST_UPDATE_MODE=hostd`), socket-activated units
+(`betterdesk-hostd.socket`/`.service`), installer support (`install_hostd` in `betterdesk.sh`,
+`Install-BetterDeskHostd` in `betterdesk.ps1`, both opt-in via `BETTERDESK_INSTALL_HOSTD=1`)
+and release artifacts `betterdesk-hostd-<platform>`. Deploy/backup/migration actions arrive in
+H2; `HOST_UPDATE_MODE=hostd` without an installed daemon fails closed with
+`host_path_unavailable`.
 
 - update install/rollback with signature and version verification,
 - `systemctl restart` for selected services, config read/write behind a key allowlist,

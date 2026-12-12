@@ -62,7 +62,7 @@ func TestNewForModeOff(t *testing.T) {
 		t.Fatalf("off mode error = %v, want ErrModeOff", err)
 	}
 	if _, err := NewForMode(ModeHostd); !errors.Is(err, ErrUnavailable) {
-		t.Fatalf("hostd before stage H1 = %v, want ErrUnavailable", err)
+		t.Fatalf("hostd without an installed key = %v, want ErrUnavailable", err)
 	}
 }
 

@@ -81,9 +81,7 @@ func NewForMode(mode string) (Runner, error) {
 	case ModeBroker:
 		return newBrokerClient()
 	case ModeHostd:
-		// Stage H1 ships the hostd client; until then the mode is rejected
-		// rather than silently falling back to the broker.
-		return nil, fmt.Errorf("%w: HOST_UPDATE_MODE=hostd requires the host daemon (stage H1)", ErrUnavailable)
+		return newHostdClient()
 	default:
 		return nil, ErrModeOff
 	}
