@@ -178,6 +178,33 @@
         });
     }
 
+    function loadRoles () {
+        return api('/api/roles').then(function (payload) {
+            var roles = (payload && payload.roles) || [];
+            roleSelect.innerHTML = '';
+            roles.forEach(function (role) {
+                var option = document.createElement('option');
+                option.value = role.name;
+                option.textContent = role.name + ' \u2013 level ' + role.level;
+                roleSelect.appendChild(option);
+            });
+            if (!roles.length) ensureRoleOption('viewer');
+        }).catch(function () {
+            ensureRoleOption('viewer');
+        });
+    }
+
+    function ensureRoleOption (role) {
+        if (!role) return;
+        for (var i = 0; i < roleSelect.options.length; i++) {
+            if (roleSelect.options[i].value === role) return;
+        }
+        var option = document.createElement('option');
+        option.value = role;
+        option.textContent = role;
+        roleSelect.appendChild(option);
+    }
+
     function openModal (user) {
         editing = user || null;
         form.reset();
@@ -192,6 +219,7 @@
         passwordInput.disabled = providerManaged;
         passwordInput.required = !user;
         passwordHint.hidden = !user;
+        ensureRoleOption(user ? user.role : 'viewer');
         roleSelect.value = user ? user.role : 'viewer';
         if (submitBtn) submitBtn.disabled = false;
 
@@ -237,6 +265,70 @@
         });
     }
 
+    // Invitation flow: the account is only created when the invitee follows
+    // the emailed link, so this modal never touches the users list.
+    var inviteModal = document.getElementById('invite-modal');
+    var inviteForm = document.getElementById('invite-form');
+    var inviteError = document.getElementById('invite-form-error');
+    var inviteUsername = document.getElementById('invite-username');
+    var inviteEmail = document.getElementById('invite-email');
+    var inviteRole = document.getElementById('invite-role');
+    var inviteSubmit = document.getElementById('invite-form-submit');
+
+    function openInviteModal () {
+        if (!inviteModal) return;
+        if (inviteError) inviteError.hidden = true;
+        inviteForm.reset();
+        inviteRole.innerHTML = roleSelect.innerHTML;
+        if (!inviteRole.options.length) {
+            var fallback = document.createElement('option');
+            fallback.value = 'viewer';
+            fallback.textContent = 'viewer';
+            inviteRole.appendChild(fallback);
+        }
+        inviteModal.hidden = false;
+        inviteUsername.focus();
+    }
+    function closeInviteModal () {
+        if (inviteModal) inviteModal.hidden = true;
+    }
+    var inviteBtn = document.getElementById('invite-user-btn');
+    if (inviteBtn) inviteBtn.addEventListener('click', openInviteModal);
+    var inviteClose = document.getElementById('invite-modal-close');
+    if (inviteClose) inviteClose.addEventListener('click', closeInviteModal);
+    var inviteCancel = document.getElementById('invite-form-cancel');
+    if (inviteCancel) inviteCancel.addEventListener('click', closeInviteModal);
+    if (inviteModal) {
+        inviteModal.addEventListener('click', function (event) {
+            if (event.target === inviteModal) closeInviteModal();
+        });
+    }
+    if (inviteForm) {
+        inviteForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            if (inviteError) inviteError.hidden = true;
+            if (inviteSubmit) inviteSubmit.disabled = true;
+            api('/api/panel/users/invite', {
+                method: 'POST',
+                body: {
+                    username: inviteUsername.value.trim(),
+                    email: inviteEmail.value.trim(),
+                    role: inviteRole.value
+                }
+            }).then(function () {
+                toast('Invite sent');
+                closeInviteModal();
+            }).catch(function (error) {
+                if (inviteError) {
+                    inviteError.textContent = error.message || 'Invite failed';
+                    inviteError.hidden = false;
+                }
+            }).then(function () {
+                if (inviteSubmit) inviteSubmit.disabled = false;
+            });
+        });
+    }
+
     var addBtn = document.getElementById('add-user-btn');
     if (addBtn) addBtn.addEventListener('click', function () { openModal(null); });
     var closeBtn = document.getElementById('user-modal-close');
@@ -253,9 +345,11 @@
         if (event.key === 'Escape') {
             closeMenus();
             if (modal && !modal.hidden) closeModal();
+            if (inviteModal && !inviteModal.hidden) closeInviteModal();
         }
     });
 
+    loadRoles();
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', load);
     } else {

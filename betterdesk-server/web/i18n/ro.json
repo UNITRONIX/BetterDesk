@@ -1509,7 +1509,10 @@
     "invite_sent": "Invitație trimisă",
     "invite_failed": "Invitația nu a putut fi trimisă. Verificați setările serverului de poștă.",
     "invite_requires_smtp": "Configurați un server de poștă pentru a trimite invitații.",
-    "email_required": "Această acțiune necesită o adresă de e-mail."
+    "email_required": "Această acțiune necesită o adresă de e-mail.",
+    "invite": "Invite user",
+    "send_invite": "Send invitation",
+    "invite_hint": "The invitation is delivered through the configured SMTP server."
   },
   "folders": {
     "title": "Folders",
@@ -5210,6 +5213,7 @@
     "migrate_button": "Migrează la PostgreSQL",
     "migrate_title": "Migrează baza de date la PostgreSQL",
     "migrate_intro": "Introduceți conexiunea PostgreSQL de destinație. BetterDesk va crea o copie SQLite cu marcaj temporal înainte de migrare. Folosiți o bază de date de destinație goală.",
+    "migrate_dsn": "PostgreSQL DSN",
     "migrate_host": "Gazdă",
     "migrate_port": "Port",
     "migrate_user": "Nume de utilizator",
@@ -5291,5 +5295,39 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "account": {
+    "title": "My account",
+    "subtitle": "Your console profile and sign-in security.",
+    "profile": "Profile",
+    "username": "Username",
+    "role": "Role",
+    "email": "Email",
+    "provider": "Sign-in method",
+    "created": "Account created",
+    "last_login": "Last sign-in",
+    "never": "never",
+    "password_section": "Password",
+    "password_note": "Changing the password signs out every other console session.",
+    "current_password": "Current password",
+    "password_changed": "Password changed. Sign in again with the new password.",
+    "password_wrong": "The current password is incorrect.",
+    "totp_section": "Two-factor authentication",
+    "totp_enabled": "Enabled",
+    "totp_disabled": "Disabled",
+    "totp_enable": "Enable two-factor",
+    "totp_disable": "Disable two-factor",
+    "totp_begin": "Start setup",
+    "totp_scan": "Scan this URI in your authenticator app, then enter the generated code.",
+    "totp_manual": "Or enter this secret manually:",
+    "totp_confirm": "Confirm code",
+    "totp_on_note": "Recovery codes let you sign in once if you lose the authenticator.",
+    "totp_off_note": "Protect the console account with a time-based one-time code.",
+    "totp_disabled_success": "Two-factor authentication has been disabled.",
+    "recovery_title": "Recovery codes",
+    "recovery_note": "Store these codes somewhere safe. They are shown only once.",
+    "recovery_regenerate": "Generate new recovery codes",
+    "recovery_confirm": "Enter a current authenticator code to continue.",
+    "recovery_have": "Recovery codes active"
   }
 }

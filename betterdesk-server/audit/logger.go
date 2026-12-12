@@ -54,6 +54,8 @@ const (
 	ActionUserCreated            Action = "user_created"
 	ActionUserUpdated            Action = "user_updated"
 	ActionUserDeleted            Action = "user_deleted"
+	ActionUserInvited            Action = "user_invited"
+	ActionPasswordReset          Action = "password_reset"
 	ActionAPIKeyCreated          Action = "apikey_created"
 	ActionAPIKeyRevoked          Action = "apikey_revoked"
 	ActionSysinfoUpdated         Action = "sysinfo_updated"

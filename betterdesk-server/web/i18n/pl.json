@@ -1516,7 +1516,10 @@
     "invite_sent": "Zaproszenie wysłane",
     "invite_failed": "Nie udało się wysłać zaproszenia. Sprawdź ustawienia serwera poczty.",
     "invite_requires_smtp": "Skonfiguruj serwer poczty, aby wysyłać zaproszenia.",
-    "email_required": "Ta operacja wymaga adresu e-mail."
+    "email_required": "Ta operacja wymaga adresu e-mail.",
+    "invite": "Zaproś użytkownika",
+    "send_invite": "Wyślij zaproszenie",
+    "invite_hint": "Zaproszenie zostanie wysłane przez skonfigurowany serwer SMTP."
   },
   "folders": {
     "title": "Foldery",
@@ -5203,7 +5206,8 @@
     "sqlite_limit_message": "Ten serwer osiągnął limit aktywnych urządzeń dla SQLite. Rejestracja nowych urządzeń jest zablokowana do czasu migracji do PostgreSQL.",
     "migrate_button": "Migruj do PostgreSQL",
     "migrate_title": "Migruj bazę danych do PostgreSQL",
-    "migrate_intro": "Podaj dane połączenia z docelowym PostgreSQL. Przed migracją BetterDesk utworzy kopię SQLite ze znacznikiem czasu. Użyj pustej bazy docelowej.",
+    "migrate_intro": "Podaj DSN docelowego PostgreSQL. Kopiowanie odbywa się ze spójnego zrzutu działającej bazy; oryginalny plik SQLite pozostaje nietknięty i może posłużyć do wycofania zmian. Użyj pustej bazy docelowej.",
+    "migrate_dsn": "PostgreSQL DSN",
     "migrate_host": "Host",
     "migrate_port": "Port",
     "migrate_user": "Nazwa użytkownika",
@@ -5285,5 +5289,39 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "account": {
+    "title": "Moje konto",
+    "subtitle": "Profil w panelu i bezpieczeństwo logowania.",
+    "profile": "Profil",
+    "username": "Nazwa użytkownika",
+    "role": "Rola",
+    "email": "E-mail",
+    "provider": "Metoda logowania",
+    "created": "Konto utworzone",
+    "last_login": "Ostatnie logowanie",
+    "never": "nigdy",
+    "password_section": "Hasło",
+    "password_note": "Zmiana hasła wylogowuje wszystkie inne sesje panelu.",
+    "current_password": "Obecne hasło",
+    "password_changed": "Hasło zmienione. Zaloguj się ponownie nowym hasłem.",
+    "password_wrong": "Obecne hasło jest nieprawidłowe.",
+    "totp_section": "Uwierzytelnianie dwuskładnikowe",
+    "totp_enabled": "Włączone",
+    "totp_disabled": "Wyłączone",
+    "totp_enable": "Włącz dwuskładnikowe",
+    "totp_disable": "Wyłącz dwuskładnikowe",
+    "totp_begin": "Rozpocznij konfigurację",
+    "totp_scan": "Zeskanuj ten URI w aplikacji uwierzytelniającej, a następnie podaj wygenerowany kod.",
+    "totp_manual": "Albo wpisz ten sekret ręcznie:",
+    "totp_confirm": "Potwierdź kod",
+    "totp_on_note": "Kody odzyskiwania pozwalają zalogować się jednorazowo po utracie aplikacji.",
+    "totp_off_note": "Chroń konto panelu jednorazowym kodem opartym na czasie.",
+    "totp_disabled_success": "Uwierzytelnianie dwuskładnikowe zostało wyłączone.",
+    "recovery_title": "Kody odzyskiwania",
+    "recovery_note": "Zapisz te kody w bezpiecznym miejscu. Są pokazywane tylko raz.",
+    "recovery_regenerate": "Wygeneruj nowe kody odzyskiwania",
+    "recovery_confirm": "Podaj aktualny kod z aplikacji, aby kontynuować.",
+    "recovery_have": "Aktywne kody odzyskiwania"
   }
 }

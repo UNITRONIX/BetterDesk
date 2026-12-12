@@ -334,6 +334,7 @@ func (s *Server) handlePanelBrowserSessionLogin(w http.ResponseWriter, r *http.R
 	_ = s.db.UpdateUserLogin(user.ID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"username": user.Username, "role": user.Role, "csrf": csrf,
+		"totp_setup_required": s.totpSetupRequired(user),
 	})
 }
 
@@ -369,9 +370,26 @@ func (s *Server) handlePanelBrowserSessionTOTP(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid credentials"})
 		return
 	}
-	if !auth.ValidateTOTP(user.TOTPSecret, strings.TrimSpace(body.Code)) {
-		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid TOTP code"})
-		return
+	code := strings.TrimSpace(body.Code)
+	usedRecovery := false
+	if !auth.ValidateTOTP(user.TOTPSecret, code) {
+		// H4 parity with the API login: a recovery code signs in once and is
+		// consumed so it cannot be replayed.
+		if user.TOTPRecoveryCodes == "" {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid TOTP code"})
+			return
+		}
+		newStore, matched, rcErr := auth.ConsumeRecoveryCode(user.TOTPRecoveryCodes, code)
+		if rcErr != nil || !matched {
+			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid TOTP code"})
+			return
+		}
+		user.TOTPRecoveryCodes = newStore
+		if err := s.db.UpdateUser(user); err != nil {
+			writeInternalError(w, err, "PersistRecoveryCode")
+			return
+		}
+		usedRecovery = true
 	}
 
 	csrf, ok := s.issueBrowserSession(w, r, user)
@@ -379,6 +397,12 @@ func (s *Server) handlePanelBrowserSessionTOTP(w http.ResponseWriter, r *http.Re
 		return
 	}
 	_ = s.db.UpdateUserLogin(user.ID)
+	if usedRecovery {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"username": user.Username, "role": user.Role, "csrf": csrf, "used_recovery_code": true,
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"username": user.Username, "role": user.Role, "csrf": csrf,
 	})

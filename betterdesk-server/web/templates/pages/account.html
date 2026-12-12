@@ -1,0 +1,96 @@
+{{define "account_page"}}<div class="console-page account-page" id="account-page">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.T "account.title"}}</h1>
+            <p class="subtitle">{{.T "account.subtitle"}}</p>
+        </div>
+    </div>
+
+    <div class="account-grid">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">badge</span>
+                <span class="console-card-title">{{.T "account.profile"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.username"}}</span><span class="server-detail-value" id="account-username">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.role"}}</span><span class="server-detail-value" id="account-role">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.email"}}</span><span class="server-detail-value" id="account-email">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.provider"}}</span><span class="server-detail-value" id="account-provider">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.created"}}</span><span class="server-detail-value" id="account-created">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.T "account.last_login"}}</span><span class="server-detail-value" id="account-last-login">-</span></div>
+            </div>
+        </section>
+
+        <section class="console-card" id="account-password-card" hidden>
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">password</span>
+                <span class="console-card-title">{{.T "account.password_section"}}</span>
+            </div>
+            <form class="settings-form" id="account-password-form">
+                <p class="settings-hint">{{.T "account.password_note"}}</p>
+                <div class="form-group">
+                    <label class="form-label" for="account-current-password">{{.T "account.current_password"}}</label>
+                    <input type="password" class="form-input" id="account-current-password"
+                           autocomplete="current-password" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="account-new-password">{{.T "auth.new_password"}}</label>
+                    <input type="password" class="form-input" id="account-new-password"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="account-confirm-password">{{.T "auth.confirm_password"}}</label>
+                    <input type="password" class="form-input" id="account-confirm-password"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <p class="settings-success hidden" id="account-password-status" role="status"></p>
+                <div class="settings-form-actions">
+                    <button type="submit" class="btn btn-primary" id="account-password-submit">{{.T "auth.change_password"}}</button>
+                </div>
+            </form>
+        </section>
+
+        <section class="console-card account-totp-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">verified_user</span>
+                <span class="console-card-title">{{.T "account.totp_section"}}</span>
+                <span class="account-badge" id="account-totp-badge">-</span>
+            </div>
+
+            <div class="settings-form">
+                <p class="settings-hint" id="account-totp-state-text"></p>
+
+                <div class="account-totp-setup hidden" id="account-totp-setup">
+                    <p class="settings-hint">{{.T "account.totp_scan"}}</p>
+                    <p class="account-secret-label">{{.T "account.totp_manual"}}</p>
+                    <code class="account-secret" id="account-totp-secret"></code>
+                    <p class="account-uri" id="account-totp-uri"></p>
+                    <div class="settings-form-actions">
+                        <input type="text" class="form-input account-code-input" id="account-totp-code"
+                               inputmode="numeric" placeholder="000000" maxlength="6" autocomplete="one-time-code">
+                        <button type="button" class="btn btn-primary" id="account-totp-confirm">{{.T "account.totp_confirm"}}</button>
+                    </div>
+                </div>
+
+                <div class="settings-form-actions" id="account-totp-actions">
+                    <button type="button" class="btn btn-primary hidden" id="account-totp-begin">{{.T "account.totp_begin"}}</button>
+                    <button type="button" class="btn btn-secondary hidden" id="account-totp-regenerate">{{.T "account.recovery_regenerate"}}</button>
+                    <button type="button" class="btn btn-danger hidden" id="account-totp-disable">{{.T "account.totp_disable"}}</button>
+                </div>
+
+                <div class="account-recovery hidden" id="account-recovery">
+                    <p class="account-recovery-title">{{.T "account.recovery_title"}}</p>
+                    <p class="settings-hint">{{.T "account.recovery_note"}}</p>
+                    <ul class="account-recovery-list" id="account-recovery-list"></ul>
+                </div>
+
+                <p class="settings-success hidden" id="account-totp-status" role="status"></p>
+            </div>
+        </section>
+    </div>
+</div>
+<script type="application/json" id="account-i18n">
+{"enabled":{{.T "account.totp_enabled"}},"disabled":{{.T "account.totp_disabled"}},"onNote":{{.T "account.totp_on_note"}},"offNote":{{.T "account.totp_off_note"}},"recoveryConfirm":{{.T "account.recovery_confirm"}},"passwordChanged":{{.T "account.password_changed"}},"tooShort":{{.T "auth.password_too_short"}},"mismatch":{{.T "auth.passwords_mismatch"}},"fill":{{.T "auth.fill_all_fields"}},"error":{{.T "common.error"}},"never":{{.T "account.never"}},"totpInvalid":{{.T "auth.totp_invalid_code"}},"passwordLabel":{{.T "auth.password"}},"codeLabel":{{.T "auth.totp_code"}},"disabledSuccess":{{.T "account.totp_disabled_success"}}}
+</script>
+{{end}}

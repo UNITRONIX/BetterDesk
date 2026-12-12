@@ -1524,7 +1524,10 @@
     "invite_sent": "Invite sent",
     "invite_failed": "The invite could not be sent. Check the mail server settings.",
     "invite_requires_smtp": "Configure a mail server to send invites.",
-    "email_required": "An e-mail address is required for this action."
+    "email_required": "An e-mail address is required for this action.",
+    "invite": "Invite user",
+    "send_invite": "Send invitation",
+    "invite_hint": "The invitation is delivered through the configured SMTP server."
   },
   "folders": {
     "title": "Folders",
@@ -5203,7 +5206,8 @@
     "sqlite_limit_message": "This server has reached the active-device limit for SQLite. New device enrollments are blocked until you migrate to PostgreSQL.",
     "migrate_button": "Migrate to PostgreSQL",
     "migrate_title": "Migrate database to PostgreSQL",
-    "migrate_intro": "Enter the target PostgreSQL connection. BetterDesk will create a timestamped SQLite backup before migrating. Use an empty target database.",
+    "migrate_intro": "Enter the target PostgreSQL DSN. The copy runs from a consistent snapshot of the live database; the original SQLite file stays untouched and can be used for rollback. Use an empty target database.",
+    "migrate_dsn": "PostgreSQL DSN",
     "migrate_host": "Host",
     "migrate_port": "Port",
     "migrate_user": "Username",
@@ -5285,5 +5289,39 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "account": {
+    "title": "My account",
+    "subtitle": "Your console profile and sign-in security.",
+    "profile": "Profile",
+    "username": "Username",
+    "role": "Role",
+    "email": "Email",
+    "provider": "Sign-in method",
+    "created": "Account created",
+    "last_login": "Last sign-in",
+    "never": "never",
+    "password_section": "Password",
+    "password_note": "Changing the password signs out every other console session.",
+    "current_password": "Current password",
+    "password_changed": "Password changed. Sign in again with the new password.",
+    "password_wrong": "The current password is incorrect.",
+    "totp_section": "Two-factor authentication",
+    "totp_enabled": "Enabled",
+    "totp_disabled": "Disabled",
+    "totp_enable": "Enable two-factor",
+    "totp_disable": "Disable two-factor",
+    "totp_begin": "Start setup",
+    "totp_scan": "Scan this URI in your authenticator app, then enter the generated code.",
+    "totp_manual": "Or enter this secret manually:",
+    "totp_confirm": "Confirm code",
+    "totp_on_note": "Recovery codes let you sign in once if you lose the authenticator.",
+    "totp_off_note": "Protect the console account with a time-based one-time code.",
+    "totp_disabled_success": "Two-factor authentication has been disabled.",
+    "recovery_title": "Recovery codes",
+    "recovery_note": "Store these codes somewhere safe. They are shown only once.",
+    "recovery_regenerate": "Generate new recovery codes",
+    "recovery_confirm": "Enter a current authenticator code to continue.",
+    "recovery_have": "Recovery codes active"
   }
 }

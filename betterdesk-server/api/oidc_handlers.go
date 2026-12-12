@@ -469,6 +469,36 @@ func (s *Server) handleOIDCSessionRedirect(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	// Go-hosted console: the callback already redirected here, so finish the
+	// sign-in in-process instead of bouncing through Node. The session cookie
+	// is what the console's API middleware checks on every request.
+	if s.consoleUIIsGo() && s.oidcProvider != nil {
+		entry := s.oidcProvider.ConsumeAuthCode(code)
+		if entry == nil {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_invalid"), http.StatusFound)
+			return
+		}
+		user, err := s.db.GetUser(entry.Username)
+		if err != nil || user == nil || auth.IsDeviceRole(user.Role) {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_no_account"), http.StatusFound)
+			return
+		}
+		if _, ok := s.issueBrowserSession(w, r, user); !ok {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_error"), http.StatusFound)
+			return
+		}
+		_ = s.db.UpdateUserLogin(user.ID)
+		target := entry.ReturnURL
+		if !auth.IsRelativeReturnURL(target) {
+			target = "/"
+		}
+		if s.totpSetupRequired(user) {
+			target = "/account?setup=totp"
+		}
+		http.Redirect(w, r, target, http.StatusFound)
+		return
+	}
+
 	if panelBase == "" {
 		log.Printf("[OIDC] GET /api/auth/oidc/session on Go API but panel URL is not configured")
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{

@@ -1319,6 +1319,9 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			path == "/api/auth/login" || path == "/api/auth/login/2fa" ||
 			(path == "/api/panel/session" && r.Method == http.MethodPost) ||
 			(path == "/api/panel/session/totp" && r.Method == http.MethodPost) ||
+			// Console identity: the visitor has no session yet (forgot password,
+			// reset link, invitation acceptance). Handlers rate-limit themselves.
+			strings.HasPrefix(path, "/api/panel/auth/") ||
 			path == "/api/server/pubkey" ||
 			// Quick Support: an agent pins its instance signing key before it has
 			// any credentials. The response carries its own attestation, signed by

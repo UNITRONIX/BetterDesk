@@ -837,3 +837,39 @@ body.login-layout-slides {
 .totp-back-link a:hover {
     text-decoration: underline;
 }
+
+/* SSO entry: divider plus a secondary full-width button under the form. */
+.login-sso {
+    margin-top: var(--space-lg, 20px);
+}
+
+.login-sso.hidden {
+    display: none;
+}
+
+.login-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: var(--space-md, 14px);
+    font-size: var(--font-size-sm, 0.85rem);
+    color: var(--text-secondary, #9aa4b2);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+}
+
+.login-divider::before,
+.login-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border-color, #30363d);
+}
+
+.login-sso .login-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-decoration: none;
+}

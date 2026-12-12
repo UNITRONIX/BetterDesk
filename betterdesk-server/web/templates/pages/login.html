@@ -58,11 +58,22 @@
                         </select>
                     </div>
                 </div>
+                <div class="login-forgot">
+                    <a href="/forgot-password">{{.T "auth.forgot_link"}}</a>
+                </div>
                 <button type="submit" class="btn btn-primary login-btn" id="login-btn">
                     <span class="material-icons">login</span>
                     {{.T "auth.login"}}
                 </button>
             </form>
+
+            <div class="login-sso hidden" id="login-sso">
+                <div class="login-divider"><span>{{.T "auth.or"}}</span></div>
+                <a class="btn btn-secondary login-btn" id="login-sso-btn" href="/api/auth/oidc/authorize?return_url=%2F">
+                    <span class="material-icons">key</span>
+                    <span id="login-sso-label">{{.T "auth.login_sso"}}</span>
+                </a>
+            </div>
 
             <form class="login-form hidden" id="totp-form">
                 <div class="totp-header">
@@ -76,8 +87,8 @@
                         {{.T "auth.totp_code"}}
                     </label>
                     <input type="text" id="totp-code" name="totp-code" class="form-input totp-input"
-                           placeholder="000000" autocomplete="one-time-code" inputmode="numeric"
-                           pattern="[0-9]{6}" maxlength="6" required>
+                           placeholder="000000" autocomplete="one-time-code"
+                           maxlength="14" spellcheck="false" required>
                 </div>
                 <button type="submit" class="btn btn-primary login-btn" id="totp-btn">
                     <span class="material-icons">verified_user</span>
@@ -105,7 +116,12 @@
         tooMany: {{.T "auth.too_many_attempts"}},
         totpInvalid: {{.T "auth.totp_invalid_code"}},
         totpExpired: {{.T "auth.totp_session_expired"}},
-        network: {{.T "common.error"}}
+        network: {{.T "common.error"}},
+        ssoWith: {{.T "auth.login_sso_with"}},
+        oidcDenied: {{.T "auth.oidc_denied"}},
+        oidcInvalid: {{.T "auth.oidc_invalid"}},
+        oidcNoAccount: {{.T "auth.oidc_no_account"}},
+        oidcFailed: {{.T "auth.oidc_error"}}
     };
 
     const loginForm = document.getElementById("login-form");
@@ -150,6 +166,10 @@
                 password: document.getElementById("password").value
             });
             if (response.ok) {
+                if (body.totp_setup_required) {
+                    window.location.replace("/account?setup=totp");
+                    return;
+                }
                 if (body.requires_2fa) {
                     pendingToken = body.pending_token || "";
                     loginForm.classList.add("hidden");
@@ -219,6 +239,31 @@
     document.getElementById("login-language-select").addEventListener("change", (event) => {
         window.location.assign("/login?lang=" + encodeURIComponent(event.target.value));
     });
+
+    const oidcError = new URLSearchParams(window.location.search).get("error");
+    if (oidcError) {
+        const known = {
+            oidc_denied: messages.oidcDenied,
+            oidc_invalid: messages.oidcInvalid,
+            oidc_no_account: messages.oidcNoAccount,
+            oidc_error: messages.oidcFailed
+        };
+        showError(known[oidcError] || messages.oidcFailed);
+    }
+
+    fetch("/api/auth/oidc/status", { headers: { "Accept": "application/json" } })
+        .then((response) => response.ok ? response.json() : null)
+        .then((status) => {
+            if (!status || !status.enabled) return;
+            const sso = document.getElementById("login-sso");
+            const label = document.getElementById("login-sso-label");
+            if (label && status.display_name) {
+                label.textContent = messages.ssoWith.replace("{provider}", status.display_name);
+            }
+            if (sso) sso.classList.remove("hidden");
+            if (status.prefer_sso) loginForm.classList.add("hidden");
+        })
+        .catch(() => {});
 
     fetch("/api/panel/session", { credentials: "same-origin", headers: { "Accept": "application/json" } })
         .then((response) => { if (response.ok) window.location.replace("/"); })
