@@ -138,8 +138,8 @@ func collectRoutes(t *testing.T) []routeReg {
 					}
 					guard, _ := stringArg(call.Args, 3)
 					reg.Mount, reg.Pattern, reg.Guard = "registry", pattern, guard
-					reg.Class = exprText(fset, call.Args[0])
-					reg.Audience = exprText(fset, call.Args[1])
+					reg.Class = identName(exprText(fset, call.Args[0]))
+					reg.Audience = identName(exprText(fset, call.Args[1]))
 					reg.describeHandler(fset, call.Args[4])
 					out = append(out, reg)
 				}
@@ -201,6 +201,15 @@ var (
 		"AudMeshAgent": "meshcentral-agent", "AudAnonymous": "anonymous",
 	}
 )
+
+// identName strips the package qualifier a registration site writes, so
+// "routereg.ClassPanel" becomes the ClassPanel key the tables below are indexed by.
+func identName(s string) string {
+	if i := strings.LastIndexByte(s, '.'); i >= 0 {
+		return s[i+1:]
+	}
+	return s
+}
 
 // isMuxHandle distinguishes ServeMux.HandleFunc from the many other HandleFunc helpers
 // in this package (none today) by the type of the receiver expression: an identifier
@@ -309,9 +318,7 @@ func TestNoRawMuxHandleFunc(t *testing.T) {
 // directly. Every migration commit removes entries; the E0 exit condition is an empty
 // map. Adding a file here is a decision, so it shows up in review.
 var unmigratedRouteFiles = map[string]bool{
-	"api/server.go":                  true,
-	"api/panel_identity_handlers.go": true,
-	"meshcentral/gateway.go":         true,
+	"api/server.go": true,
 }
 
 func readGolden(t *testing.T, rel string) []string {

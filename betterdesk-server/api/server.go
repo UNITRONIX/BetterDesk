@@ -686,7 +686,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	s.registerPanelSettingsRoutes(rs)
 	s.registerPanelObserveRoutes(rs)
 	// Console identity: password reset, invitations and account security.
-	s.registerPanelIdentityRoutes(mux)
+	s.registerPanelIdentityRoutes(rs)
 
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal
@@ -848,7 +848,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	mux.HandleFunc("POST /api/peers/{id}/exec", s.requireRole(auth.RoleOperator, s.handleUnifiedPeerExec))
 
 	if s.meshGw != nil {
-		s.meshGw.RegisterRoutes(mux)
+		s.meshGw.RegisterRoutes(rs)
 	}
 
 	// BetterDesk desktop client management WebSocket (no API key — device auth)

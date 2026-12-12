@@ -26,6 +26,7 @@ import (
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/peer"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 func newTestGateway(t *testing.T) (*Gateway, *httptest.Server) {
@@ -53,7 +54,7 @@ func newTestGateway(t *testing.T) (*Gateway, *httptest.Server) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	gw.RegisterRoutes(mux)
+	gw.RegisterRoutes(routereg.New(mux))
 	srv := httptest.NewServer(mux)
 	t.Cleanup(func() {
 		srv.Close()

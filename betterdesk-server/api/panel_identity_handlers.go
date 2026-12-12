@@ -22,6 +22,7 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
 	mailer "github.com/unitronix/betterdesk-server/internal/mail"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 const (
@@ -31,24 +32,23 @@ const (
 	panelPasswordMaxLen = 200
 )
 
-func (s *Server) registerPanelIdentityRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelIdentityRoutes(rs *routereg.Set) {
 	// Public: the visitor has no session yet (forgot/reset/invite acceptance).
-	mux.HandleFunc("POST /api/panel/auth/forgot", s.rateLimitPublic(s.loginLimiter, s.handlePanelAuthForgot))
-	mux.HandleFunc("POST /api/panel/auth/reset", s.rateLimitPublic(s.loginLimiter, s.handlePanelAuthReset))
-	mux.HandleFunc("GET /api/panel/auth/invite-preview", s.handlePanelInvitePreview)
-	mux.HandleFunc("POST /api/panel/auth/accept-invite", s.rateLimitPublic(s.loginLimiter, s.handlePanelInviteAccept))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/auth/forgot", "limit:loginLimiter", s.rateLimitPublic(s.loginLimiter, s.handlePanelAuthForgot))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/auth/reset", "limit:loginLimiter", s.rateLimitPublic(s.loginLimiter, s.handlePanelAuthReset))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "GET /api/panel/auth/invite-preview", "none", s.handlePanelInvitePreview)
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/auth/accept-invite", "limit:loginLimiter", s.rateLimitPublic(s.loginLimiter, s.handlePanelInviteAccept))
 
 	// Admin: send an invitation.
-	mux.HandleFunc("POST /api/panel/users/invite",
-		s.requirePermission(auth.PermUserCreate, s.handlePanelUserInvite))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/users/invite", "perm:user.create", s.requirePermission(auth.PermUserCreate, s.handlePanelUserInvite))
 
 	// Signed-in self-service.
-	mux.HandleFunc("GET /api/panel/account", s.handlePanelAccountGet)
-	mux.HandleFunc("POST /api/panel/account/password", s.handlePanelAccountPassword)
-	mux.HandleFunc("POST /api/panel/account/totp/setup", s.handlePanelAccountTOTPSetup)
-	mux.HandleFunc("POST /api/panel/account/totp/enable", s.handlePanelAccountTOTPEnable)
-	mux.HandleFunc("POST /api/panel/account/totp/disable", s.handlePanelAccountTOTPDisable)
-	mux.HandleFunc("POST /api/panel/account/recovery-codes", s.handlePanelAccountRecoveryCodes)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/account", "none", s.handlePanelAccountGet)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/account/password", "none", s.handlePanelAccountPassword)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/account/totp/setup", "none", s.handlePanelAccountTOTPSetup)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/account/totp/enable", "none", s.handlePanelAccountTOTPEnable)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/account/totp/disable", "none", s.handlePanelAccountTOTPDisable)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/account/recovery-codes", "none", s.handlePanelAccountRecoveryCodes)
 }
 
 func (s *Server) authTokenStore() (db.AuthTokenStore, bool) {

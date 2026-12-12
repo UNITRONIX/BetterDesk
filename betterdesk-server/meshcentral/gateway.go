@@ -16,6 +16,7 @@ import (
 	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/peer"
 	"github.com/unitronix/betterdesk-server/ratelimit"
+	"github.com/unitronix/betterdesk-server/routereg"
 	"github.com/unitronix/betterdesk-server/security"
 )
 
@@ -170,12 +171,12 @@ func (g *Gateway) Stop() {
 }
 
 // RegisterRoutes mounts .ashx handlers on the API mux.
-func (g *Gateway) RegisterRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("/agent.ashx", g.handleAgentWS)
-	mux.HandleFunc("/meshrelay.ashx", g.handleRelayWS)
-	mux.HandleFunc("/control.ashx", g.handleControlWS)
-	mux.HandleFunc("/bettercore.js", g.handleBetterCoreJS)
-	mux.HandleFunc("/meshcore.js", g.handleBetterCoreJS) // legacy alias
+func (g *Gateway) RegisterRoutes(rs *routereg.Set) {
+	rs.Add(routereg.ClassPublic, routereg.AudMeshAgent, "/agent.ashx", "mesh-binary-auth", g.handleAgentWS)
+	rs.Add(routereg.ClassPublic, routereg.AudMeshAgent, "/meshrelay.ashx", "mesh-binary-auth", g.handleRelayWS)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "/control.ashx", "mesh-jwt-x-meshauth", g.handleControlWS)
+	rs.Add(routereg.ClassPublic, routereg.AudMeshAgent, "/bettercore.js", "static-asset", g.handleBetterCoreJS)
+	rs.Add(routereg.ClassPublic, routereg.AudMeshAgent, "/meshcore.js", "static-asset", g.handleBetterCoreJS) // legacy alias
 }
 
 func (g *Gateway) handleBetterCoreJS(w http.ResponseWriter, r *http.Request) {
