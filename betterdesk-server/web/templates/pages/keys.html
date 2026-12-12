@@ -31,11 +31,11 @@
                     <span class="material-icons" aria-hidden="true">download</span>
                     {{.TOr "keys.download" "Download .pub"}}
                 </button>
-                {{if .NodeURL}}
-                <a class="btn btn-secondary btn-sm" href="{{.NodeURL}}/keys" target="_blank" rel="noopener noreferrer">
+                {{if .HasPermission "server.config"}}
+                <button type="button" class="btn btn-secondary btn-sm" id="keys-qr">
                     <span class="material-icons" aria-hidden="true">qr_code</span>
                     {{.TOr "keys.show_qr" "Show QR"}}
-                </a>
+                </button>
                 {{end}}
             </div>
         </article>
@@ -52,5 +52,30 @@
             </div>
             <p class="console-muted">{{.TOr "keys.server_info_hint" "Use these values in the RustDesk client under Network settings."}}</p>
         </article>
+    </div>
+
+    <div class="modal-overlay" id="keys-qr-modal" role="dialog" aria-modal="true" aria-labelledby="keys-qr-title" hidden>
+        <div class="modal keys-qr-modal">
+            <div class="modal-header">
+                <h2 id="keys-qr-title">{{.TOr "keys.qr_title" "Scan to configure RustDesk"}}</h2>
+                <button type="button" class="btn-icon" id="keys-qr-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body keys-qr-body">
+                <div class="keys-qr-frame">
+                    <img id="keys-qr-image" width="256" height="256" alt="{{.TOr "keys.qr_alt" "Server configuration QR code"}}">
+                </div>
+                <p class="console-muted">{{.TOr "keys.qr_hint" "Open the RustDesk mobile app, choose the scanner under Network settings, and point it at this code. The code contains the server address, relay, API endpoint and public key."}}</p>
+                <p class="form-error" id="keys-qr-error" hidden></p>
+            </div>
+            <div class="modal-footer">
+                <a class="btn btn-secondary" id="keys-qr-download" href="/api/panel/keys/qr.png" download="betterdesk-rustdesk-config.png">
+                    <span class="material-icons" aria-hidden="true">download</span>
+                    {{.TOr "keys.qr_download" "Download PNG"}}
+                </a>
+                <button type="button" class="btn btn-primary" id="keys-qr-close-btn">{{.TOr "actions.close" "Close"}}</button>
+            </div>
+        </div>
     </div>
 </div>{{end}}

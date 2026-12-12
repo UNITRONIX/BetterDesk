@@ -1,0 +1,246 @@
+{{define "tokens_page"}}<div class="console-page tokens-page" id="tokens-page"
+     data-can-admin="{{.HasPermission "server.config"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "tokens.title" "Device Tokens"}}</h1>
+            <p class="subtitle">{{.TOr "tokens.subtitle" "Manage enrollment tokens for automated device provisioning"}}</p>
+        </div>
+        {{if .HasPermission "server.config"}}
+        <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="tokens-bulk-open">
+                <span class="material-icons" aria-hidden="true">library_add</span>
+                {{.TOr "tokens.bulk_generate" "Bulk Generate"}}
+            </button>
+            <button type="button" class="btn btn-primary" id="tokens-create-open">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "tokens.create" "Create Token"}}
+            </button>
+        </div>
+        {{end}}
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">lock_person</span>
+            <span class="console-card-title">{{.TOr "tokens.enrollment_mode" "Enrollment Mode"}}</span>
+        </div>
+        <div class="modal-body">
+            <div class="tokens-mode-grid" id="tokens-mode">
+                <label class="tokens-mode-option">
+                    <input type="radio" name="enrollment-mode" value="open">
+                    <span class="tokens-mode-name">{{.TOr "tokens.mode_open" "Open"}}</span>
+                    <span class="tokens-mode-desc">{{.TOr "tokens.mode_open_desc" "Any device can register without a token"}}</span>
+                </label>
+                <label class="tokens-mode-option">
+                    <input type="radio" name="enrollment-mode" value="managed">
+                    <span class="tokens-mode-name">{{.TOr "tokens.mode_managed" "Managed"}}</span>
+                    <span class="tokens-mode-desc">{{.TOr "tokens.mode_managed_desc" "Devices need a valid token or operator approval to register"}}</span>
+                </label>
+                <label class="tokens-mode-option">
+                    <input type="radio" name="enrollment-mode" value="locked">
+                    <span class="tokens-mode-name">{{.TOr "tokens.mode_locked" "Locked"}}</span>
+                    <span class="tokens-mode-desc">{{.TOr "tokens.mode_locked_desc" "Only devices with a valid token can register"}}</span>
+                </label>
+            </div>
+        </div>
+    </section>
+
+    <div class="tokens-stats" aria-live="polite">
+        <div class="tokens-stat">
+            <span class="tokens-stat-label">{{.TOr "tokens.total" "Total Tokens"}}</span>
+            <span class="tokens-stat-value" id="token-stat-total">-</span>
+        </div>
+        <div class="tokens-stat">
+            <span class="tokens-stat-label">{{.TOr "tokens.active" "Active"}}</span>
+            <span class="tokens-stat-value" id="token-stat-active">-</span>
+        </div>
+        <div class="tokens-stat">
+            <span class="tokens-stat-label">{{.TOr "tokens.used" "Used"}}</span>
+            <span class="tokens-stat-value" id="token-stat-used">-</span>
+        </div>
+        <div class="tokens-stat">
+            <span class="tokens-stat-label">{{.TOr "tokens.revoked" "Revoked"}}</span>
+            <span class="tokens-stat-value" id="token-stat-revoked">-</span>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">token</span>
+            <span class="console-card-title">{{.TOr "tokens.title" "Device Tokens"}}</span>
+            <div class="console-card-action tokens-filters">
+                <input class="form-input form-input-sm" type="search" id="tokens-search" maxlength="200"
+                       placeholder="{{.TOr "tokens.search_placeholder" "Search tokens..."}}"
+                       aria-label="{{.TOr "tokens.search_placeholder" "Search tokens..."}}">
+                <label class="form-check">
+                    <input type="checkbox" id="tokens-include-revoked">
+                    <span>{{.TOr "tokens.status_revoked" "Revoked"}}</span>
+                </label>
+                <button type="button" class="btn btn-secondary btn-sm" id="tokens-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "tokens.token" "Token Prefix"}}</th>
+                        <th>{{.TOr "tokens.name" "Name"}}</th>
+                        <th>{{.TOr "tokens.status" "Status"}}</th>
+                        <th>{{.TOr "tokens.uses" "Uses"}}</th>
+                        <th>{{.TOr "tokens.bound_peer" "Bound Peer"}}</th>
+                        <th>{{.TOr "tokens.expires" "Expires"}}</th>
+                        <th>{{.TOr "tokens.created" "Created"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="tokens-body">
+                    <tr><td colspan="8" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="modal-overlay" id="token-create-modal" role="dialog" aria-modal="true" aria-labelledby="token-create-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="token-create-title">{{.TOr "tokens.create" "Create Token"}}</h2>
+                <button type="button" class="btn-icon" id="token-create-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="token-create-form">
+                <div class="form-group">
+                    <label class="form-label" for="token-create-name">{{.TOr "tokens.name" "Name"}}</label>
+                    <input class="form-input" id="token-create-name" maxlength="120"
+                           placeholder="{{.TOr "tokens.name_placeholder" "e.g. Office PC batch"}}">
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="token-create-max-uses">{{.TOr "tokens.max_uses" "Max Uses"}}</label>
+                        <input class="form-input" id="token-create-max-uses" type="number" min="0" value="1">
+                        <span class="form-hint">{{.TOr "tokens.max_uses_hint" "0 = unlimited"}}</span>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="token-create-expires">{{.TOr "tokens.expires_in" "Expires In"}}</label>
+                        <select class="form-select" id="token-create-expires">
+                            <option value="0">{{.TOr "tokens.no_expiration" "No expiration"}}</option>
+                            <option value="3600">{{.TOr "tokens.expires_1h" "1 hour"}}</option>
+                            <option value="86400">{{.TOr "tokens.expires_24h" "24 hours"}}</option>
+                            <option value="604800">{{.TOr "tokens.expires_7d" "7 days"}}</option>
+                            <option value="2592000">{{.TOr "tokens.expires_30d" "30 days"}}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="token-create-note">{{.TOr "tokens.note" "Note"}}</label>
+                    <textarea class="form-input" id="token-create-note" rows="2" maxlength="500"
+                              placeholder="{{.TOr "tokens.note_placeholder" "Optional note about this token..."}}"></textarea>
+                </div>
+                <p class="form-error" id="token-create-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="token-create-cancel">{{.TOr "tokens.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="token-create-submit" form="token-create-form">{{.TOr "tokens.create" "Create Token"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="token-bulk-modal" role="dialog" aria-modal="true" aria-labelledby="token-bulk-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="token-bulk-title">{{.TOr "tokens.bulk_generate" "Bulk Generate"}}</h2>
+                <button type="button" class="btn-icon" id="token-bulk-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="token-bulk-form">
+                <div class="form-group">
+                    <label class="form-label" for="token-bulk-count">{{.TOr "tokens.count" "Count"}}</label>
+                    <input class="form-input" id="token-bulk-count" type="number" min="1" max="100" value="10" required>
+                    <span class="form-hint">{{.TOr "tokens.count_range" "Number of tokens to generate (1-100)"}}</span>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="token-bulk-prefix">{{.TOr "tokens.name_prefix" "Name Prefix"}}</label>
+                        <input class="form-input" id="token-bulk-prefix" maxlength="80" value="Device">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="token-bulk-max-uses">{{.TOr "tokens.max_uses" "Max Uses"}}</label>
+                        <input class="form-input" id="token-bulk-max-uses" type="number" min="1" value="1">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="token-bulk-expires">{{.TOr "tokens.expires_in" "Expires In"}}</label>
+                    <select class="form-select" id="token-bulk-expires">
+                        <option value="0">{{.TOr "tokens.no_expiration" "No expiration"}}</option>
+                        <option value="3600">{{.TOr "tokens.expires_1h" "1 hour"}}</option>
+                        <option value="86400">{{.TOr "tokens.expires_24h" "24 hours"}}</option>
+                        <option value="604800">{{.TOr "tokens.expires_7d" "7 days"}}</option>
+                        <option value="2592000">{{.TOr "tokens.expires_30d" "30 days"}}</option>
+                    </select>
+                </div>
+                <p class="form-error" id="token-bulk-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="token-bulk-cancel">{{.TOr "tokens.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="token-bulk-submit" form="token-bulk-form">{{.TOr "tokens.generate" "Generate"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="token-edit-modal" role="dialog" aria-modal="true" aria-labelledby="token-edit-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="token-edit-title">{{.TOr "tokens.edit" "Edit Token"}}</h2>
+                <button type="button" class="btn-icon" id="token-edit-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="token-edit-form">
+                <div class="form-group">
+                    <label class="form-label" for="token-edit-name">{{.TOr "tokens.name" "Name"}}</label>
+                    <input class="form-input" id="token-edit-name" maxlength="120">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="token-edit-max-uses">{{.TOr "tokens.max_uses" "Max Uses"}}</label>
+                    <input class="form-input" id="token-edit-max-uses" type="number" min="0">
+                    <span class="form-hint">{{.TOr "tokens.max_uses_hint" "0 = unlimited"}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="token-edit-note">{{.TOr "tokens.note" "Note"}}</label>
+                    <textarea class="form-input" id="token-edit-note" rows="2" maxlength="500"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="token-edit-peer">{{.TOr "tokens.bound_peer" "Bound Peer"}}</label>
+                    <input class="form-input" id="token-edit-peer" maxlength="16" placeholder="peer id">
+                </div>
+                <p class="form-error" id="token-edit-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="token-edit-cancel">{{.TOr "tokens.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="token-edit-submit" form="token-edit-form">{{.TOr "tokens.save" "Save"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="token-reveal-modal" role="dialog" aria-modal="true" aria-labelledby="token-reveal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="token-reveal-title">{{.TOr "tokens.token_created" "Token Created"}}</h2>
+                <button type="button" class="btn-icon" id="token-reveal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <p class="tokens-warning">{{.TOr "tokens.copy_warning" "Copy the token now. It will not be shown again."}}</p>
+                <div class="tokens-reveal-list" id="token-reveal-list"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="token-reveal-done">{{.TOr "actions.close" "Close"}}</button>
+            </div>
+        </div>
+    </div>
+</div>{{end}}

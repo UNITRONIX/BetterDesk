@@ -7,13 +7,17 @@ package api
 // the page needs a single request and no Node-only shims.
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"net"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
+	"github.com/skip2/go-qrcode"
 	"github.com/unitronix/betterdesk-server/config"
+	"github.com/unitronix/betterdesk-server/db"
 )
 
 // handlePanelDashboard returns the device totals, server uptime, listening
@@ -75,12 +79,23 @@ func (s *Server) handlePanelDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	engine := "postgres"
+	deviceLimit := 0
+	if db.IsSQLite(s.db) {
+		engine = "sqlite"
+		deviceLimit = db.SQLiteMaxActiveDevices()
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"devices": map[string]any{
 			"total":   total,
 			"online":  online,
 			"offline": offline,
 			"banned":  banned,
+			"limit":   deviceLimit,
+		},
+		"database": map[string]any{
+			"engine":       engine,
+			"device_limit": deviceLimit,
 		},
 		"server": map[string]any{
 			"status":         "ok",
@@ -122,6 +137,49 @@ func joinHostPort(host string, port int) string {
 		return ""
 	}
 	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+// handlePanelKeysQR renders the RustDesk "import server config" QR code.
+// The payload mirrors the Node console: rustdesk://config/<string> where the
+// string is the CLI config (reverse(base64-nopad(JSON))) that
+// rustdesk.exe --config also accepts.
+// GET /api/panel/keys/qr.png
+func (s *Server) handlePanelKeysQR(w http.ResponseWriter, r *http.Request) {
+	if s.cfg == nil || s.keyPair == nil || s.keyPair.PublicKeyBase64() == "" {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "server key is unavailable"})
+		return
+	}
+	host := s.publicHost(r)
+	payload := struct {
+		Host  string `json:"host"`
+		Relay string `json:"relay"`
+		API   string `json:"api"`
+		Key   string `json:"key"`
+	}{
+		Host:  host,
+		Relay: joinHostPort(host, s.cfg.RelayPort),
+		API:   apiURL(host, s.cfg.APIPort, requestIsHTTPS(r)),
+		Key:   s.keyPair.PublicKeyBase64(),
+	}
+	raw, err := json.Marshal(payload)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not encode config"})
+		return
+	}
+	encoded := strings.TrimRight(base64.StdEncoding.EncodeToString(raw), "=")
+	reversed := make([]byte, len(encoded))
+	for i := range encoded {
+		reversed[len(encoded)-1-i] = encoded[i]
+	}
+	png, err := qrcode.Encode("rustdesk://config/"+string(reversed), qrcode.Medium, 256)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not render QR code"})
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(png)
 }
 
 func apiURL(host string, port int, https bool) string {

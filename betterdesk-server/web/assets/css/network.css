@@ -1,0 +1,113 @@
+/* BetterDesk Go console — network monitoring. */
+
+.network-page .network-filters {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.network-page .network-filters .form-input-sm {
+    min-width: 160px;
+}
+
+.network-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: var(--space-md, 16px);
+    margin: var(--space-lg, 20px) 0;
+}
+
+.network-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-md, 16px);
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-elevated, #1c1c1f);
+}
+
+.network-stat-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.network-stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.network-target-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.network-target-endpoint {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa0a6);
+    overflow-wrap: anywhere;
+}
+
+.network-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    line-height: 1.5;
+}
+
+.network-pill.on {
+    background: var(--accent-green-muted, rgba(63, 185, 80, 0.16));
+    color: var(--accent-green, #3fb950);
+}
+
+.network-pill.off {
+    background: var(--bg-elevated, #1c1c1f);
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.network-hint,
+.network-note {
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa0a6);
+    margin-top: 4px;
+}
+
+.network-note {
+    margin: 12px 0;
+}
+
+.network-filter-field {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.network-history-modal {
+    max-width: 760px;
+}
+
+.network-history-modal .modal-body {
+    max-height: 60vh;
+    overflow-y: auto;
+}
+
+@media (max-width: 720px) {
+    .network-page .network-filters {
+        width: 100%;
+    }
+
+    .network-page .network-filters .form-input-sm {
+        flex: 1 1 100%;
+    }
+}

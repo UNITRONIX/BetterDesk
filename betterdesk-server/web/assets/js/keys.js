@@ -129,5 +129,44 @@
         });
     }
 
+    var qrButton = document.getElementById('keys-qr');
+    if (qrButton) {
+        var qrModal = document.getElementById('keys-qr-modal');
+        var qrImage = document.getElementById('keys-qr-image');
+        var qrError = document.getElementById('keys-qr-error');
+        var closeQR = function () {
+            if (!qrModal) return;
+            qrModal.hidden = true;
+            qrModal.classList.remove('open', 'is-open');
+        };
+        qrButton.addEventListener('click', function () {
+            if (!qrModal || !qrImage) return;
+            if (qrError) { qrError.hidden = true; qrError.textContent = ''; }
+            qrImage.src = '/api/panel/keys/qr.png?ts=' + Date.now();
+            qrModal.hidden = false;
+            qrModal.classList.add('open', 'is-open');
+        });
+        if (qrImage) {
+            qrImage.addEventListener('error', function () {
+                if (qrError) {
+                    qrError.textContent = 'Could not load the QR code. Refresh and try again.';
+                    qrError.hidden = false;
+                }
+            });
+        }
+        ['keys-qr-close', 'keys-qr-close-btn'].forEach(function (id) {
+            var button = document.getElementById(id);
+            if (button) button.addEventListener('click', closeQR);
+        });
+        if (qrModal) {
+            qrModal.addEventListener('click', function (event) {
+                if (event.target === qrModal) closeQR();
+            });
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape' && !qrModal.hidden) closeQR();
+            });
+        }
+    }
+
     loadKey();
 })();

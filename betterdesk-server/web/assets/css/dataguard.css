@@ -1,0 +1,139 @@
+/* BetterDesk Go console — DataGuard DLP. */
+
+.dataguard-page .dataguard-filters {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.dataguard-page .dataguard-filters .form-input-sm {
+    min-width: 150px;
+}
+
+.dataguard-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: var(--space-md, 16px);
+    margin: var(--space-lg, 20px) 0;
+}
+
+.dataguard-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-md, 16px);
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-elevated, #1c1c1f);
+}
+
+.dataguard-stat-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.dataguard-stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.dataguard-policy-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.dataguard-policy-desc {
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.dataguard-type-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    background: var(--bg-elevated, #1c1c1f);
+    color: var(--text-secondary, #9aa0a6);
+    white-space: nowrap;
+}
+
+.dataguard-action-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.dataguard-action-badge.allow {
+    background: var(--accent-green-muted, rgba(63, 185, 80, 0.16));
+    color: var(--accent-green, #3fb950);
+}
+
+.dataguard-action-badge.block {
+    background: var(--accent-red-muted, rgba(248, 81, 73, 0.16));
+    color: var(--accent-red, #f85149);
+}
+
+.dataguard-action-badge.log {
+    background: var(--accent-blue-muted, rgba(110, 168, 254, 0.16));
+    color: var(--accent-blue, #6ea8fe);
+}
+
+.dataguard-pill {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 600;
+}
+
+.dataguard-pill.on {
+    background: var(--accent-green-muted, rgba(63, 185, 80, 0.16));
+    color: var(--accent-green, #3fb950);
+}
+
+.dataguard-pill.off {
+    background: var(--bg-elevated, #1c1c1f);
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.dataguard-hint,
+.dataguard-note {
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa0a6);
+    margin-top: 4px;
+}
+
+.dataguard-detail {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.78rem;
+    overflow-wrap: anywhere;
+    max-width: 360px;
+    display: inline-block;
+}
+
+.dataguard-rules {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.82rem;
+}
+
+@media (max-width: 720px) {
+    .dataguard-page .dataguard-filters {
+        width: 100%;
+    }
+
+    .dataguard-page .dataguard-filters .form-input-sm {
+        flex: 1 1 100%;
+    }
+}

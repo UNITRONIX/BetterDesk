@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"testing"
 )
@@ -48,6 +49,57 @@ func TestPanelNetworkTargetLifecycle(t *testing.T) {
 	response, body = doPanelJSON(t, http.MethodDelete, fmt.Sprintf("%s/api/panel/network/targets/%d", base, id), nil)
 	if response.StatusCode != http.StatusOK || body["status"] != "deleted" {
 		t.Fatalf("delete status = %d, body = %#v", response.StatusCode, body)
+	}
+}
+
+func TestPanelNetworkRunCheck(t *testing.T) {
+	_, base := panelGroupTestServer(t, 19943)
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	defer listener.Close()
+	go func() {
+		for {
+			conn, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			_ = conn.Close()
+		}
+	}()
+	port := listener.Addr().(*net.TCPAddr).Port
+
+	response, body := doPanelJSON(t, http.MethodPost, base+"/api/panel/network/targets", map[string]any{
+		"name": "loopback", "host": "127.0.0.1", "port": port, "check_type": "tcp", "timeout_ms": 2000,
+	})
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("create tcp target status = %d, body = %#v", response.StatusCode, body)
+	}
+	id := int64(body["id"].(float64))
+
+	response, body = doPanelJSON(t, http.MethodPost, fmt.Sprintf("%s/api/panel/network/targets/%d/run-check", base, id), nil)
+	if response.StatusCode != http.StatusCreated || body["status"] != "up" || body["rtt_ms"] == nil {
+		t.Fatalf("run tcp check status = %d, body = %#v", response.StatusCode, body)
+	}
+	response, body = doPanelJSON(t, http.MethodGet, fmt.Sprintf("%s/api/panel/network/targets/%d", base, id), nil)
+	if response.StatusCode != http.StatusOK || body["last_status"] != "up" {
+		t.Fatalf("target after run status = %d, body = %#v", response.StatusCode, body)
+	}
+
+	response, body = doPanelJSON(t, http.MethodPost, base+"/api/panel/network/targets", map[string]any{
+		"name": "icmp", "host": "127.0.0.1", "check_type": "ping",
+	})
+	if response.StatusCode != http.StatusCreated {
+		t.Fatalf("create ping target status = %d, body = %#v", response.StatusCode, body)
+	}
+	pingID := int64(body["id"].(float64))
+	response, body = doPanelJSON(t, http.MethodPost, fmt.Sprintf("%s/api/panel/network/targets/%d/run-check", base, pingID), nil)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("run ping check status = %d, body = %#v", response.StatusCode, body)
+	}
+	if message, _ := body["error"].(string); message == "" {
+		t.Fatalf("run ping check returned no error message: %#v", body)
 	}
 }
 

@@ -1,11 +1,15 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -44,6 +48,7 @@ func (s *Server) registerPanelObserveRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /api/panel/network/targets/{id}", config(s.handlePanelNetworkTargetDelete))
 	mux.HandleFunc("GET /api/panel/network/targets/{id}/history", config(s.handlePanelNetworkHistory))
 	mux.HandleFunc("POST /api/panel/network/targets/{id}/checks", config(s.handlePanelNetworkRecordCheck))
+	mux.HandleFunc("POST /api/panel/network/targets/{id}/run-check", config(s.handlePanelNetworkRunCheck))
 	mux.HandleFunc("GET /api/panel/network/stats", config(s.handlePanelNetworkStats))
 
 	mux.HandleFunc("GET /api/panel/dataguard/policies", deviceRead(s.handlePanelDlpPoliciesList))
@@ -384,6 +389,126 @@ func (s *Server) handlePanelNetworkRecordCheck(w http.ResponseWriter, r *http.Re
 		return
 	}
 	writeJSON(w, http.StatusCreated, check)
+}
+
+func (s *Server) handlePanelNetworkRunCheck(w http.ResponseWriter, r *http.Request) {
+	store, ok := s.getPanelNetworkStore()
+	if !ok {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "network storage is unavailable"})
+		return
+	}
+	id, ok := parsePanelOpsID(w, r, "target")
+	if !ok {
+		return
+	}
+	item, ok := s.reloadNetworkTarget(w, store, id)
+	if !ok {
+		return
+	}
+	if !item.Enabled {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "target is disabled"})
+		return
+	}
+	check, msg := probeNetworkTarget(item)
+	if msg != "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
+		return
+	}
+	checkedAt := time.Now().UTC().Format(time.RFC3339)
+	if err := store.RecordPanelNetworkCheck(id, check, checkedAt); err != nil {
+		writeInternalError(w, err, "RecordPanelNetworkCheck")
+		return
+	}
+	writeJSON(w, http.StatusCreated, check)
+}
+
+// probeNetworkTarget runs a server-side probe for TCP and HTTP(S) checks.
+// ICMP is intentionally left to the monitoring agent: the server binary does
+// not ship a raw-socket ping implementation.
+func probeNetworkTarget(item *db.PanelNetworkTarget) (*db.PanelNetworkCheck, string) {
+	timeout := time.Duration(item.TimeoutMs) * time.Millisecond
+	if timeout < 100*time.Millisecond {
+		timeout = 5 * time.Second
+	}
+	switch item.CheckType {
+	case "tcp":
+		host := strings.TrimSpace(item.Host)
+		port := 0
+		if item.Port != nil {
+			port = *item.Port
+		}
+		if (host == "" || port == 0) && item.URL != nil && strings.TrimSpace(*item.URL) != "" {
+			if parsed, err := url.Parse(strings.TrimSpace(*item.URL)); err == nil {
+				if host == "" {
+					host = parsed.Hostname()
+				}
+				if port == 0 {
+					port, _ = strconv.Atoi(parsed.Port())
+				}
+			}
+		}
+		if host == "" || port == 0 {
+			return nil, "tcp checks need a host and port (or a url with a port)"
+		}
+		start := time.Now()
+		conn, err := net.DialTimeout("tcp", net.JoinHostPort(host, strconv.Itoa(port)), timeout)
+		rtt := float64(time.Since(start).Microseconds()) / 1000
+		check := &db.PanelNetworkCheck{RttMs: &rtt}
+		if err != nil {
+			check.Status = "down"
+			message := err.Error()
+			check.ErrorMsg = &message
+			return check, ""
+		}
+		_ = conn.Close()
+		check.Status = "up"
+		return check, ""
+	case "http", "https":
+		raw := ""
+		if item.URL != nil {
+			raw = strings.TrimSpace(*item.URL)
+		}
+		if raw == "" {
+			host := strings.TrimSpace(item.Host)
+			if host == "" {
+				return nil, "http checks need a url or host"
+			}
+			authority := host
+			if item.Port != nil && *item.Port > 0 {
+				authority = net.JoinHostPort(host, strconv.Itoa(*item.Port))
+			}
+			raw = item.CheckType + "://" + authority
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		req, err := http.NewRequestWithContext(ctx, http.MethodGet, raw, nil)
+		if err != nil {
+			return nil, "invalid url for http check"
+		}
+		start := time.Now()
+		resp, err := http.DefaultClient.Do(req)
+		rtt := float64(time.Since(start).Microseconds()) / 1000
+		check := &db.PanelNetworkCheck{RttMs: &rtt}
+		if err != nil {
+			check.Status = "down"
+			message := err.Error()
+			check.ErrorMsg = &message
+			return check, ""
+		}
+		defer resp.Body.Close()
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		code := resp.StatusCode
+		check.StatusCode = &code
+		if code >= 400 {
+			check.Status = "down"
+		} else {
+			check.Status = "up"
+		}
+		return check, ""
+	case "ping":
+		return nil, "ping checks are recorded by the monitoring agent; use a TCP or HTTP check for server-side probes"
+	}
+	return nil, "unsupported check type"
 }
 
 func (s *Server) handlePanelNetworkStats(w http.ResponseWriter, r *http.Request) {

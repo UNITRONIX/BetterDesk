@@ -1,0 +1,119 @@
+{{define "reports_page"}}{{$savedTab := eq .ActiveTab "saved"}}<div class="console-page reports-page" id="reports-page"
+     data-can-write="{{.HasPermission "report.manage"}}" data-tab="{{if $savedTab}}saved{{else}}generate{{end}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "reports.title" "Reports"}}</h1>
+            <p class="subtitle">{{.TOr "reports.subtitle" "Generate operational reports from the live database and export them as CSV."}}</p>
+        </div>
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "reports.title" "Reports"}}">
+        <a class="tab-btn{{if not $savedTab}} active{{end}}" href="/reports">
+            <span class="material-icons" aria-hidden="true">summarize</span>
+            {{.TOr "reports.generate_tab" "Generate"}}
+        </a>
+        <a class="tab-btn{{if $savedTab}} active{{end}}" href="/reports?tab=saved">
+            <span class="material-icons" aria-hidden="true">bookmark</span>
+            {{.TOr "reports.saved_tab" "Saved reports"}}
+        </a>
+    </nav>
+
+    {{if $savedTab}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">bookmark</span>
+            <span class="console-card-title">{{.TOr "reports.saved_title" "Saved reports"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" id="saved-reports-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "reports.saved_name" "Title"}}</th>
+                        <th>{{.TOr "reports.type" "Report type"}}</th>
+                        <th>{{.TOr "reports.created_by" "Created by"}}</th>
+                        <th>{{.TOr "reports.created_at" "Created"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="saved-reports-body">
+                    <tr><td colspan="5" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="form-error reports-error" id="saved-reports-error" hidden></p>
+    </section>
+    {{else}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">tune</span>
+            <span class="console-card-title">{{.TOr "reports.generate_title" "Generate report"}}</span>
+        </div>
+        <form class="reports-form" id="report-form">
+            <div class="reports-form-grid">
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "reports.type" "Report type"}}</span>
+                    <select class="form-select" id="report-type"></select>
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "reports.from" "From"}}</span>
+                    <input class="form-input" type="date" id="report-from">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "reports.to" "To"}}</span>
+                    <input class="form-input" type="date" id="report-to">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "reports.device" "Device ID"}}</span>
+                    <input class="form-input" id="report-device" maxlength="255" placeholder="{{.TOr "reports.device_placeholder" "Any device"}}">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "reports.limit" "Row limit"}}</span>
+                    <input class="form-input" type="number" id="report-limit" min="1" max="5000" value="500">
+                </label>
+            </div>
+            <div class="reports-actions">
+                <button type="submit" class="btn btn-primary" id="report-generate">
+                    <span class="material-icons" aria-hidden="true">play_arrow</span>
+                    {{.TOr "reports.generate" "Generate"}}
+                </button>
+                <button type="button" class="btn btn-secondary" id="report-download" disabled>
+                    <span class="material-icons" aria-hidden="true">download</span>
+                    {{.TOr "reports.download_csv" "Download CSV"}}
+                </button>
+                {{if .HasPermission "report.manage"}}
+                <button type="button" class="btn btn-secondary" id="report-save" disabled>
+                    <span class="material-icons" aria-hidden="true">bookmark_add</span>
+                    {{.TOr "reports.save" "Save report"}}
+                </button>
+                {{end}}
+            </div>
+            <p class="reports-hint">{{.TOr "reports.hint" "Reports read the active database only. Unsupported report types are hidden for the current database engine."}}</p>
+            <p class="form-error" id="report-error" hidden></p>
+        </form>
+    </section>
+
+    <section class="console-card reports-preview-card" id="report-preview-card" hidden>
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">table_chart</span>
+            <span class="console-card-title" id="report-preview-title">{{.TOr "reports.preview_title" "Report preview"}}</span>
+            <span class="reports-preview-meta" id="report-preview-meta"></span>
+        </div>
+        <div class="reports-summary" id="report-summary"></div>
+        <div class="table-wrapper reports-table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr id="report-preview-head"></tr>
+                </thead>
+                <tbody id="report-preview-body"></tbody>
+            </table>
+        </div>
+        <p class="reports-note" id="report-preview-note" hidden></p>
+    </section>
+    {{end}}
+</div>{{end}}

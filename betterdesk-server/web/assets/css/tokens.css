@@ -1,0 +1,111 @@
+/* BetterDesk Go console — device tokens. */
+
+.tokens-page .tokens-filters {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.tokens-page .tokens-filters .form-input-sm {
+    min-width: 180px;
+}
+
+.tokens-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: var(--space-md, 16px);
+    margin: var(--space-lg, 20px) 0;
+}
+
+.tokens-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-md, 16px);
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-elevated, #1c1c1f);
+}
+
+.tokens-stat-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.tokens-stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+}
+
+.tokens-mode-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 12px;
+}
+
+.tokens-mode-option {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 14px;
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    cursor: pointer;
+    background: var(--bg-surface, #17181a);
+}
+
+.tokens-mode-option:has(input:checked) {
+    border-color: var(--accent-blue, #6ea8fe);
+}
+
+.tokens-mode-option input {
+    margin-bottom: 4px;
+}
+
+.tokens-mode-name {
+    font-weight: 600;
+}
+
+.tokens-mode-desc {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.tokens-warning {
+    margin: 0 0 12px;
+    color: var(--accent-amber, #f5a524);
+    font-weight: 600;
+}
+
+.tokens-reveal-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.tokens-reveal-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-primary, #333);
+    border-radius: 8px;
+    background: var(--bg-surface, #17181a);
+}
+
+.tokens-reveal-code {
+    flex: 1;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.85rem;
+    overflow-wrap: anywhere;
+}
+
+.form-hint {
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa0a6);
+    margin-top: 4px;
+}
