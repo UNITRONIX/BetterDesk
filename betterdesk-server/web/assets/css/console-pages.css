@@ -209,3 +209,35 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* Keys page — RustDesk config QR */
+.keys-qr-modal {
+    max-width: 420px;
+}
+
+.keys-qr-body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+}
+
+.keys-qr-frame {
+    display: inline-flex;
+    padding: 12px;
+    border-radius: 12px;
+    background: #ffffff;
+}
+
+.keys-qr-frame img {
+    display: block;
+    width: 256px;
+    height: 256px;
+    image-rendering: pixelated;
+}
+
+.keys-qr-body .console-muted {
+    margin: 0;
+    font-size: 0.85rem;
+}

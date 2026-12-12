@@ -75,6 +75,9 @@ type PageData struct {
 	Status    int
 	Message   string
 
+	// DeferredOwner is "node" or "hostd" on migration pages; empty elsewhere.
+	DeferredOwner string
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection

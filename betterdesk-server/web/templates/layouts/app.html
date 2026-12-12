@@ -27,7 +27,7 @@
         <div class="ux35-body">
             {{template "sidebar" .}}
             <div class="ux35-main">
-                <main class="ux35-content main-content" id="ux35-content">
+                <main class="ux35-content main-content" id="ux35-content" data-console-page="{{.ActivePage}}">
                     {{.Content}}
                 </main>
             </div>

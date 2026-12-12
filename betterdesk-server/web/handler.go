@@ -90,83 +90,75 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 	viewer, authenticated := h.viewer(r)
 
-	switch {
-	case isRead && requestPath == "/login":
+	// Login is the only public page; the shell handles its locale and nonce.
+	if requestPath == "/login" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
 		if authenticated {
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
 		h.handleLogin(w, r, nonce)
-	case isRead && requestPath == "/":
+		return
+	}
+
+	// Public identity pages: a visitor following an email link has no session
+	// yet, so these render without a viewer.
+	if identityPage, ok := publicIdentityPages[requestPath]; ok {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		h.handleIdentityPage(w, r, nonce, identityPage)
+		return
+	}
+
+	// The help-request inbox is a tab of /tickets, matching the Node routes.
+	if requestPath == "/help-requests" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		http.Redirect(w, r, helpRequestsRedirect, http.StatusFound)
+		return
+	}
+
+	if page, known := consolePageIndex[requestPath]; known {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
 		if !authenticated {
 			http.Redirect(w, r, "/login", http.StatusSeeOther)
 			return
 		}
-		h.handleDashboard(w, r, nonce, viewer)
-	case isRead && authenticated && requestPath == "/devices":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "devices", Template: "devices_page",
-			Page: "devices", TitleKey: "nav.devices", BodyClass: "section-page",
-			Styles: []string{"devices"}, Scripts: []string{"devices"},
-		})
-	case isRead && authenticated && requestPath == "/users":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "users", Template: "users_page",
-			Page: "users", TitleKey: "nav.users", BodyClass: "section-page",
-			Styles: []string{"users"}, Scripts: []string{"users"},
-		})
-	case isRead && authenticated && requestPath == "/registrations":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "registrations", Template: "registrations_page",
-			Page: "registrations", TitleKey: "nav.registrations", BodyClass: "section-page",
-			Styles: []string{"registrations"}, Scripts: []string{"registrations"},
-		})
-	case isRead && authenticated && requestPath == "/server-management":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "server-management", Template: "server_management_page",
-			Page: "server-management", TitleKey: "nav.server_management", BodyClass: "section-page",
-			Styles: []string{"dashboard", "ui-polish"}, Scripts: []string{"server_management"},
-		})
-	case isRead && authenticated && requestPath == "/keys":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "server-management", Template: "keys_page",
-			Page: "keys", TitleKey: "nav.keys", BodyClass: "section-page",
-			Styles: []string{"console-pages"}, Scripts: []string{"keys"},
-		})
-	case isRead && authenticated && requestPath == "/automation":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "automation", Template: "automation_page",
-			Page: "automation", TitleKey: "nav.automation", BodyClass: "section-page",
-			Styles: []string{"console-pages"}, Scripts: []string{"automation"},
-		})
-	case isRead && authenticated && requestPath == "/activity":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "activity", Template: "activity_page",
-			Page: "activity", TitleKey: "nav.activity", BodyClass: "section-page",
-			Styles: []string{"console-pages"}, Scripts: []string{"activity_console"},
-		})
-	case isRead && authenticated && requestPath == "/security-audit":
-		h.handleSectionPage(w, r, nonce, viewer, sectionPageSpec{
-			Section: "security-audit", Template: "security_audit_page",
-			Page: "security-audit", TitleKey: "nav.security_audit", BodyClass: "section-page",
-			Styles: []string{"console-pages"}, Scripts: []string{"security_audit"},
-		})
-	case isRead && pageSpecs[requestPath].TitleKey != "":
-		if !authenticated {
-			http.Redirect(w, r, "/login", http.StatusSeeOther)
+		if page.Section != "" && !viewer.HasSection(page.Section) {
+			h.renderError(w, r, nonce, http.StatusForbidden)
 			return
 		}
-		h.handleMigrationPage(w, r, nonce, viewer, requestPath)
+		if page.Deferred != "" {
+			h.handleMigrationPage(w, r, nonce, viewer, page)
+			return
+		}
+		h.handlePage(w, r, nonce, viewer, page)
+		return
+	}
+
+	switch {
 	case isRead && (requestPath == "/favicon.svg" || requestPath == "/branding/favicon.svg"):
 		h.serveAsset(w, r, "favicon.svg")
 	case isRead && (strings.HasPrefix(requestPath, "/css/") || strings.HasPrefix(requestPath, "/fonts/") || strings.HasPrefix(requestPath, "/js/")):
 		h.serveAsset(w, r, strings.TrimPrefix(requestPath, "/"))
-	case requestPath == "/login" || requestPath == "/" || pageSpecs[requestPath].TitleKey != "":
-		w.Header().Set("Allow", "GET, HEAD")
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 	default:
 		h.renderError(w, r, nonce, http.StatusNotFound)
 	}
+}
+
+func (h *Handler) methodNotAllowed(w http.ResponseWriter) {
+	w.Header().Set("Allow", "GET, HEAD")
+	http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 }
 
 // viewer resolves the browser session when an identity source is configured.
@@ -175,49 +167,6 @@ func (h *Handler) viewer(r *http.Request) (*Viewer, bool) {
 		return nil, false
 	}
 	return h.identity(r)
-}
-
-// pageSpec describes a console page the shell knows about. Implemented pages
-// branch before the placeholder is rendered.
-type pageSpec struct {
-	TitleKey string
-}
-
-var pageSpecs = map[string]pageSpec{
-	"/devices":            {TitleKey: "nav.devices"},
-	"/pairing":            {TitleKey: "nav.pair_agent"},
-	"/registrations":      {TitleKey: "nav.registrations"},
-	"/client-branding":    {TitleKey: "nav.client_branding"},
-	"/tickets":            {TitleKey: "nav.tickets"},
-	"/automation":         {TitleKey: "nav.automation"},
-	"/reports":            {TitleKey: "nav.reports"},
-	"/keys":               {TitleKey: "nav.keys"},
-	"/agents":             {TitleKey: "nav.agents"},
-	"/remote":             {TitleKey: "nav.remote"},
-	"/tokens":             {TitleKey: "nav.tokens"},
-	"/organizations":      {TitleKey: "nav.organizations"},
-	"/policies":           {TitleKey: "nav.policies"},
-	"/strategies":         {TitleKey: "devices.strategies_title"},
-	"/attestation":        {TitleKey: "nav.attestation"},
-	"/users":              {TitleKey: "nav.users"},
-	"/security-audit":     {TitleKey: "nav.security_audit"},
-	"/permissions":        {TitleKey: "nav.permissions"},
-	"/languages":          {TitleKey: "nav.languages"},
-	"/inventory":          {TitleKey: "nav.inventory"},
-	"/toolkit":            {TitleKey: "nav.toolkit"},
-	"/scaling":            {TitleKey: "nav.scaling"},
-	"/network":            {TitleKey: "nav.network"},
-	"/activity":           {TitleKey: "nav.activity"},
-	"/cdap":               {TitleKey: "nav.cdap"},
-	"/fleet":              {TitleKey: "nav.fleet"},
-	"/chat":               {TitleKey: "nav.chat"},
-	"/cdap-studio":        {TitleKey: "nav.sdk_studio"},
-	"/dataguard":          {TitleKey: "nav.dataguard"},
-	"/resource-control":   {TitleKey: "nav.resource_control"},
-	"/server-management":  {TitleKey: "nav.server_management"},
-	"/commercialization":  {TitleKey: "nav.commercialization"},
-	"/settings":           {TitleKey: "nav.settings"},
-	"/server-attestation": {TitleKey: "nav.server_attestation"},
 }
 
 func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request, nonce string) {
@@ -238,50 +187,64 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request, nonce stri
 	h.renderer.render(w, http.StatusOK, "login", data)
 }
 
-func (h *Handler) handleDashboard(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer) {
-	data := h.shellData(r, nonce, viewer, "dashboard")
-	data.Title = data.T("dashboard.title")
-	data.BodyClass = "dashboard-page"
-	data.Styles = []string{"dashboard"}
-	data.Scripts = []string{"dashboard"}
-	h.renderer.renderPage(w, http.StatusOK, "dashboard_page", data)
+// identityPageDef describes one public page in the email-link flows.
+type identityPageDef struct {
+	Template string
+	TitleKey string
+	Page     string // body data-identity value, consumed by identity.js
 }
 
-// sectionPageSpec describes a page that is fully served by the Go console.
-type sectionPageSpec struct {
-	Section   string
-	Template  string
-	Page      string
-	TitleKey  string
-	BodyClass string
-	Styles    []string
-	Scripts   []string
+var publicIdentityPages = map[string]identityPageDef{
+	"/forgot-password": {Template: "forgot_password_page", TitleKey: "auth.forgot_title", Page: "forgot"},
+	"/reset-password":  {Template: "reset_password_page", TitleKey: "auth.reset_title", Page: "reset"},
+	"/accept-invite":   {Template: "accept_invite_page", TitleKey: "auth.invite_accept", Page: "invite"},
 }
 
-func (h *Handler) handleSectionPage(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer, spec sectionPageSpec) {
-	if !viewer.HasSection(spec.Section) {
-		h.renderError(w, r, nonce, http.StatusForbidden)
-		return
+func (h *Handler) handleIdentityPage(w http.ResponseWriter, r *http.Request, nonce string, page identityPageDef) {
+	lang, persist := h.renderer.ResolveLanguage(r)
+	if persist {
+		http.SetCookie(w, &http.Cookie{
+			Name:     "betterdesk_lang",
+			Value:    lang,
+			Path:     "/",
+			MaxAge:   365 * 24 * 60 * 60,
+			SameSite: http.SameSiteLaxMode,
+			Secure:   isHTTPS(r),
+		})
 	}
-	data := h.shellData(r, nonce, viewer, spec.Page)
-	data.Title = data.TOr(spec.TitleKey, humanizePage(spec.Page))
-	data.BodyClass = spec.BodyClass
-	data.Styles = spec.Styles
-	data.Scripts = spec.Scripts
-	h.renderer.renderPage(w, http.StatusOK, spec.Template, data)
+	data := h.renderer.newPageData(r, nonce, "")
+	data.Title = data.T(page.TitleKey)
+	data.BodyClass = "login-page identity-page"
+	data.Message = page.Page
+	h.renderer.render(w, http.StatusOK, page.Template, data)
 }
 
-// handleMigrationPage renders a section that still lives in the Node console.
-// The shell, navigation and permissions are Go's; the page body names the
-// remaining owner and links to it instead of pretending to be finished.
-func (h *Handler) handleMigrationPage(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer, requestPath string) {
-	spec := pageSpecs[requestPath]
-	page := strings.TrimPrefix(requestPath, "/")
-	data := h.shellData(r, nonce, viewer, page)
-	data.Title = data.TOr(spec.TitleKey, humanizePage(page))
+// handlePage renders a page that is fully served by the Go console.
+func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer, page pageDef) {
+	data := h.shellData(r, nonce, viewer, page.Page)
+	data.Title = data.TOr(page.TitleKey, humanizePage(page.Page))
+	data.BodyClass = page.BodyClass
+	data.Styles = page.Styles
+	data.Scripts = page.Scripts
+	h.renderer.renderPage(w, http.StatusOK, page.Template, data)
+}
+
+// handleMigrationPage renders a section that still lives elsewhere. The shell,
+// navigation and permissions are Go's; the body names the remaining owner and
+// links to it instead of pretending the page is finished.
+func (h *Handler) handleMigrationPage(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer, page pageDef) {
+	data := h.shellData(r, nonce, viewer, page.Page)
+	data.Title = data.TOr(page.TitleKey, humanizePage(page.Page))
 	data.BodyClass = "migration-page"
 	data.Styles = []string{"ui-polish"}
-	data.Message = data.TOr("console.migration_notice", "Ta sekcja jest jeszcze obsługiwana przez konsolę Node.")
+	data.DeferredOwner = page.Deferred
+	if page.Deferred == "hostd" {
+		data.Message = data.TOr(page.DeferKey, data.TOr("console.hostd_notice",
+			"Ta sekcja wymaga uprzywilejowanego demona hosta, który nie jest jeszcze częścią tej wersji."))
+	} else {
+		data.Message = data.TOr(page.DeferKey, data.TOr("console.migration_notice",
+			"Ta sekcja jest jeszcze obsługiwana przez konsolę Node."))
+	}
 	h.renderer.renderPage(w, http.StatusOK, "migration_page", data)
 }
 

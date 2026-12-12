@@ -2,6 +2,7 @@ package web
 
 import (
 	"encoding/json"
+	"html"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
@@ -73,11 +74,16 @@ func TestLoginRendersWithNonceAndLanguage(t *testing.T) {
 		t.Fatalf("CSP has no nonce: %q", csp)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, `nonce="`+match[1]+`"`) {
+	// html/template escapes some base64 characters (+ becomes &#43;) inside
+	// attribute values; the browser decodes them, so compare decoded text.
+	if !strings.Contains(html.UnescapeString(body), `nonce="`+match[1]+`"`) {
 		t.Fatal("inline script nonce does not match the CSP nonce")
 	}
 	if !strings.Contains(body, "login-page") {
 		t.Fatal("login page did not render its shell")
+	}
+	if !strings.Contains(body, `href="/forgot-password"`) {
+		t.Fatal("login page has no password-reset link")
 	}
 	if !strings.Contains(body, "?v=9.9.9.") {
 		t.Fatal("assets are not cache-busted with the product version")
@@ -133,7 +139,15 @@ func TestSectionPagesRender(t *testing.T) {
 		"/keys":              "keys-page",
 		"/automation":        "automation-page",
 		"/activity":          "activity-console-page",
+		"/tickets":           "tickets-page",
+		"/tokens":            "tokens-page",
+		"/reports":           "reports-page",
+		"/settings":          "settings-page",
 		"/security-audit":    "security-audit-page",
+		"/network":           "network-page",
+		"/dataguard":         "dataguard-page",
+		"/permissions":       "permissions-page",
+		"/account":           "account-page",
 	}
 	for path, marker := range cases {
 		rec := httptest.NewRecorder()
@@ -143,6 +157,26 @@ func TestSectionPagesRender(t *testing.T) {
 		}
 		if !strings.Contains(rec.Body.String(), marker) {
 			t.Fatalf("%s did not render %q", path, marker)
+		}
+	}
+}
+
+func TestPublicIdentityPagesRender(t *testing.T) {
+	handler := newLoginTestHandler(t)
+	cases := map[string]string{
+		"/forgot-password": "forgot-form",
+		"/reset-password":  "reset-form",
+		"/accept-invite":   "invite-form",
+	}
+	for path, marker := range cases {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d", path, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, marker) || !strings.Contains(body, "/js/identity.js") {
+			t.Fatalf("%s did not render the identity form", path)
 		}
 	}
 }
@@ -172,7 +206,7 @@ func TestSectionPermissionDenied(t *testing.T) {
 func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/tickets", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organizations", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)

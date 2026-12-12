@@ -209,6 +209,60 @@
         if (overlay) overlay.addEventListener('click', function () { setHelp(false); });
     }
 
+    /* Database ceiling banner ------------------------------------------- */
+    function initDBBanner () {
+        var main = $('ux35-content');
+        if (!main || !window.fetch) return;
+        var dismissed = '';
+        try { dismissed = sessionStorage.getItem('bd_db_banner_dismissed') || ''; } catch (e) { /* ignore */ }
+        if (dismissed === '1') return;
+        fetch('/api/panel/dashboard', { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+            .then(function (response) { return response.ok ? response.json() : null; })
+            .then(function (data) {
+                if (!data || !data.database || data.database.engine !== 'sqlite') return;
+                var limit = Number(data.database.device_limit || 0);
+                var total = Number((data.devices && data.devices.total) || 0);
+                if (!limit || total < Math.ceil(limit * 0.8)) return;
+                var banner = document.createElement('div');
+                banner.className = 'db-ceiling-banner';
+                banner.setAttribute('role', 'status');
+                var icon = document.createElement('span');
+                icon.className = 'material-icons';
+                icon.setAttribute('aria-hidden', 'true');
+                icon.textContent = 'warning';
+                var copy = document.createElement('div');
+                copy.className = 'db-ceiling-copy';
+                var strong = document.createElement('strong');
+                strong.textContent = 'SQLite device ceiling: ' + total + ' of ' + limit + ' slots used.';
+                var hint = document.createElement('span');
+                hint.textContent = ' Install PostgreSQL before the ceiling blocks new enrollments.';
+                copy.appendChild(strong);
+                copy.appendChild(hint);
+                var link = document.createElement('a');
+                link.href = '/settings';
+                link.className = 'db-ceiling-link';
+                link.textContent = 'Open settings';
+                var close = document.createElement('button');
+                close.type = 'button';
+                close.className = 'btn-icon-sm';
+                close.setAttribute('aria-label', 'Dismiss');
+                var closeIcon = document.createElement('span');
+                closeIcon.className = 'material-icons';
+                closeIcon.textContent = 'close';
+                close.appendChild(closeIcon);
+                close.addEventListener('click', function () {
+                    banner.remove();
+                    try { sessionStorage.setItem('bd_db_banner_dismissed', '1'); } catch (e) { /* ignore */ }
+                });
+                banner.appendChild(icon);
+                banner.appendChild(copy);
+                banner.appendChild(link);
+                banner.appendChild(close);
+                main.parentNode.insertBefore(banner, main);
+            })
+            .catch(function () { /* banner is advisory only */ });
+    }
+
     document.addEventListener('click', function () { closePopovers(null); });
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') { closePopovers(null); setDrawer(false); setHelp(false); }
@@ -223,5 +277,6 @@
         initLogout();
         initSidebar();
         initHelp();
+        initDBBanner();
     });
 })();
