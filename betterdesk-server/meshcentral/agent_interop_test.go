@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/events"
@@ -32,7 +33,8 @@ import (
 func newTestGateway(t *testing.T) (*Gateway, *httptest.Server) {
 	t.Helper()
 	dir := t.TempDir()
-	database, err := db.OpenSQLite(filepath.Join(dir, "mesh.db"))
+	dbPath := filepath.Join(dir, "mesh.db")
+	database, err := db.OpenSQLite(dbPath)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -44,11 +46,17 @@ func newTestGateway(t *testing.T) (*Gateway, *httptest.Server) {
 	cfg.MeshCoreVersion = "1.2.0"
 	cfg.MeshAgentCertFile = filepath.Join(dir, "mesh_agent.pem")
 	cfg.MeshAssetsDir = filepath.Join(dir, "assets-empty")
+	// Session captures are written next to the database, so the gateway has to be told
+	// where its test database lives; the default would drop them into the repository.
+	cfg.DBPath = dbPath
 
 	gw, err := NewGateway(cfg, database, peer.NewMap(), events.NewBus(), "mesh-interop-test-secret-32b")
 	if err != nil {
 		t.Fatal(err)
 	}
+	// In-memory ring buffer only: the relay flow asserts on the events it records.
+	auditLog := audit.NewLogger("")
+	gw.SetAuditLogger(auditLog)
 	ctx := context.Background()
 	if err := gw.Start(ctx); err != nil {
 		t.Fatal(err)
@@ -60,6 +68,7 @@ func newTestGateway(t *testing.T) (*Gateway, *httptest.Server) {
 		srv.Close()
 		gw.Stop()
 		database.Close()
+		auditLog.Close()
 	})
 	return gw, srv
 }
@@ -166,22 +175,37 @@ func readWSBinaryCmdAny(ctx context.Context, conn *websocket.Conn, cmds []uint16
 	}
 }
 
-// TestAgentHandshakeInterop simulates MeshAgent binary auth and BetterCore delivery.
-func TestAgentHandshakeInterop(t *testing.T) {
-	gw, srv := newTestGateway(t)
-	agentKey, agentCert, nodeID := generateAgentKeyAndCert(t)
+// meshAgent is a fake MeshAgent: an authenticated control WebSocket plus the identity the
+// gateway registered it under. Everything downstream of registration (tunnel requests,
+// relays, captures) only exists once the gateway believes an agent is on the other end, so
+// the handshake below is the real MeshCentral binary auth sequence, packet for packet.
+type meshAgent struct {
+	conn    *websocket.Conn
+	ctx     context.Context
+	peerID  string
+	nodeID  string
+	meshRaw []byte
+}
+
+// dialMeshAgent completes the binary handshake and waits until the gateway has registered
+// the agent as a peer. It returns while the connection stays open.
+func dialMeshAgent(t *testing.T, gw *Gateway, srv *httptest.Server, hostname string) *meshAgent {
+	t.Helper()
+	key, certDER, nodeID := generateAgentKeyAndCert(t)
 
 	wsURL := strings.Replace(srv.URL, "http://", "ws://", 1) + "/agent.ashx"
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	conn, _, err := websocket.Dial(ctx, wsURL, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer conn.Close(websocket.StatusNormalClosure, "")
+	t.Cleanup(func() { conn.Close(websocket.StatusNormalClosure, "") })
 	// BetterCore + win-terminal addModule preamble exceeds the default 32KiB read limit.
 	conn.SetReadLimit(16 * 1024 * 1024)
+
+	hctx, hcancel := context.WithTimeout(ctx, 30*time.Second)
+	defer hcancel()
 
 	webHash := make([]byte, sha384Size)
 	agentNonce := random48()
@@ -190,35 +214,34 @@ func TestAgentHandshakeInterop(t *testing.T) {
 	binary.BigEndian.PutUint16(authReq[0:2], cmdAuthRequest)
 	copy(authReq[2:50], webHash)
 	copy(authReq[50:98], agentNonce)
-	if err := conn.Write(ctx, websocket.MessageBinary, authReq); err != nil {
+	if err := conn.Write(hctx, websocket.MessageBinary, authReq); err != nil {
 		t.Fatal(err)
 	}
 
-	resp1 := readWSBinaryCmd(ctx, conn, cmdAuthRequest)
+	resp1 := readWSBinaryCmd(hctx, conn, cmdAuthRequest)
 	serverNonce := append([]byte(nil), resp1[50:98]...)
 
-	serverVerify := readWSBinaryCmd(ctx, conn, cmdAuthVerify)
+	serverVerify := readWSBinaryCmd(hctx, conn, cmdAuthVerify)
 	verifyServerAuthPacket(t, serverVerify, webHash, agentNonce, serverNonce)
 
-	sig := signAgent(agentKey, webHash, serverNonce, agentNonce)
-	agentVerify := make([]byte, 4+len(agentCert)+len(sig))
+	sig := signAgent(key, webHash, serverNonce, agentNonce)
+	agentVerify := make([]byte, 4+len(certDER)+len(sig))
 	binary.BigEndian.PutUint16(agentVerify[0:2], cmdAuthVerify)
-	binary.BigEndian.PutUint16(agentVerify[2:4], uint16(len(agentCert)))
-	copy(agentVerify[4:], agentCert)
-	copy(agentVerify[4+len(agentCert):], sig)
-	if err := conn.Write(ctx, websocket.MessageBinary, agentVerify); err != nil {
+	binary.BigEndian.PutUint16(agentVerify[2:4], uint16(len(certDER)))
+	copy(agentVerify[4:], certDER)
+	copy(agentVerify[4+len(certDER):], sig)
+	if err := conn.Write(hctx, websocket.MessageBinary, agentVerify); err != nil {
 		t.Fatal(err)
 	}
 
 	meshRaw := make([]byte, 48)
 	rand.Read(meshRaw[:16])
-	authInfo := buildAuthInfoPacket(meshRaw, "interop-host")
-	if err := conn.Write(ctx, websocket.MessageBinary, authInfo); err != nil {
+	if err := conn.Write(hctx, websocket.MessageBinary, buildAuthInfoPacket(meshRaw, hostname)); err != nil {
 		t.Fatal(err)
 	}
 
-	_ = readWSBinaryCmd(ctx, conn, cmdAuthConfirm)
-	_ = readWSBinaryCmd(ctx, conn, cmdCoreModuleHash)
+	_ = readWSBinaryCmd(hctx, conn, cmdAuthConfirm)
+	_ = readWSBinaryCmd(hctx, conn, cmdCoreModuleHash)
 
 	deadline := time.Now().Add(5 * time.Second)
 	peerID := ""
@@ -232,19 +255,26 @@ func TestAgentHandshakeInterop(t *testing.T) {
 	if peerID == "" {
 		t.Fatal("agent did not complete authenticated registration")
 	}
-	if gw.MeshNodeID(peerID) != nodeID {
-		t.Fatalf("node id mismatch: got %s want %s", gw.MeshNodeID(peerID), nodeID)
+	return &meshAgent{conn: conn, ctx: ctx, peerID: peerID, nodeID: nodeID, meshRaw: meshRaw}
+}
+
+// TestAgentHandshakeInterop simulates MeshAgent binary auth and BetterCore delivery.
+func TestAgentHandshakeInterop(t *testing.T) {
+	gw, srv := newTestGateway(t)
+	ag := dialMeshAgent(t, gw, srv, "interop-host")
+	if gw.MeshNodeID(ag.peerID) != ag.nodeID {
+		t.Fatalf("node id mismatch: got %s want %s", gw.MeshNodeID(ag.peerID), ag.nodeID)
 	}
 
 	// Agent reports core hash — server should push BetterCore or CoreOk.
 	coreHashPkt := make([]byte, 4+sha384Size)
 	binary.BigEndian.PutUint16(coreHashPkt[0:2], cmdCoreModuleHash)
 	binary.BigEndian.PutUint16(coreHashPkt[2:4], 0)
-	if err := conn.Write(ctx, websocket.MessageBinary, coreHashPkt); err != nil {
+	if err := ag.conn.Write(ag.ctx, websocket.MessageBinary, coreHashPkt); err != nil {
 		t.Fatal(err)
 	}
 
-	resp5 := readWSBinaryCmd(ctx, conn, cmdCoreModule)
+	resp5 := readWSBinaryCmd(ag.ctx, ag.conn, cmdCoreModule)
 	if len(resp5) != 4+sha384Size+len(gw.assets.CoreModulePayload) {
 		t.Fatalf("unexpected core module packet length %d", len(resp5))
 	}
@@ -255,12 +285,12 @@ func TestAgentHandshakeInterop(t *testing.T) {
 		t.Fatal("core module payload mismatch")
 	}
 
-	if err := conn.Write(ctx, websocket.MessageBinary, coreHashPkt[:4+sha384Size-1]); err != nil {
+	if err := ag.conn.Write(ag.ctx, websocket.MessageBinary, coreHashPkt[:4+sha384Size-1]); err != nil {
 		t.Fatal(err)
 	}
-	shortCtx, shortCancel := context.WithTimeout(context.Background(), 2*time.Second)
+	shortCtx, shortCancel := context.WithTimeout(ag.ctx, 2*time.Second)
 	defer shortCancel()
-	if _, _, err := conn.Read(shortCtx); err == nil {
+	if _, _, err := ag.conn.Read(shortCtx); err == nil {
 		t.Fatal("short core hash packet must close the connection")
 	}
 }
