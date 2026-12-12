@@ -1,13 +1,14 @@
 # Console backend strangler — moving the Node.js panel into the Go server
 
-**Status:** planned (stage P0 — this document)
-**Related:** [Discussion #496](https://github.com/UNITRONIX/BetterDesk/discussions/496), [issue #493](https://github.com/UNITRONIX/BetterDesk/issues/493), [PR #495](https://github.com/UNITRONIX/BetterDesk/pull/495), [betterdesk-go-centralization.md](./betterdesk-go-centralization.md), [betterdesk-api-port-consolidation.md](./betterdesk-api-port-consolidation.md), [sqlite-auth-consolidation.md](./sqlite-auth-consolidation.md), [betterdesk-update-flow.md](./betterdesk-update-flow.md)
+**Status:** in progress (P0–P5 done, P6 in progress; the E0 route-manifest stage is closed)
+**Related:** [Discussion #496](https://github.com/UNITRONIX/BetterDesk/discussions/496), [issue #493](https://github.com/UNITRONIX/BetterDesk/issues/493), [PR #495](https://github.com/UNITRONIX/BetterDesk/pull/495), [go-console-parity-and-api-surface.md](./go-console-parity-and-api-surface.md), [mesh-agent-interop.md](./mesh-agent-interop.md), [betterdesk-go-centralization.md](./betterdesk-go-centralization.md), [betterdesk-api-port-consolidation.md](./betterdesk-api-port-consolidation.md), [sqlite-auth-consolidation.md](./sqlite-auth-consolidation.md), [betterdesk-update-flow.md](./betterdesk-update-flow.md)
 
 ## Status
 
 | Stage | State | Where |
 |---|---|---|
 | P0 — inventory | **done** | this document |
+| E0 — route manifest and frozen surfaces | **done** (2026-12-12; cross-cutting, it gates every later stage) | `betterdesk-server/routereg`, `api/routes_*_test.go`, `docs/api/openapi.json`, [go-console-parity-and-api-surface.md §4.5](./go-console-parity-and-api-surface.md) |
 | P1 — trust bridge | **done** | `betterdesk-server/api/panel_trust.go`, `panel_trust_test.go` |
 | P2 — device groups / folders / ACL / grants | **done** | `betterdesk-server/db/panel_groups*.go`, `api/panel_groups_handlers.go`, `web-nodejs/services/panelGrouping.js` |
 | P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |

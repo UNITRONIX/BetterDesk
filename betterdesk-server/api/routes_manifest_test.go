@@ -267,7 +267,11 @@ func TestClientCompatSurfaceFrozen(t *testing.T) {
 func TestPublicRouteCounts(t *testing.T) {
 	entries := buildManifest(t)
 	var anon, sessionOnly, adminGrade int
+	byClass := map[routereg.AuthClass]int{}
+	byAudience := map[routereg.Audience]int{}
 	for _, e := range entries {
+		byClass[e.Class]++
+		byAudience[e.Audience]++
 		switch {
 		case e.Class == routereg.ClassPublic && e.Audience == routereg.AudAnonymous:
 			anon++
@@ -294,4 +298,8 @@ func TestPublicRouteCounts(t *testing.T) {
 	}
 	t.Logf("anonymous %d/4, session-only %d/%d, admin %d/29",
 		anon, sessionOnly, len(bareAuthRoutes), adminGrade)
+	// The histogram is what the docs quote, so the gate that owns it prints it. fmt sorts map
+	// keys, so the line is stable between runs.
+	t.Logf("by class %v", byClass)
+	t.Logf("by audience %v", byAudience)
 }

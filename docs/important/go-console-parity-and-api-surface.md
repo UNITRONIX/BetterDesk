@@ -1,0 +1,321 @@
+# Go panel vs Node — parity, integrity and API-surface compression
+
+**Status:** current analysis (2026-12-12, branch `dev`, version 3.7.0) — **stage E0 closed**
+(route manifest + CI gates + OpenAPI seed, with no change in API behaviour; see §4.3 and §4.5)
+**Scope:** server-management features (not appearance), Node ↔ Go differences, the gaps left to
+close, and the plan to reduce the endpoint count and the attack surface.
+**Related:** [console-backend-strangler.md](./console-backend-strangler.md),
+[panel-api-v1.md](./panel-api-v1.md), [betterdesk-go-centralization.md](./betterdesk-go-centralization.md),
+[mesh-agent-interop.md](./mesh-agent-interop.md).
+
+---
+
+## 1. Current state in numbers
+
+| Layer | Go (server + panel) | Node (`web-nodejs/`) |
+|---|---|---|
+| `/api/*` HTTP endpoints | **395** registrations in the manifest (`route_patterns.golden.txt`): 390 on the API listener + 5 owned by the MeshCentral gateway; 389 method-qualified OpenAPI operations + 3 WS channels + `/metrics` | 692 handlers in 50 route files (P0 inventory, 2026-11) |
+| `/api/panel/*` family | **94** routes | — (Go panel) |
+| Panel pages (registry `web/pages.go`) | **17 of 36** (47%) | 57 EJS views, including login, remote preview, download portals |
+| Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
+| Domains without a Go backend | — | inventory, languages, toolkit, scaling, resource-control, attestation, agent bundles, panel-access policies, update install, restore, PTY |
+| Browser session | `bd_console_session` cookie + CSRF + `go_console_sessions` | own session store + CSRF |
+| Authorization | global default-deny middleware + `requirePermission`/`requireRole`/`requireOrgMembership` | own copy of the permission catalog (`lib/panelAccessCatalog.js`, `middleware/auth.js`) |
+
+The Go server is today the **sole owner of the database, API login, RBAC, Go sessions and most
+data domains**. In movable domains Node is increasingly a UI/proxy layer over Go, but it still
+keeps its own session store, its copy of the permission catalog and the host-level functions.
+
+### Panel pages
+
+Served by Go (17):
+`/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
+`/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
+`/permissions`, `/network`, `/dataguard`, `/settings`.
+
+Delegated to Node (19):
+`/pairing`, `/client-branding`, `/agents`, `/remote`, `/organizations`, `/policies`,
+`/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`, `/scaling`,
+`/cdap`, `/fleet`, `/chat`, `/cdap-studio`, `/resource-control`, `/commercialization`,
+`/server-attestation`.
+
+A delegated page does not pretend to be finished: Go renders the header, checks the section
+permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
+`/tickets?tab=help-requests`.
+
+---
+
+## 2. Functional differences (management, not appearance)
+
+Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — Node only.
+
+| Management area | Go | Node | Notes |
+|---|---|---|---|
+| Devices/peers, status, telemetry, WOL, ban, ID change | G | duplicate | 31 peers routes, devices panel |
+| Users, roles, permission overrides, TOTP | G | duplicate | Node keeps its own permission-catalog copy |
+| Registrations, approval, key rotation | G | duplicate | shared tables |
+| Server keys, API keys, device tokens | G | duplicate | naming is scattered (see §4) |
+| Automation, activity, security audit | G | proxy | P5 domains |
+| Tickets / help requests | G | proxy | two models: `/api/help/*` and `/api/panel/tickets/*` |
+| Reports, CSV/JSON exports | G | proxy | `internal/report` |
+| Network (targets, tests, history), DataGuard | G | proxy | — |
+| Settings: SMTP, 2FA policy, time, backup create/list | G | duplicate | backup **restore** is Node only |
+| SQLite→PostgreSQL migration inside the binary | G | — | Node has a separate migration route to retire |
+| Identity: password reset, invitations, 2FA self-service, OIDC→Go session | G | duplicate | — |
+| Organizations and memberships | B (29 routes) | N (UI) | no Go screen |
+| Chat | B (9 routes) | N (UI) | no Go screen |
+| Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
+| Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
+| Pairing, strategies, client-branding | B (5 + 6 + 2 routes) | N (UI) | no Go screens |
+| Remote targets (RDP/VNC) | B (11 routes) | N (UI + preview) | interactive viewer lives in Node |
+| CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
+| Panel access policies (`panel_access_policies`) | — | N | no Go model |
+| Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
+| Attestation / server-attestation | — | N | no backend |
+| Agents (bundles/builds), generator | — | N | host work |
+| Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
+| Service restarts, raw config, host PTY | — | N | planned `hostd` daemon |
+| Remote preview/terminal/file transfer (live sessions) | partially | N | target API in Go, session layer in Node |
+
+**Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
+for **host operations** (updates, restore, restarts, PTY), for **branding / languages / agents**,
+and for the **screens of domains whose Go backend already exists**
+(org, chat, fleet, billing, pairing, strategies, CDAP).
+
+---
+
+## 3. What to implement to close integrity
+
+Priorities from the largest gain/risk.
+
+### P1 — Host daemon (`hostd`) and full host operations  *(size: L)*
+The only area that cannot be moved safely into a network process without splitting privileges.
+
+- update install/rollback with signature and version verification,
+- `systemctl restart` for selected services, config read/write behind a key allowlist,
+- backup restore (Go has create/list; restore is missing),
+- host PTY/terminal with a short-lived session and an audit trail,
+- a local socket / named pipe authenticated on both sides; the Go panel never gets root directly.
+
+Without P1, Node cannot be removed (condition 4.0).
+
+### P2 — Move the screens whose API already exists in Go  *(M each)*
+Pure UI move + contract tests, no new tables:
+
+- organizations (29 routes), chat (9), fleet/mesh (17), billing/commercialisation (19),
+- pairing (5), strategies (6), client-branding (2 + file uploads),
+- remote targets (11) — without live preview,
+- CDAP — list/actions, without live studio.
+
+### P3 — New backends for Node-only domains  *(L together)*
+- inventory (software/hardware), languages (translation catalogs), toolkit (bulk actions),
+- scaling, resource-control, attestation/server-attestation,
+- panel-access policies (tables `panel_access_policies`, `client_feature_policies`),
+- agent bundles/builds (host work → hostd, metadata → Go),
+- remote preview/terminal/files: one session protocol + WS tickets in Go.
+
+### P4 — Data and identity integrity  *(M/L)*
+- **one write owner per domain** — today branding (flag `BACKEND_PANEL_BRANDING`), users
+  (`services/userSync.js` with two-way backfill) and sessions (Node store + `go_console_sessions`)
+  are written in parallel; target is Go only,
+- one permission definition (the Go registry) instead of three copies (Go,
+  `lib/panelAccessCatalog.js`, `middleware/auth.js`),
+- one i18n catalog generating both `web/i18n` and the Node locales,
+- one audit stream (today Node and Go can log independently),
+- one owner of backups and migrations (Go),
+- remove the `PANEL_TRUST_SECRET` bridge once Node is disabled (less HMAC/replay surface).
+
+### P5 — Quality and CI gates  *(S/M)*
+- ~~route manifest generated from registration + CI test: every route has an auth class and a test~~ ✅ **E0**
+- ~~OpenAPI 3.1 for the panel and a generated JS client~~ seed ✅ (`docs/api/openapi.json`,
+  `TestOpenAPIDrift`); the generated JS client does not exist yet
+- page parity tests: Go renders 36/36 pages for every role,
+- a "no double write" test: no domain is written by both processes.
+
+---
+
+## 4. API surface audit and compression plan
+
+### 4.1 What generates the attack surface today
+
+These numbers come from the manifest (`routereg`), not from an estimate:
+`go test ./api -run TestPublicRouteCounts -v` inside `betterdesk-server/` prints the class and
+audience histograms, and the CI gates stop them from drifting away from the code. State after E0
+(390 registrations on the API listener):
+
+| Auth class | Routes | Audience | Routes |
+|---|---|---|---|
+| `panel` | 286 | `operator` | 318 |
+| `public` | 46 | `rustdesk-client` | 57 |
+| `admin` | 29 | `betterdesk-client` | 9 |
+| `client` | 25 | `anonymous` | 4 |
+| `internal` | 4 | `betterdesk-agent` | 2 |
+
+- **390 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels + `/metrics`.
+- **46 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
+  **4 are reachable with no credential at all** (`audience: anonymous`); the agent gateway adds
+  4 more public routes gated by `mesh-binary-auth`. The anonymous ceiling is 4 and it is a gate.
+- **23 `panel` routes with no guard of their own** (a session is enough) — the `bareAuthRoutes`
+  list, checked in both directions; any change has to add or remove a pattern deliberately.
+- **Several parallel names for the same resource** — each one is a separate handler, a separate
+  validation and a separate place to forget an authorization check.
+- **RustDesk compatibility endpoints** (`/api/login`, `/api/ab/*`, `/api/group*`,
+  `/api/peers/list`, `/api/strategies*`, `/api/server-key*`, `/api/software`,
+  `/api/audit/{conn,file,alarm}` POST) share the listener with the panel; the legacy port-21121
+  alias still exists. **The 72 routes a deployed client calls are frozen by a golden file**
+  (§4.5) — E1–E4 cannot rename them without an alias.
+- **Generic `GET/PUT /api/config/{key}`** — convenient, but it needs a hard key allowlist or it
+  becomes a universal config write.
+
+The good part: the middleware is **default-deny** — everything outside the allowlist requires
+authentication, and `/metrics` and `/api/auth/ldap/verify` are deliberately not public.
+`/metrics` is class `internal` with guard `metrics-guard`, not `public`.
+
+### 4.2 Duplicates and aliases to collapse
+
+| Group | Current routes | Target |
+|---|---|---|
+| Client groups (compatibility stubs) | `GET /api/group`, `GET/POST /api/group/get`, `GET /api/device-group`, `GET /api/device-group/accessible`, `GET/POST /api/peers/list` (7 registrations) | 2 routes in a compatibility router: `GET /compat/groups`, `GET/POST /compat/peers` |
+| OIDC | `POST /api/oidc/auth`, `GET /api/oidc/auth-query`, `GET /api/oidc/callback` plus `/api/auth/oidc/{status,authorize,callback,session,exchange}` (8) | 5 routes: client (`/compat/oidc/*`) + console (`/api/v1/auth/oidc/*`) |
+| Session identity | `GET /api/auth/me` (JWT), `GET/POST /api/currentUser` (client), `GET /api/panel/session` (cookie) | all 3 stay (different credential domains), but one response schema and one field naming |
+| Logout | `POST /api/logout` (client), `POST /api/panel/session/logout` | both stay, explicitly documented |
+| Support | `GET/POST /api/help/requests/*` (4) + `/api/panel/tickets/*` (8) | one `/api/v1/tickets` domain with a `source` field; help becomes a 410 alias after the deprecation window |
+| Keys | `/api/keys` (API), `/api/server-key*`, `/api/peer-key/{id}`, `/api/panel/keys*`, `/api/telemetry/key` | `/api/v1/keys/{api,server,peer,telemetry}` + one panel view |
+| Audit | `/api/audit/{conn,file,alarm}` GET+POST, `/api/audit`, `/api/audit/events`, `/api/panel/security-audit/*` | ingest: `POST /api/v1/audit/ingest/{conn,file,alarm}`; reads: `/api/v1/audit/*` |
+| Devices | `GET /api/devices` vs `GET /api/peers`; `POST /api/devices/register*` vs `/api/enrollment/*` | one panel list; client enrollment in `/compat/register`, operator approval in `/api/v1/enrollment/*` |
+| Panel groups | `/api/panel/device-groups*`, `/api/panel/folders*`, `/api/device-group`, `/api/group*`, `/api/user-groups` | `/api/v1/device-groups`, `/api/v1/folders`, `/api/v1/user-groups` |
+| Address book | `/api/ab/*` + `PATCH /api/panel/address-book/peers/{id}/alias` | aliasing inside the `/api/v1/address-book` domain |
+| Tokens | `/api/tokens/*` (device tokens) vs `/api/keys` (API keys) | `/api/v1/device-tokens`, `/api/v1/api-keys` (unambiguous names) |
+| Remote | `/api/mesh/*`, `/api/cdap/*`, `/api/remote-targets/*`, `/api/guest/*` | `/api/v1/remote/{mesh,cdap,targets,guest}/*` |
+
+### 4.3 Compression stages
+
+**E0 — inventory and freeze (S) — ✅ closed 2026-12-12.**
+The `routereg` registry + wrapper `rs.Add(class, audience, "METHOD /path", guard, handler)`.
+Every registration records: method, path, auth class (`public|client|panel|admin|internal`),
+audience, guard, file and line. **395 registrations go through the registry, 0 through the raw
+`ServeMux`** — `TestManifestGuardsMatchAST` fails on any `mux.Handle`. API behaviour is unchanged:
+the wrapper only wraps, middleware order is untouched. The gates, the frozen-surface tests and the
+OpenAPI seed are described in §4.5.
+
+**E1 — remove aliases through a deprecation window (M).**
+Aliases return `410 Gone` + `Link: ...; rel="successor-version"`, with a hit counter in the
+metrics. After 2 releases the codes are deleted.
+
+**E2 — one handler per resource (M).**
+A shared `resourceHandler[T]` (List/Get/Create/Update/Delete) with one validation, one error
+mapping and one permission wrapper; less copied authorization code = fewer mistakes.
+
+**E3 — versioning and a compatibility router (M).**
+Panel: `/api/v1/*`. RustDesk clients: a separate `/compat/*` router with its own rate limit, body
+size limit and an off switch (`CLIENT_COMPAT_API=off`) for deployments without clients or behind a
+reverse proxy. Legacy port 21121 retired once zero traffic is confirmed.
+
+**E4 — close the public aliases (S/M).**
+Merge OIDC, delete the group stubs, one registration-status endpoint, restrict
+`GET /api/software*` to the versions a client actually needs.
+Target: **46 `public`-class routes → ≤ 30**, with a hard ceiling of **4 anonymous routes**
+(gate in `TestPublicRouteCounts`). The frozen client routes (§4.5) cannot disappear — they either
+change class while keeping the path, or they get an alias.
+
+**E5 — retire the Node layer (L, after P1–P4).**
+Remove the proxy routes, `PANEL_TRUST_SECRET`, `PANEL_UI=node`, the Node session store and the
+double writes. One process, one session, one database remain.
+
+**E6 — hardening (S, continuous).**
+Limit classes (login, enrollment, pairing, audit ingest, compat), a hard allowlist for
+`/api/config/{key}`, input schemas (JSON Schema) for mutations, fuzzing of public routes,
+"403 instead of 404" tests for unauthorized callers.
+
+### 4.4 Success metrics
+
+The "today" column is manifest output after E0, not an estimate; every row has a gate that fails
+when it grows. Compression applies to the **operator surface** — the 72 client routes and the 5
+MeshCentral agent routes are frozen (§4.5) and will not fit into any "≤".
+
+| Metric | Today (manifest) | Target after E1–E5 | Gate |
+|---|---|---|---|
+| Total route registrations | **395** (390 API + 5 gateway) | must not grow | `route_patterns.golden.txt` |
+| Operator-surface routes (`panel`+`admin`) | **315** | **≤ 250** | `TestPublicRouteCounts` (histogram) |
+| `public`-class routes on the API listener | **46** | **≤ 30** | idem |
+| Routes reachable without a credential | **4** | **≤ 4** | ceiling in `TestPublicRouteCounts` |
+| `admin` routes | **29** | ≤ 29 (shrinking) | ceiling in `TestPublicRouteCounts` |
+| `panel` routes with no guard of their own | **23** | ≤ 23 (shrinking) | `bareAuthRoutes` (both directions) |
+| Routes a deployed client/agent calls today | **72** + 5 mesh | unchanged (alias on a rename) | `client_compat_routes.golden.txt`, `mesh_agent_routes.golden.txt` |
+| OpenAPI operations | **389** (304 paths, 1 method-less pattern) | = manifest | `TestOpenAPIDrift` |
+| Routes without an auth class in the manifest | **0** | **0** | an empty `guard` fails the build |
+| Duplicate/alias domain groups | 12 | **0** | manual read of the OpenAPI diff |
+| Domains with a double write | branding, users, sessions, backup, migration | **0** | "no double write" test (P5) |
+| Browser session systems | 2 (Node, Go) | **1** | after E5 |
+| Services needed for the panel | 2 (Node + Go) | **1** | after E5 |
+
+### 4.5 What E0 froze, and what it deliberately leaves alone
+
+**Gates in `betterdesk-server/api/`:**
+
+| Test | What it protects |
+|---|---|
+| `TestRouteManifestIntegrity` | every route has a class, an audience and a non-empty guard; `(method, path)` matches the `ServeMux` pattern; no duplicates; a `public` route may not be filtered by `perm:`/`role:`; a client-called route may not be classed `panel` |
+| `TestManifestGuardsMatchAST` | the runtime manifest equals the source registration (a `go/ast` walk); zero registrations on the raw `ServeMux`; zero classes/audiences outside the tables |
+| `TestClientCompatSurfaceFrozen` | the 72 routes deployed RustDesk/BetterDesk clients and agents call |
+| `TestMeshAgentSurfaceFrozen` | the 5 gateway routes (`/agent.ashx`, `/meshrelay.ashx`, `/control.ashx`, `/meshcore.js`, `/bettercore.js`) |
+| `TestMeshMSHPayloadGolden` / `TestMeshRecordingListAndDownload` | the `.msh` agent config format (only `ServerID` masked) and the recording read path |
+| `TestPublicRouteCounts` | ceilings: 4 anonymous, 23 session-only, 29 `admin`; prints the class/audience histogram quoted in §4.1 |
+| `TestOpenAPIDrift` | `docs/api/openapi.json` describes what the server actually mounts, plus unique `operationId`s |
+
+Regenerating goldens after a deliberate change: `go test ./api -run 'TestClientCompat|TestOpenAPI'
+-update`, then read the diff — the flag does not replace the alias decision.
+
+**Frozen surfaces:**
+
+| Surface | Status | Guarantee |
+|---|---|---|
+| RustDesk routes (`rustdesk-client`) | frozen | 57 routes, golden + test |
+| BetterDesk client and agent routes | frozen | 11 routes, golden + test |
+| **MeshCentral agents** | **frozen** | 5 gateway routes + handshake + `p=2` relay + the `.mcrec` container; `TestMeshDesktopPictureFlow` proves the picture flows and is recorded (see [mesh-agent-interop.md](./mesh-agent-interop.md)) |
+| `/api/config/{key}` | not frozen | needs a hard key allowlist (E6) |
+
+**Deviations from the initial classification (deliberate decisions, not mapping bugs):**
+- `GET /metrics` → class `internal`, guard `metrics-guard` (not `public`): the server does not
+  publish metrics without the guard's condition being met.
+- `GET /api/bd/mgmt/{device_id}/status`, `GET /api/bd/mgmt/connected` → class `panel`, guard `none`:
+  console screens read them on an operator session; the agent uses `GET /ws/bd-mgmt/{device_id}`
+  (class `internal`, ticket in the query).
+- CDAP REST (`/api/cdap/*`) → class `panel`, audience `operator`; the agent-side layer stays in the
+  live channels (`/ws/bd-mgmt/*`).
+- `POST /api/panel/ws-ticket`, `POST /api/panel/ws-publish` → guard `none`: the handler requires a
+  signed-in identity only (`api/ws_live.go:129`) and the ticket is single-use and bound to the
+  issuing username. Left in `bareAuthRoutes` on purpose; re-evaluate at E1 whether the
+  lowest-privileged role should get the `device-status` stream at all.
+
+**Findings to fix in E1+ (E0 does not change API behaviour):**
+- `GET /api/strategies` has no permission check beyond a session — RustDesk treats the endpoint as
+  a stub, but the console should require a permission.
+- 23 `panel` routes with no guard of their own (the `bareAuthRoutes` list) are reachable with a
+  session alone, regardless of role.
+
+**A finding E0 already fixed:** in `relay_ws.go` the context was read on the hot path while the
+handler was still overwriting it. `go test -race` reported a real data race; the fix binds
+`reqCtx`/`gwCtx` into locals before the watcher starts — without it the relay session's lifetime
+depended on a race (request close vs gateway restart).
+
+Compression is not a goal in itself: fewer routes means fewer places where a permission can be
+skipped and less room for validation bugs. Every stage stays reversible — aliases and the
+compatibility router keep working until zero traffic is confirmed.
+
+---
+
+## 5. Proposed implementation order
+
+1. **E0 + P5** — route manifest, auth-class tests, OpenAPI (the foundation for the rest) —
+   **E0 done**; the rest of P5 (generated JS client, page parity tests, double-write test) before E1.
+2. **P1** — `hostd` (unblocks removing Node and gives the largest security gain).
+3. **P2** — screens on existing APIs (org, chat, fleet, billing, pairing, strategies).
+4. **E1–E3** — aliases, resource handler, `/api/v1` + `/compat`.
+5. **P3** — inventory/languages/toolkit/scaling/resource-control/attestation/agents/remote live.
+6. **P4** — one write owner, one session, one audit stream, one i18n catalog.
+7. **E4–E5** — close the public aliases and switch Node off.
+8. **E6** — continuous hardening.
+
+Every step keeps a rollback flag (`CONSOLE_UI=node`, `PANEL_UI=node`) until the parity criteria are
+met and zero traffic is confirmed on the routes being retired.
