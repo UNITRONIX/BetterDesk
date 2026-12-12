@@ -5125,6 +5125,7 @@ ListenStream=/run/betterdesk/hostd.sock
 SocketMode=0660
 SocketUser=betterdesk
 SocketGroup=betterdesk
+RemoveOnStop=yes
 
 [Install]
 WantedBy=sockets.target
@@ -5141,7 +5142,6 @@ After=betterdesk-hostd.socket
 Type=simple
 User=0
 Group=0
-RuntimeDirectory=betterdesk
 Environment=HOSTD_CONFIG=$HOSTD_CONFIG_PATH
 ExecStart=$HOSTD_BINARY_INSTALL_PATH
 Restart=always

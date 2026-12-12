@@ -52,6 +52,9 @@ func (a *Audit) log(rec auditRecord) {
 		return
 	}
 	rec.TS = time.Now().UTC().Format(time.RFC3339Nano)
+	if rec.HostdVersion == "" {
+		rec.HostdVersion = hostdVersion()
+	}
 	line, err := json.Marshal(rec)
 	if err != nil {
 		return

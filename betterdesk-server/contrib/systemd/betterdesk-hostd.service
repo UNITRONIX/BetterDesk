@@ -8,7 +8,6 @@ After=betterdesk-hostd.socket
 Type=simple
 User=0
 Group=0
-RuntimeDirectory=betterdesk
 Environment=HOSTD_CONFIG=/etc/betterdesk/hostd.json
 ExecStart=/usr/local/bin/betterdesk-hostd
 Restart=always
