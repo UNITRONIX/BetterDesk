@@ -970,7 +970,7 @@ choose_database_type() {
             print_info "Using PostgreSQL (auto mode)"
             DB_TYPE="postgresql"
         else
-            print_info "Using SQLite (auto mode default)"
+            print_info "Using SQLite (auto mode default; at most 50 devices)"
             DB_TYPE="sqlite"
         fi
         return
@@ -978,11 +978,11 @@ choose_database_type() {
     
     echo ""
     local _menu_items=(
-        $'SQLite\tDefault, simple, no extra setup'
-        $'PostgreSQL\tRecommended for production (Docker container)'
+        $'SQLite\tDefault, simple, up to 50 devices'
+        $'PostgreSQL\tRequired above 50 devices; recommended for production'
     )
     local _menu_returns=( 1 2 )
-    menu_choose "Select Database Type" "SQLite is recommended for most installs"
+    menu_choose "Select Database Type" "SQLite is limited to 50 devices; PostgreSQL is required above that"
     local db_choice="$MENU_CHOICE"
     
     case "$db_choice" in

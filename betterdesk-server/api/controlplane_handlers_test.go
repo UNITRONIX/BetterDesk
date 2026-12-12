@@ -33,7 +33,7 @@ func TestHandleControlPlaneStatus(t *testing.T) {
 	if err := json.Unmarshal(recorder.Body.Bytes(), &body); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if body != (controlPlaneStatusResponse{Updater: "node", Backup: "go", Migrate: "node", ConsoleUI: "node"}) {
+	if body != (controlPlaneStatusResponse{Updater: "node", Backup: "go", Migrate: "go", ConsoleUI: "node"}) {
 		t.Fatalf("unexpected control-plane status: %+v", body)
 	}
 

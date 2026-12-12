@@ -31,20 +31,32 @@ truth.
   (`api/client_api_handlers.go`), the RustDesk-compatible grouped peer list.
 - **Branding read:** `GET /api/branding` (`api/branding_handlers.go`) is public
   and supports ETag revalidation. Branding writes remain admin-only.
-- **PostgreSQL migration:** `POST /api/system/database/migrate-postgres` is
-  admin-only and currently returns HTTP 501 with
-  `{"code":"migrate_not_native_yet","message":"use panel orchestrator"}`.
-  Migration remains owned by the Node panel orchestrator.
+- **PostgreSQL migration:** `POST /api/system/database/migrate-postgres` requires
+  `server.config`. The body is `{"target_dsn":"postgres://...","dry_run":false}`.
+  The Go server takes a `VACUUM INTO` snapshot of the live SQLite database and
+  copies it into PostgreSQL asynchronously, returning HTTP 202 with
+  `{ "job_id": "...", "status": "running", "status_url": "..." }`.
+  `GET /api/system/database/migrate-postgres/{job_id}` reports
+  `{ "status": "running|completed|failed", "report": { "tables": [...],
+  "totalCopied": N, ... }, "restart_required": true, "steps": [...] }`.
+  The copy is schema-driven: tables absent from the target are reported as
+  drift, source-only columns are listed per table, and serial sequences are
+  reset after the copy. Switching engines is still a restart with `DB_URL`
+  pointing at PostgreSQL; the SQLite file stays untouched for rollback.
+  The same copy is available from the binary without starting listeners:
+  `betterdesk-server -migrate-to-postgres -target-db postgres://... ` (plus
+  `-migrate-source-db`, `-migrate-dry-run`, `-migrate-backup-dir`), which prints
+  a JSON report and exits.
 - **Control-plane status:** `GET /api/system/control-plane/status` requires
   `server.config` and reports `{ "updater":"node", "backup":"go",
-  "migrate":"node", "consoleUI":"node" }`. `consoleUI` reflects `CONSOLE_UI`
-  (default `node`). The Go backup endpoints currently snapshot SQLite only:
+  "migrate":"go", "consoleUI":"node" }`. `consoleUI` reflects `CONSOLE_UI`
+  (default `node`). The Go backup endpoints snapshot SQLite and, with `pg_dump`
+  on PATH, PostgreSQL:
   `POST /api/system/backup/create` creates a timestamped file in
   `DATA_DIR/backups` (or beside the configured SQLite database when `DATA_DIR`
   and `CONSOLE_DATA_DIR` are unset), and `GET /api/system/backup/list` returns
-  those files. Both require `server.config`; PostgreSQL backup creation returns
-  HTTP 501 with `{"code":"backup_engine_unsupported"}`. This does not replace
-  Node's full backup/restore ownership.
+  those files. Both require `server.config`. This does not replace Node's full
+  backup/restore ownership.
 - **Native updater check:** `POST /api/system/updater/check` requires
   `server.config` and returns HTTP 200 with `owner: "node"` and
   `nativeInstall: false`. Installing and rolling back a release stays on the
@@ -55,7 +67,7 @@ truth.
   suffix and appear in the backup list next to SQLite snapshots.
 - **Tickets:** `/api/panel/tickets` CRUD, comments, stats (`api/panel_tickets_handlers.go`).
 - **Network and DataGuard:** `/api/panel/network/targets` CRUD, history, recorded checks and stats; `/api/panel/dataguard/policies` and `/events`. Network reads and writes require `server.config`. Policy reads require `device.view`; policy writes and event inserts require `server.config`; event reads require `audit.view`.
-- **Browser session (only when `CONSOLE_UI=go`):** `POST /api/panel/session` sets an HttpOnly cookie and a CSRF token. Mutating cookie requests must send `X-CSRF-Token`. Accounts with authenticator codes are refused. API-key and panel-trust auth are unchanged.
+- **Browser session (only when `CONSOLE_UI=go`):** `POST /api/panel/session` sets an HttpOnly cookie and a CSRF token. Mutating cookie requests must send `X-CSRF-Token`. Accounts with an authenticator app receive `requires_2fa` and a `pending_token`, then complete the login with a TOTP or a single-use recovery code on `POST /api/panel/session/totp`. API-key and panel-trust auth are unchanged.
 - **Ops domains:** activity, alert rules/history, remote-command list, saved
   reports under `/api/panel/...` (`api/panel_ops_handlers.go`). Network checks
   and DataGuard are Go-owned behind `BACKEND_PANEL_NETWORK` and

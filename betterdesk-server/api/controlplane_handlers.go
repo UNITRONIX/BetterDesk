@@ -43,7 +43,7 @@ func (s *Server) handleControlPlaneStatus(w http.ResponseWriter, _ *http.Request
 	writeJSON(w, http.StatusOK, controlPlaneStatusResponse{
 		Updater:   "node",
 		Backup:    "go",
-		Migrate:   "node",
+		Migrate:   "go",
 		ConsoleUI: consoleUI,
 	})
 }

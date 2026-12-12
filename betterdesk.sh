@@ -4182,7 +4182,7 @@ choose_database_type() {
             print_info "Auto mode: Using PostgreSQL"
             return 0
         else
-            print_info "Auto mode: Using SQLite (default)"
+            print_info "Auto mode: Using SQLite (default; at most 50 devices)"
             USE_POSTGRESQL="false"
             return 0
         fi
@@ -4190,11 +4190,11 @@ choose_database_type() {
     
     echo ""
     local _menu_items=(
-        $'SQLite (default)\tSingle-file DB, zero setup, good for <=100 devices'
-        $'PostgreSQL (production)\tPooled SQL DB, multi-server / >100 devices / HA'
+        $'SQLite (default)\tSingle-file DB, zero setup, up to 50 devices'
+        $'PostgreSQL (production)\tRequired above 50 devices; pooled SQL DB, multi-server / HA'
     )
     local _menu_returns=( 1 2 )
-    menu_choose "Select Database Type" "SQLite is recommended for most installs"
+    menu_choose "Select Database Type" "SQLite is limited to 50 devices; PostgreSQL is required above that"
     local db_choice="${MENU_CHOICE:-1}"
     
     case $db_choice in
@@ -4278,9 +4278,16 @@ migrate_sqlite_to_postgresql() {
         fi
     fi
     
-    # Check if SQLite has data
+    # Check if SQLite has data. The Go server stores devices in "peers";
+    # the Node console used "peer".
+    local peer_table="peer"
+    local migration_mode="nodejs2go"
+    if sqlite3 "$sqlite_db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='peers';" 2>/dev/null | grep -q 1; then
+        peer_table="peers"
+        migration_mode="sqlite2pg"
+    fi
     local peer_count
-    peer_count=$(sqlite3 "$sqlite_db" "SELECT COUNT(*) FROM peer;" 2>/dev/null || echo "0")
+    peer_count=$(sqlite3 "$sqlite_db" "SELECT COUNT(*) FROM $peer_table;" 2>/dev/null || echo "0")
     
     if [ "$peer_count" -gt 0 ]; then
         print_info "Found $peer_count devices in SQLite database"
@@ -4288,9 +4295,9 @@ migrate_sqlite_to_postgresql() {
         if [ "$AUTO_MODE" = true ] || confirm "Migrate existing data to PostgreSQL?"; then
             print_step "Creating backup before migration..."
             "$migrate_bin" -mode backup -src "$sqlite_db" 2>&1 || true
-            
-            print_step "Running SQLite → PostgreSQL migration (nodejs2go mode)..."
-            if "$migrate_bin" -mode nodejs2go -src "$sqlite_db" -dst "$POSTGRESQL_URI" 2>&1; then
+
+            print_step "Running SQLite → PostgreSQL migration ($migration_mode mode)..."
+            if "$migrate_bin" -mode "$migration_mode" -src "$sqlite_db" -dst "$POSTGRESQL_URI" 2>&1; then
                 print_success "Migration completed! $peer_count devices migrated."
             else
                 print_warning "Migration had issues, check output above"

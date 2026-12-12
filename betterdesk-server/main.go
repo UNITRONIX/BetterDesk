@@ -32,6 +32,7 @@ import (
 	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/internal/migrate"
 	"github.com/unitronix/betterdesk-server/internal/productversion"
 	"github.com/unitronix/betterdesk-server/logging"
 	"github.com/unitronix/betterdesk-server/meshcentral"
@@ -54,6 +55,12 @@ var (
 	sqliteAuthConsolidationBackupDir         string
 	sqliteAuthConsolidationPreferTargetCreds bool
 	sqliteAuthConsolidationRollback          string
+
+	migrateToPostgres bool
+	migrateTargetDB   string
+	migrateSourceDB   string
+	migrateDryRun     bool
+	migrateBackupDir  string
 )
 
 type persistedTimeSyncConfig struct {
@@ -167,6 +174,34 @@ func main() {
 		encoded, err := json.Marshal(report)
 		if err != nil {
 			log.Fatalf("Encode SQLite auth consolidation report: %v", err)
+		}
+		fmt.Println(string(encoded))
+		return
+	}
+	if migrateToPostgres {
+		source := migrateSourceDB
+		if strings.TrimSpace(source) == "" {
+			source = cfg.DBPath
+		}
+		if migrate.IsPostgresDSN(source) {
+			log.Fatal("SQLite -> PostgreSQL migration: source is already a PostgreSQL DSN")
+		}
+		if !migrate.IsPostgresDSN(migrateTargetDB) {
+			log.Fatal("SQLite -> PostgreSQL migration: -target-db must be a postgres:// or postgresql:// DSN")
+		}
+		report, err := migrate.Run(context.Background(), migrate.Options{
+			SourcePath: source,
+			TargetDSN:  migrateTargetDB,
+			DryRun:     migrateDryRun,
+			BackupDir:  migrateBackupDir,
+			Log:        log.Printf,
+		})
+		if err != nil {
+			log.Fatalf("SQLite -> PostgreSQL migration failed: %v", err)
+		}
+		encoded, err := json.Marshal(report)
+		if err != nil {
+			log.Fatalf("Encode migration report: %v", err)
 		}
 		fmt.Println(string(encoded))
 		return
@@ -1260,6 +1295,11 @@ func parseFlags() *config.Config {
 	flag.StringVar(&sqliteAuthConsolidationBackupDir, "migrate-sqlite-auth-backup-dir", "", "Directory for SQLite auth consolidation backups")
 	flag.BoolVar(&sqliteAuthConsolidationPreferTargetCreds, "migrate-sqlite-auth-prefer-target-credentials", false, "Keep the target (Go server) password hash when a shared account differs only in hash format; logs a warning per account")
 	flag.StringVar(&sqliteAuthConsolidationRollback, "rollback-sqlite-auth", "", "Restore the selected SQLite DB from a consolidation snapshot, then exit")
+	flag.BoolVar(&migrateToPostgres, "migrate-to-postgres", false, "Copy the SQLite database into PostgreSQL, print a JSON report, then exit")
+	flag.StringVar(&migrateTargetDB, "target-db", "", "PostgreSQL DSN for -migrate-to-postgres")
+	flag.StringVar(&migrateSourceDB, "migrate-source-db", "", "SQLite file to migrate (default: the -db value)")
+	flag.BoolVar(&migrateDryRun, "migrate-dry-run", false, "Inspect both schemas and report without writing to PostgreSQL")
+	flag.StringVar(&migrateBackupDir, "migrate-backup-dir", "", "Directory for the pre-migration SQLite backup")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Password for admin TCP interface")
 	flag.BoolVar(&cfg.ForceHTTPS, "force-https", cfg.ForceHTTPS, "Reject non-TLS API requests")
 	flag.BoolVar(&cfg.TrustProxy, "trust-proxy", cfg.TrustProxy, "Trust X-Forwarded-For/X-Real-IP headers from reverse proxy (requires --trusted-proxies)")

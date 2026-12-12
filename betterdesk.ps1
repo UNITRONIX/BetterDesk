@@ -1399,18 +1399,18 @@ function Choose-DatabaseType {
         if ($script:USE_POSTGRESQL) {
             Print-Info "Auto mode: Using PostgreSQL"
         } else {
-            Print-Info "Auto mode: Using SQLite (default)"
+            Print-Info "Auto mode: Using SQLite (default; at most 50 devices)"
         }
         return
     }
     
     Write-Host ""
     $items = @(
-        "SQLite`tSingle-file DB, zero setup (recommended)",
-        "PostgreSQL`tProduction backend with connection pooling"
+        "SQLite`tSingle-file DB, zero setup, up to 50 devices",
+        "PostgreSQL`tRequired above 50 devices; pooled SQL backend"
     )
     $returns = @("1", "2")
-    Invoke-MenuChoose -Title "Select Database Type" -Subtitle "SQLite is recommended for most installs" -Items $items -Returns $returns
+    Invoke-MenuChoose -Title "Select Database Type" -Subtitle "SQLite is limited to 50 devices; PostgreSQL is required above that" -Items $items -Returns $returns
     $dbChoice = $script:MENU_CHOICE
     if ([string]::IsNullOrEmpty($dbChoice)) { $dbChoice = "1" }
     
@@ -1495,9 +1495,19 @@ function Migrate-SQLiteToPostgreSQL {
         return
     }
     
-    # Check if SQLite has data
+    # Check if SQLite has data. The Go server stores devices in "peers";
+    # the Node console used "peer".
+    $peerTable = "peer"
+    $migrationMode = "nodejs2go"
     try {
-        $peerCount = & sqlite3 $sqliteDb "SELECT COUNT(*) FROM peer;" 2>$null
+        $goPeers = & sqlite3 $sqliteDb "SELECT 1 FROM sqlite_master WHERE type='table' AND name='peers';" 2>$null
+        if ($goPeers -eq "1") {
+            $peerTable = "peers"
+            $migrationMode = "sqlite2pg"
+        }
+    } catch {}
+    try {
+        $peerCount = & sqlite3 $sqliteDb "SELECT COUNT(*) FROM $peerTable;" 2>$null
     } catch {
         $peerCount = 0
     }
@@ -1509,8 +1519,8 @@ function Migrate-SQLiteToPostgreSQL {
             Print-Step "Creating backup before migration..."
             & $migrateBin -mode backup -src $sqliteDb 2>&1 | Out-Null
             
-            Print-Step "Running SQLite -> PostgreSQL migration..."
-            $result = & $migrateBin -mode nodejs2go -src $sqliteDb -dst $script:POSTGRESQL_URI 2>&1
+            Print-Step "Running SQLite -> PostgreSQL migration ($migrationMode mode)..."
+            $result = & $migrateBin -mode $migrationMode -src $sqliteDb -dst $script:POSTGRESQL_URI 2>&1
             if ($LASTEXITCODE -eq 0) {
                 Print-Success "Migration completed! $peerCount devices migrated."
             } else {

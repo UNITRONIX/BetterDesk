@@ -100,6 +100,8 @@ type Server struct {
 	clientTFASessions          *tfaSessionStore
 	browserSessions            *browserSessionStore
 	wsTickets                  *wsTicketStore
+	dbMigrateMu                sync.Mutex
+	dbMigrateJob               *databaseMigrateJob
 	runCancel                  context.CancelFunc // stops server-owned background loops
 	panelStore                 db.PanelSyncStore  // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
@@ -411,7 +413,8 @@ func (s *Server) Start(ctx context.Context) error {
 	mux.HandleFunc("POST /api/system/backup/create", s.requirePermission(auth.PermServerConfig, s.handleBackupCreate))
 	mux.HandleFunc("GET /api/system/backup/list", s.requirePermission(auth.PermServerConfig, s.handleBackupList))
 	// Database migration remains owned by the Node panel orchestrator for now.
-	mux.HandleFunc("POST /api/system/database/migrate-postgres", s.requireRole(auth.RoleAdmin, s.handleDatabaseMigratePostgres))
+	mux.HandleFunc("POST /api/system/database/migrate-postgres", s.requirePermission(auth.PermServerConfig, s.handleDatabaseMigratePostgres))
+	mux.HandleFunc("GET /api/system/database/migrate-postgres/{job_id}", s.requirePermission(auth.PermServerConfig, s.handleDatabaseMigratePostgresStatus))
 	// Native Go updater ownership is deferred until deployment and rollback parity exists.
 	mux.HandleFunc("POST /api/system/updater/check", s.requirePermission(auth.PermServerConfig, s.handleUpdaterCheck))
 
@@ -520,6 +523,7 @@ func (s *Server) Start(ctx context.Context) error {
 
 	// Audit (audit.view permission required)
 	mux.HandleFunc("GET /api/audit/events", s.requirePermission(auth.PermAuditView, s.handleAuditEvents))
+	s.registerPanelSecurityAuditRoutes(mux)
 
 	// WebSocket real-time events (audit.view permission required — events stream
 	// includes peer/auth/system telemetry intended for audit-capable roles only)
@@ -674,7 +678,13 @@ func (s *Server) Start(ctx context.Context) error {
 	s.registerPanelTicketRoutes(mux)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(mux)
+	// Generated reports and CSV exports over the same database surfaces.
+	s.registerPanelReportRoutes(mux)
+	// Console settings: SMTP delivery and the panel security policy.
+	s.registerPanelSettingsRoutes(mux)
 	s.registerPanelObserveRoutes(mux)
+	// Console identity: password reset, invitations and account security.
+	s.registerPanelIdentityRoutes(mux)
 
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal
@@ -684,6 +694,7 @@ func (s *Server) Start(ctx context.Context) error {
 	// and the RustDesk client fields, in one request.
 	mux.HandleFunc("GET /api/panel/dashboard", s.requirePermission(auth.PermDeviceView, s.handlePanelDashboard))
 	mux.HandleFunc("GET /api/panel/keys", s.requirePermission(auth.PermServerConfig, s.handlePanelKeys))
+	mux.HandleFunc("GET /api/panel/keys/qr.png", s.requirePermission(auth.PermServerConfig, s.handlePanelKeysQR))
 	// Console browser session: sign-in, second factor, session probe, sign-out.
 	mux.HandleFunc("POST /api/panel/session/totp", s.handlePanelBrowserSessionTOTP)
 	// One-time ticket for the live channels below. Requires an authenticated
