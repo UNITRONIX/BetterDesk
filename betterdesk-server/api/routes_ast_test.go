@@ -310,12 +310,9 @@ func TestNoRawMuxHandleFunc(t *testing.T) {
 // map. Adding a file here is a decision, so it shows up in review.
 var unmigratedRouteFiles = map[string]bool{
 	"api/server.go":                  true,
-	"api/panel_groups_handlers.go":   true,
 	"api/panel_identity_handlers.go": true,
 	"api/panel_network_handlers.go":  true,
 	"api/panel_ops_handlers.go":      true,
-	"api/panel_settings_handlers.go": true,
-	"api/panel_tickets_handlers.go":  true,
 	"meshcentral/gateway.go":         true,
 }
 

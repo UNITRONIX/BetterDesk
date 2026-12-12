@@ -12,6 +12,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 const panelTicketMaxBody = 1 << 20
@@ -76,24 +77,24 @@ func (s *Server) requirePanelTicketStore(w http.ResponseWriter) (db.PanelTicketS
 	return store, true
 }
 
-func (s *Server) registerPanelTicketRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelTicketRoutes(rs *routereg.Set) {
 	read := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermDeviceView, handler)
 	}
 	write := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermDeviceEdit, handler)
 	}
-	mux.HandleFunc("GET /api/panel/tickets", read(s.handlePanelTicketsList))
-	mux.HandleFunc("GET /api/panel/tickets/stats", read(s.handlePanelTicketsStats))
-	mux.HandleFunc("POST /api/panel/tickets", write(s.handlePanelTicketsCreate))
-	mux.HandleFunc("GET /api/panel/tickets/{id}", read(s.handlePanelTicketGet))
-	mux.HandleFunc("PATCH /api/panel/tickets/{id}", write(s.handlePanelTicketUpdate))
-	mux.HandleFunc("DELETE /api/panel/tickets/{id}", write(s.handlePanelTicketDelete))
-	mux.HandleFunc("GET /api/panel/tickets/{id}/comments", read(s.handlePanelTicketCommentsList))
-	mux.HandleFunc("POST /api/panel/tickets/{id}/comments", read(s.handlePanelTicketCommentCreate))
-	mux.HandleFunc("GET /api/panel/tickets/{id}/attachments", read(s.handlePanelTicketAttachmentsList))
-	mux.HandleFunc("POST /api/panel/tickets/{id}/attachments", write(s.handlePanelTicketAttachmentCreate))
-	mux.HandleFunc("GET /api/panel/ticket-attachments/{id}", read(s.handlePanelTicketAttachmentGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets", "perm:device.view", read(s.handlePanelTicketsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/stats", "perm:device.view", read(s.handlePanelTicketsStats))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets", "perm:device.edit", write(s.handlePanelTicketsCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}", "perm:device.view", read(s.handlePanelTicketGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/tickets/{id}", "perm:device.edit", write(s.handlePanelTicketUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/tickets/{id}", "perm:device.edit", write(s.handlePanelTicketDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/comments", "perm:device.view", read(s.handlePanelTicketCommentsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/comments", "perm:device.view", read(s.handlePanelTicketCommentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/attachments", "perm:device.view", read(s.handlePanelTicketAttachmentsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/attachments", "perm:device.edit", write(s.handlePanelTicketAttachmentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/ticket-attachments/{id}", "perm:device.view", read(s.handlePanelTicketAttachmentGet))
 }
 
 func parsePanelTicketID(w http.ResponseWriter, r *http.Request) (int64, bool) {

@@ -674,16 +674,16 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Panel grouping — device groups, their members and ACL, folders, grants.
 	// Go owns these writes (strangler stage P2); the RustDesk client reads the
 	// same tables through /api/device-group/accessible and /api/peers/list.
-	s.registerPanelGroupRoutes(mux)
+	s.registerPanelGroupRoutes(rs)
 
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
-	s.registerPanelTicketRoutes(mux)
+	s.registerPanelTicketRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(mux)
 	// Generated reports and CSV exports over the same database surfaces.
 	s.registerPanelReportRoutes(rs)
 	// Console settings: SMTP delivery and the panel security policy.
-	s.registerPanelSettingsRoutes(mux)
+	s.registerPanelSettingsRoutes(rs)
 	s.registerPanelObserveRoutes(mux)
 	// Console identity: password reset, invitations and account security.
 	s.registerPanelIdentityRoutes(mux)

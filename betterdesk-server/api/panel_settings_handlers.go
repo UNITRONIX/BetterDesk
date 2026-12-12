@@ -14,6 +14,7 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/internal/mail"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 const (
@@ -36,16 +37,16 @@ func (s *Server) getServerSettingsStore() (db.ServerSettingsStore, bool) {
 	return store, ok
 }
 
-func (s *Server) registerPanelSettingsRoutes(mux *http.ServeMux) {
+func (s *Server) registerPanelSettingsRoutes(rs *routereg.Set) {
 	manage := func(handler http.HandlerFunc) http.HandlerFunc {
 		return s.requirePermission(auth.PermServerConfig, handler)
 	}
-	mux.HandleFunc("GET /api/panel/settings", manage(s.handlePanelSettingsOverview))
-	mux.HandleFunc("GET /api/panel/settings/mail", manage(s.handlePanelMailGet))
-	mux.HandleFunc("PUT /api/panel/settings/mail", manage(s.handlePanelMailPut))
-	mux.HandleFunc("POST /api/panel/settings/mail/test", manage(s.handlePanelMailTest))
-	mux.HandleFunc("GET /api/panel/settings/security", manage(s.handlePanelSecurityGet))
-	mux.HandleFunc("PUT /api/panel/settings/security", manage(s.handlePanelSecurityPut))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/settings", "perm:server.config", manage(s.handlePanelSettingsOverview))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/settings/mail", "perm:server.config", manage(s.handlePanelMailGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/settings/mail", "perm:server.config", manage(s.handlePanelMailPut))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/settings/mail/test", "perm:server.config", manage(s.handlePanelMailTest))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/settings/security", "perm:server.config", manage(s.handlePanelSecurityGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/settings/security", "perm:server.config", manage(s.handlePanelSecurityPut))
 }
 
 func (s *Server) loadMailConfig() (mail.Config, bool, error) {
