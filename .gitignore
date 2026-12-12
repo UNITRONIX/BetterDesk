@@ -254,7 +254,8 @@ docs/important/betterdesk-server-deploy-paths.md
 
 # --- Task tracking (local only) ---
 tasks/todo.md
-t
-k-server
+
+# --- Local security findings (never publish remediation notes) ---
+SECURITY-REMEDIATION-PLAN.md
 
 docs/security/PROJECT_SECURITY_ANALYSIS_2026-05-19.md
