@@ -5186,7 +5186,8 @@
     "host_unknown": "สอบถามผู้ดูแลระบบ",
     "unavailable": "ไม่มีรหัสที่ใช้ได้",
     "actor_console": "คอนโซล",
-    "actor_api_key": "คีย์ API: {{name}}"
+    "actor_api_key": "คีย์ API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

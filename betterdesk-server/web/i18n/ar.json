@@ -5187,7 +5187,8 @@
     "host_unknown": "اسأل المسؤول",
     "unavailable": "لا يوجد رمز متاح",
     "actor_console": "وحدة التحكم",
-    "actor_api_key": "مفتاح API: {{name}}"
+    "actor_api_key": "مفتاح API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

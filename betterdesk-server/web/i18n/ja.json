@@ -5180,7 +5180,8 @@
     "host_unknown": "管理者に確認してください",
     "unavailable": "利用できるコードがありません",
     "actor_console": "コンソール",
-    "actor_api_key": "APIキー: {{name}}"
+    "actor_api_key": "APIキー: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

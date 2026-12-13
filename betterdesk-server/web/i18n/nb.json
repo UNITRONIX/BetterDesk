@@ -5186,7 +5186,8 @@
     "host_unknown": "Spør administratoren din",
     "unavailable": "Ingen kode tilgjengelig",
     "actor_console": "Konsoll",
-    "actor_api_key": "API-nøkkel: {{name}}"
+    "actor_api_key": "API-nøkkel: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

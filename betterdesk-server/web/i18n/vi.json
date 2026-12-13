@@ -5186,7 +5186,8 @@
     "host_unknown": "Hỏi quản trị viên",
     "unavailable": "Không có mã khả dụng",
     "actor_console": "Bảng điều khiển",
-    "actor_api_key": "Khóa API: {{name}}"
+    "actor_api_key": "Khóa API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -5186,7 +5186,8 @@
     "host_unknown": "अपने व्यवस्थापक से पूछें",
     "unavailable": "कोई कोड उपलब्ध नहीं",
     "actor_console": "कंसोल",
-    "actor_api_key": "API कुंजी: {{name}}"
+    "actor_api_key": "API कुंजी: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

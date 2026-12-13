@@ -5180,7 +5180,8 @@
     "host_unknown": "請詢問管理員",
     "unavailable": "沒有可用代碼",
     "actor_console": "主控台",
-    "actor_api_key": "API 金鑰：{{name}}"
+    "actor_api_key": "API 金鑰：{{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

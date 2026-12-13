@@ -5180,7 +5180,8 @@
     "host_unknown": "Zapytaj administratora",
     "unavailable": "Brak dostępnego kodu",
     "actor_console": "Konsola",
-    "actor_api_key": "Klucz API: {{name}}"
+    "actor_api_key": "Klucz API: {{name}}",
+    "no_permission": "Do tworzenia i unieważniania kodów parowania potrzebne jest uprawnienie enrollment.approve."
   },
   "ux36": {
     "beta_badge": "BETA",

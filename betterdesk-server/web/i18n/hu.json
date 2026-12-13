@@ -5186,7 +5186,8 @@
     "host_unknown": "Kérdezze a rendszergazdát",
     "unavailable": "Nincs elérhető kód",
     "actor_console": "Konzol",
-    "actor_api_key": "API-kulcs: {{name}}"
+    "actor_api_key": "API-kulcs: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

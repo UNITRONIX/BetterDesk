@@ -47,11 +47,12 @@ var consolePages = []pageDef{
 		BodyClass: "section-page", Styles: []string{"console-pages", "security-audit"}, Scripts: []string{"security_audit"}},
 	{Path: "/client-branding", Section: "settings", Template: "client_branding_page", Page: "client-branding", TitleKey: "nav.client_branding",
 		BodyClass: "section-page", Styles: []string{"console-pages", "client-branding"}, Scripts: []string{"client_branding"}},
+	{Path: "/pairing", Section: "registrations", Template: "pairing_page", Page: "pairing", TitleKey: "nav.pair_agent",
+		BodyClass: "section-page", Styles: []string{"console-pages", "pairing"}, Scripts: []string{"pairing"}},
 
 	// Pages still served by the Node console. The Go shell, session and
 	// navigation stay in charge; the body names the owner instead of pretending
 	// the page is finished.
-	{Path: "/pairing", Section: "registrations", Page: "pairing", TitleKey: "nav.pair_agent", Deferred: "node"},
 	{Path: "/tickets", Section: "tickets", Template: "tickets_page", Page: "tickets", TitleKey: "nav.tickets",
 		BodyClass: "section-page", Styles: []string{"tickets"}, Scripts: []string{"tickets"}},
 	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",

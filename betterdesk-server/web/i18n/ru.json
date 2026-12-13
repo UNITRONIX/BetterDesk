@@ -5187,7 +5187,8 @@
     "host_unknown": "Обратитесь к своему администратору.",
     "unavailable": "Код недоступен",
     "actor_console": "Консоль",
-    "actor_api_key": "Ключ API: {{name}}"
+    "actor_api_key": "Ключ API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "БЕТА",

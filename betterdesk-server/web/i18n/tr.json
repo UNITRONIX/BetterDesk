@@ -5186,7 +5186,8 @@
     "host_unknown": "Yöneticinize sorun",
     "unavailable": "Kullanılabilir kod yok",
     "actor_console": "Konsol",
-    "actor_api_key": "API anahtarı: {{name}}"
+    "actor_api_key": "API anahtarı: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

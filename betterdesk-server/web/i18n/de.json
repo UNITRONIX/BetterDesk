@@ -5180,7 +5180,8 @@
     "host_unknown": "Fragen Sie Ihren Administrator",
     "unavailable": "Kein Code verfügbar",
     "actor_console": "Konsole",
-    "actor_api_key": "API-Schlüssel: {{name}}"
+    "actor_api_key": "API-Schlüssel: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -5186,7 +5186,8 @@
     "host_unknown": "Întrebați administratorul",
     "unavailable": "Niciun cod disponibil",
     "actor_console": "Consolă",
-    "actor_api_key": "Cheie API: {{name}}"
+    "actor_api_key": "Cheie API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",

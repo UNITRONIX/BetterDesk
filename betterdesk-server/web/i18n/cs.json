@@ -5180,7 +5180,8 @@
     "host_unknown": "Zeptejte se správce",
     "unavailable": "Kód není k dispozici",
     "actor_console": "Konzole",
-    "actor_api_key": "API klíč: {{name}}"
+    "actor_api_key": "API klíč: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
