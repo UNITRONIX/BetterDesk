@@ -20,6 +20,7 @@
     <link rel="stylesheet" href="/css/help-panel.css?v={{.AssetV}}">
     {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
     {{end}}
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
 </head>
 <body class="app-page ux35-page {{.BodyClass}}">
     <div class="ux35-shell" id="app">

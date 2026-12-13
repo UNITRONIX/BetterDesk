@@ -657,7 +657,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -726,7 +726,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -771,7 +771,7 @@ func main() {
 // listener. PANEL_UI=node proxies page requests to the Node console at
 // PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
 // (the default) serves the Go pages.
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), error) {
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -826,6 +826,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), err
 		Handler: web.NewHandler(apiProxy, nodeProxy, renderer, web.HandlerOptions{
 			Identity: identity,
 			NodeURL:  cfg.PanelNodeURL,
+			Branding: branding,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,

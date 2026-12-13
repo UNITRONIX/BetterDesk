@@ -87,6 +87,7 @@ type PageData struct {
 	Styles     []string
 	Scripts    []string
 	Content    template.HTML
+	Branding   ConsoleBranding
 
 	reg *i18n.Registry
 }

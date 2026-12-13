@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
@@ -25,19 +26,21 @@ type Handler struct {
 	assets   fs.FS
 	reg      *i18n.Registry
 	identity IdentityFunc
+	branding BrandingFunc
 	nodeURL  string
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
-// renderer: session resolution and the address of the Node console used by the
-// migration placeholder.
+// renderer: session resolution, console branding, and the address of the Node
+// console used by the migration placeholder.
 type HandlerOptions struct {
 	Identity IdentityFunc
 	NodeURL  string
+	Branding BrandingFunc
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
-// required; node may be nil.
+// required; node and branding may be nil.
 func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts HandlerOptions) http.Handler {
 	if renderer == nil {
 		panic("web: NewHandler requires a renderer")
@@ -49,6 +52,7 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		assets:   Assets(),
 		reg:      renderer.reg,
 		identity: opts.Identity,
+		branding: opts.Branding,
 		nodeURL:  strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 	}
 }
@@ -149,6 +153,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case isRead && (requestPath == "/favicon.svg" || requestPath == "/branding/favicon.svg"):
 		h.serveAsset(w, r, "favicon.svg")
+	case isRead && requestPath == "/branding/console-logo":
+		h.handleConsoleLogo(w, r)
 	case isRead && (strings.HasPrefix(requestPath, "/css/") || strings.HasPrefix(requestPath, "/fonts/") || strings.HasPrefix(requestPath, "/js/")):
 		h.serveAsset(w, r, strings.TrimPrefix(requestPath, "/"))
 	default:
@@ -181,7 +187,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request, nonce stri
 			Secure:   isHTTPS(r),
 		})
 	}
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Title = data.T("auth.login")
 	data.BodyClass = "login-page"
 	h.renderer.render(w, http.StatusOK, "login", data)
@@ -212,7 +218,7 @@ func (h *Handler) handleIdentityPage(w http.ResponseWriter, r *http.Request, non
 			Secure:   isHTTPS(r),
 		})
 	}
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Title = data.T(page.TitleKey)
 	data.BodyClass = "login-page identity-page"
 	data.Message = page.Page
@@ -249,7 +255,7 @@ func (h *Handler) handleMigrationPage(w http.ResponseWriter, r *http.Request, no
 }
 
 func (h *Handler) shellData(r *http.Request, nonce string, viewer *Viewer, activePage string) *PageData {
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Viewer = viewer
 	data.Nav = BuildNav(viewer)
 	data.ActivePage = activePage
@@ -267,7 +273,7 @@ func humanizePage(page string) string {
 }
 
 func (h *Handler) renderError(w http.ResponseWriter, r *http.Request, nonce string, status int) {
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Status = status
 	switch status {
 	case http.StatusForbidden:
@@ -299,6 +305,41 @@ func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {
 		"rtl":          meta.RTL,
 		"translations": h.reg.MergedTranslations(code),
 	})
+}
+
+// newPageData builds the template payload and attaches the console branding
+// every page shares, login included.
+func (h *Handler) newPageData(r *http.Request, nonce string) *PageData {
+	data := h.renderer.newPageData(r, nonce, "")
+	if h.branding != nil {
+		data.Branding = h.branding()
+	}
+	return data
+}
+
+// handleConsoleLogo serves the operator-uploaded console logo. Colours and
+// micro-texts ride inside the page HTML; the image is the only branding asset
+// large enough to deserve its own cacheable URL, versioned by revision.
+func (h *Handler) handleConsoleLogo(w http.ResponseWriter, r *http.Request) {
+	if h.branding == nil {
+		http.NotFound(w, r)
+		return
+	}
+	branding := h.branding()
+	if !branding.HasLogo() {
+		http.NotFound(w, r)
+		return
+	}
+	etag := `"` + branding.Revision + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", branding.LogoMime)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(branding.LogoBytes)))
+	_, _ = w.Write(branding.LogoBytes)
 }
 
 func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, name string) {

@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/unitronix/betterdesk-server/audit"
@@ -105,6 +106,7 @@ type Server struct {
 	dbMigrateMu                sync.Mutex
 	dbMigrateJob               *databaseMigrateJob
 	runCancel                  context.CancelFunc // stops server-owned background loops
+	consoleBranding            atomic.Pointer[consoleBrandingSnapshot] // SSR shell branding cache
 	panelStore                 db.PanelSyncStore  // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
@@ -791,6 +793,15 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Branding (GET is public for desktop clients, POST is admin)
 	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/branding", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleGetBranding))
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "POST /api/branding", "role:admin", s.requireRole(auth.RoleAdmin, s.handleSaveBranding))
+
+	// Panel-facing branding. The console edits client branding through the same
+	// handlers, but gated by branding.edit: role:admin alone locked out the
+	// global_admin role that the Node console admits. Console branding (the
+	// shell's own colours, micro-texts and logo) sits behind server.config.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/branding", "perm:branding.edit", s.requirePermission(auth.PermBrandingEdit, s.handleGetBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/branding", "perm:branding.edit", s.requirePermission(auth.PermBrandingEdit, s.handleSaveBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/settings/branding", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetConsoleBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/settings/branding", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSaveConsoleBranding))
 
 	// Short-code pairing (host + 6 characters).
 	// Redeem/preview are public because the client has no credentials yet; they are
