@@ -1,5 +1,18 @@
 # 🚀 Docker Quick Start for BetterDesk Console
 
+## Before reporting a problem
+
+Collect a local, redacted diagnostics bundle and review it before attaching it
+to a GitHub issue:
+
+```bash
+./betterdesk-docker.sh --status --json
+./betterdesk-docker.sh --diagnostics-bundle --out /tmp/bd
+```
+
+The menu option `G` does the same interactively. Nothing is uploaded
+automatically, and redaction is pattern-based.
+
 ## Problem: "Pull Access Denied" for betterdesk-hbbs / betterdesk-hbbr
 
 ### Symptom

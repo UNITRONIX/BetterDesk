@@ -207,4 +207,43 @@ test_redact_stream
 test_self_update
 test_menu_parity
 test_channel_persistence
+
+# Read-only CLI entry points run without root, so CI can exercise them too.
+test_status_cli() {
+    local json
+    json=$(bash "$SCRIPT_ROOT/betterdesk.sh" --status --json 2>/dev/null) \
+        || fail "betterdesk.sh --status --json failed"
+    case "$json" in
+        \{*'"schema":"betterdesk.installer.status.v1"'*\}*) ;;
+        *) fail "--status --json did not emit the status schema: $json" ;;
+    esac
+    local key
+    for key in manager version branch install_status master_key problems; do
+        [[ "$json" == *"\"$key\":"* ]] || fail "--status --json is missing '$key': $json"
+    done
+    [[ "$json" == *'"problems":['* ]] || fail "problems is not an array: $json"
+}
+
+test_diagnostics_bundle() {
+    local out="$temp_dir/diag" archive listing
+    archive=$(bash "$SCRIPT_ROOT/betterdesk.sh" --diagnostics-bundle --out "$out" --json 2>/dev/null) \
+        || fail "betterdesk.sh --diagnostics-bundle failed"
+    [ -f "$archive" ] || fail "bundle archive is missing: $archive"
+    case "$archive" in
+        "$out"/*.tar.gz) ;;
+        *) fail "bundle archive was written outside --out: $archive" ;;
+    esac
+    listing=$(tar -tzf "$archive") || fail "bundle archive is unreadable"
+    local entry
+    for entry in README.txt status.json system.txt services.txt paths.txt; do
+        [[ "$listing" == *"$entry"* ]] || fail "bundle is missing $entry"
+    done
+    [[ "$listing" != *units.raw* ]] || fail "unredacted unit file leaked into the bundle"
+    # The README is the only guaranteed statement about local-only handling.
+    tar -xzOf "$archive" ./README.txt | grep -q 'not uploaded anywhere' \
+        || fail "bundle README does not state that nothing is uploaded"
+}
+
+test_status_cli
+test_diagnostics_bundle
 printf 'PASS: installer library tests\n'

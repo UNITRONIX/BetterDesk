@@ -57,6 +57,33 @@ The legacy `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` were
 removed in 3.6.x. Use the official entries above; they are the only supported
 production install and update paths.
 
+## Read-only status and diagnostics bundles
+
+All managers expose the same inspection commands:
+
+```sh
+betterdesk-config --status --json
+betterdesk-docker --status --json
+betterdesk-config --diagnostics-bundle --out /tmp/bd
+```
+
+- `--status` prints installation state (manager, version, branch, install
+  status, binaries/database/services, master key presence, update SHA) and a
+  `problems` list. `--json` emits one line with schema
+  `betterdesk.installer.status.v1`. Linux managers allow both without root.
+- `--diagnostics-bundle [--out DIR]` writes a local `tar.gz`/`.zip` with
+  `status.json`, system info, service state/log tails, paths, ports, container
+  state, version markers and a redacted `.env`. With `--json` only the archive
+  path is printed. Bundles are created locally and never uploaded; redaction is
+  pattern-based, so operators must review the archive before attaching it to a
+  GitHub issue.
+- Menu entry `G` runs the same bundle locally on all managers.
+
+Linux managers also write a redacted per-run log to
+`/var/log/betterdesk/installer-<timestamp>-<pid>.log` (root runs, override with
+`BETTERDESK_LOG_DIR`, disable with `BETTERDESK_NO_LOG=1`). On failure the last
+40 lines are copied to `<log>.failure.log` and the path is printed.
+
 ## Lifecycle guarantees
 
 Every official installer must implement or explicitly reject these operations

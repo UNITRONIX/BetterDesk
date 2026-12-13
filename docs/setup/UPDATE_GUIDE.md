@@ -31,6 +31,22 @@ See [`docs/important/installer-contract.md`](../important/installer-contract.md)
 and [`docs/important/betterdesk-update-flow.md`](../important/betterdesk-update-flow.md)
 for current backup, rollback, SHA and health-check guarantees.
 
+## Diagnosing a failed update or install
+
+Every manager can report its state without changing anything and collect a
+local, redacted archive for a GitHub issue:
+
+- `sudo betterdesk-config --status` (or `--status --json`)
+- `sudo betterdesk-config --diagnostics-bundle --out /tmp/bd`
+- Docker: `./betterdesk-docker.sh --status` / `--diagnostics-bundle`
+- Windows: `.\betterdesk.ps1 -Status` / `-DiagnosticsBundle -Out C:\Temp\bd`
+- Interactive: menu option `G` on any manager
+
+The archive contains `status.json`, system and service information, log tails,
+ports, version markers and a redacted `.env`. It is never uploaded
+automatically; review it before attaching it to an issue. Redaction is
+pattern-based, not a guarantee.
+
 The remainder of this file documents the legacy migration only.
 
 ## What's New in v1.1.0

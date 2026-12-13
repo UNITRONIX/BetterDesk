@@ -215,6 +215,10 @@ REPAIR_PERMISSIONS=false
 SELF_UPDATE_MODE=false
 UPDATE_MODE=false
 REQUESTED_BRANCH=""
+STATUS_MODE=false
+STATUS_JSON=false
+DIAG_BUNDLE=false
+DIAG_OUT=""
 MANAGED_CONFIG_CHANGES=()
 
 #===============================================================================
@@ -296,6 +300,9 @@ Non-interactive rescue options:
   --branch main|dev     Persist the update channel (stable or development)
   --update              Update the Docker deployment without the menu
   --self-update         Update only this manager script (betterdesk-docker.sh)
+  --status              Report Docker deployment state (read-only)
+  --json                With --status: single-line JSON; with --diagnostics-bundle: only the path
+  --diagnostics-bundle [--out DIR]  Local redacted archive for GitHub issues
   --help                Show this help
 EOF
 }
@@ -350,6 +357,28 @@ parse_cli_args() {
                 SELF_UPDATE_MODE=true
                 NONINTERACTIVE=true
                 shift
+                ;;
+            --status)
+                STATUS_MODE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --json)
+                STATUS_JSON=true
+                shift
+                ;;
+            --diagnostics-bundle)
+                DIAG_BUNDLE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --out)
+                if [ $# -lt 2 ] || [ -z "$2" ]; then
+                    print_error "--out requires a directory"
+                    exit 1
+                fi
+                DIAG_OUT="$2"
+                shift 2
                 ;;
             -h|--help)
                 if [ "$EUID" -eq 0 ]; then
@@ -2558,7 +2587,8 @@ do_backup_silent() {
     # Create archive
     cd "$BACKUP_DIR"
     tar -czf "$backup_name.tar.gz" "$backup_name"
-    rm -rf "$backup_name"
+    chmod 600 "$backup_name.tar.gz" 2>/dev/null || true
+    safe_rm_tree "$backup_path" 2>/dev/null || rm -rf "$backup_name"
     
     print_success "Backup saved: $BACKUP_DIR/$backup_name.tar.gz"
 }
@@ -4156,6 +4186,222 @@ update_docker_one_shot() {
 # Main Menu
 #===============================================================================
 
+#===============================================================================
+# Read-only status and local diagnostics bundle
+#===============================================================================
+
+docker_compose_available() {
+    docker compose version >/dev/null 2>&1 || docker-compose --version >/dev/null 2>&1
+}
+
+docker_running_containers() {
+    local cmd="${COMPOSE_CMD:-docker compose}" count
+    [ -f "$COMPOSE_FILE" ] || { printf '0'; return 0; }
+    count=$($cmd -f "$COMPOSE_FILE" ps --status running -q 2>/dev/null | grep -c . || true)
+    printf '%s' "${count:-0}"
+}
+
+docker_status_report() {
+    local want_json="${1:-false}"
+    auto_detect_docker_paths >/dev/null 2>&1 || true
+    detect_installation >/dev/null 2>&1 || true
+    read_update_github_branch_from_env >/dev/null 2>&1 || true
+    if [ -z "${COMPOSE_CMD:-}" ] && docker_compose_available; then
+        docker compose version >/dev/null 2>&1 && COMPOSE_CMD="docker compose" || COMPOSE_CMD="docker-compose"
+    fi
+
+    local docker_ok=false compose_ok=false compose_file_state compose_db containers branch
+    docker info >/dev/null 2>&1 && docker_ok=true
+    docker_compose_available && compose_ok=true
+    [ -f "$COMPOSE_FILE" ] && compose_file_state="$COMPOSE_FILE" || compose_file_state="missing"
+    if [ -f "$COMPOSE_FILE" ] && grep -qE '^\s*-\s*DB_TYPE=postgresql|^\s*POSTGRES_USER:' "$COMPOSE_FILE" 2>/dev/null; then
+        compose_db="postgresql"
+    else
+        compose_db="sqlite"
+    fi
+    containers=$(docker_running_containers)
+    branch="${UPDATE_GITHUB_BRANCH:-main}"
+
+    local -a problems=()
+    [ "$INSTALL_STATUS" = "none" ] && problems+=("installation is none")
+    [ "$INSTALL_STATUS" = "partial" ] && problems+=("installation is partial")
+    [ "$docker_ok" = false ] && problems+=("docker is not available")
+    [ "$compose_ok" = false ] && problems+=("docker compose is not available")
+    [ "$compose_file_state" = "missing" ] && problems+=("compose file is missing")
+    [ -d "$DATA_DIR" ] || problems+=("data directory is missing")
+    if [ "$INSTALL_STATUS" = "complete" ] && [ "${containers:-0}" = "0" ]; then
+        problems+=("no containers are running")
+    fi
+
+    if [ "$want_json" = true ]; then
+        local -a args=(
+            "manager=betterdesk-docker.sh"
+            "version=$VERSION"
+            "branch=$branch"
+            "install_status=$INSTALL_STATUS"
+            "docker=$docker_ok"
+            "compose=$compose_ok"
+            "compose_file=$compose_file_state"
+            "containers_running=$containers"
+            "database=$compose_db"
+            "data_dir=$DATA_DIR"
+        )
+        local p
+        for p in "${problems[@]}"; do args+=("problem.$p"); done
+        installer_status_json "${args[@]}"
+        return 0
+    fi
+
+    if [ "${#problems[@]}" -eq 0 ]; then
+        print_success "Docker deployment is healthy"
+    else
+        print_warning "Problems detected:"
+        local p
+        for p in "${problems[@]}"; do echo "  - $p"; done
+    fi
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Docker status ═══${NC}"
+    echo "  Manager:          betterdesk-docker.sh v${VERSION}"
+    echo "  Branch:           $branch"
+    echo "  Installation:     $INSTALL_STATUS"
+    echo "  Docker:           $docker_ok"
+    echo "  Docker Compose:   $compose_ok (${COMPOSE_CMD:-unavailable})"
+    echo "  Compose file:     $compose_file_state"
+    echo "  Containers:       $containers running"
+    echo "  Database:         $compose_db"
+    echo "  Data directory:   $DATA_DIR"
+    return 0
+}
+
+docker_diag_file() {
+    local file="$1"
+    shift
+    if declare -F redact_stream >/dev/null 2>&1; then
+        { "$@" 2>&1 || true; } | redact_stream > "$file" 2>/dev/null || true
+    else
+        { "$@" 2>&1 || true; } > "$file" 2>/dev/null || true
+    fi
+}
+
+create_docker_diagnostics_bundle() {
+    local out_dir="${DIAG_OUT:-}"
+    auto_detect_docker_paths >/dev/null 2>&1 || true
+    detect_installation >/dev/null 2>&1 || true
+    if [ -z "$out_dir" ]; then
+        local log_dir="${BETTERDESK_LOG_DIR:-/var/log/betterdesk}"
+        if [ "$(id -u 2>/dev/null || printf 1)" = "0" ] && mkdir -p "$log_dir" 2>/dev/null; then
+            out_dir="$log_dir"
+        else
+            out_dir="${TMPDIR:-/tmp}"
+        fi
+    fi
+    if ! mkdir -p "$out_dir" 2>/dev/null; then
+        print_error "Cannot create diagnostics directory: $out_dir"
+        return 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        print_error "tar is required to build the diagnostics bundle"
+        return 1
+    fi
+
+    local work archive ts cmd
+    work=$(mktemp -d "${TMPDIR:-/tmp}/betterdesk-diag.XXXXXX") || return 1
+    ts=$(date +%Y%m%d-%H%M%S)
+    archive="$out_dir/betterdesk-docker-diagnostics-$ts.tar.gz"
+    cmd="${COMPOSE_CMD:-docker compose}"
+
+    {
+        echo "BetterDesk Docker diagnostics bundle"
+        echo "Created: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        echo ""
+        echo "This archive is created locally and is not uploaded anywhere."
+        echo "Review it before attaching it to a GitHub issue; secrets are"
+        echo "redacted by pattern, not by proof."
+    } > "$work/README.txt"
+
+    docker_status_report true > "$work/status.json"
+
+    docker_diag_file "$work/system.txt" bash -c '
+        date -u
+        uname -a
+        ([ -f /etc/os-release ] && cat /etc/os-release) 2>/dev/null
+        for tool in docker tar curl git; do
+            command -v "$tool" >/dev/null 2>&1 && printf "%s: %s\n" "$tool" "$(command -v "$tool")"
+        done
+        (docker version) 2>/dev/null
+        (docker compose version || docker-compose --version) 2>/dev/null
+        df -h "'"$DATA_DIR"'" 2>/dev/null
+    '
+
+    docker_diag_file "$work/paths.txt" bash -c '
+        echo "=== '"$DATA_DIR"' ==="
+        ls -la "'"$DATA_DIR"'" 2>&1 | head -n 60
+        echo "=== '"$COMPOSE_FILE"' ==="
+        ls -la "'"$COMPOSE_FILE"'" 2>&1
+        cat "'"$DATA_DIR"'/.update_sha" 2>/dev/null
+    '
+
+    docker_diag_file "$work/containers.txt" bash -c '
+        docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}" 2>&1
+        echo "=== images ==="
+        docker images 2>&1 | grep -E "betterdesk|ghcr.io/unitronix" || true
+        echo "=== compose ps ==="
+        '"$cmd"' -f "'"$COMPOSE_FILE"'" ps 2>&1 || true
+    '
+
+    if [ -f "$COMPOSE_FILE" ]; then
+        docker_diag_file "$work/compose.txt" cat "$COMPOSE_FILE"
+    fi
+    if [ -d "$DATA_DIR" ]; then
+        local env_file
+        for env_file in "$DATA_DIR"/*.env; do
+            [ -f "$env_file" ] || continue
+            { echo "=== $env_file ==="; redact_stream "$env_file" 2>/dev/null || cat "$env_file"; } >> "$work/env.txt"
+        done
+    fi
+
+    docker_diag_file "$work/logs.txt" bash -c '
+        '"$cmd"' -f "'"$COMPOSE_FILE"'" logs --tail=200 --no-color 2>&1 || docker logs --tail 200 "${AIO_CONTAINER:-betterdesk}" 2>&1 || true
+    '
+
+    docker_diag_file "$work/versions.txt" bash -c '
+        cat "'"$SCRIPT_DIR"'/web-nodejs/VERSION" "'"$SCRIPT_DIR"'/VERSION" 2>/dev/null
+        cat "'"$DATA_DIR"'/.update_sha" 2>/dev/null
+        cat "'"$SCRIPT_DIR"'/betterdesk-docker.sh.update-meta" 2>/dev/null
+    '
+
+    if ! tar -czf "$archive" -C "$work" . 2>/dev/null; then
+        safe_rm_tree "$work" 2>/dev/null || rm -rf "$work" 2>/dev/null || true
+        print_error "Failed to create $archive"
+        return 1
+    fi
+    chmod 600 "$archive" 2>/dev/null || true
+    safe_rm_tree "$work" 2>/dev/null || rm -rf "$work" 2>/dev/null || true
+    printf '%s\n' "$archive"
+    return 0
+}
+
+do_diagnostics_bundle() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ DIAGNOSTICS BUNDLE (Docker) ══════════${NC}"
+    echo ""
+    print_info "Collecting a local archive with status, container state and redacted configuration."
+    echo ""
+
+    local archive rc
+    archive=$(create_docker_diagnostics_bundle)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        print_error "Could not create the diagnostics bundle (exit $rc)."
+        press_enter
+        return "$rc"
+    fi
+    print_success "Diagnostics bundle: $archive"
+    print_info "The archive was created locally and never uploaded automatically."
+    print_info "Review it before attaching it to a GitHub issue."
+    press_enter
+}
+
 show_menu() {
     print_header
     print_status
@@ -4177,6 +4423,7 @@ show_menu() {
     echo "  P. 🐘 Migrate SQLite → PostgreSQL"
     echo "  S. ⚙️  Settings (paths)"
     echo "  A. 🛡️  Management capabilities and server settings"
+    echo "  G. 🧾 Diagnostics bundle (local, redacted)"
     echo "  U. 🔄 Self-update installer (betterdesk-docker.sh only)"
     echo "  0. ❌ Exit"
     echo ""
@@ -4185,7 +4432,9 @@ show_menu() {
 main() {
     # Check root for some operations
     if [ "$EUID" -ne 0 ]; then
-        print_warning "Some operations may require root privileges (sudo)"
+        if [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
+            print_warning "Some operations may require root privileges (sudo)"
+        fi
     elif [ "$CHECK_CAPABILITIES" != true ] || [ "$CLI_ACTION" = "repair-permissions" ]; then
         # --check-permissions reports script modes and does not change them (#575).
         harden_root_executed_scripts
@@ -4194,13 +4443,36 @@ main() {
     # Check docker compose. Diagnostics can still return useful evidence without
     # Compose, but repair actions need it for safe stack restarts.
     if ! check_docker_compose; then
-        if [ "$CLI_ACTION" = "diagnose" ] || [ "$CHECK_CAPABILITIES" = true ]; then
+        if [ "$STATUS_MODE" = true ] || [ "$DIAG_BUNDLE" = true ]; then
+            COMPOSE_CMD="docker compose"
+        elif [ "$CLI_ACTION" = "diagnose" ] || [ "$CHECK_CAPABILITIES" = true ]; then
             print_warning "Docker Compose is not available; diagnostics will be partial"
             COMPOSE_CMD="docker compose"
         else
             print_error "Docker Compose is not available!"
             exit 1
         fi
+    fi
+
+    if [ "$STATUS_MODE" = true ]; then
+        docker_status_report "$STATUS_JSON"
+        exit $?
+    fi
+
+    if [ "$DIAG_BUNDLE" = true ]; then
+        local diag_archive diag_rc
+        diag_archive=$(create_docker_diagnostics_bundle)
+        diag_rc=$?
+        if [ "$diag_rc" -ne 0 ]; then
+            exit "$diag_rc"
+        fi
+        if [ "$STATUS_JSON" = true ]; then
+            printf '%s\n' "$diag_archive"
+        else
+            print_success "Diagnostics bundle: $diag_archive"
+            print_info "Created locally; review it before attaching it to a GitHub issue."
+        fi
+        exit 0
     fi
     
     # Auto-detect paths on startup
@@ -4277,10 +4549,11 @@ main() {
         $'SQLite -> PostgreSQL\tMigrate the database backend'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Diagnostics bundle\tCollect a local, redacted archive for GitHub issues'
         $'Self-update installer\tDownload the latest betterdesk-docker.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A U 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A G U 0 )
 
     while true; do
         local choice=""
@@ -4317,6 +4590,7 @@ main() {
                 press_enter
                 ;;
             [Uu]) do_self_update_docker ;;
+            [Gg]) do_diagnostics_bundle ;;
             0) 
                 echo ""
                 print_info "Goodbye!"

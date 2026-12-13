@@ -14,6 +14,7 @@
       - Reset admin password
       - Build & deploy server (rebuild Go binary with rollback)
       - Full diagnostics
+      - Read-only status (JSON) and local redacted diagnostics bundles
       - SHA256 binary verification
       - Auto mode (non-interactive)
       - Enhanced service management with health verification
@@ -81,6 +82,19 @@
 .PARAMETER SelfUpdate
     Replace betterdesk.ps1 with the latest script from the selected channel.
 
+.PARAMETER Status
+    Report installation state without changing anything.
+
+.PARAMETER Json
+    With -Status: single-line JSON. With -DiagnosticsBundle: print only the archive path.
+
+.PARAMETER DiagnosticsBundle
+    Build a local, redacted archive (status, services, paths, redacted .env) for GitHub issues.
+    The archive is never uploaded automatically.
+
+.PARAMETER Out
+    Directory for -DiagnosticsBundle (default: BETTERDESK_LOG_DIR or ProgramData\BetterDesk\logs).
+
 .EXAMPLE
     .\betterdesk.ps1 -Update -Branch dev
     Update from the development channel without prompts
@@ -136,6 +150,10 @@ param(
     [string]$Branch = "",
     [switch]$Update,
     [switch]$SelfUpdate,
+    [switch]$Status,
+    [switch]$Json,
+    [switch]$DiagnosticsBundle,
+    [string]$Out = "",
     [switch]$Flask  # Deprecated, kept for backward compatibility
 )
 
@@ -157,6 +175,10 @@ $script:REPAIR_PERMISSIONS = $RepairPermissions
 $script:SELF_UPDATE_MODE = [bool]$SelfUpdate
 $script:UPDATE_MODE = [bool]$Update
 $script:REQUESTED_BRANCH = $Branch
+$script:STATUS_MODE = [bool]$Status
+$script:STATUS_JSON = [bool]$Json
+$script:DIAG_BUNDLE = [bool]$DiagnosticsBundle
+$script:DIAG_OUT = $Out
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
 
 # Privilege separation (default). The installer needs Administrator, but the
@@ -4299,11 +4321,31 @@ function Do-BackupSilent {
         Print-Info "  - Login credentials"
     }
     
+    # Configuration and secrets needed to restore a working instance
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        Copy-Item -Path $envFile -Destination (Join-Path $backupPath "console.env")
+        Print-Info "  - Console .env"
+    }
+    foreach ($authDb in @("auth.db", "auth.db-wal", "auth.db-shm")) {
+        $authPath = Join-Path (Join-Path $script:CONSOLE_PATH "data") $authDb
+        if (Test-Path $authPath) { Copy-Item -Path $authPath -Destination $backupPath }
+    }
+    if (Test-Path (Join-Path $script:CONSOLE_PATH "data\auth.db")) { Print-Info "  - auth.db" }
+    $masterKey = Join-Path $script:RUSTDESK_PATH "master.key"
+    if (Test-Path $masterKey) {
+        Copy-Item -Path $masterKey -Destination $backupPath
+        Print-Info "  - Configuration master key"
+    }
+    Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
+        Select-Object Name, Status, StartType |
+        ConvertTo-Json | Set-Content -Path (Join-Path $backupPath "services.json") -Encoding UTF8
+
     # Create zip archive
     $zipPath = "$backupPath.zip"
     Compress-Archive -Path $backupPath -DestinationPath $zipPath -Force
     Remove-Item -Path $backupPath -Recurse -Force
-    
+
     Print-Success "Backup saved: $zipPath"
 }
 
@@ -4363,7 +4405,7 @@ function Do-ResetPassword {
             if ($authContent -match 'const health = await checkGoServerHealth') {
                 Print-Warning "Detected broken authentication flow (Go-first delegation bug)"
                 Print-Info "Downloading fixed authService.js from GitHub..."
-                $fixUrl = "https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/web-nodejs/services/authService.js"
+                $fixUrl = "https://raw.githubusercontent.com/UNITRONIX/BetterDesk/$($script:UPDATE_GITHUB_BRANCH)/web-nodejs/services/authService.js"
                 $tmpPath = "$authServicePath.tmp"
                 try {
                     Invoke-WebRequest -Uri $fixUrl -OutFile $tmpPath -UseBasicParsing -ErrorAction Stop
@@ -6381,6 +6423,221 @@ function Repair-AndUpdate {
     Do-Update
 }
 
+function Get-ConsoleDatabaseType {
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        $line = Select-String -Path $envFile -Pattern '^DB_TYPE=' -SimpleMatch | Select-Object -First 1
+        if ($line) {
+            $value = ($line.Line -split '=', 2)[1].Trim().Trim('"')
+            if ($value) { return $value }
+        }
+    }
+    return "sqlite"
+}
+
+function Get-MasterKeyState {
+    if ($env:BETTERDESK_MASTER_KEY) { return "env" }
+    if (Test-Path (Join-Path $script:RUSTDESK_PATH "master.key")) { return "file" }
+    return "none"
+}
+
+function Get-InstallerStatusObject {
+    Detect-Installation *> $null
+
+    $problems = New-Object System.Collections.Generic.List[string]
+    if ($script:INSTALL_STATUS -eq "none") { $problems.Add("installation is none") }
+    if ($script:INSTALL_STATUS -eq "partial") { $problems.Add("installation is partial") }
+    if (-not $script:BINARIES_OK) { $problems.Add("server binary missing") }
+    if (-not $script:DATABASE_OK) { $problems.Add("database not reachable") }
+    if (-not $script:SERVER_RUNNING) { $problems.Add("betterdesk-server is not running") }
+    if (-not $script:CONSOLE_RUNNING) { $problems.Add("console is not running") }
+
+    $updateSha = ""
+    $shaFile = Join-Path $script:CONSOLE_PATH "data\.update_sha"
+    if (Test-Path $shaFile) {
+        $updateSha = (Get-Content $shaFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
+
+    [pscustomobject][ordered]@{
+        schema          = "betterdesk.installer.status.v1"
+        manager         = "betterdesk.ps1"
+        version         = $script:VERSION
+        branch          = $script:UPDATE_GITHUB_BRANCH
+        install_status  = $script:INSTALL_STATUS
+        server_type     = $script:SERVER_TYPE
+        binaries_ok     = [bool]$script:BINARIES_OK
+        database_ok     = [bool]$script:DATABASE_OK
+        server_running  = [bool]$script:SERVER_RUNNING
+        console_running = [bool]$script:CONSOLE_RUNNING
+        database        = (Get-ConsoleDatabaseType)
+        rustdesk_path   = $script:RUSTDESK_PATH
+        console_path    = $script:CONSOLE_PATH
+        master_key      = (Get-MasterKeyState)
+        update_sha      = "$updateSha".Trim()
+        problems        = @($problems)
+    }
+}
+
+function Write-StatusReport {
+    param([switch]$Json)
+    Auto-DetectPaths | Out-Null
+    $status = Get-InstallerStatusObject
+
+    if ($Json) {
+        $status | ConvertTo-Json -Compress
+        return
+    }
+
+    if ($status.problems.Count -eq 0) {
+        Print-Success "BetterDesk is healthy"
+    } else {
+        Print-Warning "Problems detected:"
+        foreach ($problem in $status.problems) { Write-Host "  - $problem" }
+    }
+    Write-Host ""
+    Write-Host "========== STATUS ==========" -ForegroundColor White
+    Write-Host "  Manager:          betterdesk.ps1 v$($status.version)"
+    Write-Host "  Branch:           $($status.branch)"
+    Write-Host "  Installation:     $($status.install_status)"
+    Write-Host "  Server type:      $($status.server_type)"
+    Write-Host "  Binaries OK:      $($status.binaries_ok)"
+    Write-Host "  Database OK:      $($status.database_ok)"
+    Write-Host "  Server running:   $($status.server_running)"
+    Write-Host "  Console running:  $($status.console_running)"
+    Write-Host "  Database type:    $($status.database)"
+    Write-Host "  RustDesk path:    $($status.rustdesk_path)"
+    Write-Host "  Console path:     $($status.console_path)"
+    Write-Host "  Master key:       $($status.master_key)"
+    Write-Host "  Update SHA:       $($status.update_sha)"
+}
+
+function Invoke-RedactText {
+    param([string]$Text)
+    if (-not $Text) { return $Text }
+    $rules = @(
+        @{ Pattern = '(?im)^(\s*[A-Za-z0-9_.-]*(?:PASSWORD|SECRET|TOKEN|API_KEY)[A-Za-z0-9_.-]*\s*=).*$'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = '(postgres(?:ql)?://)[^\s@/]+@'; Replacement = '$1[REDACTED]@' },
+        @{ Pattern = '(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]+'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = 'enc:v1:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+'; Replacement = 'enc:v1:[REDACTED]' },
+        @{ Pattern = '(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?(-----END [A-Z ]*PRIVATE KEY-----)'; Replacement = '$1[REDACTED]$2' }
+    )
+    foreach ($rule in $rules) {
+        $Text = [regex]::Replace($Text, $rule.Pattern, $rule.Replacement)
+    }
+    return $Text
+}
+
+function New-DiagnosticsBundle {
+    Auto-DetectPaths | Out-Null
+
+    $outDir = $script:DIAG_OUT
+    if (-not $outDir) {
+        if ($env:BETTERDESK_LOG_DIR) { $outDir = $env:BETTERDESK_LOG_DIR }
+        else { $outDir = Join-Path $env:ProgramData "BetterDesk\logs" }
+    }
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+    $work = Join-Path $env:TEMP ("betterdesk-diag-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+    try {
+        @(
+            "BetterDesk diagnostics bundle (Windows)"
+            "Created: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+            ""
+            "This archive is created locally and is not uploaded anywhere."
+            "Review it before attaching it to a GitHub issue; secrets are"
+            "redacted by pattern, not by proof."
+        ) | Set-Content -Path (Join-Path $work "README.txt") -Encoding UTF8
+
+        (Get-InstallerStatusObject | ConvertTo-Json -Compress) |
+            Set-Content -Path (Join-Path $work "status.json") -Encoding UTF8
+
+        $system = New-Object System.Collections.Generic.List[string]
+        $system.Add("Captured: $((Get-Date).ToUniversalTime().ToString('o'))")
+        $system.Add("OS: $([System.Environment]::OSVersion.VersionString)")
+        $system.Add("PowerShell: $($PSVersionTable.PSVersion)")
+        foreach ($tool in @("go", "node", "docker", "git", "nssm")) {
+            $cmd = Get-Command $tool -ErrorAction SilentlyContinue
+            if ($cmd) { $system.Add("${tool}: $($cmd.Source)") }
+        }
+        foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+            $system.Add("drive $($drive.Name): used=$($drive.Used) free=$($drive.Free)")
+        }
+        $system | Set-Content -Path (Join-Path $work "system.txt") -Encoding UTF8
+
+        $services = Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
+            Select-Object Name, Status, StartType | Format-Table -AutoSize | Out-String
+        $events = ""
+        try {
+            $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddDays(-2) } -MaxEvents 300 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'BetterDesk' -or $_.Message -match 'betterdesk' } |
+                Select-Object -First 100 TimeCreated, ProviderName, Id, LevelDisplayName, Message |
+                Format-List | Out-String
+        } catch { $events = "Event log unavailable: $($_.Exception.Message)" }
+        (Invoke-RedactText ($services + "`r`n" + $events)) |
+            Set-Content -Path (Join-Path $work "services.txt") -Encoding UTF8
+
+        $paths = New-Object System.Collections.Generic.List[string]
+        foreach ($path in @($script:RUSTDESK_PATH, $script:CONSOLE_PATH, (Join-Path $script:CONSOLE_PATH "data"))) {
+            $paths.Add("=== $path ===")
+            if (Test-Path $path) {
+                $paths.Add((Get-ChildItem -Path $path -Force -ErrorAction SilentlyContinue |
+                    Select-Object Mode, Length, LastWriteTime, Name | Format-Table -AutoSize | Out-String))
+            } else {
+                $paths.Add("missing")
+            }
+        }
+        $paths | Set-Content -Path (Join-Path $work "paths.txt") -Encoding UTF8
+
+        $envFile = Join-Path $script:CONSOLE_PATH ".env"
+        if (Test-Path $envFile) {
+            (Invoke-RedactText (Get-Content $envFile -Raw -ErrorAction SilentlyContinue)) |
+                Set-Content -Path (Join-Path $work "env.txt") -Encoding UTF8
+        }
+
+        $versions = New-Object System.Collections.Generic.List[string]
+        foreach ($file in @((Join-Path $script:ScriptDir "VERSION"), (Join-Path $script:CONSOLE_PATH "VERSION"),
+                (Join-Path $script:CONSOLE_PATH "data\.update_sha"), (Join-Path $script:ScriptDir "betterdesk.ps1.update-meta"))) {
+            if (Test-Path $file) {
+                $versions.Add("=== $file ===")
+                $versions.Add((Get-Content $file -ErrorAction SilentlyContinue | Out-String).Trim())
+            }
+        }
+        $versions | Set-Content -Path (Join-Path $work "versions.txt") -Encoding UTF8
+
+        $log = Get-ChildItem -Path $env:TEMP -Filter "betterdesk_*.log" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($log) {
+            (Invoke-RedactText ((Get-Content $log.FullName -Tail 200 -ErrorAction SilentlyContinue) -join "`r`n")) |
+                Set-Content -Path (Join-Path $work "installer-log.txt") -Encoding UTF8
+        }
+
+        $archive = Join-Path $outDir ("betterdesk-diagnostics-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".zip")
+        Compress-Archive -Path (Join-Path $work "*") -DestinationPath $archive -Force
+        return $archive
+    } finally {
+        Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Do-DiagnosticsBundle {
+    Print-Header
+    Write-Host "========== DIAGNOSTICS BUNDLE ==========" -ForegroundColor White
+    Write-Host ""
+    Print-Info "Collecting a local archive with status, services, paths and redacted configuration."
+    Write-Host ""
+    try {
+        $archive = New-DiagnosticsBundle
+        Print-Success "Diagnostics bundle: $archive"
+        Print-Info "The archive was created locally and never uploaded automatically."
+        Print-Info "Review it before attaching it to a GitHub issue."
+    } catch {
+        Print-Error "Could not create the diagnostics bundle: $($_.Exception.Message)"
+    }
+    Press-Enter
+}
+
 function Show-Menu {
     Print-Header
     Print-Status
@@ -6403,12 +6660,34 @@ function Show-Menu {
     Write-Host "  M. Database migration"
     Write-Host "  S. Settings (paths)"
     Write-Host "  P. Management capabilities and server settings"
+    Write-Host "  G. Diagnostics bundle (local, redacted)"
     Write-Host "  U. Self-update installer (betterdesk.ps1 only)"
     Write-Host "  0. Exit"
     Write-Host ""
 }
 
 function Main {
+    if ($script:STATUS_MODE) {
+        Write-StatusReport -Json:$script:STATUS_JSON
+        exit 0
+    }
+
+    if ($script:DIAG_BUNDLE) {
+        try {
+            $archive = New-DiagnosticsBundle
+        } catch {
+            Write-Error "Could not create the diagnostics bundle: $($_.Exception.Message)"
+            exit 1
+        }
+        if ($script:STATUS_JSON) {
+            Write-Output $archive
+        } else {
+            Write-Host "Diagnostics bundle: $archive"
+            Write-Host "Created locally; review it before attaching it to a GitHub issue."
+        }
+        exit 0
+    }
+
     # Auto-detect paths on startup
     Write-Host "Detecting installation..." -ForegroundColor Cyan
     Auto-DetectPaths
@@ -6483,10 +6762,11 @@ function Main {
             "Database migration`tMigrate between backends",
             "Settings (paths)`tConfigure install paths",
             "Management capabilities`tCheck permissions and change allowlisted server settings",
+            "Diagnostics bundle`tCollect a local, redacted archive for GitHub issues",
             "Self-update installer`tDownload the latest betterdesk.ps1 from the selected channel",
             "Exit`tQuit the manager"
         )
-        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "U", "0")
+        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "G", "U", "0")
 
         $choice = ""
         if (Test-TuiAvailable) {
@@ -6541,6 +6821,8 @@ function Main {
             }
             "U" { Invoke-InstallerSelfUpdate | Out-Null }
             "u" { Invoke-InstallerSelfUpdate | Out-Null }
+            "G" { Do-DiagnosticsBundle }
+            "g" { Do-DiagnosticsBundle }
             "0" {
                 Write-Host ""
                 Print-Info "Goodbye!"
