@@ -477,11 +477,25 @@ func TestGuestRevocationClosesSessions(t *testing.T) {
 
 func TestConnectionLimitPerIP(t *testing.T) {
 	addr := echoListener(t)
-	_, srv := newTestBridge(t, Options{SignalAddr: addr, Principal: operatorPrincipal()})
+	bridge, srv := newTestBridge(t, Options{SignalAddr: addr, Principal: operatorPrincipal()})
 
 	held := make([]*websocket.Conn, 0, MaxConnectionsPerIP)
 	for i := 0; i < MaxConnectionsPerIP; i++ {
 		held = append(held, dialBridge(t, srv, "/ws/rendezvous"))
+	}
+	// The bridge reserves the slot after Accept returns, which can happen after
+	// the client's Dial completed. Wait for the accounting before dialing the
+	// connection that is supposed to be over the limit.
+	if !waitFor(t, 5*time.Second, func() bool {
+		bridge.mu.Lock()
+		defer bridge.mu.Unlock()
+		total := 0
+		for _, n := range bridge.perIP {
+			total += n
+		}
+		return total == MaxConnectionsPerIP
+	}) {
+		t.Fatalf("bridge never accounted %d held connections", MaxConnectionsPerIP)
 	}
 	extra := dialBridge(t, srv, "/ws/rendezvous")
 	err := expectReadError(t, extra)
