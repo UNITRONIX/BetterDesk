@@ -354,7 +354,7 @@ sudo apt-get install -y build-essential libsqlite3-dev pkg-config libssl-dev git
 ### ✅ Ukończone (2026-02-07)
 15. [x] **Stworzono build-betterdesk.sh** - interaktywny skrypt do kompilacji (Linux/macOS)
 16. [x] **Stworzono build-betterdesk.ps1** - interaktywny skrypt do kompilacji (Windows)
-17. [x] **Stworzono GitHub Actions workflow** - automatyczna kompilacja multi-platform (.github/workflows/build.yml)
+17. [x] **Stworzono GitHub Actions workflow** - automatyczna kompilacja multi-platform (.github/workflows/build.yml; zastąpiony przez `release-server.yml` i `go-server-ci.yml`)
 18. [x] **Stworzono BUILD_GUIDE.md** - dokumentacja budowania ze źródeł
 19. [x] **System statusu v3.0** - konfigurowalny timeout, nowe statusy (Online/Degraded/Critical/Offline)
 20. [x] **Nowe endpointy API** - /api/config, /api/peers/stats, /api/server/stats
@@ -1042,11 +1042,13 @@ Instalacja/aktualizacja: `sudo ./betterdesk.sh --auto` (Linux) lub
 
 ### GitHub Actions CI/CD
 
-Workflow `.github/workflows/build.yml` automatycznie:
-- Buduje binarki dla Linux x64, Linux ARM64, Windows x64
-- Uruchamia się przy zmianach w `hbbs-patch-v2/src/**`
-- Pozwala na ręczne uruchomienie z wyborem wersji
-- Opcjonalnie tworzy GitHub Release
+Workflows in `.github/workflows/` (10 files):
+- `go-server-ci.yml` — `go vet`, race tests, govulncheck, mesh interop on server changes
+- `release-server.yml` — cross-compiled server/hostd/migration binaries on tags and server pushes
+- `version-bump.yml` — dev patch bumps and stable releases (tag + GitHub Release)
+- `docker-publish.yml` — GHCR images on Release or explicit dispatch (SBOM + Trivy)
+- `web-nodejs-ci.yml`, `installer-ci.yml`, `security.yml` — required checks `test-and-audit`, `verify`, `gitleaks`
+- `remote-gateway-*.yml`, `rustdesk-upstream-watch.yml` — supply chain and upstream monitoring
 
 ### Dokumentacja
 

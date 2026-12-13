@@ -6,7 +6,7 @@ alwaysApply: true
 # Main — non-release landings (no minor bump)
 
 Source of truth: [docs/important/branching-and-versioning.md](../../docs/important/branching-and-versioning.md).
-CI guard: [`.github/workflows/version-bump-main.yml`](../../.github/workflows/version-bump-main.yml).
+CI guard: [`.github/workflows/version-bump.yml`](../../.github/workflows/version-bump.yml) (job `release-stable`).
 
 ## What each merge to `main` does
 

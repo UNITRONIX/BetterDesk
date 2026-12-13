@@ -139,7 +139,7 @@ for the lifecycle guarantees and platform endpoint matrix.
 
 ## 9. Documentation & Release
 
-Applies only to merges into **`main`** (stable). Version bump, tag, and GitHub Release are automated by [`.github/workflows/version-bump-main.yml`](../../.github/workflows/version-bump-main.yml) — see [branching-and-versioning.md](important/branching-and-versioning.md).
+Applies only to merges into **`main`** (stable). Version bump, tag, and GitHub Release are automated by [`.github/workflows/version-bump.yml`](../../.github/workflows/version-bump.yml) — see [branching-and-versioning.md](important/branching-and-versioning.md).
 
 - [ ] **PR source:** changes merged from `dev` → `main` (not direct commits to `main`)
 - [ ] **CHANGELOG.md:** `[Unreleased]` section reflects this release (CI moves it into the version section on merge)
