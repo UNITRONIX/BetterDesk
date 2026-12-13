@@ -91,6 +91,17 @@ func (s *SQLiteDB) Migrate() error {
 			value TEXT DEFAULT ''
 		)`,
 
+		// Shared migration ledger. The auth consolidation engine also creates it
+		// lazily for databases that predate the ledger; declaring it here keeps
+		// both backends identical and lets later migrations record progress.
+		`CREATE TABLE IF NOT EXISTS betterdesk_migrations (
+			name TEXT PRIMARY KEY,
+			status TEXT NOT NULL,
+			source_sha256 TEXT NOT NULL DEFAULT '',
+			completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+			details TEXT NOT NULL DEFAULT ''
+		)`,
+
 		// Manually configured RDP/VNC endpoints. Secrets are encrypted by the API
 		// layer; this table intentionally stores only ciphertext and metadata.
 		`CREATE TABLE IF NOT EXISTS remote_targets (

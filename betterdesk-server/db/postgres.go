@@ -115,6 +115,16 @@ func (pg *PostgresDB) Migrate() error {
 			value TEXT NOT NULL DEFAULT ''
 		)`,
 
+		// Shared migration ledger, mirroring the SQLite schema. Later encryption
+		// and consolidation phases record their markers here.
+		`CREATE TABLE IF NOT EXISTS betterdesk_migrations (
+			name          TEXT PRIMARY KEY,
+			status        TEXT NOT NULL,
+			source_sha256 TEXT NOT NULL DEFAULT '',
+			completed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			details       TEXT NOT NULL DEFAULT ''
+		)`,
+
 		// Manually configured RDP/VNC endpoints. Secrets are encrypted by the API
 		// layer; this table intentionally stores only ciphertext and metadata.
 		`CREATE TABLE IF NOT EXISTS remote_targets (
