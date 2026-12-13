@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const express = require('express');
@@ -39,16 +40,28 @@ function element(tag) {
         set innerHTML(_value) { throw new Error('Unsafe HTML sink'); },
         append(...children) { this.children.push(...children); },
         replaceChildren(...children) { this.children = children; },
+        setAttribute(name, value) { this[name] = value; },
+        addEventListener(name, callback) { this[name] = callback; },
     };
 }
 
 async function render(data, response = {}) {
     const grid = element('div');
+    grid.instructions = {
+        'windows-quicksupport-instructions': { hidden: true },
+        'windows-generic-instructions': { hidden: true },
+        'package-switch': { hidden: true },
+        'show-portable': element('button'),
+        'show-installers': element('button'),
+    };
     const fetch = jest.fn();
     if (response instanceof Error) fetch.mockRejectedValue(response);
     else fetch.mockResolvedValue({ ok: true, json: async () => data, ...response });
     vm.runInNewContext(script, {
-        document: { getElementById: () => grid, createElement: element },
+        document: {
+            getElementById: id => id === 'installer-grid' ? grid : grid.instructions[id],
+            createElement: element,
+        },
         window: { location: { origin: 'https://console.example' } },
         URL, fetch, Object,
     });
@@ -110,12 +123,70 @@ describe('Public installer portal', () => {
         expect(['no_release_imported', 'release_cache_incomplete']).toContain(res.body.reason);
     });
 
+    test('shows configured QuickSupport instructions for imported EXEs', async () => {
+        releases.listCached.mockResolvedValue([{ tag: 'support-qs-v1.0.0', manifest: {
+            generic: false,
+            assets: [{ platform: 'windows', arch: 'x86_64', format: 'setup-exe',
+                name: 'betterdesk-support-configured-windows-x86_64-install.exe' }],
+        } }]);
+        const res = await request(buildApp()).get('/api/portal/installers').set('Host', 'console.example');
+        expect(res.body.installers[0].configured).toBe(true);
+        const configured = res.body.installers.map((item) => ({
+            ...item, url: new URL(item.url).pathname,
+        }));
+        const grid = await render({ success: true, installers: configured });
+        expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
+        expect(grid.instructions['package-switch'].hidden).toBe(true);
+        expect(grid.children[0].children[1].textContent).toContain('Installer EXE');
+    });
+
     test('keeps verified download assets publicly accessible', async () => {
         releases.resolveAsset.mockResolvedValueOnce(__filename);
         const res = await request(buildApp()).get('/downloads/generic-agent/support-v0.0.4/agent.exe');
         expect(res.status).toBe(200);
         expect(res.headers['content-disposition']).toContain('attachment;');
         expect(releases.resolveAsset).toHaveBeenCalledWith('support-v0.0.4', 'agent.exe');
+    });
+
+    test('serves configured Windows EXEs as-is and gives them priority over generic Windows releases', async () => {
+        const root = fs.mkdtempSync(path.join(os.tmpdir(), 'betterdesk-portal-'));
+        const names = ['betterdesk-support-configured-windows-x86_64.exe',
+            'betterdesk-support-configured-windows-x86_64-install.exe'];
+        const previousRoot = process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR;
+        process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR = root;
+        try {
+            releases.listCached.mockResolvedValue([{ tag: 'support-v0.0.4', manifest: { assets: [
+                { platform: 'windows', arch: 'x86_64', format: 'exe', name: 'generic.exe' },
+                { platform: 'linux', arch: 'x86_64', format: 'portable', name: 'linux.tar.gz' },
+            ] } }]);
+            for (const name of names) fs.writeFileSync(path.join(root, name), name);
+            fs.writeFileSync(path.join(root, 'signing.seed'), 'private fixture');
+            const app = buildApp();
+            const response = await request(app).get('/api/portal/installers');
+            const windows = response.body.installers.filter((asset) => asset.platform === 'windows');
+            expect(windows.map(({ format }) => format).sort()).toEqual(['exe', 'setup-exe']);
+            expect(response.body.installers.some(({ platform }) => platform === 'linux')).toBe(true);
+            for (const name of names) {
+                const url = `/downloads/configured-agent/${name}`;
+                expect(windows.some((asset) => asset.url === url)).toBe(true);
+                const download = await request(app).get(url);
+                expect(download.status).toBe(200);
+                expect(download.headers['content-disposition']).toContain(name);
+                expect(download.body.toString()).toBe(name);
+            }
+            expect((await request(app).get('/downloads/configured-agent/signing.seed')).status).toBe(404);
+            const grid = await render({ success: true, installers: windows });
+            expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(false);
+            expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
+            expect(grid.children.map((card) => card.children[1].textContent)).toEqual(['x86_64 · Portable EXE']);
+            grid.instructions['show-installers'].click();
+            expect(grid.children.map((card) => card.children[1].textContent)).toEqual(['x86_64 · Installer EXE']);
+        } finally {
+            if (previousRoot === undefined) delete process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR;
+            else process.env.BETTERDESK_PORTAL_WINDOWS_QS_DIR = previousRoot;
+            fs.rmSync(root, { recursive: true, force: true });
+        }
     });
 
     test.each(['/api/users/me/profile', '/api/agent-templates'])('keeps %s authenticated', async (url) => {
@@ -125,10 +196,58 @@ describe('Public installer portal', () => {
     test('renders installer cards and working download URLs', async () => {
         const grid = await render({ success: true, installers: [installer] });
         expect(grid.children).toHaveLength(1);
+        expect(grid.instructions['windows-quicksupport-instructions'].hidden).toBe(true);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(true);
         const [heading, arch, link] = grid.children[0].children;
         expect(heading.textContent).toBe('Windows');
-        expect(arch.textContent).toBe('x64 · exe');
+        expect(arch.textContent).toBe('x64 · Portable EXE');
         expect(link.href).toBe(installer.url);
+    });
+
+    test('switches between portable packages and installers across platforms', async () => {
+        const packages = [
+            { ...installer, format: 'portable' },
+            { ...installer, format: 'msi' },
+            { ...installer, platform: 'linux', format: 'deb' },
+            { ...installer, platform: 'macos', format: 'dmg' },
+            { ...installer, platform: 'macos', format: 'portable' },
+        ];
+        const grid = await render({ success: true, installers: packages });
+        const controls = grid.instructions;
+        const platformNames = () => grid.children.map((card) => card.children[0].textContent);
+
+        expect(controls['package-switch'].hidden).toBe(false);
+        expect(controls['show-portable']['aria-pressed']).toBe('true');
+        expect(controls['windows-generic-instructions'].hidden).toBe(false);
+        expect(platformNames()).toEqual(['Windows', 'macOS']);
+
+        controls['show-installers'].click();
+        expect(controls['show-installers']['aria-pressed']).toBe('true');
+        expect(controls['show-portable']['aria-pressed']).toBe('false');
+        expect(controls['windows-generic-instructions'].hidden).toBe(true);
+        expect(platformNames()).toEqual(['Windows', 'Linux', 'macOS']);
+
+        controls['show-portable'].click();
+        expect(platformNames()).toEqual(['Windows', 'macOS']);
+    });
+
+    test('prefers Windows EXEs and keeps ZIP and MSI as fallbacks per architecture', async () => {
+        const grid = await render({
+            success: true,
+            installers: [
+                { ...installer, format: 'portable' },
+                { ...installer, format: 'msi' },
+                installer,
+                { ...installer, format: 'setup-exe' },
+                { ...installer, arch: 'aarch64', format: 'portable' },
+                { ...installer, arch: 'aarch64', format: 'msi' },
+            ],
+        });
+        const formats = () => grid.children.map((card) => card.children[1].textContent);
+        expect(formats()).toEqual(['x64 · Portable EXE', 'aarch64 · portable']);
+        expect(grid.instructions['windows-generic-instructions'].hidden).toBe(false);
+        grid.instructions['show-installers'].click();
+        expect(formats()).toEqual(['x64 · Installer EXE', 'aarch64 · msi']);
     });
 
     test('renders the empty state', async () => {

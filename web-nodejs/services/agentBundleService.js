@@ -23,6 +23,10 @@ const conn = require('./agentBundleConnection');
 const PLATFORMS = [
     { platform: 'windows', arch: 'x64',   format: 'portable', label: 'Windows x64 portable (.zip)' },
     { platform: 'windows', arch: 'arm64', format: 'portable', label: 'Windows ARM64 portable (.zip)' },
+    { platform: 'windows', arch: 'x64',   format: 'exe', label: 'Windows x64 portable (.exe)' },
+    { platform: 'windows', arch: 'arm64', format: 'exe', label: 'Windows ARM64 portable (.exe)' },
+    { platform: 'windows', arch: 'x64',   format: 'setup-exe', label: 'Windows x64 installer (.exe)' },
+    { platform: 'windows', arch: 'arm64', format: 'setup-exe', label: 'Windows ARM64 installer (.exe)' },
     { platform: 'linux',   arch: 'x64',   format: 'portable', label: 'Linux x64 portable (.tar.gz)' },
     { platform: 'linux',   arch: 'x64',   format: 'deb',      label: 'Debian/Ubuntu x64 package (.deb)' },
     { platform: 'linux',   arch: 'x64',   format: 'rpm',      label: 'Fedora/RHEL/openSUSE x64 package (.rpm)' },
@@ -33,7 +37,19 @@ const PLATFORMS = [
     { platform: 'linux',   arch: 'arm64', format: 'arch',     label: 'Arch Linux ARM64 package (.pkg.tar.zst)' },
     { platform: 'macos',   arch: 'x64',   format: 'portable', label: 'macOS Intel portable (.tar.gz)' },
     { platform: 'macos',   arch: 'arm64', format: 'portable', label: 'macOS Apple Silicon portable (.tar.gz)' },
+    { platform: 'macos',   arch: 'x64',   format: 'dmg', label: 'macOS Intel installer (.dmg)' },
+    { platform: 'macos',   arch: 'arm64', format: 'dmg', label: 'macOS Apple Silicon installer (.dmg)' },
 ];
+
+const NAMED_PACKAGE_FORMATS = {
+    windows: ['exe', 'setup-exe'],
+    linux: ['portable', 'deb'],
+    macos: ['portable', 'dmg'],
+};
+
+const NAMED_PACKAGE_TARGETS = PLATFORMS.filter(({ platform, format }) => (
+    NAMED_PACKAGE_FORMATS[platform].includes(format)
+));
 
 const SUPPORTED_LANGS = [
     'ar', 'cs', 'da', 'de', 'en', 'es', 'fi', 'fr', 'hi', 'hu', 'id', 'it',
@@ -458,6 +474,7 @@ function validateRdclientBranding(input = {}) {
 
 module.exports = {
     PLATFORMS,
+    NAMED_PACKAGE_TARGETS,
     SUPPORTED_LANGS,
     LOCALE_LABELS,
     MAX_SLUG_LENGTH,

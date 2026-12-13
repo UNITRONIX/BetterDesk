@@ -39,6 +39,15 @@
     margin-top: 8px;
 }
 
+.agents-installer-input {
+    align-items: center;
+}
+
+.agents-installer-input input {
+    flex: 1 1 14rem;
+    width: auto;
+}
+
 .agents-release-list {
     display: grid;
     gap: 8px;

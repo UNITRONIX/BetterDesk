@@ -56,6 +56,26 @@ func enrollmentProofPayload(method, path, deviceID, publicKey, timestamp, nonce 
 // possession of the public_key it is binding, which is sufficient in open mode
 // where admission itself is intentionally unrestricted.
 func (s *Server) verifyEnrollmentDeviceProof(r *http.Request, deviceID, incomingPublicKey string) error {
+	return s.verifyEnrollmentProof(r, deviceID, incomingPublicKey, "")
+}
+
+func (s *Server) verifyInstanceEnrollmentDeviceProof(r *http.Request, deviceID, incomingPublicKey string) error {
+	if s.keyPair == nil {
+		return fmt.Errorf("instance key unavailable")
+	}
+	return s.verifyEnrollmentProof(r, deviceID, incomingPublicKey, s.keyPair.PublicKeyBase64())
+}
+
+func (s *Server) signInstanceEnrollmentResponse(r *http.Request, req EnrollmentRequest, resp *EnrollmentResponse) {
+	if req.DeviceType != "betterdesk-support" || resp.Status != "approved" || resp.DeviceToken == "" {
+		return
+	}
+	nonce := r.Header.Get("X-BD-Enrollment-Nonce")
+	payload := fmt.Appendf(nil, "bd-enrollment-approval-v1\n%s\n%s\n%s", resp.DeviceID, nonce, resp.DeviceToken)
+	resp.ServerProof = base64.StdEncoding.EncodeToString(ed25519.Sign(s.keyPair.PrivateKey, payload))
+}
+
+func (s *Server) verifyEnrollmentProof(r *http.Request, deviceID, incomingPublicKey, instanceKey string) error {
 	timestamp := strings.TrimSpace(r.Header.Get("X-BD-Enrollment-Timestamp"))
 	nonce := strings.TrimSpace(r.Header.Get("X-BD-Enrollment-Nonce"))
 	signature := strings.TrimSpace(r.Header.Get("X-BD-Enrollment-Signature"))
@@ -92,6 +112,10 @@ func (s *Server) verifyEnrollmentDeviceProof(r *http.Request, deviceID, incoming
 	}
 
 	payload := enrollmentProofPayload(r.Method, r.URL.Path, deviceID, canonicalKey, timestamp, nonce)
+	if instanceKey != "" {
+		payload = append(payload, '\n')
+		payload = append(payload, instanceKey...)
+	}
 	if !ed25519.Verify(ed25519.PublicKey(publicKey), payload, decodedSignature) {
 		return fmt.Errorf("invalid enrollment proof signature")
 	}
