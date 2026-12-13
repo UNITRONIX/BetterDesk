@@ -1,0 +1,371 @@
+{{define "organizations_page"}}<div class="console-page org-page" id="organizations-page"
+     data-org-id="{{.ActiveOrg}}"
+     data-active-tab="{{.ActiveTab}}"
+     data-can-create="{{.HasPermission "org.create"}}"
+     data-can-edit="{{.HasPermission "org.edit"}}"
+     data-can-delete="{{.HasPermission "org.delete"}}"
+     data-can-manage-users="{{.HasPermission "org.manage_users"}}"
+     data-can-manage-devices="{{.HasPermission "org.manage_devices"}}"
+     data-can-device-edit="{{.HasPermission "device.edit"}}">
+
+    <section class="org-view" id="org-list-view"{{if .ActiveOrg}} hidden{{end}}>
+        <div class="console-page-header">
+            <div class="page-title">
+                <h1>{{.TOr "organizations.title" "Organizations"}} <span class="org-count" id="org-count">0</span></h1>
+            </div>
+            {{if .HasPermission "org.create"}}
+            <div class="page-actions">
+                <button type="button" id="org-create" class="btn btn-primary">
+                    <span class="material-icons" aria-hidden="true">add</span>
+                    {{.TOr "organizations.create" "Create Organization"}}
+                </button>
+            </div>
+            {{end}}
+        </div>
+        <div class="org-list" id="org-list">
+            <div class="org-loading">{{.TOr "common.loading" "Loading..."}}</div>
+        </div>
+    </section>
+
+    <section class="org-view" id="org-detail-view"{{if not .ActiveOrg}} hidden{{end}}>
+        <div class="console-page-header org-detail-header">
+            <div class="page-title">
+                <h1>
+                    <a class="org-back" href="/organizations" aria-label="{{.TOr "common.back" "Back"}}">
+                        <span class="material-icons" aria-hidden="true">arrow_back</span>
+                    </a>
+                    <span id="org-detail-name">{{.TOr "common.loading" "Loading..."}}</span>
+                </h1>
+                <p class="subtitle org-detail-slug" id="org-detail-slug"></p>
+            </div>
+            <div class="page-actions">
+                {{if .HasPermission "org.edit"}}
+                <button type="button" id="org-edit" class="btn btn-secondary">
+                    <span class="material-icons" aria-hidden="true">edit</span>
+                    {{.TOr "actions.edit" "Edit"}}
+                </button>
+                {{end}}
+                {{if .HasPermission "org.delete"}}
+                <button type="button" id="org-delete" class="btn btn-danger">
+                    <span class="material-icons" aria-hidden="true">delete</span>
+                    {{.TOr "actions.delete" "Delete"}}
+                </button>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="org-tabs" role="tablist">
+            <button type="button" class="org-tab" data-tab="users" role="tab">
+                <span class="material-icons" aria-hidden="true">group</span>
+                {{.TOr "organizations.users" "Users"}}
+                <span class="tab-count" id="org-users-count">0</span>
+            </button>
+            <button type="button" class="org-tab" data-tab="devices" role="tab">
+                <span class="material-icons" aria-hidden="true">devices</span>
+                {{.TOr "organizations.devices" "Devices"}}
+                <span class="tab-count" id="org-devices-count">0</span>
+            </button>
+            <button type="button" class="org-tab" data-tab="invitations" role="tab">
+                <span class="material-icons" aria-hidden="true">mail</span>
+                {{.TOr "organizations.invitations" "Invitations"}}
+                <span class="tab-count" id="org-invitations-count">0</span>
+            </button>
+            <button type="button" class="org-tab" data-tab="settings" role="tab">
+                <span class="material-icons" aria-hidden="true">settings</span>
+                {{.TOr "organizations.settings" "Settings"}}
+            </button>
+            <button type="button" class="org-tab" data-tab="address-book" role="tab">
+                <span class="material-icons" aria-hidden="true">contacts</span>
+                {{.TOr "organizations.address_book" "Address Book"}}
+            </button>
+            <button type="button" class="org-tab" data-tab="device-groups" role="tab">
+                <span class="material-icons" aria-hidden="true">workspaces</span>
+                {{.TOr "organizations.device_groups_tab" "Device Groups"}}
+            </button>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="users">
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">group</span>
+                    <span class="console-card-title">{{.TOr "organizations.users" "Users"}}</span>
+                    {{if .HasPermission "org.manage_users"}}
+                    <div class="console-card-action">
+                        <button type="button" id="org-add-user" class="btn btn-primary btn-sm">
+                            <span class="material-icons" aria-hidden="true">person_add</span>
+                            {{.TOr "organizations.add_user" "Add User"}}
+                        </button>
+                    </div>
+                    {{end}}
+                </div>
+                <div class="org-body">
+                    <div class="table-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>{{.TOr "organizations.username" "Username"}}</th>
+                                    <th>{{.TOr "organizations.display_name" "Display Name"}}</th>
+                                    <th>{{.TOr "organizations.email" "Email"}}</th>
+                                    <th>{{.TOr "organizations.role" "Role"}}</th>
+                                    <th>{{.TOr "organizations.last_login" "Last Login"}}</th>
+                                    <th class="col-actions">{{.TOr "organizations.actions" "Actions"}}</th>
+                                </tr>
+                            </thead>
+                            <tbody id="org-users-body">
+                                <tr><td colspan="6" class="org-muted">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="devices" hidden>
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">devices</span>
+                    <span class="console-card-title">{{.TOr "organizations.devices" "Devices"}}</span>
+                    {{if .HasPermission "org.manage_devices"}}
+                    <div class="console-card-action">
+                        <button type="button" id="org-assign-device" class="btn btn-primary btn-sm">
+                            <span class="material-icons" aria-hidden="true">add_circle</span>
+                            {{.TOr "organizations.assign_device" "Assign Device"}}
+                        </button>
+                    </div>
+                    {{end}}
+                </div>
+                <div class="org-body">
+                    <div class="table-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>{{.TOr "organizations.device_id" "Device ID"}}</th>
+                                    <th>{{.TOr "organizations.department" "Department"}}</th>
+                                    <th>{{.TOr "organizations.building" "Building"}}</th>
+                                    <th>{{.TOr "organizations.location" "Location"}}</th>
+                                    <th>{{.TOr "organizations.assigned_user" "Assigned User"}}</th>
+                                    <th class="col-actions">{{.TOr "organizations.actions" "Actions"}}</th>
+                                </tr>
+                            </thead>
+                            <tbody id="org-devices-body">
+                                <tr><td colspan="6" class="org-muted">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="invitations" hidden>
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">mail</span>
+                    <span class="console-card-title">{{.TOr "organizations.invitations" "Invitations"}}</span>
+                    {{if .HasPermission "org.manage_users"}}
+                    <div class="console-card-action">
+                        <button type="button" id="org-create-invite" class="btn btn-primary btn-sm">
+                            <span class="material-icons" aria-hidden="true">link</span>
+                            {{.TOr "organizations.create_invitation" "Create Invitation"}}
+                        </button>
+                    </div>
+                    {{end}}
+                </div>
+                <div class="org-body">
+                    <div class="table-wrapper">
+                        <table class="data-table">
+                            <thead>
+                                <tr>
+                                    <th>{{.TOr "organizations.token" "Token"}}</th>
+                                    <th>{{.TOr "organizations.email" "Email"}}</th>
+                                    <th>{{.TOr "organizations.role" "Role"}}</th>
+                                    <th>{{.TOr "organizations.expires" "Expires"}}</th>
+                                    <th>{{.TOr "organizations.used" "Used"}}</th>
+                                </tr>
+                            </thead>
+                            <tbody id="org-invitations-body">
+                                <tr><td colspan="5" class="org-muted">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="settings" hidden>
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">settings</span>
+                    <span class="console-card-title">{{.TOr "organizations.settings" "Settings"}}</span>
+                </div>
+                <div class="org-body org-settings-layout">
+                    <div class="org-settings-form">
+                        <label class="form-label" for="org-setting-connection-policy">{{.TOr "organizations.connection_policy" "Connection Policy"}}</label>
+                        <select class="form-input" id="org-setting-connection-policy">
+                            <option value="unattended">{{.TOr "organizations.policy_unattended" "Unattended (instant)"}}</option>
+                            <option value="attended">{{.TOr "organizations.policy_attended" "Attended (with confirmation)"}}</option>
+                            <option value="ask_always">{{.TOr "organizations.policy_ask" "Always ask"}}</option>
+                        </select>
+                        <label class="form-label" for="org-setting-allow-file-transfer">{{.TOr "organizations.allow_file_transfer" "Allow File Transfer"}}</label>
+                        <select class="form-input" id="org-setting-allow-file-transfer">
+                            <option value="true">{{.TOr "common.yes" "Yes"}}</option>
+                            <option value="false">{{.TOr "common.no" "No"}}</option>
+                        </select>
+                        <label class="form-label" for="org-setting-allow-clipboard">{{.TOr "organizations.allow_clipboard" "Allow Clipboard"}}</label>
+                        <select class="form-input" id="org-setting-allow-clipboard">
+                            <option value="true">{{.TOr "common.yes" "Yes"}}</option>
+                            <option value="false">{{.TOr "common.no" "No"}}</option>
+                        </select>
+                        <label class="form-label" for="org-setting-max-session">{{.TOr "organizations.max_session_duration" "Max Session Duration (min)"}}</label>
+                        <input class="form-input" type="number" id="org-setting-max-session" value="120" min="0">
+                        {{if .HasPermission "org.edit"}}
+                        <button type="button" id="org-settings-save" class="btn btn-primary org-settings-save">
+                            <span class="material-icons" aria-hidden="true">save</span>
+                            {{.TOr "organizations.save" "Save Settings"}}
+                        </button>
+                        {{end}}
+                    </div>
+                    <div class="org-settings-raw">
+                        <h3>{{.TOr "organizations.raw_settings" "Raw Settings"}}</h3>
+                        <div class="table-wrapper">
+                            <table class="data-table">
+                                <thead>
+                                    <tr>
+                                        <th>{{.TOr "organizations.key" "Key"}}</th>
+                                        <th>{{.TOr "organizations.value" "Value"}}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="org-raw-settings-body">
+                                    <tr><td colspan="2" class="org-muted">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="address-book" hidden>
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">contacts</span>
+                    <span class="console-card-title">{{.TOr "organizations.address_book" "Address Book"}}</span>
+                    {{if .HasPermission "org.edit"}}
+                    <div class="console-card-action">
+                        <button type="button" id="org-ab-import" class="btn btn-secondary btn-sm">
+                            <span class="material-icons" aria-hidden="true">playlist_add</span>
+                            {{.TOr "organizations.address_book_import_devices" "Import org devices"}}
+                        </button>
+                        <button type="button" id="org-ab-save" class="btn btn-primary btn-sm">
+                            <span class="material-icons" aria-hidden="true">save</span>
+                            {{.TOr "organizations.address_book_save" "Save address book"}}
+                        </button>
+                    </div>
+                    {{end}}
+                </div>
+                <div class="org-body org-address-book">
+                    <p class="settings-row-hint">{{.TOr "organizations.address_book_intro" "Manage contacts shared with members of this organization. Personal address book entries still stay private and override shared entries on conflict."}}</p>
+                    <p class="settings-row-hint">{{.TOr "organizations.address_book_import_hint" "Also imports devices from device groups linked to this organization, including tag-based groups."}}</p>
+                    <p class="settings-row-hint">{{.TOr "organizations.address_book_password_vault_hint" "Preset unattended passwords are stored encrypted in the BetterDesk database (AES-GCM), not in address-book JSON. Set the same permanent password on each workstation. Anyone who can see a contact may receive the preset for connect (RustDesk AB sync / Web Remote)."}}</p>
+                    <label class="org-ab-toggle">
+                        <input type="checkbox" id="org-ab-enabled" checked{{if not (.HasPermission "org.edit")}} disabled{{end}}>
+                        <span>{{.TOr "organizations.address_book_enabled" "Share this address book with organization members"}}</span>
+                    </label>
+
+                    <div id="org-ab-structured">
+                        <div class="org-ab-section-header">
+                            <h3>{{.TOr "organizations.address_book_contacts" "Shared contacts"}}</h3>
+                            <button type="button" id="org-ab-add-peer" class="btn btn-secondary btn-sm"{{if not (.HasPermission "org.edit")}} hidden{{end}}>
+                                <span class="material-icons" aria-hidden="true">person_add</span>
+                                {{.TOr "organizations.address_book_add_peer" "Add contact"}}
+                            </button>
+                        </div>
+                        <div class="table-wrapper">
+                            <table class="data-table org-ab-table">
+                                <thead>
+                                    <tr>
+                                        <th>{{.TOr "organizations.address_book_peer_id" "Device ID"}}</th>
+                                        <th>{{.TOr "organizations.address_book_alias" "Alias"}}</th>
+                                        <th>{{.TOr "organizations.address_book_peer_tags" "Contact tags"}}</th>
+                                        <th>{{.TOr "organizations.address_book_preset_password" "Preset password"}}</th>
+                                        <th class="col-actions"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="org-ab-peers-body">
+                                    <tr><td colspan="5" class="org-muted">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        <label class="form-label" for="org-ab-tags">{{.TOr "organizations.address_book_tags_label" "Global tags"}}</label>
+                        <input class="form-input" type="text" id="org-ab-tags" placeholder="{{.TOr "organizations.address_book_tags_placeholder" "Office, Support"}}"{{if not (.HasPermission "org.edit")}} disabled{{end}}>
+                        <p class="settings-row-hint">{{.TOr "organizations.address_book_tags_hint" "Comma-separated tags available in the RustDesk client address book."}}</p>
+                    </div>
+
+                    <div class="org-ab-advanced">
+                        <button type="button" id="org-ab-toggle-json" class="btn btn-secondary btn-sm">
+                            <span class="material-icons" aria-hidden="true">code</span>
+                            <span id="org-ab-toggle-label">{{.TOr "organizations.address_book_show_json" "Advanced JSON"}}</span>
+                        </button>
+                        <div class="org-ab-json-wrap" id="org-ab-json-wrap" hidden>
+                            <label class="form-label" for="org-ab-json">{{.TOr "organizations.address_book_json" "Address book JSON"}}</label>
+                            <textarea class="form-input org-ab-json" id="org-ab-json" spellcheck="false"{{if not (.HasPermission "org.edit")}} disabled{{end}}></textarea>
+                            <p class="settings-row-hint">{{.TOr "organizations.address_book_json_hint" "RustDesk legacy format, for example: {\"peers\":[{\"id\":\"123456789\",\"alias\":\"Office PC\"}],\"tags\":[\"Office\"]}. Do not put passwords here — use Set password on each contact."}}</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="org-tab-content" data-tab-content="device-groups" hidden>
+            <div class="console-card">
+                <div class="console-card-header">
+                    <span class="material-icons" aria-hidden="true">workspaces</span>
+                    <span class="console-card-title">{{.TOr "organizations.device_groups_tab" "Device Groups"}}</span>
+                    <div class="console-card-action">
+                        <a class="btn btn-secondary btn-sm" href="/devices">
+                            <span class="material-icons" aria-hidden="true">open_in_new</span>
+                            {{.TOr "organizations.manage_in_devices" "Open Devices → Groups"}}
+                        </a>
+                        {{if .HasPermission "device.edit"}}
+                        <button type="button" id="org-group-create" class="btn btn-primary btn-sm">
+                            <span class="material-icons" aria-hidden="true">add</span>
+                            {{.TOr "organizations.create_org_device_group" "Create device group"}}
+                        </button>
+                        {{end}}
+                    </div>
+                </div>
+                <div class="org-body">
+                    <p class="settings-row-hint">{{.TOr "organizations.device_groups_intro" "Device groups linked to this organization define which machines members can reach in the RustDesk client. Configure members and access on the Devices page."}}</p>
+                    <p class="settings-row-hint org-team-id-hint"><code>{{.TOr "organizations.org_team_id" "Organization team ID"}}: <span id="org-team-id">—</span></code></p>
+                    <div id="org-device-groups-list">
+                        <p class="org-muted">{{.TOr "common.loading" "Loading..."}}</p>
+                    </div>
+                    <h3 class="org-groups-subtitle">{{.TOr "organizations.org_user_groups_title" "User groups"}}</h3>
+                    <p class="settings-row-hint">{{.TOr "organizations.org_user_groups_intro" "User groups linked to this organization can be granted access to the device groups above (Devices → Groups → Allowed user groups)."}}</p>
+                    <div id="org-user-groups-list">
+                        <p class="org-muted">{{.TOr "common.loading" "Loading..."}}</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="modal-overlay" id="org-modal" role="dialog" aria-modal="true" aria-labelledby="org-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="org-modal-title"></h2>
+                <button type="button" class="btn-icon" id="org-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body" id="org-modal-body"></div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="org-modal-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                <button type="button" class="btn btn-primary" id="org-modal-save">{{.TOr "actions.save" "Save"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="organizations-i18n">
+{"editOrg":{{.TOr "organizations.edit" "Edit Organization"}},"createOrg":{{.TOr "organizations.create" "Create Organization"}},"editLabel":{{.TOr "actions.edit" "Edit"}},"deleteLabel":{{.TOr "actions.delete" "Delete"}},"removeLabel":{{.TOr "actions.remove" "Remove"}},"name":{{.TOr "organizations.name" "Name"}},"slug":{{.TOr "organizations.slug" "Slug (URL-safe)"}},"logoUrl":{{.TOr "organizations.logo_url" "Logo URL"}},"username":{{.TOr "organizations.username" "Username"}},"password":{{.TOr "organizations.password" "Password"}},"role":{{.TOr "organizations.role" "Role"}},"email":{{.TOr "organizations.email" "Email"}},"deviceId":{{.TOr "organizations.device_id" "Device ID"}},"department":{{.TOr "organizations.department" "Department"}},"building":{{.TOr "organizations.building" "Building"}},"expiresHours":{{.TOr "organizations.expires_hours" "Expiration (hours)"}},"groupName":{{.TOr "organizations.group_name" "Name"}},"groupType":{{.TOr "organizations.group_type" "Type"}},"groupMembers":{{.TOr "organizations.group_members" "Devices"}},"groupAllowedUserGroups":{{.TOr "organizations.group_allowed_user_groups" "Allowed user groups"}},"userGroupMembers":{{.TOr "chat.group_members" "Members"}},"linkTeamIdHint":{{.TOr "organizations.link_team_id_hint" "The group will be linked to this organization automatically (team ID = organization ID)."}},"loadingFailed":{{.TOr "organizations.loading_failed" "Failed to load organization data"}},"nameSlugRequired":{{.TOr "organizations.name_slug_required" "Name and slug are required"}},"orgCreated":{{.TOr "organizations.org_created" "Organization created"}},"orgUpdated":{{.TOr "organizations.org_updated" "Organization updated"}},"orgDeleted":{{.TOr "organizations.org_deleted" "Organization deleted"}},"confirmDeleteOrg":{{.TOr "organizations.confirm_delete_org" "Delete this organization and all associated data?"}},"noOrgs":{{.TOr "organizations.no_orgs" "No organizations yet"}},"noOrgsHint":{{.TOr "organizations.no_orgs_hint" "Create your first organization to start managing devices and users."}},"roleUser":{{.TOr "organizations.role_user" "Member"}},"roleOperator":{{.TOr "organizations.role_operator" "Operator"}},"roleAdmin":{{.TOr "organizations.role_admin" "Administrator"}},"roleOwner":{{.TOr "organizations.role_owner" "Owner (Org Admin)"}},"noUsers":{{.TOr "organizations.no_users" "No users in this organization."}},"editRole":{{.TOr "organizations.edit_role" "Edit Role"}},"addUser":{{.TOr "organizations.add_user" "Add User"}},"createNewUser":{{.TOr "organizations.create_new_user" "Create New"}},"addExistingUser":{{.TOr "organizations.add_existing_user" "Add Existing"}},"noneAvailable":{{.TOr "organizations.none_available" "none"}},"selectUser":{{.TOr "organizations.select_user" "Select user"}},"orgRole":{{.TOr "organizations.org_role" "Organization Role"}},"linkUserHint":{{.TOr "organizations.link_user_hint" "Selected user will be linked to this organization using their server account credentials."}},"noAvailableUsers":{{.TOr "organizations.no_available_users" "All server users are already linked to this organization."}},"userAdded":{{.TOr "organizations.user_added" "User added"}},"userLinked":{{.TOr "organizations.user_linked" "User linked to organization"}},"userUpdated":{{.TOr "organizations.user_updated" "User role updated"}},"userRemoved":{{.TOr "organizations.user_removed" "User removed"}},"confirmRemoveUser":{{.TOr "organizations.confirm_remove_user" "Remove this user from the organization?"}},"noDevices":{{.TOr "organizations.no_devices" "No devices assigned to this organization."}},"assignDevice":{{.TOr "organizations.assign_device" "Assign Device"}},"deviceAssigned":{{.TOr "organizations.device_assigned" "Device assigned"}},"deviceUnassigned":{{.TOr "organizations.device_unassigned" "Device unassigned"}},"confirmUnassignDevice":{{.TOr "organizations.confirm_unassign_device" "Unassign this device from the organization?"}},"noInvitations":{{.TOr "organizations.no_invitations" "No invitations."}},"createInvitation":{{.TOr "organizations.create_invitation" "Create Invitation"}},"invitationCreated":{{.TOr "organizations.invitation_created" "Invitation created"}},"settingsSaved":{{.TOr "organizations.settings_saved" "Settings saved"}},"abNoPeers":{{.TOr "organizations.address_book_no_peers" "No contacts yet — add a device ID or import organization devices."}},"abPeerIdRequired":{{.TOr "organizations.address_book_peer_id_required" "Enter a device ID before setting a password"}},"abSetPasswordPrompt":{{.TOr "organizations.address_book_set_password_prompt" "Enter the permanent unattended password for this workstation (must match the target device):"}},"abPasswordRequired":{{.TOr "organizations.address_book_password_required" "Password cannot be empty"}},"abPasswordSaved":{{.TOr "organizations.address_book_password_saved" "Preset password saved (encrypted)"}},"abPasswordSaveFailed":{{.TOr "organizations.address_book_password_save_failed" "Failed to save preset password"}},"abClearPasswordConfirm":{{.TOr "organizations.address_book_clear_password_confirm" "Clear the stored preset password for this contact?"}},"abPasswordCleared":{{.TOr "organizations.address_book_password_cleared" "Preset password cleared"}},"abPasswordClearFailed":{{.TOr "organizations.address_book_password_clear_failed" "Failed to clear preset password"}},"abPasswordSet":{{.TOr "organizations.address_book_password_set" "Set"}},"abPasswordUnset":{{.TOr "organizations.address_book_password_unset" "Not set"}},"abSetPassword":{{.TOr "organizations.address_book_set_password" "Set password"}},"abClearPassword":{{.TOr "organizations.address_book_clear_password" "Clear password"}},"abSaved":{{.TOr "organizations.address_book_saved" "Address book saved"}},"abSaveFailed":{{.TOr "organizations.address_book_save_failed" "Failed to save address book"}},"abImported":{{.TOr "organizations.address_book_imported" "Organization devices imported"}},"abImportNone":{{.TOr "organizations.address_book_import_none" "No new organization devices to import"}},"abInvalidJson":{{.TOr "organizations.address_book_invalid_json" "Address book must be valid JSON"}},"abPeersArrayRequired":{{.TOr "organizations.address_book_peers_array_required" "Address book peers must be an array"}},"abTagsArrayRequired":{{.TOr "organizations.address_book_tags_array_required" "Address book tags must be an array"}},"abShowJson":{{.TOr "organizations.address_book_show_json" "Advanced JSON"}},"abHideJson":{{.TOr "organizations.address_book_hide_json" "Structured editor"}},"noOrgDeviceGroups":{{.TOr "organizations.no_org_device_groups" "No device groups are linked to this organization yet."}},"noOrgUserGroups":{{.TOr "organizations.no_org_user_groups" "No user groups linked to this organization."}},"createOrgDeviceGroup":{{.TOr "organizations.create_org_device_group" "Create device group"}},"orgDeviceGroupCreated":{{.TOr "organizations.org_device_group_created" "Device group created"}},"groupNameRequired":{{.TOr "organizations.group_name_required" "Group name is required"}},"groupDevicesSuffix":{{.TOr "organizations.group_devices_suffix" "devices"}},"groupTypeManual":{{.TOr "organizations.group_type_manual" "Manual"}},"groupTypeTag":{{.TOr "organizations.group_type_tag" "Tag"}}}
+    </script>
+</div>{{end}}

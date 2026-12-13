@@ -83,6 +83,7 @@ type PageData struct {
 	Nav        []NavSection
 	ActivePage string
 	ActiveTab  string
+	ActiveOrg  string
 	NodeURL    string
 	Styles     []string
 	Scripts    []string

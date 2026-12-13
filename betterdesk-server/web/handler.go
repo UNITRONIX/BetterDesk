@@ -260,6 +260,7 @@ func (h *Handler) shellData(r *http.Request, nonce string, viewer *Viewer, activ
 	data.Nav = BuildNav(viewer)
 	data.ActivePage = activePage
 	data.ActiveTab = r.URL.Query().Get("tab")
+	data.ActiveOrg = r.URL.Query().Get("org")
 	data.NodeURL = h.nodeURL
 	return data
 }

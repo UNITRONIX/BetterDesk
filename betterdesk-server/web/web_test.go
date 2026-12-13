@@ -206,7 +206,7 @@ func TestSectionPermissionDenied(t *testing.T) {
 func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organizations", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fleet", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
