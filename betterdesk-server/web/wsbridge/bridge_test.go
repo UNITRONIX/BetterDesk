@@ -169,6 +169,25 @@ func expectReadError(t *testing.T, conn *websocket.Conn) error {
 	return err
 }
 
+func expectClose(t *testing.T, conn *websocket.Conn) {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for {
+		_, _, err := conn.Read(ctx)
+		if err == nil {
+			// The TCP relay echoes what it receives, so the bytes of a split
+			// frame forwarded before validation can come back ahead of the
+			// close message.
+			continue
+		}
+		if ctx.Err() != nil {
+			t.Fatal("expected the bridge to close the connection")
+		}
+		return
+	}
+}
+
 func writeMessage(t *testing.T, conn *websocket.Conn, data []byte) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -347,7 +366,7 @@ func TestGuestTargetMismatch(t *testing.T) {
 	frame := punchHoleFrame(t, "zzz999")
 	writeMessage(t, conn, frame[:2])
 	writeMessage(t, conn, frame[2:])
-	expectReadError(t, conn)
+	expectClose(t, conn)
 
 	if n := guests.consumeCount(); n != 0 {
 		t.Fatalf("consume calls = %d, want 0", n)
