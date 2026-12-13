@@ -117,9 +117,20 @@ jobs:
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
             scripts/test-docker-hardening.sh)
+      # Pinned image instead of the preinstalled shellcheck: ubuntu-latest moved
+      # to Ubuntu 26.04 and this step started hanging there, so the tool version
+      # is fixed explicitly. Files are checked one by one: one multi-file
+      # invocation is several times slower than the same files in a loop.
+      - name: Install pinned ShellCheck
+        run: |
+          docker create --name shellcheck koalaman/shellcheck:v0.11.0 >/dev/null
+          docker cp shellcheck:/bin/shellcheck /usr/local/bin/shellcheck
+          docker rm shellcheck >/dev/null
+          shellcheck --version
       - name: Run ShellCheck
         run: |
-          shellcheck --severity=error \
+          set -euo pipefail
+          for file in \
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
@@ -127,7 +138,9 @@ jobs:
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
-            scripts/test-docker-hardening.sh
+            scripts/test-docker-hardening.sh; do
+            shellcheck --severity=error "$file"
+          done
       - name: Test native Node.js installer recovery
         run: bash scripts/test-betterdesk-node-install.sh
       - name: Test native installer watchdog and clone recovery

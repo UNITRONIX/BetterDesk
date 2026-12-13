@@ -149,7 +149,9 @@ jobs:
       actions: read
       packages: read
     concurrency:
-      group: codeql-${{ github.ref }}
+      # The group must include the language: with one shared group the four
+      # matrix jobs cancel each other and only the last started one survives.
+      group: codeql-${{ matrix.language }}-${{ github.ref }}
       cancel-in-progress: true
     strategy:
       fail-fast: false
