@@ -574,7 +574,14 @@
     "remote_test": "Testează conexiunea",
     "remote_test_success": "Testul conexiunii a reușit",
     "remote_test_failed": "Testul conexiunii a eșuat",
-    "remote_saved": "Țintă la distanță salvată"
+    "remote_saved": "Țintă la distanță salvată",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Cheile serverului",
@@ -1548,7 +1555,8 @@
     "all_devices": "Toate Dispozitivele",
     "drag_hint": "Trageți dispozitivele în dosare pentru a le organiza",
     "move_to": "Mutați la",
-    "toggle_sidebar": "Comutați bara laterală"
+    "toggle_sidebar": "Comutați bara laterală",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Acces refuzat",

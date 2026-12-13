@@ -574,7 +574,14 @@
     "remote_test": "Test forbindelse",
     "remote_test_success": "Forbindelsestest lykkedes",
     "remote_test_failed": "Forbindelsestest mislykkedes",
-    "remote_saved": "Fjernmål gemt"
+    "remote_saved": "Fjernmål gemt",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Servernøgler",
@@ -1548,7 +1555,8 @@
     "all_devices": "Alle enheder",
     "drag_hint": "Træk enheder til mapper for at organisere dem",
     "move_to": "Flyt til",
-    "toggle_sidebar": "Skift sidebjælke"
+    "toggle_sidebar": "Skift sidebjælke",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Adgang nægtet",

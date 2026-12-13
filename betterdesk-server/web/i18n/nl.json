@@ -568,7 +568,14 @@
     "remote_test": "Verbinding testen",
     "remote_test_success": "Verbindingstest geslaagd",
     "remote_test_failed": "Verbindingstest mislukt",
-    "remote_saved": "Extern doel opgeslagen"
+    "remote_saved": "Extern doel opgeslagen",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Serversleutels",
@@ -1542,7 +1549,8 @@
     "all_devices": "Alle apparaten",
     "drag_hint": "Sleep apparaten naar mappen om ze te ordenen",
     "move_to": "Verplaatsen naar",
-    "toggle_sidebar": "Zijbalk in-/uitschakelen"
+    "toggle_sidebar": "Zijbalk in-/uitschakelen",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Toegang geweigerd",

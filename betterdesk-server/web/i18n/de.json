@@ -568,7 +568,14 @@
     "remote_test": "Verbindung testen",
     "remote_test_success": "Verbindungstest erfolgreich",
     "remote_test_failed": "Verbindungstest fehlgeschlagen",
-    "remote_saved": "Remote-Ziel gespeichert"
+    "remote_saved": "Remote-Ziel gespeichert",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Dashboard",
@@ -1542,7 +1549,8 @@
     "all_devices": "Alle Geräte",
     "drag_hint": "Ziehen Sie Geräte in Ordner, um sie zu organisieren",
     "move_to": "Verschieben nach",
-    "toggle_sidebar": "Seitenleiste umschalten"
+    "toggle_sidebar": "Seitenleiste umschalten",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Zugriff verweigert",

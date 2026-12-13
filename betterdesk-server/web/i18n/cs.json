@@ -568,7 +568,14 @@
     "remote_test": "Otestovat připojení",
     "remote_test_success": "Test připojení byl úspěšný",
     "remote_test_failed": "Test připojení selhal",
-    "remote_saved": "Vzdálený cíl uložen"
+    "remote_saved": "Vzdálený cíl uložen",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Klíče serveru",
@@ -1542,7 +1549,8 @@
     "all_devices": "Všechna zařízení",
     "drag_hint": "Přetahujte zařízení do složek pro lepší organizaci",
     "move_to": "Přesunout do",
-    "toggle_sidebar": "Zobrazit/skrýt boční panel"
+    "toggle_sidebar": "Zobrazit/skrýt boční panel",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Přístup odepřen",

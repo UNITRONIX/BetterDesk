@@ -574,7 +574,14 @@
     "remote_test": "Testa anslutning",
     "remote_test_success": "Anslutningstest lyckades",
     "remote_test_failed": "Anslutningstest misslyckades",
-    "remote_saved": "Fjärrsmål sparat"
+    "remote_saved": "Fjärrsmål sparat",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Servernycklar",
@@ -1548,7 +1555,8 @@
     "all_devices": "Alla enheter",
     "drag_hint": "Dra enheter till mappar för att organisera dem",
     "move_to": "Flytta till",
-    "toggle_sidebar": "Växla sidofältet"
+    "toggle_sidebar": "Växla sidofältet",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Åtkomst nekad",

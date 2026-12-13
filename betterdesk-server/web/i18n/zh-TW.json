@@ -568,7 +568,14 @@
     "remote_test": "測試連線",
     "remote_test_success": "連線測試成功",
     "remote_test_failed": "連線測試失敗",
-    "remote_saved": "遠端目標已儲存"
+    "remote_saved": "遠端目標已儲存",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "服務器密鑰",
@@ -1555,7 +1562,8 @@
     "all_devices": "所有設備",
     "drag_hint": "將設備拖拽到文件夾中進行分組",
     "move_to": "移動到",
-    "toggle_sidebar": "切換側邊欄"
+    "toggle_sidebar": "切換側邊欄",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "訪問被拒絕",

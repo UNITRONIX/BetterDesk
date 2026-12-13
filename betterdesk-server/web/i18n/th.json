@@ -574,7 +574,14 @@
     "remote_test": "ทดสอบการเชื่อมต่อ",
     "remote_test_success": "ทดสอบการเชื่อมต่อสำเร็จ",
     "remote_test_failed": "ทดสอบการเชื่อมต่อล้มเหลว",
-    "remote_saved": "บันทึกเป้าหมายระยะไกลแล้ว"
+    "remote_saved": "บันทึกเป้าหมายระยะไกลแล้ว",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "คีย์เซิร์ฟเวอร์",
@@ -1548,7 +1555,8 @@
     "all_devices": "อุปกรณ์ทั้งหมด",
     "drag_hint": "ลากอุปกรณ์ไปยังโฟลเดอร์เพื่อจัดระเบียบ",
     "move_to": "ย้ายไปที่",
-    "toggle_sidebar": "สลับแถบด้านข้าง"
+    "toggle_sidebar": "สลับแถบด้านข้าง",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "การเข้าถึงถูกปฏิเสธ",

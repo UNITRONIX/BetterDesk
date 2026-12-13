@@ -574,7 +574,14 @@
     "remote_test": "Test tilkobling",
     "remote_test_success": "Tilkoblingstest lyktes",
     "remote_test_failed": "Tilkoblingstest mislyktes",
-    "remote_saved": "Fjernmål lagret"
+    "remote_saved": "Fjernmål lagret",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Servernøkler",
@@ -1548,7 +1555,8 @@
     "all_devices": "Alle enheter",
     "drag_hint": "Dra enheter til mapper for å organisere dem",
     "move_to": "Flytt til",
-    "toggle_sidebar": "Bytt sidefelt"
+    "toggle_sidebar": "Bytt sidefelt",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Tilgang nektet",

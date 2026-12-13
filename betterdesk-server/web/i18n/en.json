@@ -576,7 +576,14 @@
     "remote_test": "Test connection",
     "remote_test_success": "Connection test succeeded",
     "remote_test_failed": "Connection test failed",
-    "remote_saved": "Remote target saved"
+    "remote_saved": "Remote target saved",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Server Keys",
@@ -1563,7 +1570,8 @@
     "all_devices": "All Devices",
     "drag_hint": "Drag devices to folders to organize them",
     "move_to": "Move to",
-    "toggle_sidebar": "Toggle sidebar"
+    "toggle_sidebar": "Toggle sidebar",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Access Denied",

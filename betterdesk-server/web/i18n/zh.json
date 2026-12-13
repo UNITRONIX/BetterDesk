@@ -568,7 +568,14 @@
     "remote_test": "测试连接",
     "remote_test_success": "连接测试成功",
     "remote_test_failed": "连接测试失败",
-    "remote_saved": "远程目标已保存"
+    "remote_saved": "远程目标已保存",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "服务器密钥",
@@ -1542,7 +1549,8 @@
     "all_devices": "所有设备",
     "drag_hint": "将设备拖拽到文件夹中进行分组",
     "move_to": "移动到",
-    "toggle_sidebar": "切换侧边栏"
+    "toggle_sidebar": "切换侧边栏",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "访问被拒绝",

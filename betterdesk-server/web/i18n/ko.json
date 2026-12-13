@@ -568,7 +568,14 @@
     "remote_test": "연결 테스트",
     "remote_test_success": "연결 테스트 성공",
     "remote_test_failed": "연결 테스트 실패",
-    "remote_saved": "원격 대상이 저장됨"
+    "remote_saved": "원격 대상이 저장됨",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "서버 키",
@@ -1542,7 +1549,8 @@
     "all_devices": "모든 장치",
     "drag_hint": "기기를 폴더로 드래그하여 정리하세요.",
     "move_to": "다음으로 이동",
-    "toggle_sidebar": "사이드바 전환"
+    "toggle_sidebar": "사이드바 전환",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "액세스가 거부되었습니다.",

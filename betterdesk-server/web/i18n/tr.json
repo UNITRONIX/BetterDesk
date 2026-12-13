@@ -574,7 +574,14 @@
     "remote_test": "Bağlantıyı test et",
     "remote_test_success": "Bağlantı testi başarılı",
     "remote_test_failed": "Bağlantı testi başarısız",
-    "remote_saved": "Uzak hedef kaydedildi"
+    "remote_saved": "Uzak hedef kaydedildi",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Sunucu Anahtarları",
@@ -1548,7 +1555,8 @@
     "all_devices": "Tüm Cihazlar",
     "drag_hint": "Cihazları düzenlemek için klasörlere sürükleyin",
     "move_to": "Şuraya taşı:",
-    "toggle_sidebar": "Kenar çubuğunu aç/kapat"
+    "toggle_sidebar": "Kenar çubuğunu aç/kapat",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Erişim Reddedildi",

@@ -574,7 +574,14 @@
     "remote_test": "Uji koneksi",
     "remote_test_success": "Uji koneksi berhasil",
     "remote_test_failed": "Uji koneksi gagal",
-    "remote_saved": "Target jarak jauh disimpan"
+    "remote_saved": "Target jarak jauh disimpan",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Kunci Server",
@@ -1548,7 +1555,8 @@
     "all_devices": "Semua Perangkat",
     "drag_hint": "Seret perangkat ke folder untuk mengaturnya",
     "move_to": "Pindah ke",
-    "toggle_sidebar": "Alihkan bilah sisi"
+    "toggle_sidebar": "Alihkan bilah sisi",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Akses Ditolak",

@@ -574,7 +574,14 @@
     "remote_test": "Kapcsolat tesztelése",
     "remote_test_success": "A kapcsolatteszt sikeres",
     "remote_test_failed": "A kapcsolatteszt sikertelen",
-    "remote_saved": "Távoli cél mentve"
+    "remote_saved": "Távoli cél mentve",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Szerverkulcsok",
@@ -1548,7 +1555,8 @@
     "all_devices": "Minden eszköz",
     "drag_hint": "A rendszerezéshez húzza az eszközöket mappákba",
     "move_to": "Áthelyezés ide",
-    "toggle_sidebar": "Oldalsáv váltása"
+    "toggle_sidebar": "Oldalsáv váltása",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Hozzáférés megtagadva",

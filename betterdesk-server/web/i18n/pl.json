@@ -568,7 +568,14 @@
     "remote_test": "Testuj połączenie",
     "remote_test_success": "Test połączenia zakończony powodzeniem",
     "remote_test_failed": "Test połączenia nie powiódł się",
-    "remote_saved": "Cel zdalny zapisany"
+    "remote_saved": "Cel zdalny zapisany",
+    "select_all": "Zaznacz wszystkie",
+    "select_device": "Zaznacz urządzenie",
+    "group_note": "Notatka",
+    "group_type": "Typ grupy",
+    "group_type_manual": "Ręczna",
+    "group_type_tag": "Na podstawie tagu",
+    "group_members": "Urządzenia w grupie"
   },
   "keys": {
     "title": "Klucze serwera",
@@ -1555,7 +1562,8 @@
     "all_devices": "Wszystkie urządzenia",
     "drag_hint": "Przeciągnij urządzenia do folderów, aby je zorganizować",
     "move_to": "Przenieś do",
-    "toggle_sidebar": "Zwiń/rozwiń panel"
+    "toggle_sidebar": "Zwiń/rozwiń panel",
+    "move": "Przenieś"
   },
   "errors": {
     "forbidden_title": "Brak dostępu",

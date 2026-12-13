@@ -574,7 +574,14 @@
     "remote_test": "Перевірити з’єднання",
     "remote_test_success": "Перевірку з’єднання виконано успішно",
     "remote_test_failed": "Перевірка з’єднання не вдалася",
-    "remote_saved": "Віддалену ціль збережено"
+    "remote_saved": "Віддалену ціль збережено",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Ключі сервера",
@@ -1548,7 +1555,8 @@
     "all_devices": "Усі пристрої",
     "drag_hint": "Перетягніть пристрої в папки, щоб упорядкувати їх",
     "move_to": "Перейти до",
-    "toggle_sidebar": "Перемкнути бічну панель"
+    "toggle_sidebar": "Перемкнути бічну панель",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Доступ заборонено",
