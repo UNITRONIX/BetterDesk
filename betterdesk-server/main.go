@@ -57,6 +57,8 @@ var (
 	sqliteAuthConsolidationPreferTargetCreds bool
 	sqliteAuthConsolidationRollback          string
 
+	ensureConsoleAdmin bool
+
 	migrateToPostgres bool
 	migrateTargetDB   string
 	migrateSourceDB   string
@@ -178,6 +180,9 @@ func main() {
 		}
 		fmt.Println(string(encoded))
 		return
+	}
+	if ensureConsoleAdmin {
+		os.Exit(runEnsureConsoleAdmin(cfg, os.Stdin, os.Stdout, os.Stderr))
 	}
 	if migrateToPostgres {
 		source := migrateSourceDB
@@ -1354,6 +1359,7 @@ func parseFlags() *config.Config {
 	flag.StringVar(&sqliteAuthConsolidationBackupDir, "migrate-sqlite-auth-backup-dir", "", "Directory for SQLite auth consolidation backups")
 	flag.BoolVar(&sqliteAuthConsolidationPreferTargetCreds, "migrate-sqlite-auth-prefer-target-credentials", false, "Keep the target (Go server) password hash when a shared account differs only in hash format; logs a warning per account")
 	flag.StringVar(&sqliteAuthConsolidationRollback, "rollback-sqlite-auth", "", "Restore the selected SQLite DB from a consolidation snapshot, then exit")
+	flag.BoolVar(&ensureConsoleAdmin, "ensure-console-admin", false, "Create or reset the console admin user in the main database from BETTERDESK_ADMIN_USER and a password on stdin, then exit")
 	flag.BoolVar(&migrateToPostgres, "migrate-to-postgres", false, "Copy the SQLite database into PostgreSQL, print a JSON report, then exit")
 	flag.StringVar(&migrateTargetDB, "target-db", "", "PostgreSQL DSN for -migrate-to-postgres")
 	flag.StringVar(&migrateSourceDB, "migrate-source-db", "", "SQLite file to migrate (default: the -db value)")

@@ -1105,6 +1105,31 @@ preserve_compose_database_config() {
     fi
 }
 
+# Value for SQLITE_AUTH_DB_MODE in generated compose files, or empty to keep
+# auto mode. PostgreSQL always consolidates; fresh SQLite stacks (no
+# console_data volume yet) start consolidated; existing stacks keep their
+# current mode, and an explicit choice in the previous compose file is kept.
+compose_sqlite_auth_mode() {
+    if [ "$DB_TYPE" = "postgresql" ]; then
+        echo "consolidated"
+        return 0
+    fi
+    if [ -f "$COMPOSE_FILE" ]; then
+        local preserved
+        preserved=$(grep -E '^[[:space:]]*-[[:space:]]*SQLITE_AUTH_DB_MODE=(consolidated|legacy)[[:space:]]*$' "$COMPOSE_FILE" | head -1 \
+            | sed -E 's/^[[:space:]]*-[[:space:]]*SQLITE_AUTH_DB_MODE=//' | tr -d '[:space:]')
+        if [ -n "$preserved" ]; then
+            echo "$preserved"
+            return 0
+        fi
+    fi
+    if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -qE '_console_data$'; then
+        echo ""
+        return 0
+    fi
+    echo "consolidated"
+}
+
 create_compose_file_single() {
         print_step "Creating docker-compose.yml (single container)..."
         load_https_edge_config
@@ -1121,6 +1146,9 @@ create_compose_file_single() {
         DOCKER_ADMIN_PASSWORD="$admin_password"
         server_ip=$(resolve_relay_ip)
         signal_rate_limit="${SIGNAL_RATE_LIMIT_PER_IP:-20}"
+
+        local auth_mode
+        auth_mode=$(compose_sqlite_auth_mode)
 
         cat > "$COMPOSE_FILE" << EOF
 version: '3.8'
@@ -1170,6 +1198,15 @@ services:
             - INIT_ADMIN_PASS=$admin_password
             - DEFAULT_ADMIN_USERNAME=admin
             - DEFAULT_ADMIN_PASSWORD=$admin_password
+EOF
+
+        if [ -n "$auth_mode" ]; then
+            cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
+
+        cat >> "$COMPOSE_FILE" << EOF
         healthcheck:
             test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health"]
             interval: 30s
@@ -1289,6 +1326,9 @@ create_compose_file() {
         print_step "Creating docker-compose.yml..."
         load_https_edge_config
 
+        local auth_mode
+        auth_mode=$(compose_sqlite_auth_mode)
+
         # Start composing docker-compose.yml
         cat > "$COMPOSE_FILE" << EOF
 version: '3.8'
@@ -1405,6 +1445,12 @@ EOF
             - SIGNAL_RATE_LIMIT_PER_IP=$signal_rate_limit
 EOF
 
+        if [ -n "$auth_mode" ]; then
+                cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
+
         if [ "$DB_TYPE" != "postgresql" ]; then
                 cat >> "$COMPOSE_FILE" << EOF
             - AUTH_DB_PATH=/app/data/auth.db
@@ -1440,7 +1486,7 @@ EOF
         ports:
             - "5000:5000"
         volumes:
-            - $DATA_DIR:/opt/rustdesk:ro
+            - $DATA_DIR:/opt/rustdesk
             - console_data:/app/data
         environment:
             - NODE_ENV=production
@@ -1465,6 +1511,12 @@ EOF
             - WS_HBBR_PORT=21117
             - DOCKER=true
 EOF
+
+        if [ -n "$auth_mode" ]; then
+                cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
 
         if [ "$DB_TYPE" = "postgresql" ]; then
                 cat >> "$COMPOSE_FILE" << EOF
@@ -1620,6 +1672,58 @@ resolve_panel_container() {
     echo "$CONSOLE_CONTAINER"
 }
 
+# True when panel users live in the primary database (mirrors the console's
+# SQLITE_AUTH_DB_MODE resolution: explicit env, PostgreSQL, else auth.db checks).
+docker_panel_auth_is_consolidated() {
+    local panel_container mode db_type
+    panel_container=$(resolve_panel_container)
+    mode=$(docker exec "$panel_container" printenv SQLITE_AUTH_DB_MODE 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+    case "$mode" in
+        consolidated) return 0 ;;
+        legacy) return 1 ;;
+    esac
+    db_type=$(docker exec "$panel_container" printenv DB_TYPE 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+    case "$db_type" in
+        postgres|postgresql) return 0 ;;
+    esac
+    if docker exec "$panel_container" test -f /app/data/auth.db 2>/dev/null; then
+        return 1
+    fi
+    return 0
+}
+
+# Primary database DSN as seen inside the Go server container.
+docker_go_db_url() {
+    local target_container db_url
+    if [ "$DOCKER_LAYOUT" = "single" ]; then
+        target_container="$AIO_CONTAINER"
+    else
+        target_container="$SERVER_CONTAINER"
+    fi
+    db_url=$(docker exec "$target_container" printenv DB_URL 2>/dev/null | tr -d '\r')
+    if [ -z "$db_url" ]; then
+        db_url=$(docker exec "$target_container" printenv DATABASE_URL 2>/dev/null | tr -d '\r')
+    fi
+    if [ -z "$db_url" ]; then
+        db_url="/opt/rustdesk/db_v2.sqlite3"
+    fi
+    echo "$db_url"
+}
+
+# Create or reset the console admin through the Go binary inside its container.
+set_admin_password_via_go_docker() {
+    local password="$1" username="${2:-admin}"
+    local target_container db_url
+    if [ "$DOCKER_LAYOUT" = "single" ]; then
+        target_container="$AIO_CONTAINER"
+    else
+        target_container="$SERVER_CONTAINER"
+    fi
+    db_url=$(docker_go_db_url)
+    printf '%s\n' "$password" | docker exec -i -u betterdesk -e BETTERDESK_ADMIN_USER="$username" \
+        "$target_container" /usr/local/bin/betterdesk-server -ensure-console-admin -db "$db_url"
+}
+
 create_admin_user() {
     print_step "Creating admin user..."
     
@@ -1639,7 +1743,17 @@ create_admin_user() {
     local target_container
     target_container=$(resolve_panel_container)
 
-    if ! docker exec -u betterdesk "$target_container" \
+    local admin_set=false
+    if docker_panel_auth_is_consolidated; then
+        if set_admin_password_via_go_docker "$admin_password" admin; then
+            admin_set=true
+            print_success "Admin user stored in the primary database"
+        else
+            print_warning "Go server reset failed — falling back to reset-password.js"
+        fi
+    fi
+
+    if [ "$admin_set" = false ] && ! docker exec -u betterdesk "$target_container" \
         node /app/scripts/reset-password.js "$admin_password" admin 2>/dev/null; then
         print_error "Could not set the admin password safely"
         print_info "The installation is incomplete; inspect container logs before retrying"
@@ -2646,9 +2760,24 @@ do_reset_password() {
     local panel_container
     panel_container=$(resolve_panel_container)
     # Run as betterdesk: auth.db is mode 0600 / owned by PUID (default 10001); root lacks CAP_DAC_OVERRIDE (#299).
-    docker exec -u betterdesk "$panel_container" node /app/scripts/reset-password.js "$new_password" admin 2>/dev/null || {
-        print_warning "reset-password.js failed, trying inline fallback..."
-        docker exec -u betterdesk -e RESET_ADMIN_PASSWORD="$new_password" "$panel_container" node -e "
+    local admin_set=false
+    if docker_panel_auth_is_consolidated; then
+        if set_admin_password_via_go_docker "$new_password" admin; then
+            admin_set=true
+            print_success "Password updated in the primary database"
+        else
+            print_warning "Go server reset failed, trying reset-password.js..."
+        fi
+    fi
+
+    if [ "$admin_set" = false ] && ! docker exec -u betterdesk "$panel_container" \
+        node /app/scripts/reset-password.js "$new_password" admin 2>/dev/null; then
+        if docker_panel_auth_is_consolidated; then
+            print_warning "Could not reset the password automatically."
+            print_info "Panel users live in the primary database — make sure the server container is running and retry."
+        else
+            print_warning "reset-password.js failed, trying inline fallback..."
+            docker exec -u betterdesk -e RESET_ADMIN_PASSWORD="$new_password" "$panel_container" node -e "
 const bcrypt = require('bcrypt');
 const Database = require('better-sqlite3');
 const path = require('path');
@@ -2672,7 +2801,8 @@ if (result.changes === 0) {
 }
 db.close();
 "
-    }
+        fi
+    fi
 
     echo ""
     echo -e "${GREEN}╔════════════════════════════════════════════════════════╗${NC}"

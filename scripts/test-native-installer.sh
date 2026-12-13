@@ -306,10 +306,105 @@ test_product_version_source() (
         || fail "fallback returned $resolved, expected the script VERSION $VERSION"
 )
 
+# Fresh installs pin the consolidated auth mode; updates must never add the key
+# to existing .env files (that would silently switch legacy installs over).
+test_consolidated_auth_env() (
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"' EXIT
+    export RUSTDESK_PATH="$temp_dir/rustdesk"
+    export CONSOLE_PATH="$temp_dir/console"
+    mkdir -p "$RUSTDESK_PATH" "$CONSOLE_PATH/data"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    merge_console_env true >/dev/null || fail "fresh merge_console_env failed"
+    grep -q '^SQLITE_AUTH_DB_MODE=consolidated$' "$CONSOLE_PATH/.env" \
+        || fail "fresh install .env is missing SQLITE_AUTH_DB_MODE=consolidated"
+
+    sed -i '/^SQLITE_AUTH_DB_MODE=/d' "$CONSOLE_PATH/.env"
+    merge_console_env false >/dev/null || fail "update merge_console_env failed"
+    if grep -q '^SQLITE_AUTH_DB_MODE=' "$CONSOLE_PATH/.env"; then
+        fail "update merge_console_env must not add SQLITE_AUTH_DB_MODE"
+    fi
+)
+
+test_retire_legacy_auth_db() (
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"' EXIT
+    export RUSTDESK_PATH="$temp_dir/rustdesk"
+    export CONSOLE_PATH="$temp_dir/console"
+    mkdir -p "$RUSTDESK_PATH" "$CONSOLE_PATH/data"
+    printf 'db' > "$CONSOLE_PATH/data/auth.db"
+    printf 'wal' > "$CONSOLE_PATH/data/auth.db-wal"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    if panel_auth_is_consolidated; then
+        fail "auth.db presence must resolve to legacy mode"
+    fi
+
+    # An explicit consolidated override wins over the leftover file.
+    printf 'SQLITE_AUTH_DB_MODE=consolidated\n' > "$CONSOLE_PATH/.env"
+    panel_auth_is_consolidated || fail "explicit consolidated mode was ignored"
+    printf 'SQLITE_AUTH_DB_MODE=legacy\n' > "$CONSOLE_PATH/.env"
+    if panel_auth_is_consolidated; then
+        fail "explicit legacy mode was ignored"
+    fi
+    rm -f "$CONSOLE_PATH/.env"
+
+    [ "$(resolve_legacy_auth_db)" = "$CONSOLE_PATH/data/auth.db" ] \
+        || fail "resolve_legacy_auth_db did not find console data/auth.db"
+
+    retire_legacy_auth_db "$CONSOLE_PATH/data/auth.db" || fail "retire_legacy_auth_db failed"
+    [ ! -f "$CONSOLE_PATH/data/auth.db" ] || fail "auth.db still present after retire"
+    [ -f "$CONSOLE_PATH/data/auth.db.retired" ] || fail "auth.db.retired missing"
+    [ -f "$CONSOLE_PATH/data/auth.db.retired-wal" ] || fail "auth.db.retired-wal missing"
+    [ -z "$(resolve_legacy_auth_db)" ] || fail "resolve_legacy_auth_db still reports a legacy auth.db"
+    panel_auth_is_consolidated || fail "retired auth.db must resolve to consolidated mode"
+)
+
+# Fresh installs write the admin through the Go binary before services start.
+test_create_admin_user_go_first() (
+    local temp_dir
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"' EXIT
+    export RUSTDESK_PATH="$temp_dir/rustdesk"
+    export CONSOLE_PATH="$temp_dir/console"
+    mkdir -p "$RUSTDESK_PATH" "$CONSOLE_PATH/data"
+    printf '// stub\n' > "$CONSOLE_PATH/server.js"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    PANEL_FRESH_INSTALL=true
+    ADMIN_PASSWORD=installer-pass
+    set_admin_password_via_go() {
+        printf '%s|%s' "$1" "$2" > "$temp_dir/go-call"
+        return 0
+    }
+    create_admin_user >/dev/null
+
+    [ "$(cat "$temp_dir/go-call")" = "installer-pass|admin" ] \
+        || fail "fresh install did not store the admin via the Go binary"
+
+    # Updates must not touch the admin again (issue #158).
+    rm -f "$temp_dir/go-call"
+    PANEL_FRESH_INSTALL=false
+    create_admin_user >/dev/null
+    [ ! -f "$temp_dir/go-call" ] || fail "update path reset the admin password"
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
 test_installer_artifact_mode
 test_go_server_execstart_migration
 test_go_server_execstart_dropin
 test_product_version_source
+test_consolidated_auth_env
+test_retire_legacy_auth_db
+test_create_admin_user_go_first
 printf 'PASS: native installer regression tests\n'
