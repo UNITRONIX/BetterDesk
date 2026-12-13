@@ -108,6 +108,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Browser client sign-in. Operators already holding a device.connect grant
+	// bounce straight to their return URL, mirroring the Node guest-only guard.
+	if requestPath == "/remote/login" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		h.handleRemoteLogin(w, r, nonce, viewer, authenticated)
+		return
+	}
+
 	// Public identity pages: a visitor following an email link has no session
 	// yet, so these render without a viewer.
 	if identityPage, ok := publicIdentityPages[requestPath]; ok {

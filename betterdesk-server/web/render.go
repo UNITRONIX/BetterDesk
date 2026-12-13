@@ -78,6 +78,10 @@ type PageData struct {
 	// DeferredOwner is "node" or "hostd" on migration pages; empty elsewhere.
 	DeferredOwner string
 
+	// Browser client login state (/remote/login).
+	ReturnURL      string
+	SessionExpired bool
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection
