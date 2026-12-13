@@ -192,8 +192,8 @@ jobs:
           trap 'rm -f "$NOTES_FILE"' EXIT
           # Dev-side bumps move [Unreleased] into a new section, so at release
           # time the exact-version section is often "_(none yet)_" and the
-          # Release body was empty (v3.6.20, v3.6.56). Collect every section
-          # newer than the previous tag instead, which is what actually ships.
+          # Release body was empty (v3.6.20, v3.6.56). Notes are built from what
+          # changed since the previous published release instead.
           PREV_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)"
           if ! printf '%s\n' "${PREV_TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
             PREV_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1 || true)"
@@ -206,6 +206,15 @@ jobs:
           NOTES_ARGS=(--version "${NEW_VERSION}" --changelog CHANGELOG.md --repo "${GITHUB_REPOSITORY}")
           if [ -n "${PREV_VERSION}" ]; then
             NOTES_ARGS+=(--since "${PREV_VERSION}")
+            # Section numbers drift between dev and main (every dev push renames
+            # [Unreleased]), so the published changelog is the real baseline.
+            PREV_CHANGELOG="${RUNNER_TEMP}/CHANGELOG-previous.md"
+            if git show "v${PREV_VERSION}:CHANGELOG.md" > "${PREV_CHANGELOG}" 2>/dev/null; then
+              NOTES_ARGS+=(--against "${PREV_CHANGELOG}")
+            else
+              rm -f "${PREV_CHANGELOG}"
+              echo "CHANGELOG at v${PREV_VERSION} unavailable - using the version range"
+            fi
           fi
           node scripts/release-notes.js "${NOTES_ARGS[@]}" > "$NOTES_FILE"
 
