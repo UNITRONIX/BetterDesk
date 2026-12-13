@@ -1002,7 +1002,14 @@
     "device_scope_restart_title": "Zrestartować usługi?",
     "device_scope_restart_message": "Domyślna widoczność została zapisana. Zrestartuj teraz usługi BetterDesk, aby wszystkie komponenty ją przeładowały, albo kontynuuj później bez restartu.",
     "device_scope_restart_later": "Później",
-    "public_endpoints_relay_hint": "Sam hostname albo host:port. Hostname bez portu jest reklamowany jako host:21117 na Dashboardzie i w deploy stringu (wymagane dla RustDesk 1.4.8/1.4.9). Jawny port jest zachowywany."
+    "public_endpoints_relay_hint": "Sam hostname albo host:port. Hostname bez portu jest reklamowany jako host:21117 na Dashboardzie i w deploy stringu (wymagane dla RustDesk 1.4.8/1.4.9). Jawny port jest zachowywany.",
+    "branding": "Branding",
+    "updates": "Aktualizacje",
+    "advanced": "Zaawansowane",
+    "branding_notice": "Branding konsoli jest edytowany w tej karcie: logo, kolory stref i krótkie teksty.",
+    "updates_notice": "Aktualizacje binarne, kanały wydań i testy wstępne są nadal obsługiwane przez konsolę Node.",
+    "advanced_notice": "Pliki konfiguracyjne i restarty procesów są nadal zarządzane przez konsolę Node.",
+    "open_node": "Otwórz w konsoli Node"
   },
   "audit": {
     "time": "Czas",
@@ -5327,5 +5334,41 @@
     "recovery_regenerate": "Wygeneruj nowe kody odzyskiwania",
     "recovery_confirm": "Podaj aktualny kod z aplikacji, aby kontynuować.",
     "recovery_have": "Aktywne kody odzyskiwania"
+  },
+  "console": {
+    "migration_title": "Sekcja w migracji",
+    "migration_body": "Ta strona działa jeszcze w konsoli Node. Interfejs i sesja są już obsługiwane przez serwer Go; zawartość zostanie przeniesiona w kolejnym etapie.",
+    "migration_notice": "Ta sekcja jest jeszcze obsługiwana przez konsolę Node.",
+    "hostd_notice": "Ta sekcja wymaga uprzywilejowanego demona hosta, który nie jest jeszcze częścią tej wersji.",
+    "open_node": "Otwórz konsolę Node"
+  },
+  "console_branding": {
+    "title": "Branding konsoli",
+    "intro": "Dotyczy tylko powłoki konsoli i strony logowania: własne logo, cztery kolory stref i krótkie napisy. Branding aplikacji klienckiej jest na stronie Branding klienta.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG lub WebP, do 256 KB. Wyświetlane na górnym pasku i stronie logowania.",
+    "logo_upload": "Wgraj logo",
+    "logo_clear": "Usuń logo",
+    "colors": "Kolory stref",
+    "color_accent": "Akcent",
+    "color_sidebar": "Pasek boczny",
+    "color_topbar": "Górny pasek",
+    "color_background": "Tło",
+    "color_empty_hint": "Pozostaw kolor pusty, aby zachować fabryczny motyw tej strefy.",
+    "texts": "Mikroteksty",
+    "texts_hint": "Do 200 znaków każdy. Nawiasy kątowe są usuwane przy zapisie.",
+    "powered_by": "Podpis na pasku bocznym",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Hasło na stronie logowania",
+    "login_footer": "Stopka strony logowania",
+    "preview": "Podgląd",
+    "save": "Zapisz branding",
+    "saved": "Branding konsoli zapisany",
+    "reset": "Przywróć fabryczny wygląd",
+    "reset_confirm": "Usunąć logo, kolory i mikroteksty i przywrócić fabryczny motyw?",
+    "empty": "Brak własnego brandingu — aktywny jest fabryczny motyw.",
+    "logo_invalid": "Wybierz obraz PNG, JPEG lub WebP do 256 KB.",
+    "color_invalid": "Użyj koloru w formacie hex, np. #123456.",
+    "revision": "Rewizja"
   }
 }
