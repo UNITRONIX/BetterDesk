@@ -900,7 +900,9 @@ func (s *Server) forwardToWSInitiator(initiatorAddr string, msg *pb.RendezvousMe
 	}
 	if err := wsc.WriteMessage(msg); err != nil {
 		if isNormalClose(err) || strings.Contains(err.Error(), "use of closed network connection") {
-			entry.WSConn = nil
+			// Clear through the map so the connection index stops pointing at
+			// a dead session.
+			s.peers.ClearWSConn(entry.ID)
 			return false
 		}
 		log.Printf("[signal] WS forward write to peer %s (addr=%s): %v", entry.ID, initiatorAddr, err)

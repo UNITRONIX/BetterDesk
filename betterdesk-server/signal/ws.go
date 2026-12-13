@@ -183,10 +183,10 @@ func bindPeerWSConn(s *Server, peerID string, wsc *codec.WSConn) {
 	if peerID == "" {
 		return
 	}
-	entry := s.peers.Get(peerID)
-	if entry != nil {
-		entry.ConnType = peer.ConnWS
-		entry.WSConn = wsc
+	if entry := s.peers.Get(peerID); entry != nil {
+		// Through the map setter so the connection index stays in sync with
+		// the entry (and the ConnType write happens under the map lock).
+		s.peers.SetWSConn(peerID, wsc)
 	}
 }
 
@@ -524,7 +524,8 @@ func (s *Server) handleRegisterPeerWS(msg *pb.RegisterPeer, remoteAddr string) *
 		existing.LastReg = time.Now()
 		existing.Serial = msg.Serial
 		existing.ConnType = peer.ConnWS
-		existing.IP = remoteAddr
+		// Through the map setter so the address indexes follow the endpoint.
+		s.peers.SetIP(id, remoteAddr)
 
 		requestPk := len(existing.PK) == 0
 		s.db.UpdatePeerStatus(id, "ONLINE", remoteAddr, "signal")

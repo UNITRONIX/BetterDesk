@@ -812,7 +812,7 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 	// Prefer same-TCP-session bind (tcpSessionPeerID) when RegisterPk keep-alive
 	// leaves the connection open for a following PunchHole.
 	if addrStr != "" {
-		entry.IP = addrStr
+		s.peers.SetIP(id, addrStr)
 		if entry.UDPAddr == nil && entry.ConnType != peer.ConnWS {
 			entry.ConnType = peer.ConnTCP
 		}
