@@ -4339,7 +4339,7 @@ function Do-BackupSilent {
     }
     Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
         Select-Object Name, Status, StartType |
-        ConvertTo-Json | Set-Content -Path (Join-Path $backupPath "services.json") -Encoding UTF8
+        ConvertTo-Json | ForEach-Object { Write-Utf8File (Join-Path $backupPath "services.json") $_ }
 
     # Create zip archive
     $zipPath = "$backupPath.zip"
@@ -6480,7 +6480,7 @@ function Get-InstallerStatusObject {
 
 function Write-StatusReport {
     param([switch]$Json)
-    Auto-DetectPaths | Out-Null
+    Auto-DetectPaths *> $null
     $status = Get-InstallerStatusObject
 
     if ($Json) {
@@ -6527,8 +6527,13 @@ function Invoke-RedactText {
     return $Text
 }
 
+function Write-Utf8File {
+    param([string]$Path, [string]$Text)
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
 function New-DiagnosticsBundle {
-    Auto-DetectPaths | Out-Null
+    Auto-DetectPaths *> $null
 
     $outDir = $script:DIAG_OUT
     if (-not $outDir) {
@@ -6541,17 +6546,16 @@ function New-DiagnosticsBundle {
     New-Item -ItemType Directory -Path $work -Force | Out-Null
 
     try {
-        @(
+        Write-Utf8File (Join-Path $work "README.txt") (@(
             "BetterDesk diagnostics bundle (Windows)"
             "Created: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
             ""
             "This archive is created locally and is not uploaded anywhere."
             "Review it before attaching it to a GitHub issue; secrets are"
             "redacted by pattern, not by proof."
-        ) | Set-Content -Path (Join-Path $work "README.txt") -Encoding UTF8
+        ) -join "`r`n")
 
-        (Get-InstallerStatusObject | ConvertTo-Json -Compress) |
-            Set-Content -Path (Join-Path $work "status.json") -Encoding UTF8
+        Write-Utf8File (Join-Path $work "status.json") (Get-InstallerStatusObject | ConvertTo-Json -Compress)
 
         $system = New-Object System.Collections.Generic.List[string]
         $system.Add("Captured: $((Get-Date).ToUniversalTime().ToString('o'))")
@@ -6564,7 +6568,7 @@ function New-DiagnosticsBundle {
         foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
             $system.Add("drive $($drive.Name): used=$($drive.Used) free=$($drive.Free)")
         }
-        $system | Set-Content -Path (Join-Path $work "system.txt") -Encoding UTF8
+        Write-Utf8File (Join-Path $work "system.txt") (($system) -join "`r`n")
 
         $services = Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
             Select-Object Name, Status, StartType | Format-Table -AutoSize | Out-String
@@ -6575,8 +6579,7 @@ function New-DiagnosticsBundle {
                 Select-Object -First 100 TimeCreated, ProviderName, Id, LevelDisplayName, Message |
                 Format-List | Out-String
         } catch { $events = "Event log unavailable: $($_.Exception.Message)" }
-        (Invoke-RedactText ($services + "`r`n" + $events)) |
-            Set-Content -Path (Join-Path $work "services.txt") -Encoding UTF8
+        Write-Utf8File (Join-Path $work "services.txt") (Invoke-RedactText ($services + "`r`n" + $events))
 
         $paths = New-Object System.Collections.Generic.List[string]
         foreach ($path in @($script:RUSTDESK_PATH, $script:CONSOLE_PATH, (Join-Path $script:CONSOLE_PATH "data"))) {
@@ -6588,12 +6591,11 @@ function New-DiagnosticsBundle {
                 $paths.Add("missing")
             }
         }
-        $paths | Set-Content -Path (Join-Path $work "paths.txt") -Encoding UTF8
+        Write-Utf8File (Join-Path $work "paths.txt") (($paths) -join "`r`n")
 
         $envFile = Join-Path $script:CONSOLE_PATH ".env"
         if (Test-Path $envFile) {
-            (Invoke-RedactText (Get-Content $envFile -Raw -ErrorAction SilentlyContinue)) |
-                Set-Content -Path (Join-Path $work "env.txt") -Encoding UTF8
+            Write-Utf8File (Join-Path $work "env.txt") (Invoke-RedactText (Get-Content $envFile -Raw -ErrorAction SilentlyContinue))
         }
 
         $versions = New-Object System.Collections.Generic.List[string]
@@ -6604,13 +6606,12 @@ function New-DiagnosticsBundle {
                 $versions.Add((Get-Content $file -ErrorAction SilentlyContinue | Out-String).Trim())
             }
         }
-        $versions | Set-Content -Path (Join-Path $work "versions.txt") -Encoding UTF8
+        Write-Utf8File (Join-Path $work "versions.txt") (($versions) -join "`r`n")
 
         $log = Get-ChildItem -Path $env:TEMP -Filter "betterdesk_*.log" -ErrorAction SilentlyContinue |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
         if ($log) {
-            (Invoke-RedactText ((Get-Content $log.FullName -Tail 200 -ErrorAction SilentlyContinue) -join "`r`n")) |
-                Set-Content -Path (Join-Path $work "installer-log.txt") -Encoding UTF8
+            Write-Utf8File (Join-Path $work "installer-log.txt") (Invoke-RedactText ((Get-Content $log.FullName -Tail 200 -ErrorAction SilentlyContinue) -join "`r`n"))
         }
 
         $archive = Join-Path $outDir ("betterdesk-diagnostics-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".zip")
