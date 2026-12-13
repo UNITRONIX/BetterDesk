@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -58,6 +59,12 @@ func (s *Server) requirePanelGroupStore(w http.ResponseWriter) (db.PanelGroupSto
 	}
 	return store, true
 }
+
+// folderMirrorGroupGUID is the only client-chosen GUID the save endpoint
+// creates on demand: a folder's access scope is written to its reserved
+// folder_<id> shadow group right after the folder exists, so that save must
+// upsert instead of 404. Every other unknown GUID is still rejected.
+var folderMirrorGroupGUID = regexp.MustCompile(`^folder_[0-9]{1,18}$`)
 
 // panelGroupView is the JSON shape the console renders.
 type panelGroupView struct {
@@ -172,21 +179,37 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 			writeInternalError(w, err, "GetDeviceGroup")
 			return
 		}
-		if existing == nil {
+		switch {
+		case existing == nil && folderMirrorGroupGUID.MatchString(body.GUID):
+			g := &db.DeviceGroup{
+				GUID:       body.GUID,
+				Name:       body.Name,
+				Note:       note,
+				TeamID:     teamID,
+				SourceType: sourceType,
+				TagFilter:  tagFilter,
+			}
+			if err := s.db.CreateDeviceGroup(g); err != nil {
+				writeInternalError(w, err, "CreateDeviceGroup")
+				return
+			}
+			created = true
+		case existing == nil:
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
 			return
-		}
-		update := &db.DeviceGroup{
-			GUID:       body.GUID,
-			Name:       body.Name,
-			Note:       note,
-			TeamID:     teamID,
-			SourceType: sourceType,
-			TagFilter:  tagFilter,
-		}
-		if err := s.db.UpdateDeviceGroup(body.GUID, update); err != nil {
-			writeInternalError(w, err, "UpdateDeviceGroup")
-			return
+		default:
+			update := &db.DeviceGroup{
+				GUID:       body.GUID,
+				Name:       body.Name,
+				Note:       note,
+				TeamID:     teamID,
+				SourceType: sourceType,
+				TagFilter:  tagFilter,
+			}
+			if err := s.db.UpdateDeviceGroup(body.GUID, update); err != nil {
+				writeInternalError(w, err, "UpdateDeviceGroup")
+				return
+			}
 		}
 	}
 
@@ -205,6 +228,14 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 	}); err != nil {
 		writeInternalError(w, err, "SetDeviceGroupACL")
 		return
+	}
+
+	if s.auditLog != nil {
+		s.auditLog.Log("device_group_saved", s.remoteIP(r), body.GUID, map[string]string{
+			"name":        body.Name,
+			"source_type": sourceType,
+			"created":     strconv.FormatBool(created),
+		})
 	}
 
 	status := http.StatusOK
@@ -240,6 +271,11 @@ func (s *Server) handlePanelDeviceGroupsDelete(w http.ResponseWriter, r *http.Re
 	if err := s.db.DeleteDeviceGroup(guid); err != nil {
 		writeInternalError(w, err, "DeleteDeviceGroup")
 		return
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log("device_group_deleted", s.remoteIP(r), guid, map[string]string{
+			"name": existing.Name,
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"guid": guid, "deleted": true})
 }
@@ -342,6 +378,30 @@ func (s *Server) handlePanelDeviceGroupACLPut(w http.ResponseWriter, r *http.Req
 
 // ── Folders ───────────────────────────────────────────────────────────
 
+// syncFolderMirrorGroup keeps the folder_<id> shadow group in step with its
+// folder: the Node console always created the ACL scope alongside the folder,
+// and the client reads access through it, so the Go writer does the same.
+// Mirrors are system groups; losing one on a database hiccup must not fail the
+// folder write itself.
+func (s *Server) syncFolderMirrorGroup(folder *db.Folder) {
+	guid := fmt.Sprintf("folder_%d", folder.ID)
+	group := &db.DeviceGroup{
+		GUID:       guid,
+		Name:       folder.Name,
+		Note:       "BetterDesk folder access scope",
+		SourceType: "manual",
+	}
+	existing, err := s.db.GetDeviceGroup(guid)
+	if err != nil {
+		return
+	}
+	if existing == nil {
+		_ = s.db.CreateDeviceGroup(group)
+		return
+	}
+	_ = s.db.UpdateDeviceGroup(guid, group)
+}
+
 func (s *Server) handlePanelFoldersList(w http.ResponseWriter, r *http.Request) {
 	store, ok := s.requirePanelGroupStore(w)
 	if !ok {
@@ -391,6 +451,12 @@ func (s *Server) handlePanelFoldersCreate(w http.ResponseWriter, r *http.Request
 		writeInternalError(w, err, "CreatePanelFolder")
 		return
 	}
+	s.syncFolderMirrorGroup(&body)
+	if s.auditLog != nil {
+		s.auditLog.Log("folder_created", s.remoteIP(r), body.Name, map[string]string{
+			"folder_id": strconv.FormatInt(body.ID, 10),
+		})
+	}
 	writeJSON(w, http.StatusCreated, body)
 }
 
@@ -418,6 +484,12 @@ func (s *Server) handlePanelFoldersUpdate(w http.ResponseWriter, r *http.Request
 		return
 	}
 	body.ID = id
+	s.syncFolderMirrorGroup(&body)
+	if s.auditLog != nil {
+		s.auditLog.Log("folder_updated", s.remoteIP(r), body.Name, map[string]string{
+			"folder_id": strconv.FormatInt(id, 10),
+		})
+	}
 	writeJSON(w, http.StatusOK, body)
 }
 
@@ -433,6 +505,13 @@ func (s *Server) handlePanelFoldersDelete(w http.ResponseWriter, r *http.Request
 	if err := store.DeletePanelFolder(id); err != nil {
 		writeInternalError(w, err, "DeletePanelFolder")
 		return
+	}
+	// The folder's ACL lives in its folder_<id> shadow group; both go together.
+	_ = s.db.DeleteDeviceGroup(fmt.Sprintf("folder_%d", id))
+	if s.auditLog != nil {
+		s.auditLog.Log("folder_deleted", s.remoteIP(r), fmt.Sprintf("folder_%d", id), map[string]string{
+			"folder_id": strconv.FormatInt(id, 10),
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "deleted": true})
 }
@@ -458,6 +537,11 @@ func (s *Server) handlePanelDeviceFolder(w http.ResponseWriter, r *http.Request)
 	if err := store.SetDevicePanelFolder(peerID, body.FolderID); err != nil {
 		writeInternalError(w, err, "SetDevicePanelFolder")
 		return
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log("device_folder_assigned", s.remoteIP(r), peerID, map[string]string{
+			"folder_id": strconv.FormatInt(body.FolderID, 10),
+		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"device_id": peerID, "folder_id": body.FolderID})
 }
