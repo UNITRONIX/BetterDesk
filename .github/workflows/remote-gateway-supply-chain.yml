@@ -1,6 +1,12 @@
 name: Remote Gateway Supply Chain
 
 on:
+  push:
+    branches: [main, dev]
+    paths:
+      - 'remote-gateway/**'
+      - 'scripts/verify_remote_gateway.py'
+      - '.github/workflows/remote-gateway-supply-chain.yml'
   pull_request:
     paths:
       - 'remote-gateway/**'

@@ -30,6 +30,18 @@ updates:
         patterns:
           - "*"
 
+  # Docker base images (Dockerfile* live under docker/, build context is the
+  # repo root). Keeps pinned distro/node images fresh against new CVEs.
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      docker-images:
+        patterns:
+          - "*"
+
   # Audit P3 (2026-11-13): GitHub Actions are pinned by moving tags (@v4, @v6),
   # which a compromised or retargeted tag can silently replace. Dependabot keeps
   # the pinned commit SHAs fresh instead.
