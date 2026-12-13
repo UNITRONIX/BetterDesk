@@ -5,6 +5,511 @@
 
 ---
 
+## [3.6.55] — 2026-12-13
+
+### Security
+- OIDC logins bind to the IdP identity `(issuer, subject)`; local accounts are never adopted by username. Legacy OIDC accounts link once with a verified e-mail, and local accounts can no longer be linked through OIDC. Accounts with TOTP get a "2FA recommended" step they may skip (GHSA-c72v-gcpw-jq86).
+- CDAP registration enforces API key → device binding: unbound keys are bound on first use of a new device, a device owned by another key is refused with `key_not_bound`, and live connections can only be replaced by the same principal or after staleness (close code 4409). `user_password` claims must match the device owner (GHSA-cqpx-jpq3-cg4w).
+- API key expiry is enforced fail-closed in the CDAP gateway and the REST authenticator; an unparseable non-empty expiry counts as expired (GHSA-7j6j-h4qf-86mq).
+- View-only desktop sessions are enforced server-side: CDAP rejects input, control, and clipboard writes with `ErrViewOnly`, mesh guests keep rights `0x2`, and the Node viewer relay drops input frames. Clipboard and screenshot device endpoints require `device.edit` and `device.connect` respectively (GHSA-452p-g8mh-rmvm).
+- The chat relay applies the operator's device scope after `chat.access` (404 on scope miss, standalone panel exempt) and the shared WebSocket upgrade router answers 500 instead of letting a throwing handler crash the process.
+- Language overlay save/delete use confined path helpers (`writeConfinedChild`, `existsConfinedChild`, `removeConfinedChild`), closing the CodeQL path-injection alerts (#381/#382).
+- `glob` is forced to ≥14.0.6 through an npm override (Dependabot #129, dev-only).
+
+### Added
+- `POST /api/keys` accepts an optional `device_id` to bind a key at creation, and `POST /api/keys/{id}/bind` binds or unbinds (`device_id: ""`) an existing key; key listings expose `peer_id` and the audit trail records `apikey_bound`.
+
+### Fixed
+- Fresh PostgreSQL deployments no longer abort on first start when the admin password is generated: the bootstrap `.admin_credentials` file is written beside the key file instead of a directory derived from the DSN.
+
+---
+
+## [3.6.54] — 2026-12-12
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.53] — 2026-12-12
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.52] — 2026-12-12
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.51] — 2026-12-12
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.50] — 2026-12-12
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.49] — 2026-12-11
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.48] — 2026-12-11
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.47] — 2026-12-11
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.46] — 2026-12-11
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.45] — 2026-12-11
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.44] — 2026-12-10
+
+### Fixed
+- **Version check compared against a stale `VERSION`.** Diagnostics read
+  `$SCRIPT_DIR/VERSION`, which on a flat install is `/opt/VERSION` — a file the
+  panel never writes. `betterdesk-test` has `/opt/VERSION` = `3.0.0-alpha` while
+  the console reports `3.6.40`, so the new check warned about a mismatch that did
+  not exist. The script now resolves the product version the same way the panel
+  does (console tree `VERSION`, installer constant only as a fallback) (#568).
+- **Drop-in `ExecStart=` overrides were ignored.** A unit can override
+  `ExecStart` from `<unit>.d/*.conf`, which is what `betterdesk-test` does. Both
+  the reader and the migration now consider every `ExecStart` in the unit and
+  its drop-ins, so a data-dir binary cannot survive the repair by living in a
+  drop-in (#568).
+- **Unit was repointed before the binary was installed.** `Update`/`Rebuild`
+  rewrote `ExecStart` before installing and verifying the new binary, so a failed
+  install would leave systemd starting a path that was never populated, and
+  `patch_service_definitions` migrated unconditionally. The rewrite now happens
+  only after `betterdesk-server -version` confirms the binary, and the patch path
+  skips it with an explicit warning when the canonical binary is missing (#568).
+- **Console died on start with `status=11/SEGV` and no log output (#577).**
+  `node_modules` survives every update and `npm install` is a no-op when
+  `package.json`/lock did not change, so a native addon built for another Node
+  ABI stayed in place and crashed the process inside `require` — before the
+  banner, which is why the journal showed only the signal. `node-pty` was also
+  loaded eagerly at startup, so a stale copy took the whole panel down.
+
+  `web-nodejs/scripts/check-native-modules.js` now loads `better-sqlite3`,
+  `bcrypt` and `node-pty` in **child processes**, where a segfault is observable
+  instead of fatal, and reports each one with the running Node ABI. The installer
+  stamps the ABI onto the tree (`node_modules/.betterdesk-abi`), probes the
+  addons after install/update instead of trusting `require.resolve` (which only
+  locates the entry file), and rebuilds them once when the probe reports a
+  failure. Only a confirmed failure triggers a rebuild, so existing installs
+  without a stamp are not rebuilt on their next update. `node-pty` loads lazily
+  and falls back to the pipe shell, start failures recognise
+  `status=11`/`SEGV` and name the failing addon, and Diagnostics and Installation
+  Validation print the runtime, the ABI and the probe result.
+  New `Repair → Repair console dependencies` reinstalls the npm tree, rebuilds the
+  addons, verifies them and restarts the console; it is part of Full repair. The
+  panel exposes `GET /api/settings/updates/console-dependencies/status` and warns
+  on the Updates page when an addon no longer loads.
+
+  Verify on a host that showed the symptom: run the repair, then
+  `node scripts/check-native-modules.js` (all `ok`),
+  `systemctl status betterdesk-console` (active, not restarting) and
+  `journalctl -u betterdesk-console -n 30` (banner present, no `status=11/SEGV`).
+  A host on Node newer than 22 also gets an explicit warning instead of a silent
+  acceptance, since the project targets 22 LTS (#377).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.43] — 2026-12-10
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.42] — 2026-12-10
+
+### Fixed
+- **A missing `compression` package no longer stops the console.** The middleware
+  mounts on every request, so a failed `npm install` left the panel unable to
+  start at all — the one place an operator can recover from a bad update. It now
+  degrades to identity responses and logs a single warning, and `compression` is
+  in the required-package list so an incomplete install is reported instead of
+  passing silently (#568).
+- **Go server `ExecStart` inside the data directory is migrated.** Units created
+  by an older installer kept running `<data-dir>/betterdesk-server`, so updates
+  installed onto a path systemd never executes and the panel showed a version the
+  process never reached. Update and Repair now rewrite only the first token of
+  `ExecStart` to `/usr/local/bin/betterdesk-server` (arguments preserved, unit
+  backed up, `daemon-reload`), and a copy left in the data directory is reported
+  as unused rather than deleted (#568).
+- **Panel warns when the running Go server version disagrees with `VERSION`.**
+  `GET /api/settings/updates/server-binary/status` now returns `runningVersion`,
+  `productVersion` and `mismatch`; the Updates page shows the mismatch instead of
+  claiming the host is current. Diagnostics and Installation Validation print the
+  resolved `ExecStart`, its `-version` and the product VERSION (#568).
+- **Go API compression: HEAD and Flush.** `HEAD` responses were wrapped by the
+  buffering middleware, which replaced the handler's `Content-Length` with `0`;
+  `Flush()` could emit the underlying writer before the buffered body, sending an
+  empty block ahead of the content. Both are fixed and covered by tests (#568).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.41] — 2026-12-10
+
+### Fixed
+- **Console pages broke after response compression shipped.** The hand-written
+  compressor flushed response headers on the first write past the size
+  threshold, so `res.send()` became a second send and every authenticated page
+  failed with `ERR_HTTP_HEADERS_SENT` — while static JS and CSS kept working,
+  which is why it looked fine in local checks. Four hand-written variations were
+  tried (stream on first write, buffer until `end`, defer `writeHead`, decide in
+  `writeHead`); each failed differently because Node and express have implicit
+  paths that a middleware cannot safely reimplement. The compressor is now a
+  thin policy layer over `compression@1.8.2` (MIT, 48 KB, the package express
+  documents), choosing only the types and the 1 KB threshold. Measured on
+  `betterdesk-test` after the fix: `/devices` **283 929 B → 78 650 B (3,6×)**,
+  `/users` 279 780 B → 78 336 B, both decoding to the exact original bytes and
+  ending in `</html>`; `/health` and small replies stay identity. If a deploy
+  ever shows rendered pages failing while assets load, check this mount first.
+  New tests render real EJS views through a real express app over raw sockets,
+  which the previous unit tests lacked (they drove `res.write`/`res.end`
+  directly and could not see express's header handling).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.40] — 2026-12-10
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.39] — 2026-12-10
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.38] — 2026-12-10
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.37] — 2026-12-09
+
+### Fixed
+- **`betterdesk.sh` update left the Go server on the running script's version:**
+  GitHub update compiled the new source with `-X main.Version` taken from the
+  script already in memory, then treated a copy into `/opt/rustdesk` as success.
+  The console reads the new `VERSION` file, so the panel could show 3.6.33 while
+  the process still logged `BetterDesk Server 3.6.20`. `Build: unknown` is normal
+  for this script (it does not set a build date). Update and Rebuild & deploy now
+  stamp the downloaded `VERSION` (`X.Y.Z`) and install `root:root` `0755` onto the
+  unit `ExecStart` path, or `/usr/local/bin/betterdesk-server` when the unit names
+  none. Success requires `betterdesk-server -version` to print that version. The
+  script's Go download pin is `1.26.11`, matching `go.mod` (not a newer Go line).
+  Verify: after Update or menu Build → Rebuild & deploy,
+  `systemctl show betterdesk-server -p ExecStart --value` and
+  `/usr/local/bin/betterdesk-server -version` (or the ExecStart path) show the
+  same version as the console banner.
+
+### Changed
+- **Response compression + fewer round trips (measured, not estimated).** The
+  console served ~2.3 MB of browser JavaScript and ~950 KB of CSS with no
+  `Content-Encoding` at all — no package in `package.json`, no header in Go.
+  Both processes now gzip text responses (threshold 1 KB, `Vary:
+  Accept-Encoding`, one gzip stream per response). Measured on the real assets:
+  **2 193 108 B → 283 254 B (7,7×)**, `protos-static.js` alone **8,7×**.
+  `GET /api/devices` loaded device groups with one query per device; it now
+  loads them for the whole page in one batch (**500 → 3 statements, 43,3 ms →
+  2,05 ms, 21×** at 500 devices). Relay sessions reuse a pooled 32 KiB copy
+  buffer (**32 776 → 196 B/op**) and frames are written from the caller's slice
+  instead of copying the whole frame (**1 MB frame: 153 502 → 36 962 ns,
+  1 056 783 → 75 B/op**). Numbers and the method to reproduce them:
+  `docs/performance/QUICK_WINS_2026-12-10.md`.
+
+- **Console sign-in survives a restart.** Go kept console sessions in a
+  process-local map, so every update signed all operators out, accounts with an
+  authenticator app could not use the console at all, and `authenticateRequest`
+  never consulted the cookie — `CONSOLE_UI=go` could not authorize a single API
+  call. Sessions now live in `go_console_sessions` (deliberately not
+  `panel_sessions`: the Node console already owns that name for its
+  express-session store, with `sid`/`session_json` columns) with a per-account
+  cap and an idle window; TOTP completes on `POST /api/panel/session/totp`; the
+  role is re-read from the database on every request, so a demotion applies
+  immediately; a mutating request without `X-CSRF-Token` is refused with 403.
+  Rollback: none needed, the table is additive.
+
+- **Live device status and panel events terminate in Go.** The console
+  subscribed to Go's event bus and re-broadcast to browsers, so every status
+  change crossed two WebSockets and an extra JSON round trip. Go now serves
+  `/ws/device-status` and `/ws/panel-events` itself, authenticated with a
+  single-use 30-second ticket minted over the panel-trust bridge. The default
+  stays `LIVE_WS_MODE=proxy` (browser → console → Go): a browser can only reach
+  Go directly when the API port is exposed to it, which is not the case in the
+  usual split deployment. `LIVE_WS_MODE=direct` plus `BETTERDESK_LIVE_WS_URL`
+  switches to the single hop; without that URL the console keeps relaying
+  exactly as before. Payloads are byte-identical to the previous ones, so no
+  page code had to change.
+
+- **Profiler and baseline harness.** `--pprof-port` (or `PPROF_PORT`) starts a
+  loopback-only `net/http/pprof` listener; `/metrics` now also reports GC
+  cycles, pause time, heap-in-use, allocated objects and served requests, so
+  allocation cost per request is visible without a profiler. `scripts/perf/`
+  holds Go benchmarks, k6 scenarios and a runner that records a JSON baseline
+  tagged with the commit, so a change is reported as a delta instead of an
+  opinion.
+
+### Fixed
+- **`GET /api/devices` returned 500 when the database adapter had no batch
+  group lookup.** The device list now falls back to the per-device query rather
+  than failing the whole response.
+
+---
+
+## [3.6.36] — 2026-12-09
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.35] — 2026-12-09
+
+### Fixed
+- **Devices list hid offline clients after leaving the page (#576):** The status
+  filter always reopened on Online, so offline, mesh, and banned devices
+  disappeared until All was chosen again. The choice is now kept in this
+  browser (same as “show deleted” and rows per page). With nothing saved, or a
+  value the page does not recognise, the list shows every device. Verify: on
+  Devices pick All (or Offline), leave the page or close the browser, and open
+  Devices again — the same filter is still selected and offline rows stay
+  visible when that filter includes them.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.34] — 2026-12-09
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.33] — 2026-12-09
+
+### Fixed
+- **World-writable `betterdesk.sh` after update (#575):** GitHub update checked out
+  installer scripts as `0666` under a permissive umask or `core.sharedRepository`,
+  then `chmod +x` left them `0777` `root:root`. Any local user, including the
+  `betterdesk` service account, could rewrite the script the next `sudo` run
+  executes. Updates now clone with umask `022` and `core.sharedRepository=false`,
+  and install those files as `root:root` mode `0755` (other copied installer
+  artifacts `0644`). `--check-permissions` fails when a root-executed script is
+  group- or world-writable; `--repair-permissions` and a root startup of
+  `betterdesk.sh` tighten them. On a host that is already `0777`, run
+  `chmod 0755 /opt/betterdesk.sh` before the next `sudo ./betterdesk.sh`.
+  Verify: `stat -c '%a %U:%G' /opt/betterdesk.sh` prints `755 root:root` after
+  an update, and `sudo ./betterdesk.sh --check-permissions` reports that script
+  as OK. Repair (`--repair-permissions` and the menu repair) leaves the console
+  owned by `betterdesk` with group/world write removed, keeps `data/` at `0700`
+  and `.env` at `0600`, and puts root-executed scripts back to `root:root` `0755`.
+  The Go data directory stays `2770` `root:betterdesk`.
+- **Mesh agent PEM rewrite under User=betterdesk (#568):** Go no longer rewrites
+  `mesh_agent_server.pem` on every start when the private key is unchanged, and
+  new PEMs are created as `0660` so group `betterdesk` can update them after a
+  root-owned create. Hosts that already hit `permission denied` on that file
+  still need ensure ≥3.6.31 (`660` / `root:betterdesk`) or the one-liner in the
+  issue reply. Verify: server stays `active`; journal has no
+  `mesh_agent_server.pem: permission denied`.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.32] — 2026-12-08
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.31] — 2026-12-08
+
+### Fixed
+- **PostgreSQL DSN dropped on service rewrite (#572):** `betterdesk.sh` computed the
+  Go database setting and then wrote a blank `DB_URL` into `betterdesk-server.service`.
+  On systemd 252 that blank line overrides `EnvironmentFile`, so the signal server
+  opened an empty `db_v2.sqlite3` while the console kept using PostgreSQL. Devices
+  disappeared and new peers never reached Postgres. Updates now store `DB_URL` in
+  the 0600 `.env` (same DSN as `DATABASE_URL`, or the SQLite path) and remove the
+  blank assignment. The password stays out of the unit and out of the process
+  command line. After restart the Go log shows `Database: postgres://…` with the
+  password redacted. Leave any stray `db_v2.sqlite3` in place. `id_ed25519` is
+  group-readable (`640`). The mesh certificate stays group-writable (`660`)
+  because the gateway rewrites that PEM on startup. Shared-NAT initiator stays a
+  panel setting (`ALLOW_SHARED_NAT_INITIATOR` in the connection drop-in), which
+  updates do not wipe.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.30] — 2026-12-08
+
+### Changed
+- **Strangler:** network checks and DataGuard policies/events are owned by the Go server
+  (`BACKEND_PANEL_NETWORK` / `BACKEND_PANEL_DATAGUARD`, default `go`, rollback `node`).
+  The console still runs the probes and records results through Go. Shared-database
+  installs with `BACKEND_PANEL_USERS=go` skip the startup user backfill that wrote a
+  second copy. `CONSOLE_UI=go` can open an HttpOnly browser session with a CSRF token.
+  PostgreSQL backups use `pg_dump` when it is on PATH; release install stays on the
+  Node console.
+
+---
+
+## [3.6.29] — 2026-12-06
+
+### Fixed
+- **Rebuild / ensure path clarity (#535 follow-up):** panel rebuild failures that need a
+  one-time root step now keep a sticky, copyable command (absolute
+  `sudo node <install>/scripts/linux-ensure-console-user.js`) instead of an 8s toast.
+  `linux-ensure-console-user.js` reports `consoleRoot` / `dataDir`, prefers `DATA_DIR`
+  for the console-data write check, and warns when systemd `WorkingDirectory` does not
+  match the script tree (e.g. ensure run from a home clone). Verify: Settings → Updates
+  → Rebuild Server binary on a host without the broker shows a persistent command; root
+  ensure JSON includes `consoleRoot` and no false “wrong tree” silence.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.28] — 2026-12-06
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.27] — 2026-12-06
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.26] — 2026-12-06
+
+### Fixed
+- **SQLite read-only after User=betterdesk migrate (#568):** hosts updated to 3.6.20+
+  that flipped systemd `User=root` → `User=betterdesk` could fail with a read-only
+  `db_v2.sqlite3` even when the file was `root:betterdesk` group-writable. The Go
+  data directory was still `2750` (no group write), so SQLite could not create
+  WAL/SHM sidecars. Installer/ensure now use **`2770`** on `$RUSTDESK_PATH` (ssl
+  stays `2750`; binary remains `/usr/local/bin`), verify directory write before
+  migrating `User=`, and repair no longer forces DB files to `640`. **Already
+  broken host:** as root run
+  `node web-nodejs/scripts/linux-ensure-console-user.js`, confirm
+  `ls -ld /opt/rustdesk` shows `2770`, then restart both services. Do **not** add
+  `betterdesk` to the root group. Verify: both units `active`; journal has no
+  SQLITE_READONLY.
+- **Panel trust bridge on baremetal (#567):** updates now sync `PANEL_TRUST_SECRET`
+  (and optional `PANEL_TRUST_ALLOWED_HOSTS`) from the console `.env` into the Windows
+  Go NSSM environment, ensure the Linux Go unit’s `EnvironmentFile` points at that
+  `.env` (not any other file), and restart Go when the secret is newly filled. Fresh
+  Windows installs also inject the secret into `BetterDeskServer`. Co-located
+  localhost still needs no allowlist. Verify: after update, Go log shows
+  `[panel-trust] enabled for panel-originated requests` and Devices address-book
+  names load without the bridge warning.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.25] — 2026-12-06
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.24] — 2026-12-06
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.23] — 2026-12-06
+
+### Added
+- **SQLite active-device limit (50)** with `GET /api/system/database-status`, enrollment block (`sqlite_device_limit`), persistent console banner, and one-click SQLite→PostgreSQL migration wizard (Linux/systemd via privileged broker). Override for labs: `SQLITE_MAX_ACTIVE_DEVICES`.
+- **Strangler progress toward a single Go binary:** folders/grants/users/branding/tickets/activity/automation/reports prefer Go writers (`BACKEND_PANEL_*=go` with Node rollback). Experimental Go-hosted console (`CONSOLE_UI=go`) + `Dockerfile.single` / `docker-compose.single-go.yml`. Control-plane stubs: backup list/create (SQLite), updater/migrate native ownership markers. See `docs/important/panel-api-v1.md`.
+
+### Changed
+- Panel folder CRUD and per-user device grants route through Go by default (`BACKEND_PANEL_GROUPING=go`).
+
+---
+
+## [3.6.22] — 2026-12-05
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.21] — 2026-12-05
+
+### Changed
+- _(none yet)_
+
+---
+
 ## [3.6.20] — 2026-12-05
 
 ### Changed
@@ -6080,3 +6585,38 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.18]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.17...v3.6.18
 [3.6.19]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.18...v3.6.19
 [3.6.20]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.19...v3.6.20
+[3.6.21]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.20...v3.6.21
+[3.6.22]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.21...v3.6.22
+[3.6.23]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.22...v3.6.23
+[3.6.24]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.23...v3.6.24
+[3.6.25]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.24...v3.6.25
+[3.6.26]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.25...v3.6.26
+[3.6.27]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.26...v3.6.27
+[3.6.28]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.27...v3.6.28
+[3.6.29]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.28...v3.6.29
+[3.6.30]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.29...v3.6.30
+[3.6.31]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.30...v3.6.31
+[3.6.32]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.31...v3.6.32
+[3.6.33]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.32...v3.6.33
+[3.6.34]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.33...v3.6.34
+[3.6.35]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.34...v3.6.35
+[3.6.36]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.35...v3.6.36
+[3.6.37]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.36...v3.6.37
+[3.6.38]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.37...v3.6.38
+[3.6.39]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.38...v3.6.39
+[3.6.40]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.39...v3.6.40
+[3.6.41]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.40...v3.6.41
+[3.6.42]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.41...v3.6.42
+[3.6.43]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.42...v3.6.43
+[3.6.44]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.43...v3.6.44
+[3.6.45]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.44...v3.6.45
+[3.6.46]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.45...v3.6.46
+[3.6.47]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.46...v3.6.47
+[3.6.48]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.47...v3.6.48
+[3.6.49]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.48...v3.6.49
+[3.6.50]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.49...v3.6.50
+[3.6.51]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.50...v3.6.51
+[3.6.52]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.51...v3.6.52
+[3.6.53]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.52...v3.6.53
+[3.6.54]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.53...v3.6.54
+[3.6.55]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.54...v3.6.55

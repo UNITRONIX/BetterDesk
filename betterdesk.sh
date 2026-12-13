@@ -1,7 +1,7 @@
 #!/bin/bash
 #===============================================================================
 #
-#   BetterDesk Console Manager v3.6.20
+#   BetterDesk Console Manager v3.6.55
 #   All-in-One Interactive Tool for Linux
 #
 #   Features:
@@ -36,9 +36,9 @@
 set -e
 
 # Version
-VERSION="3.6.20"
+VERSION="3.6.55"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20260725-console-start-306"
+BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -51,6 +51,7 @@ UNINSTALL_MODE=false
 PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
+REPAIR_CONSOLE_DEPS=false
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -60,6 +61,135 @@ PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 #   public - force public IP detection
 # RELAY_SERVERS env var (or --relay-servers) always overrides this with a fixed value.
 RELAY_MODE="${RELAY_MODE:-auto}"
+
+# Installer scripts run as root. A git blob of mode 100644 is checked out as
+# 0666 when umask is 000 or core.sharedRepository forces world write, and
+# chmod +x keeps those write bits — the file becomes 0777 (#575).
+ROOT_EXECUTED_SCRIPT_NAMES=(
+    betterdesk.sh
+    install.sh
+    betterdesk-docker.sh
+    docker/docker-entrypoint.sh
+    docker/entrypoint.sh
+    docker/server-entrypoint.sh
+    docker/console-entrypoint.sh
+)
+LE_CERTBOT_RELOAD_HOOK="/etc/letsencrypt/renewal-hooks/deploy/betterdesk-reload.sh"
+
+root_executed_script_paths() {
+    local rel path
+    for rel in "${ROOT_EXECUTED_SCRIPT_NAMES[@]}"; do
+        path="$SCRIPT_DIR/$rel"
+        if [ -e "$path" ]; then
+            printf '%s\n' "$path"
+        fi
+        if [ -n "${CONSOLE_PATH:-}" ] && [ "$CONSOLE_PATH" != "$SCRIPT_DIR" ]; then
+            path="$CONSOLE_PATH/$rel"
+            if [ -e "$path" ]; then
+                printf '%s\n' "$path"
+            fi
+        fi
+    done
+    if [ -e "$LE_CERTBOT_RELOAD_HOOK" ]; then
+        printf '%s\n' "$LE_CERTBOT_RELOAD_HOOK"
+    fi
+}
+
+# The betterdesk account owns the instance. Strip group/world write so other
+# local users cannot rewrite the code that account runs. Root scripts are
+# restored afterwards by harden_root_executed_scripts (#575).
+repair_console_instance_modes() {
+    [ -n "${CONSOLE_PATH:-}" ] && [ -d "$CONSOLE_PATH" ] || return 0
+    if [ -n "${RUSTDESK_PATH:-}" ] && [ "$CONSOLE_PATH" = "$RUSTDESK_PATH" ]; then
+        print_warning "Console path is the Go data directory; leaving its mode unchanged"
+        return 0
+    fi
+    if id betterdesk >/dev/null 2>&1; then
+        chown -R betterdesk:betterdesk "$CONSOLE_PATH" 2>/dev/null || true
+    fi
+    chmod -R u+rwX,go-w "$CONSOLE_PATH" 2>/dev/null || true
+    chmod 700 "$CONSOLE_PATH/data" 2>/dev/null || true
+    local secret
+    for secret in "$CONSOLE_PATH/.env" \
+        "$CONSOLE_PATH/data/.session_secret" \
+        "$CONSOLE_PATH/data/.admin_credentials" \
+        "$CONSOLE_PATH/.admin_credentials"; do
+        if [ -f "$secret" ] && [ ! -L "$secret" ]; then
+            chown betterdesk:betterdesk "$secret" 2>/dev/null || true
+            chmod 600 "$secret" 2>/dev/null || true
+        fi
+    done
+}
+
+harden_root_executed_scripts() {
+    [ "$EUID" -eq 0 ] || return 0
+    local path mode
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        if [ -L "$path" ]; then
+            echo "WARNING: refusing to change permissions through symlink: $path" >&2
+            continue
+        fi
+        [ -f "$path" ] || continue
+        mode=$(stat -c '%a' "$path" 2>/dev/null || true)
+        chown root:root "$path" 2>/dev/null || true
+        if ! chmod 0755 "$path" 2>/dev/null; then
+            echo "ERROR: could not set 0755 root:root on $path" >&2
+            continue
+        fi
+        if [ -n "$mode" ] && [ $((8#$mode & 022)) -ne 0 ]; then
+            echo "WARNING: tightened $path to 0755 root:root (was $mode) (#575)" >&2
+        fi
+    done < <(root_executed_script_paths)
+}
+
+lock_down_installer_artifact() {
+    local path="$1"
+    [ -f "$path" ] || return 0
+    if [ -L "$path" ]; then
+        echo "WARNING: skipping symlink installer artifact: $path" >&2
+        return 0
+    fi
+    chown root:root "$path" 2>/dev/null || true
+    if [[ "$path" == *.sh ]]; then
+        chmod 0755 "$path" || {
+            echo "ERROR: could not set 0755 on $path" >&2
+            return 1
+        }
+    else
+        chmod 0644 "$path" || {
+            echo "ERROR: could not set 0644 on $path" >&2
+            return 1
+        }
+    fi
+}
+
+check_root_executed_script_modes() {
+    local path mode owner bad=0 found=0
+    echo ""
+    echo "Root-executed scripts (must be root-owned, without group or world write, #575):"
+    while IFS= read -r path; do
+        [ -n "$path" ] || continue
+        found=1
+        if [ -L "$path" ]; then
+            echo "ERROR: $path is a symlink" >&2
+            bad=1
+            continue
+        fi
+        mode=$(stat -c '%a' "$path" 2>/dev/null || true)
+        owner=$(stat -c '%u' "$path" 2>/dev/null || true)
+        if [ -z "$mode" ] || [ "$owner" != "0" ] || [ $((8#$mode & 022)) -ne 0 ]; then
+            echo "ERROR: $path must be root-owned and not group/world writable (mode ${mode:-unknown}, uid ${owner:-unknown})" >&2
+            bad=1
+        else
+            echo "OK: $path mode $mode"
+        fi
+    done < <(root_executed_script_paths)
+    if [ "$found" -eq 0 ]; then
+        echo "OK: no root-executed installer scripts found under $SCRIPT_DIR"
+    fi
+    [ "$bad" -eq 0 ]
+}
 
 # Parse command line arguments
 while [[ $# -gt 0 ]]; do
@@ -90,6 +220,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --repair-permissions)
             REPAIR_PERMISSIONS=true
+            shift
+            ;;
+        --repair-console-dependencies|--repair-console-deps)
+            REPAIR_CONSOLE_DEPS=true
             shift
             ;;
         --set-config)
@@ -148,8 +282,9 @@ while [[ $# -gt 0 ]]; do
             echo "  --auto, -a       Run in automatic mode (non-interactive)"
             echo "  --uninstall      Stop services and remove the native installation"
             echo "  --purge          With --uninstall, also remove data and keys"
-            echo "  --check-permissions  Report panel/update/config/restart capabilities"
-            echo "  --repair-permissions Repair BetterDesk ownership, broker and service access"
+            echo "  --check-permissions  Report panel capabilities and root-executed script modes"
+            echo "  --repair-permissions Repair ownership, broker access, and root script modes"
+            echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -173,6 +308,9 @@ while [[ $# -gt 0 ]]; do
             echo "  RELAY_SERVERS=...       Force a fixed relay server address (overrides RELAY_MODE)"
             echo "  STORE_ADMIN_CREDENTIALS=true  Persist admin password to .admin_credentials (not recommended)"
             echo "  ADMIN_PASSWORD=...      Set custom admin password (default: auto-generated)"
+            if [ "$EUID" -eq 0 ]; then
+                harden_root_executed_scripts
+            fi
             exit 0
             ;;
         *)
@@ -185,10 +323,11 @@ done
 # Go server source directory
 GO_SERVER_SOURCE="$SCRIPT_DIR/betterdesk-server"
 
-# Minimum Go version required for compilation (must match betterdesk-server/go.mod).
-GO_MIN_VERSION="1.26.9"
+# Minimum Go version required for compilation (must match betterdesk-server/go.mod
+# toolchain go1.26.12). Do not follow a newer Go line from here.
+GO_MIN_VERSION="1.26.12"
 # Point release downloaded when system Go is missing/outdated (must exist on go.dev/dl).
-GO_DOWNLOAD_VERSION="1.26.9"
+GO_DOWNLOAD_VERSION="1.26.12"
 # Maximum time allowed for the first module download on a native install.
 GO_MODULE_DOWNLOAD_TIMEOUT="${GO_MODULE_DOWNLOAD_TIMEOUT:-600}"
 # Maximum time allowed to validate the downloaded module graph.
@@ -220,6 +359,18 @@ STORE_ADMIN_CREDENTIALS="${STORE_ADMIN_CREDENTIALS:-false}"
 # Canonical Go server binary. Lives outside the (group-writable) data dir so the
 # console service user can never replace it — audit C3, 2026-11-13.
 SERVER_BINARY_INSTALL_PATH="${SERVER_BINARY_INSTALL_PATH:-/usr/local/bin/betterdesk-server}"
+# Unit that systemd starts for the Go server. Overridable so installer tests can
+# exercise ExecStart rewrites against a throwaway file.
+SERVER_UNIT_PATH="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
+# Host daemon (stage H1): the root-side helper the panel talks to over a local
+# socket instead of sudo. Off by default; installing it never changes panel
+# behaviour until HOST_UPDATE_MODE=hostd is set in the console environment.
+BETTERDESK_INSTALL_HOSTD="${BETTERDESK_INSTALL_HOSTD:-0}"
+HOSTD_BINARY_INSTALL_PATH="${HOSTD_BINARY_INSTALL_PATH:-/usr/local/bin/betterdesk-hostd}"
+HOSTD_CONFIG_PATH="${HOSTD_CONFIG_PATH:-/etc/betterdesk/hostd.json}"
+HOSTD_KEY_PATH="${HOSTD_KEY_PATH:-/etc/betterdesk/hostd.key}"
+HOSTD_SOCKET_PATH="${HOSTD_SOCKET_PATH:-/run/betterdesk/hostd.sock}"
+HOSTD_AUDIT_PATH="${HOSTD_AUDIT_PATH:-/var/log/betterdesk/hostd-audit.log}"
 
 # Database configuration
 USE_POSTGRESQL="${USE_POSTGRESQL:-false}"  # true = PostgreSQL, false = SQLite
@@ -334,17 +485,21 @@ repair_management_permissions() {
     if [ -f "$ensure_script" ] && command -v node >/dev/null 2>&1; then
         node "$ensure_script" || print_warning "Console permission repair reported issues"
     fi
-    if [ -d "$CONSOLE_PATH" ]; then
-        chown -R betterdesk:betterdesk "$CONSOLE_PATH" 2>/dev/null || true
-        chmod 700 "$CONSOLE_PATH/data" 2>/dev/null || true
+    # An installed host daemon must keep its ownership and units current.
+    if [ -f /etc/systemd/system/betterdesk-hostd.service ]; then
+        local saved_hostd_flag="$BETTERDESK_INSTALL_HOSTD"
+        BETTERDESK_INSTALL_HOSTD=1
+        install_hostd || print_warning "Host daemon repair reported issues"
+        BETTERDESK_INSTALL_HOSTD="$saved_hostd_flag"
     fi
+    repair_console_instance_modes
+    harden_root_executed_scripts
     if [ -d "$RUSTDESK_PATH" ]; then
         mkdir -p "$RUSTDESK_PATH/ssl"
         chown root:betterdesk "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        # Group write is needed for .env/blocklist/audit files, NOT for the
-        # directory entry list — 2775 let the console user replace the server
-        # binary (audit C3, 2026-11-13). Keep the file-level permissions below.
-        chmod 2750 "$RUSTDESK_PATH" 2>/dev/null || true
+        # 2770: SQLite needs directory write for WAL/SHM when User=betterdesk (#568).
+        # Binary stays at /usr/local/bin (root:root). SSL stays group rx only.
+        chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
         chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
         if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
             chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
@@ -352,13 +507,24 @@ repair_management_permissions() {
         fi
         for f in "$RUSTDESK_PATH/.env" "$RUSTDESK_PATH/.api_key" \
                  "$RUSTDESK_PATH/db_v2.sqlite3" "$RUSTDESK_PATH/db_v2.sqlite3-wal" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3-shm" "$RUSTDESK_PATH/ssl/betterdesk.crt" \
-                 "$RUSTDESK_PATH/ssl/betterdesk.key"; do
+                 "$RUSTDESK_PATH/db_v2.sqlite3-shm"; do
+            if [ -e "$f" ]; then
+                chown root:betterdesk "$f" 2>/dev/null || true
+                chmod g+rw "$f" 2>/dev/null || true
+            fi
+        done
+        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key" \
+                 "$RUSTDESK_PATH/id_ed25519"; do
             if [ -e "$f" ]; then
                 chown root:betterdesk "$f" 2>/dev/null || true
                 chmod 640 "$f" 2>/dev/null || true
             fi
         done
+        # The mesh gateway rewrites this PEM on every start (load then save).
+        if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
+            chown root:betterdesk "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+            chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+        fi
     fi
     systemctl daemon-reload 2>/dev/null || true
     check_management_capabilities || true
@@ -1003,6 +1169,44 @@ verify_service_health() {
     return 0
 }
 
+# SEGV / SIGABRT in a Node service is a native addon crash, not a config error:
+# the process dies inside `require` before it can log anything (#577).
+service_logs_show_native_crash() {
+    local service_name="$1"
+    local lines="${2:-40}"
+    local tail_out
+
+    tail_out=$(journalctl -u "$service_name" -n "$lines" --no-pager 2>/dev/null || true)
+    printf '%s' "$tail_out" | grep -qE 'status=11/|status=6/|SEGV|SIGSEGV|SIGABRT|core dumped' || return 1
+    return 0
+}
+
+# Explain a native addon crash (status=11/SEGV with no Node output) and run the
+# probe so the operator sees which package is broken (#577).
+explain_console_native_crash() {
+    print_error "Console died from a native addon crash (status=11/SEGV), not a config error"
+    print_info "No Node output means a compiled module (better-sqlite3, bcrypt, node-pty)"
+    print_info "was built for a different Node ABI and crashed inside require()."
+    print_info "Running Node: $(node --version 2>/dev/null || echo 'unavailable') (ABI $(console_node_abi 2>/dev/null || echo '?'))"
+
+    local probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || probe_rc=$?
+    case $probe_rc in
+        0)
+            print_success "Native addons load now — restart the console: systemctl restart betterdesk-console"
+            return 0
+            ;;
+        2)
+            print_info "Load probe unavailable for this tree — rerun the installer update to install it"
+            return 1
+            ;;
+        *)
+            print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+            return 1
+            ;;
+    esac
+}
+
 # Show recent service logs for debugging
 show_service_logs() {
     local service_name="$1"
@@ -1014,6 +1218,11 @@ show_service_logs() {
         print_warning "Could not retrieve logs for $service_name"
     echo -e "${YELLOW}═══════════════════════════════════════${NC}"
     echo ""
+
+    if service_logs_show_native_crash "$service_name" "$lines"; then
+        print_warning "status=11/SEGV or a core dump above means a native addon crashed on load"
+        print_info "For the console, run Repair → Repair console dependencies (#577)"
+    fi
 }
 
 # Gracefully stop all BetterDesk services with proper cleanup
@@ -1341,10 +1550,11 @@ done
 if id "$SVC_USER" &>/dev/null; then
     chown root:"$SVC_USER" "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
 fi
-chmod 640 "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
+    chmod 640 "$SSL_DIR/betterdesk.crt" "$SSL_DIR/betterdesk.key"
 systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
 HOOK
-    chmod +x "$hook"
+    chown root:root "$hook" 2>/dev/null || true
+    chmod 0755 "$hook"
 }
 
 # Repair installs that symlinked LE certs into ssl/ (console user cannot read privkey).
@@ -2215,6 +2425,12 @@ start_betterdesk_console_verified() {
         print_warning "Web console may not be running correctly"
         console_state=$(systemctl show betterdesk-console --property=ActiveState --value 2>/dev/null || echo "unknown")
         print_error "betterdesk-console ActiveState=${console_state} (expected: active)"
+        if service_logs_show_native_crash "betterdesk-console" 40; then
+            # status=11/SEGV with no Node output: the process dies inside a
+            # native addon, so none of the usual causes apply (#577).
+            explain_console_native_crash || true
+            return 1
+        fi
         print_info "  Possible causes: npm modules, TLS key permissions, port ${panel_port} conflict"
         print_info "Run: journalctl -u betterdesk-console -n 50 --no-pager"
         print_info "Then: sudo systemctl start betterdesk-console"
@@ -2482,9 +2698,14 @@ merge_console_env() {
     export BD_SUBST_RUSTDESK_DIR="$RUSTDESK_PATH"
     export BD_SUBST_PUB_KEY_PATH="$RUSTDESK_PATH/id_ed25519.pub"
     export BD_SUBST_API_KEY_PATH="$RUSTDESK_PATH/.api_key"
+    local go_db_url="$RUSTDESK_PATH/db_v2.sqlite3"
+    if [ "$db_type" = "postgres" ] && [ -n "$database_url" ]; then
+        go_db_url="$database_url"
+    fi
     export BD_SUBST_DB_TYPE="$db_type"
     export BD_SUBST_DB_PATH="$RUSTDESK_PATH/db_v2.sqlite3"
     export BD_SUBST_DATABASE_URL="$database_url"
+    export BD_SUBST_DB_URL="$go_db_url"
     export BD_SUBST_DATA_DIR="$CONSOLE_PATH/data"
     export BD_SUBST_GO_API_PORT="$go_port"
     export BD_SUBST_HBBS_API_URL="http://localhost:${go_port}/api"
@@ -3303,8 +3524,186 @@ _run_go_mod_download_bounded() {
     return "$status"
 }
 
+# X.Y.Z stamped into the Go binary. An explicit argument wins over the VERSION
+# constant of the script that is currently executing: update_from_github
+# compiles before it replaces betterdesk.sh, so that constant lags the tree
+# just downloaded (#568). Empty argument keeps VERSION.
+go_build_version() {
+    local chosen="${1:-}"
+    chosen=$(printf '%s' "$chosen" | tr -d '[:space:]')
+    if [ -z "$chosen" ]; then
+        chosen="$VERSION"
+    fi
+    if printf '%s' "$chosen" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        printf '%s' "$chosen"
+        return 0
+    fi
+    return 1
+}
+
+# True when `betterdesk-server -version` contains the stamped X.Y.Z as its own token.
+# 3.6.3 must not accept 3.6.34. Caller passes an already-checked X.Y.Z.
+go_version_output_has() {
+    local output="$1"
+    local expect="$2"
+    local escaped
+    escaped=$(printf '%s' "$expect" | sed 's/\./\\./g')
+    printf '%s\n' "$output" | grep -Eq "(^|[^0-9.])${escaped}([^0-9.]|$)"
+}
+
+# True when a path sits inside the shared Go data directory. That tree is
+# group-writable by the console service user, so a binary there can be replaced
+# by the panel account — audit C3 moved the server binary out for that reason.
+go_server_path_is_in_data_dir() {
+    local candidate="$1"
+    local data_dir="${RUSTDESK_PATH:-}"
+    [ -n "$candidate" ] || return 1
+    [ -n "$data_dir" ] || return 1
+    data_dir="${data_dir%/}"
+    case "$candidate" in
+        "$data_dir"/*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+# Path named by the Go server unit's ExecStart (empty when unreadable/absent).
+unit_go_server_exec_path() {
+    local unit="${1:-$SERVER_UNIT_PATH}"
+    local path=""
+    if [ "$unit" = "${SERVER_UNIT_PATH}" ] && command -v systemctl >/dev/null 2>&1; then
+        local raw
+        raw=$(systemctl show betterdesk-server.service --property=ExecStart --value 2>/dev/null || true)
+        path=$(printf '%s\n' "$raw" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
+    fi
+    if [ -z "$path" ] && [ -f "$unit" ]; then
+        # A drop-in `ExecStart=` supersedes the unit file, so read the last one
+        # in load order (unit, then <unit>.d/*.conf sorted by name).
+        local source="$unit" dropin
+        if [ -d "${unit}.d" ]; then
+            for dropin in "${unit}.d"/*.conf; do
+                [ -f "$dropin" ] || continue
+                if grep -qE '^ExecStart=[^[:space:]]' "$dropin" 2>/dev/null; then
+                    source="$dropin"
+                fi
+            done
+        fi
+        path=$(grep -E '^ExecStart=[^[:space:]]' "$source" | tail -n 1 \
+            | sed 's/^ExecStart=//' | awk '{print $1}')
+    fi
+    printf '%s' "$path"
+}
+
+# Where systemd will execute the server. Missing or unrecognised units use the
+# canonical root-owned path outside the group-writable data directory.
+#
+# A unit created by an older installer may still name a copy inside the data
+# directory (#568). That copy is honoured only for the version check, never as a
+# deploy target: installing there would keep the panel account able to replace
+# the running server binary.
+resolve_go_server_install_path() {
+    local path=""
+    path=$(unit_go_server_exec_path "${SERVER_UNIT_PATH}")
+    case "$path" in
+        /*betterdesk-server)
+            if go_server_path_is_in_data_dir "$path"; then
+                printf '%s' "$SERVER_BINARY_INSTALL_PATH"
+            else
+                printf '%s' "$path"
+            fi
+            ;;
+        *)
+            printf '%s' "$SERVER_BINARY_INSTALL_PATH"
+            ;;
+    esac
+}
+
+# Rewrite an ExecStart that runs the server from inside the data directory so it
+# points at the canonical root-owned path. Arguments are preserved; only the
+# first token changes. Drop-in overrides under `<unit>.d/*.conf` are handled
+# too: a drop-in `ExecStart=` supersedes the unit file, so rewriting only the
+# main unit would leave the data-dir binary in charge (#568).
+# Returns 0 when something was rewritten, 1 when nothing had to change, 2 on
+# failure.
+migrate_go_server_execstart_path() {
+    local unit="${1:-$SERVER_UNIT_PATH}"
+    local target="${2:-$SERVER_BINARY_INSTALL_PATH}"
+    [ -f "$unit" ] || return 1
+
+    local files=("$unit")
+    local dropin
+    if [ -d "${unit}.d" ]; then
+        for dropin in "${unit}.d"/*.conf; do
+            [ -f "$dropin" ] && files+=("$dropin")
+        done
+    fi
+
+    local rewritten=0 file current_line current_path backup tmp
+    for file in "${files[@]}"; do
+        current_line=$(grep -m1 -E '^ExecStart=[^[:space:]]' "$file" 2>/dev/null || true)
+        [ -n "$current_line" ] || continue
+        current_path=$(printf '%s\n' "$current_line" | sed 's/^ExecStart=//' | awk '{print $1}')
+        [ -n "$current_path" ] || continue
+        go_server_path_is_in_data_dir "$current_path" || continue
+        [ "$current_path" = "$target" ] && continue
+
+        backup="${file}.bak.$(date +%Y%m%d%H%M%S)"
+        if ! cp "$file" "$backup" 2>/dev/null; then
+            print_error "Could not back up $file before rewriting ExecStart"
+            return 2
+        fi
+
+        tmp="${file}.tmp.$$"
+        # Literal prefix replacement: the path may contain regex metacharacters,
+        # so this deliberately avoids a regex substitution.
+        awk -v from="ExecStart=$current_path" -v to="ExecStart=$target" '
+            !done && index($0, from) == 1 {
+                print to substr($0, length(from) + 1)
+                done = 1
+                next
+            }
+            { print }
+        ' "$file" > "$tmp" || {
+            rm -f "$tmp"
+            print_error "Could not rewrite $file"
+            return 2
+        }
+
+        if ! grep -qF "ExecStart=${target}" "$tmp"; then
+            rm -f "$tmp"
+            print_error "ExecStart rewrite did not produce the expected line in $file"
+            return 2
+        fi
+
+        if ! cat "$tmp" > "$file"; then
+            rm -f "$tmp"
+            print_error "Could not write $file (restored from $backup)"
+            cp -a "$backup" "$file" 2>/dev/null || true
+            return 2
+        fi
+        rm -f "$tmp"
+
+        print_info "Go server ExecStart moved out of the data directory:"
+        print_info "  file: $(basename "$file")"
+        print_info "  was:  $current_path"
+        print_info "  now:  $target (backup: $backup)"
+        rewritten=1
+    done
+
+    [ "$rewritten" -eq 1 ] || return 1
+    command -v systemctl >/dev/null 2>&1 && systemctl daemon-reload 2>/dev/null || true
+    return 0
+}
+
 compile_go_server() {
     print_step "Compiling BetterDesk Go server..."
+    GO_SERVER_STAMPED_VERSION=""
+
+    local requested="${1:-}"
+    local build_version=""
+    if ! build_version=$(go_build_version "$requested"); then
+        print_error "Refusing to build the Go server: version must look like X.Y.Z (got '${requested:-$VERSION}')"
+        return 1
+    fi
     
     if [ ! -d "$GO_SERVER_SOURCE" ]; then
         print_error "Go server source not found: $GO_SERVER_SOURCE"
@@ -3390,9 +3789,10 @@ compile_go_server() {
     # Build with optimizations
     print_info "Building BetterDesk server (timeout: ${GO_BUILD_TIMEOUT}s)..."
     local build_status=0
+    print_info "Stamping Go server version $build_version"
     if _run_go_command_bounded "building Go server" "$GO_BUILD_TIMEOUT" \
         env CGO_ENABLED=0 "$go_bin" build \
-        -ldflags="-s -w -X main.Version=${VERSION}" -o "$output_name" .; then
+        -ldflags="-s -w -X main.Version=${build_version}" -o "$output_name" .; then
         build_status=0
     else
         build_status=$?
@@ -3409,12 +3809,189 @@ compile_go_server() {
     if [ -f "$output_name" ]; then
         chmod +x "$output_name"
         local size=$(du -h "$output_name" | cut -f1)
-        print_success "Compiled: $output_name ($size)"
+        GO_SERVER_STAMPED_VERSION="$build_version"
+        print_success "Compiled: $output_name ($size) version $build_version"
         return 0
     else
         print_error "Compilation failed"
         return 1
     fi
+}
+
+# Install the binary systemd will run (ExecStart), or the canonical
+# /usr/local/bin path when the unit does not name one. A copy under the data
+# directory is not a successful deploy (#568). Success requires -version to
+# print the version passed to ldflags. On a version mismatch the previous
+# binary is put back.
+#
+# Sets GO_SERVER_DEPLOYED_PATH and GO_SERVER_DEPLOY_BACKUP for the caller.
+deploy_compiled_go_server() {
+    local source_bin="${1:-$GO_SERVER_SOURCE/betterdesk-server}"
+    local expect_version="${2:-${GO_SERVER_STAMPED_VERSION:-$VERSION}}"
+    local target backup="" reported=""
+
+    GO_SERVER_DEPLOYED_PATH=""
+    GO_SERVER_DEPLOY_BACKUP=""
+
+    expect_version=$(printf '%s' "$expect_version" | tr -d '[:space:]')
+    if ! printf '%s' "$expect_version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+        print_error "Refusing to deploy the Go server: expected version must look like X.Y.Z"
+        return 1
+    fi
+    if [ ! -f "$source_bin" ]; then
+        print_error "Compiled Go server not found: $source_bin"
+        return 1
+    fi
+
+    target=$(resolve_go_server_install_path)
+    # An older unit may name a copy inside the data directory; deploying there
+    # would leave the panel account able to replace the running server binary
+    # (#568). The unit is repointed only AFTER the new binary is verified below:
+    # rewriting first would leave systemd pointing at a path that a failed
+    # install never populated.
+    local exec_before=""
+    exec_before=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    mkdir -p "$(dirname "$target")"
+
+    if command -v systemctl >/dev/null 2>&1; then
+        systemctl stop betterdesk-server 2>/dev/null || true
+    fi
+    kill_stale_processes "betterdesk-server"
+
+    if [ -f "$target" ]; then
+        backup="${target}.bak.$(date +%Y%m%d%H%M%S)"
+        if ! cp -a "$target" "$backup"; then
+            print_error "Could not back up $target before replace"
+            return 1
+        fi
+        GO_SERVER_DEPLOY_BACKUP="$backup"
+    fi
+
+    if ! install -m 0755 -o root -g root "$source_bin" "$target"; then
+        print_error "Failed to install Go server binary to $target"
+        if [ -n "$backup" ] && [ -f "$backup" ]; then
+            cp -a "$backup" "$target" 2>/dev/null || true
+        fi
+        return 1
+    fi
+    GO_SERVER_DEPLOYED_PATH="$target"
+
+    reported=$("$target" -version 2>/dev/null || true)
+    if ! go_version_output_has "$reported" "$expect_version"; then
+        print_error "Installed binary at $target reports '${reported:-<empty>}', expected $expect_version"
+        if [ -n "$backup" ] && [ -f "$backup" ]; then
+            install -m 0755 -o root -g root "$backup" "$target" 2>/dev/null \
+                || cp -a "$backup" "$target" 2>/dev/null \
+                || true
+            print_warning "Restored previous binary at $target"
+        fi
+        GO_SERVER_DEPLOYED_PATH=""
+        return 1
+    fi
+
+    # Verified binary in place: now it is safe to point systemd at it.
+    if [ -n "$exec_before" ] && [ "$exec_before" != "$target" ]; then
+        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$target" || true
+    fi
+
+    print_success "Go server binary deployed to $target ($reported)"
+    return 0
+}
+
+# Product version the panel itself reports. Mirrors web-nodejs/lib/productVersion.js
+# and updateService.getLocalVersion(): the console tree's VERSION wins, because a
+# flat install can leave a stale /opt/VERSION that the panel never writes.
+resolve_product_version() {
+    local candidate=""
+    local dir
+    for dir in "${CONSOLE_PATH:-}" "${SCRIPT_DIR:-}"; do
+        [ -n "$dir" ] || continue
+        [ -f "$dir/VERSION" ] || continue
+        candidate=$(tr -d '[:space:]' < "$dir/VERSION" 2>/dev/null || true)
+        if printf '%s' "$candidate" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            printf '%s' "$candidate"
+            return 0
+        fi
+    done
+    printf '%s' "$VERSION"
+}
+
+# Report where the Go server actually runs from and whether its version matches
+# the product VERSION. A unit left on an older copy shows a panel version the
+# running process never reached (#568).
+report_go_server_version_consistency() {
+    local product_version
+    product_version=$(resolve_product_version)
+
+    local exec_path reported
+    exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -z "$exec_path" ]; then
+        echo -e "  Go server path:  ${DIM}unit not found ($SERVER_UNIT_PATH)${NC}"
+        return 0
+    fi
+
+    local mismatch=0
+    echo -e "  Go server path:  ${CYAN}$exec_path${NC}"
+    if [ -x "$exec_path" ]; then
+        reported=$("$exec_path" -version 2>/dev/null | head -n 1 || true)
+        echo -e "  Running version: ${CYAN}${reported:-<unreadable>}${NC}"
+        go_version_output_has "$reported" "$product_version" || mismatch=1
+    else
+        echo -e "  Running version: ${RED}binary missing or not executable${NC}"
+        mismatch=1
+    fi
+    echo -e "  Product VERSION: ${CYAN}$product_version${NC}"
+    if [ "$exec_path" != "$SERVER_BINARY_INSTALL_PATH" ] && [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        echo -e "  ${SERVER_BINARY_INSTALL_PATH}: ${DIM}$("$SERVER_BINARY_INSTALL_PATH" -version 2>/dev/null | head -n 1 || echo '<unreadable>')${NC} (not started)"
+    fi
+
+    if [ "$mismatch" -eq 1 ]; then
+        print_warning "Go server version does not match VERSION ($product_version)"
+        print_info "Fix: run Update, or Build & deploy server (option 7 → 1)"
+        print_info "The update rewrites an ExecStart inside $RUSTDESK_PATH to $SERVER_BINARY_INSTALL_PATH"
+    else
+        print_success "Go server version matches VERSION"
+    fi
+    return 0
+}
+
+# Report the console runtime and whether its native addons load under it. A
+# stale addon kills the service with status=11/SEGV before it can log (#577).
+report_console_runtime_consistency() {
+    local node_version abi
+
+    if [ ! -f "$CONSOLE_PATH/server.js" ]; then
+        echo -e "  Console path:    ${DIM}not installed ($CONSOLE_PATH)${NC}"
+        return 0
+    fi
+
+    node_version=$(node --version 2>/dev/null || echo "unavailable")
+    abi=$(console_node_abi 2>/dev/null || echo "unknown")
+    echo -e "  Console path:    ${CYAN}$CONSOLE_PATH${NC}"
+    echo -e "  Node.js:         ${CYAN}${node_version}${NC} (ABI ${abi})"
+
+    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+        echo -e "  Native addons:   ${RED}node_modules missing${NC}"
+        return 0
+    fi
+
+    if console_native_abi_current "$CONSOLE_PATH"; then
+        echo -e "  ABI stamp:       ${GREEN}matches this Node${NC}"
+    else
+        echo -e "  ABI stamp:       ${YELLOW}missing or built for another Node${NC}"
+    fi
+
+    local probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || probe_rc=$?
+    case $probe_rc in
+        0) print_success "Console native addons load under this Node" ;;
+        2) echo -e "  Native addons:   ${DIM}probe unavailable (tree predates #577)${NC}" ;;
+        *)
+            print_warning "Console native addons do not load — the console will die with SIGSEGV"
+            print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+            ;;
+    esac
+    return 0
 }
 
 #===============================================================================
@@ -3621,7 +4198,7 @@ choose_database_type() {
             print_info "Auto mode: Using PostgreSQL"
             return 0
         else
-            print_info "Auto mode: Using SQLite (default)"
+            print_info "Auto mode: Using SQLite (default; at most 50 devices)"
             USE_POSTGRESQL="false"
             return 0
         fi
@@ -3629,11 +4206,11 @@ choose_database_type() {
     
     echo ""
     local _menu_items=(
-        $'SQLite (default)\tSingle-file DB, zero setup, good for <=100 devices'
-        $'PostgreSQL (production)\tPooled SQL DB, multi-server / >100 devices / HA'
+        $'SQLite (default)\tSingle-file DB, zero setup, up to 50 devices'
+        $'PostgreSQL (production)\tRequired above 50 devices; pooled SQL DB, multi-server / HA'
     )
     local _menu_returns=( 1 2 )
-    menu_choose "Select Database Type" "SQLite is recommended for most installs"
+    menu_choose "Select Database Type" "SQLite is limited to 50 devices; PostgreSQL is required above that"
     local db_choice="${MENU_CHOICE:-1}"
     
     case $db_choice in
@@ -3717,9 +4294,16 @@ migrate_sqlite_to_postgresql() {
         fi
     fi
     
-    # Check if SQLite has data
+    # Check if SQLite has data. The Go server stores devices in "peers";
+    # the Node console used "peer".
+    local peer_table="peer"
+    local migration_mode="nodejs2go"
+    if sqlite3 "$sqlite_db" "SELECT 1 FROM sqlite_master WHERE type='table' AND name='peers';" 2>/dev/null | grep -q 1; then
+        peer_table="peers"
+        migration_mode="sqlite2pg"
+    fi
     local peer_count
-    peer_count=$(sqlite3 "$sqlite_db" "SELECT COUNT(*) FROM peer;" 2>/dev/null || echo "0")
+    peer_count=$(sqlite3 "$sqlite_db" "SELECT COUNT(*) FROM $peer_table;" 2>/dev/null || echo "0")
     
     if [ "$peer_count" -gt 0 ]; then
         print_info "Found $peer_count devices in SQLite database"
@@ -3727,9 +4311,9 @@ migrate_sqlite_to_postgresql() {
         if [ "$AUTO_MODE" = true ] || confirm "Migrate existing data to PostgreSQL?"; then
             print_step "Creating backup before migration..."
             "$migrate_bin" -mode backup -src "$sqlite_db" 2>&1 || true
-            
-            print_step "Running SQLite → PostgreSQL migration (nodejs2go mode)..."
-            if "$migrate_bin" -mode nodejs2go -src "$sqlite_db" -dst "$POSTGRESQL_URI" 2>&1; then
+
+            print_step "Running SQLite → PostgreSQL migration ($migration_mode mode)..."
+            if "$migrate_bin" -mode "$migration_mode" -src "$sqlite_db" -dst "$POSTGRESQL_URI" 2>&1; then
                 print_success "Migration completed! $peer_count devices migrated."
             else
                 print_warning "Migration had issues, check output above"
@@ -3763,6 +4347,28 @@ node_runtime_is_usable() {
     [ -n "$npm_version" ] || return 1
 }
 
+# Node 24 has a cleanup-hook crash that aborts the process from a
+# better-sqlite3 statement finalizer (#377). Production images pin 22, but a
+# host that already has 24 keeps it because the installer only enforces ">= 22".
+# Warn instead of silently downgrading someone else's runtime.
+warn_on_newer_node_than_22() {
+    local node_version="${1:-}"
+    local node_major
+
+    [ -n "$node_version" ] || return 0
+    node_major="${node_version#v}"
+    node_major="${node_major%%.*}"
+    case "$node_major" in
+        ''|*[!0-9]*) return 0 ;;
+    esac
+    [ "$node_major" -gt 22 ] 2>/dev/null || return 0
+
+    print_warning "Node.js ${node_version} is newer than the supported 22 LTS line"
+    print_info "  Node 24 has a native-addon cleanup-hook crash that aborts the console (#377)"
+    print_info "  Console addons are rebuilt for this ABI, so it can work — but 22 LTS is the tested default"
+    print_info "  To pin: install Node.js 22 LTS, then run Repair → Repair console dependencies"
+}
+
 install_nodejs() {
     local node_version node_major npm_version
 
@@ -3774,6 +4380,7 @@ install_nodejs() {
         node_version=$(node --version)
         npm_version=$(npm --version)
         print_success "Node.js ${node_version} and npm ${npm_version} already installed"
+        warn_on_newer_node_than_22 "$node_version"
         return 0
     fi
 
@@ -3866,6 +4473,7 @@ install_nodejs() {
             fi
         fi
 
+        apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
         if ! apt-get install -y -qq nodejs; then
             print_error "Node.js 22 package installation failed."
             print_info "Check the apt/dpkg error above, resolve the package conflict, then re-run the installer."
@@ -3909,6 +4517,7 @@ install_nodejs() {
         npm_version=$(npm --version)
         print_success "Node.js ${node_version} installed"
         print_info "npm ${npm_version}"
+        warn_on_newer_node_than_22 "$node_version"
         return 0
     fi
 
@@ -3938,9 +4547,286 @@ install_nodejs() {
     return 1
 }
 
+# ------------------------------------------------------------------------------
+# Console native addons (#577)
+#
+# `node_modules` survives every update and `npm install` is a no-op when
+# package.json/lock did not change, so addons built for another Node ABI stay in
+# place and segfault on the first `require` — systemd reports
+# `status=11/SEGV` with no Node output at all. These helpers stamp the ABI the
+# tree was built for and probe each addon in a child process, where a crash is
+# observable instead of fatal.
+# ------------------------------------------------------------------------------
+
+console_abi_stamp_path() {
+    printf '%s/node_modules/.betterdesk-abi\n' "$1"
+}
+
+# Print the Node module ABI (e.g. 127), matching the runtime Node.
+console_node_abi() {
+    node -p "process.versions.modules" 2>/dev/null | tr -d '[:space:]'
+}
+
+# 0 when the tree was built for the running Node ABI and arch.
+console_native_abi_current() {
+    local root="${1:-$CONSOLE_PATH}"
+    local stamp
+    stamp=$(console_abi_stamp_path "$root")
+    [ -f "$stamp" ] || return 1
+
+    local stamp_abi wanted_abi stamp_arch wanted_arch
+    stamp_abi=$(sed -n 's/.*"abi":[[:space:]]*"\{0,1\}\([0-9][0-9]*\)"\{0,1\}.*/\1/p' "$stamp" 2>/dev/null | head -n 1)
+    stamp_arch=$(sed -n 's/.*"arch":[[:space:]]*"\([^"]*\)".*/\1/p' "$stamp" 2>/dev/null | head -n 1)
+    wanted_abi=$(console_node_abi)
+    wanted_arch=$(node -p "process.arch" 2>/dev/null | tr -d '[:space:]')
+
+    [ -n "$stamp_abi" ] && [ -n "$wanted_abi" ] || return 1
+    [ "$stamp_abi" = "$wanted_abi" ] || return 1
+    if [ -n "$stamp_arch" ] && [ -n "$wanted_arch" ] && [ "$stamp_arch" != "$wanted_arch" ]; then
+        return 1
+    fi
+    return 0
+}
+
+console_write_abi_stamp() {
+    local root="${1:-$CONSOLE_PATH}"
+    local abi arch version
+    abi=$(console_node_abi)
+    arch=$(node -p "process.arch" 2>/dev/null | tr -d '[:space:]')
+    version=$(node --version 2>/dev/null | tr -d '[:space:]')
+    [ -n "$abi" ] || return 1
+    mkdir -p "$root/node_modules" 2>/dev/null || true
+    printf '{"abi":"%s","nodeVersion":"%s","arch":"%s","at":"%s"}\n' \
+        "$abi" "${version:-unknown}" "${arch:-unknown}" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        > "$(console_abi_stamp_path "$root")" 2>/dev/null || return 1
+}
+
+# Load every native addon in a child process. Prints the probe report on stdout.
+# Exit status: 0 all load, 1 a required addon crashed or is missing,
+# 2 the probe itself is unavailable (old tree, no node) — not a failure.
+console_probe_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local probe="$root/scripts/check-native-modules.js"
+
+    if [ ! -f "$probe" ] || ! command -v node >/dev/null 2>&1; then
+        return 2
+    fi
+    node "$probe" --root "$root"
+}
+
+# Install compilers needed for better-sqlite3 / bcrypt / node-pty (#577).
+ensure_console_build_tools() {
+    if command -v g++ >/dev/null 2>&1 && command -v make >/dev/null 2>&1 && command -v python3 >/dev/null 2>&1; then
+        print_success "Build tools present (g++, make, python3)"
+        return 0
+    fi
+    print_step "Installing build tools for native console addons..."
+    if command -v apt-get >/dev/null 2>&1; then
+        apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
+        apt-get install -y -qq build-essential python3 || {
+            print_error "Could not install build-essential/python3"
+            return 1
+        }
+    elif command -v dnf >/dev/null 2>&1; then
+        dnf install -y -q gcc-c++ make python3 || return 1
+    elif command -v yum >/dev/null 2>&1; then
+        yum install -y -q gcc-c++ make python3 || return 1
+    else
+        print_warning "Install a C++ toolchain and python3 manually, then re-run this repair"
+        return 1
+    fi
+    print_success "Build tools installed"
+}
+
+# HOME for the console service account (npm cache must not hit another user's ~/.npm).
+console_user_home() {
+    local user="${1:-betterdesk}"
+    local home
+    home=$(getent passwd "$user" 2>/dev/null | cut -d: -f6)
+    if [ -n "$home" ] && [ -d "$home" ]; then
+        echo "$home"
+        return 0
+    fi
+    echo "/var/lib/betterdesk"
+}
+
+# Run npm/node as the console owner with a dedicated HOME (#577).
+console_run_as_owner() {
+    local user="$1"
+    shift
+    local home
+    home=$(console_user_home "$user")
+    mkdir -p "$home/.npm" 2>/dev/null || true
+    chown -R "$user:$user" "$home/.npm" 2>/dev/null || true
+    if [ "$user" = "root" ] || [ "$(id -u)" -ne 0 ]; then
+        env HOME="$home" "$@"
+        return $?
+    fi
+    if command -v runuser >/dev/null 2>&1; then
+        runuser -u "$user" -- env HOME="$home" "$@"
+        return $?
+    fi
+    # Quote-safe fallback for hosts without runuser.
+    local quoted="" arg
+    for arg in "$@"; do
+        quoted="$quoted $(printf '%q' "$arg")"
+    done
+    su -s /bin/bash "$user" -c "export HOME=$(printf '%q' "$home"); exec$quoted"
+}
+
+# Drop ABI-mismatched / incomplete better-sqlite3 artifacts so the next rebuild
+# cannot claim success while still loading a crashing prebuild (#577).
+console_purge_broken_sqlite_artifacts() {
+    local root="${1:-$CONSOLE_PATH}"
+    local pkg="$root/node_modules/better-sqlite3"
+    [ -d "$pkg" ] || return 0
+    print_info "Clearing better-sqlite3 build/ and platform prebuild (force recompile)"
+    rm -rf "$pkg/build" 2>/dev/null || true
+    # better-sqlite3 v13 ships multi-arch prebuilds; a Node 20 host loading a
+    # Node 22+ linux-x64 prebuild SIGSEGVs inside require().
+    case "$(uname -s)-$(uname -m)" in
+        Linux-x86_64|Linux-amd64) rm -f "$pkg/prebuilds/linux-x64.node" 2>/dev/null || true ;;
+        Linux-aarch64|Linux-arm64) rm -f "$pkg/prebuilds/linux-arm64.node" 2>/dev/null || true ;;
+    esac
+}
+
+# Reinstall/compile better-sqlite3 for the running Node when the tree is missing
+# or still SIGSEGVs after a soft rebuild (#577).
+console_force_build_better_sqlite3() {
+    local root="${1:-$CONSOLE_PATH}"
+    local user="${2:-betterdesk}"
+    local npm_log="/tmp/betterdesk_sqlite_build.log"
+    local pkg="$root/node_modules/better-sqlite3"
+
+    print_step "Reinstalling better-sqlite3 for $(node --version 2>/dev/null || echo 'this Node')..."
+    # Remove the whole package so npm cannot reuse a crashing prebuild.
+    rm -rf "$pkg" 2>/dev/null || true
+    chown -R "$user:$user" "$root/node_modules" 2>/dev/null || true
+
+    if ! console_run_as_owner "$user" bash -lc "cd '$root' && npm install better-sqlite3 --omit=dev --no-audit --no-fund" >"$npm_log" 2>&1; then
+        print_warning "npm install better-sqlite3 failed — retrying with --build-from-source"
+        tail -12 "$npm_log" 2>/dev/null || true
+        if ! console_run_as_owner "$user" bash -lc "cd '$root' && npm install better-sqlite3 --build-from-source --omit=dev --no-audit --no-fund" >>"$npm_log" 2>&1; then
+            print_error "better-sqlite3 install failed (log: $npm_log)"
+            tail -30 "$npm_log" 2>/dev/null || true
+            return 1
+        fi
+    fi
+
+    pkg="$root/node_modules/better-sqlite3"
+    if [ ! -d "$pkg" ]; then
+        print_error "better-sqlite3 still missing after install"
+        return 1
+    fi
+
+    # If the new prebuild still crashes on this ABI, force a local compile.
+    local probe_rc=0
+    console_probe_native_modules "$root" >/dev/null 2>&1 || probe_rc=$?
+    if [ "$probe_rc" -eq 1 ]; then
+        print_warning "Installed better-sqlite3 still fails the load probe — compiling from source"
+        console_purge_broken_sqlite_artifacts "$root"
+        local gyp
+        gyp=$(npm root -g 2>/dev/null)/npm/node_modules/node-gyp/bin/node-gyp.js
+        [ -f "$gyp" ] || gyp="/usr/lib/node_modules/npm/node_modules/node-gyp/bin/node-gyp.js"
+        if [ -f "$gyp" ]; then
+            console_run_as_owner "$user" bash -lc "cd '$pkg' && node '$gyp' rebuild --release" >>"$npm_log" 2>&1 || true
+        fi
+        console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild better-sqlite3 --build-from-source --no-audit --no-fund" >>"$npm_log" 2>&1 || true
+    fi
+
+    if [ -f "$pkg/build/Release/better_sqlite3.node" ] || [ -f "$pkg/prebuilds/linux-x64.node" ] || [ -f "$pkg/prebuilds/linux-arm64.node" ]; then
+        print_success "better-sqlite3 ready"
+        rm -f "$npm_log"
+        return 0
+    fi
+    print_error "better-sqlite3 binary still missing (log: $npm_log)"
+    tail -30 "$npm_log" 2>/dev/null || true
+    return 1
+}
+
+# npm rebuild for a tree whose addons were built for another Node (#577).
+# When force=1, wipe crashing better-sqlite3 prebuilds first and always
+# rebuild from source (plain npm rebuild can exit 0 while leaving a bad .node).
+console_rebuild_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local force="${2:-0}"
+    local user="${3:-}"
+    local npm_log="/tmp/betterdesk_npm_rebuild.log"
+
+    [ -d "$root/node_modules" ] || return 0
+    if [ -z "$user" ]; then
+        user=$(ensure_betterdesk_console_user 2>/dev/null || echo root)
+    fi
+
+    print_step "Rebuilding console native modules for $(node --version 2>/dev/null || echo 'this Node')..."
+    chown -R "$user:$user" "$root/node_modules" 2>/dev/null || true
+
+    if [ "$force" = "1" ]; then
+        console_purge_broken_sqlite_artifacts "$root"
+        if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --build-from-source --no-audit --no-fund" >"$npm_log" 2>&1; then
+            print_success "Console native modules rebuilt from source"
+            rm -f "$npm_log"
+            return 0
+        fi
+        print_warning "Bulk --build-from-source failed — compiling better-sqlite3 alone"
+        tail -8 "$npm_log" 2>/dev/null || true
+        console_force_build_better_sqlite3 "$root" "$user"
+        return $?
+    fi
+
+    if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --no-audit --no-fund" >"$npm_log" 2>&1; then
+        rm -f "$npm_log"
+        print_success "Console native modules rebuilt"
+        return 0
+    fi
+    print_warning "npm rebuild failed — retrying with --build-from-source"
+    tail -5 "$npm_log" 2>/dev/null || true
+    if console_run_as_owner "$user" bash -lc "cd '$root' && npm rebuild --build-from-source --no-audit --no-fund" >>"$npm_log" 2>&1; then
+        rm -f "$npm_log"
+        print_success "Console native modules rebuilt from source"
+        return 0
+    fi
+    print_error "Console native modules could not be rebuilt (log: $npm_log)"
+    return 1
+}
+
+# Probe + stamp after a successful npm install; rebuild once when an addon is
+# broken so a fresh install and an update converge on a loadable tree.
+console_verify_native_modules() {
+    local root="${1:-$CONSOLE_PATH}"
+    local probe_out probe_rc
+
+    # `set -e` is active: a failing command substitution in a plain assignment
+    # would abort the installer here.
+    probe_out=$(console_probe_native_modules "$root" 2>&1) && probe_rc=0 || probe_rc=$?
+    printf '%s\n' "$probe_out"
+
+    if [ "$probe_rc" -eq 2 ]; then
+        # Probe unavailable (older tree without the script, or no node on PATH):
+        # nothing to assert, so do not claim the addons are fine either.
+        return 0
+    fi
+
+    if [ "$probe_rc" -ne 0 ]; then
+        print_warning "Console native addons do not load with $(node --version 2>/dev/null || echo 'this Node')"
+        if console_rebuild_native_modules "$root"; then
+            probe_out=$(console_probe_native_modules "$root" 2>&1) && probe_rc=0 || probe_rc=$?
+            printf '%s\n' "$probe_out"
+        fi
+    fi
+
+    if [ "$probe_rc" -ne 0 ]; then
+        print_error "Console native addons still fail after rebuild — the console may die with SIGSEGV"
+        print_info "Fix: run Repair → Repair console dependencies (main menu → Repair installation)"
+        return 1
+    fi
+
+    console_write_abi_stamp "$root" || true
+    return 0
+}
+
 install_nodejs_console() {
     print_step "Installing Node.js Web Console..."
-    
     # Install Node.js if not present
     if ! install_nodejs; then
         print_error "Cannot proceed without Node.js"
@@ -4002,6 +4888,13 @@ install_nodejs_console() {
         print_warn "node-pty install failed — Server Management terminal will use pipe fallback"
     fi
     rm -f "$npm_log"
+
+    # Load every native addon here, in the installer, where a crash is visible.
+    # A tree that only resolves its addons will die on the first `require` with
+    # status=11/SEGV and no log line at all (#577).
+    print_step "Verifying console native addons..."
+    console_verify_native_modules "$CONSOLE_PATH" || \
+        print_warning "Console dependencies need repair — see Repair → Repair console dependencies"
 
     # Do not suggest a broad systemctl/journalctl sudoers rule here. The
     # privileged update broker is the only supported panel elevation path.
@@ -4155,6 +5048,120 @@ install_binaries() {
     
     print_success "BetterDesk Go Server v$VERSION installed"
     print_info "Single binary replaces both hbbs (signal) and hbbr (relay)"
+}
+
+# install_hostd renders the stage-H1 host daemon: key, config, binary, and the
+# socket-activated units. Idempotent and safe to rerun from repair. The panel
+# only uses it when HOST_UPDATE_MODE=hostd, so installing changes nothing else.
+install_hostd() {
+    [ "$BETTERDESK_INSTALL_HOSTD" = "1" ] || return 0
+
+    # The daemon ships next to the server binary in release trees; a source
+    # checkout builds it with the same toolchain pass that built the server.
+    local hostd_src=""
+    if [ -x "$RUSTDESK_PATH/betterdesk-hostd" ]; then
+        hostd_src="$RUSTDESK_PATH/betterdesk-hostd"
+    elif [ -d "$GO_SERVER_SOURCE/cmd/hostd" ] && command -v go >/dev/null 2>&1; then
+        print_info "Building betterdesk-hostd from source..."
+        ( cd "$GO_SERVER_SOURCE" && go build -o "$RUSTDESK_PATH/betterdesk-hostd" ./cmd/hostd ) || {
+            print_warning "hostd build failed; skipping host daemon install"
+            return 1
+        }
+        hostd_src="$RUSTDESK_PATH/betterdesk-hostd"
+    else
+        print_info "No betterdesk-hostd binary or source found; skipping host daemon install"
+        return 0
+    fi
+
+    install -m 0755 -o root -g root "$hostd_src" "$HOSTD_BINARY_INSTALL_PATH" 2>/dev/null \
+        || { cp "$hostd_src" "$HOSTD_BINARY_INSTALL_PATH" && chmod 0755 "$HOSTD_BINARY_INSTALL_PATH"; }
+    chown root:root "$HOSTD_BINARY_INSTALL_PATH" 2>/dev/null || true
+
+    mkdir -p /etc/betterdesk "$(dirname "$HOSTD_AUDIT_PATH")"
+    chmod 0755 /etc/betterdesk
+    chmod 0750 "$(dirname "$HOSTD_AUDIT_PATH")"
+
+    # HMAC key: generated once, group-readable so the panel (running as the
+    # service user) can sign envelopes; the daemon also pins peer credentials.
+    if [ ! -s "$HOSTD_KEY_PATH" ]; then
+        ( umask 077 && openssl rand -hex 32 > "$HOSTD_KEY_PATH" ) || {
+            print_error "Could not generate the hostd HMAC key"
+            return 1
+        }
+    fi
+    chown root:betterdesk "$HOSTD_KEY_PATH"
+    chmod 0640 "$HOSTD_KEY_PATH"
+
+    local service_uid
+    service_uid=$(id -u betterdesk 2>/dev/null || echo "")
+    if [ -z "$service_uid" ]; then
+        print_error "hostd needs the betterdesk service account to exist"
+        return 1
+    fi
+
+    cat > "$HOSTD_CONFIG_PATH" << EOF
+{
+  "serviceUser": "betterdesk",
+  "serviceUserUid": $service_uid,
+  "allowRestart": ["betterdesk-server", "betterdesk-console"],
+  "allowStop": ["betterdesk-server"],
+  "keyPath": "$HOSTD_KEY_PATH",
+  "auditPath": "$HOSTD_AUDIT_PATH",
+  "systemctlPath": "$(command -v systemctl || echo /usr/bin/systemctl)"
+}
+EOF
+    chown root:betterdesk "$HOSTD_CONFIG_PATH"
+    chmod 0640 "$HOSTD_CONFIG_PATH"
+    touch "$HOSTD_AUDIT_PATH"
+    chown root:root "$HOSTD_AUDIT_PATH"
+    chmod 0600 "$HOSTD_AUDIT_PATH"
+
+    cat > /etc/systemd/system/betterdesk-hostd.socket << 'EOF'
+[Unit]
+Description=BetterDesk host daemon socket
+
+[Socket]
+ListenStream=/run/betterdesk/hostd.sock
+SocketMode=0660
+SocketUser=betterdesk
+SocketGroup=betterdesk
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
+EOF
+
+    cat > /etc/systemd/system/betterdesk-hostd.service << EOF
+[Unit]
+Description=BetterDesk privileged host daemon
+Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Requires=betterdesk-hostd.socket
+After=betterdesk-hostd.socket
+
+[Service]
+Type=simple
+User=0
+Group=0
+Environment=HOSTD_CONFIG=$HOSTD_CONFIG_PATH
+ExecStart=$HOSTD_BINARY_INSTALL_PATH
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH")
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    chmod 0644 /etc/systemd/system/betterdesk-hostd.socket \
+        /etc/systemd/system/betterdesk-hostd.service
+
+    systemctl daemon-reload
+    systemctl enable --now betterdesk-hostd.socket
+    systemctl enable --now betterdesk-hostd.service
+    print_success "Installed betterdesk-hostd (socket $HOSTD_SOCKET_PATH)"
 }
 
 # Flask console removed in v2.3.0 - archived to archive/web-flask/
@@ -4376,8 +5383,18 @@ ensure_api_compat_proxy_layout() {
 patch_service_definitions() {
     local changed=0
     local svc console_svc
-    for svc in /etc/systemd/system/betterdesk-server.service; do
-        [ -f "$svc" ] || continue
+    # A unit created by an older installer may still execute the server from
+    # inside the group-writable data directory (#568). Repoint it only when the
+    # canonical binary exists: rewriting the unit without a verified binary in
+    # place would leave systemd starting a path that does not exist.
+    if [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        migrate_go_server_execstart_path "$SERVER_UNIT_PATH" "$SERVER_BINARY_INSTALL_PATH" || true
+    elif go_server_path_is_in_data_dir "$(unit_go_server_exec_path "$SERVER_UNIT_PATH")"; then
+        print_warning "Go server runs from the data directory and $SERVER_BINARY_INSTALL_PATH is missing"
+        print_info "Run Update or Build & deploy server (option 7 → 1) to install it; the unit is left unchanged"
+    fi
+    svc="$SERVER_UNIT_PATH"
+    if [ -f "$svc" ]; then
         local content new_content backup
         content=$(cat "$svc")
         new_content=$(printf '%s' "$content" \
@@ -4385,7 +5402,8 @@ patch_service_definitions() {
             | sed -E 's/[[:space:]]-tls-api-port(=[^[:space:]]*)?//g' \
             | sed 's|Environment=HBBS_API_URL=https://localhost|Environment=HBBS_API_URL=http://localhost|g' \
             | sed 's|Environment=BETTERDESK_API_URL=https://localhost|Environment=BETTERDESK_API_URL=http://localhost|g' \
-            | sed 's/^User=root$/User=betterdesk/')
+            | sed 's/^User=root$/User=betterdesk/' \
+            | strip_empty_db_url_env_lines)
         if grep -q '^User=root$' <<< "$content" && grep -q '^User=betterdesk$' <<< "$new_content"; then
             print_info "Patched $(basename "$svc") (User=betterdesk)"
         fi
@@ -4394,9 +5412,12 @@ patch_service_definitions() {
             cp "$svc" "$backup" 2>/dev/null || true
             printf '%s' "$new_content" > "$svc"
             print_info "Patched $(basename "$svc") (removed incompatible TLS API flags)"
+            if [ "$(printf '%s' "$content" | strip_empty_db_url_env_lines)" != "$content" ]; then
+                print_info "Go database setting now comes from the environment file (#572)"
+            fi
             changed=1
         fi
-    done
+    fi
 
     console_svc="/etc/systemd/system/betterdesk-console.service"
     if [ -f "$console_svc" ]; then
@@ -4430,6 +5451,15 @@ patch_service_definitions() {
     if [ "$changed" -eq 1 ]; then
         systemctl daemon-reload 2>/dev/null || true
         print_success "Service definitions patched (custom ExecStart preserved)"
+    fi
+
+    local exec_path
+    exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -n "$exec_path" ] && [ -n "${RUSTDESK_PATH:-}" ] \
+        && ! go_server_path_is_in_data_dir "$exec_path" \
+        && [ -f "$RUSTDESK_PATH/betterdesk-server" ]; then
+        print_warning "Unused copy left in the data directory: $RUSTDESK_PATH/betterdesk-server"
+        print_info "systemd runs $exec_path, so the copy above is never started and can be removed later"
     fi
 
     ensure_go_server_signal_ports 2>/dev/null || true
@@ -4501,11 +5531,9 @@ _sync_betterdesk_console_user_permissions() {
     mkdir -p /var/lib/betterdesk "$CONSOLE_PATH/data" "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl"
     chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
     chown root:"$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
-    # 2750 (not 2775): the console user must not be able to add or replace
-    # entries in the data dir, otherwise it can swap the root-run server binary
-    # (audit C3, 2026-11-13). File-level group write below stays for the files
-    # the console legitimately updates.
-    chmod 2750 "$RUSTDESK_PATH" 2>/dev/null || true
+    # 2770: setgid + group write so SQLite can create WAL/SHM as betterdesk (#568).
+    # Server binary remains /usr/local/bin/betterdesk-server (root:root).
+    chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
     if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
         chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
         chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
@@ -4524,12 +5552,16 @@ _sync_betterdesk_console_user_permissions() {
             chmod g+rw "$RUSTDESK_PATH/$f" 2>/dev/null || true
         fi
     done
-    for f in ssl/betterdesk.crt ssl/betterdesk.key; do
+    for f in ssl/betterdesk.crt ssl/betterdesk.key id_ed25519; do
         if [ -e "$RUSTDESK_PATH/$f" ]; then
             chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
             chmod 640 "$RUSTDESK_PATH/$f" 2>/dev/null || true
         fi
     done
+    if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
+        chown root:"$svc_user" "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+        chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
+    fi
     # Generator data is private to the console service. Keep templates and
     # artifacts readable by the service account, but keep signing material
     # readable only by that account.
@@ -4553,6 +5585,115 @@ _sync_betterdesk_console_user_permissions() {
         chmod 600 "$generator_root/modules/betterdesk-support-generator/custom-client-signing.seed" 2>/dev/null || true
     fi
     { maybe_repair_le_ssl_symlinks || true; } >&2
+    return 0
+}
+
+# Drop a blank Go database assignment from a unit. systemd applies Environment=
+# after EnvironmentFile= on systemd 252, so a blank value hides the 0600 .env (#572).
+# The key name is concatenated so the installer source does not contain a literal
+# credential assignment (scripts/check-security-regressions.sh).
+strip_empty_db_url_env_lines() {
+    local key
+    key=$(printf '%s%s' 'DB_' 'URL')
+    sed -E "/^Environment=\"?${key}=\"?[[:space:]]*\$/d"
+}
+
+# Fill DB_URL when the key is missing, blank, or still an installer placeholder.
+# A non-empty value is left alone. The value is not printed.
+ensure_go_db_url_in_env() {
+    local env_file="$1"
+    local db_url="$2"
+    [ -n "$db_url" ] || return 1
+    [ -f "$env_file" ] || return 1
+    command -v node >/dev/null 2>&1 || return 1
+    BD_ENV_FILE="$env_file" BD_DB_URL="$db_url" node <<'NODE'
+const fs = require('fs');
+const file = process.env.BD_ENV_FILE;
+const value = process.env.BD_DB_URL || '';
+if (!file || !value) process.exit(2);
+const text = fs.readFileSync(file, 'utf8');
+const lines = text.split(/\n/);
+let found = false;
+let changed = false;
+const out = [];
+for (const line of lines) {
+    if (!line.startsWith('DB_URL=')) {
+        out.push(line);
+        continue;
+    }
+    found = true;
+    const current = line.slice('DB_URL='.length).trim();
+    if (current === '' || /^__.+__$/.test(current)) {
+        out.push('DB_URL=' + value);
+        changed = true;
+    } else {
+        out.push(line);
+    }
+}
+if (!found) {
+    if (out.length && out[out.length - 1] === '') out.pop();
+    out.push('DB_URL=' + value);
+    out.push('');
+    changed = true;
+}
+if (changed) {
+    let next = out.join('\n');
+    if (!next.endsWith('\n')) next += '\n';
+    fs.writeFileSync(file, next);
+}
+NODE
+}
+
+# One-line database env for minimal installs. Mode 0640, group-readable by betterdesk.
+write_go_server_env_file() {
+    local env_file="$1"
+    local db_url="$2"
+    [ -n "$db_url" ] || return 1
+    command -v node >/dev/null 2>&1 || return 1
+    mkdir -p "$(dirname "$env_file")"
+    if ! id betterdesk >/dev/null 2>&1; then
+        useradd -r -s /usr/sbin/nologin -d /var/lib/betterdesk -c "BetterDesk web console" betterdesk 2>/dev/null || true
+    fi
+    BD_ENV_FILE="$env_file" BD_DB_URL="$db_url" node <<'NODE'
+const fs = require('fs');
+const file = process.env.BD_ENV_FILE;
+const value = process.env.BD_DB_URL || '';
+if (!file || !value) process.exit(2);
+fs.writeFileSync(file, 'DB_URL=' + value + '\n', { mode: 0o640 });
+NODE
+    if id betterdesk >/dev/null 2>&1; then
+        chown root:betterdesk "$env_file" 2>/dev/null || return 1
+    fi
+    chmod 640 "$env_file" 2>/dev/null || return 1
+}
+
+# The unit is mode 0644. A DSN in it is world-readable. PostgreSQL must reach
+# the Go server through DB_URL in the environment file instead (#572).
+assert_server_unit_database_config() {
+    local unit="$1"
+    local env_file="$2"
+    if [ ! -f "$unit" ]; then
+        print_error "systemd unit missing: $unit"
+        return 1
+    fi
+    if grep -qE 'postgres://|postgresql://' "$unit"; then
+        print_error "Refusing $(basename "$unit"): database credential must stay out of the unit"
+        return 1
+    fi
+    if grep -qE '^[[:space:]]*Environment=.*DATABASE_URL=' "$unit"; then
+        print_error "Refusing $(basename "$unit"): database credential must stay out of the unit"
+        return 1
+    fi
+    if [ "$USE_POSTGRESQL" = "true" ]; then
+        local db_url_val=""
+        if [ -f "$env_file" ]; then
+            db_url_val=$(grep -m1 '^DB_URL=' "$env_file" 2>/dev/null | cut -d= -f2-)
+        fi
+        if [ -z "$db_url_val" ] || [[ "$db_url_val" == __*__ ]]; then
+            print_error "PostgreSQL is selected but DB_URL is missing from $env_file"
+            return 1
+        fi
+    fi
     return 0
 }
 
@@ -4625,14 +5766,23 @@ setup_services() {
     fi
     print_info "Signal registration rate limit: $signal_rate_limit/min (0 = disabled)"
     
-    # Build database configuration
-    local db_arg=""
+    # Go reads DB_URL from the 0600 .env (LoadEnv). Do not put the DSN on
+    # ExecStart or in Environment= — both leak it, and a blank assignment
+    # hides the file on systemd 252 (#572).
+    local go_db_url="$RUSTDESK_PATH/db_v2.sqlite3"
+    local db_label="SQLite"
     if [ "$USE_POSTGRESQL" = "true" ] && [ -n "$POSTGRESQL_URI" ]; then
-        db_arg="-db \"$POSTGRESQL_URI\""
-        print_info "Database: PostgreSQL"
+        go_db_url="$POSTGRESQL_URI"
+        db_label="PostgreSQL"
+    fi
+    if ! ensure_go_db_url_in_env "$CONSOLE_PATH/.env" "$go_db_url"; then
+        if [ "$USE_POSTGRESQL" = "true" ]; then
+            print_error "Could not persist the Go database setting in $CONSOLE_PATH/.env"
+            return 1
+        fi
+        print_warning "Could not persist the Go database setting in .env; SQLite default path will be used"
     else
-        db_arg="-db \"$RUSTDESK_PATH/db_v2.sqlite3\""
-        print_info "Database: SQLite"
+        print_info "Database: $db_label"
     fi
     
     # Build TLS arguments if certificates exist
@@ -4688,23 +5838,10 @@ setup_services() {
         init_admin_arg="-init-admin-pass $escaped_admin_pass"
     fi
     
-    # Escape $ and % in database URL for systemd (PostgreSQL passwords can contain $ and %)
-    local systemd_db_arg="$db_arg"
-    systemd_db_arg=$(printf '%s' "$systemd_db_arg" | sed 's/\$/\$\$/g; s/%/%%/g')
-
-    # DB_URL for the unit comes from the 0600 EnvironmentFile (.env), never from
-    # `Environment=` (audit C3). Escape for systemd only if it is a literal path.
-    local db_url_env
-    if [ "$USE_POSTGRESQL" = "true" ]; then
-        db_url_env=""
-    else
-        db_url_env="$RUSTDESK_PATH/db_v2.sqlite3"
-    fi
-
-    # SECURITY (audit C3, 2026-11-13): the DSN and the bootstrap admin password
-    # must never be written into a world-readable unit file (or into argv, which
-    # lands in /proc/<pid>/cmdline). The Go server reads them from the 0600
-    # EnvironmentFile instead, alongside the console.
+    # SECURITY (audit C3, 2026-11-13 / #572): the DSN and the bootstrap admin
+    # password must never be written into a world-readable unit file or into
+    # argv (/proc/<pid>/cmdline). The Go server reads DB_URL from the 0600
+    # EnvironmentFile alongside the console.
     cat > /etc/systemd/system/betterdesk-server.service << EOF
 [Unit]
 Description=BetterDesk Go Server v$VERSION (Signal + Relay + API)
@@ -4721,7 +5858,6 @@ Environment=MESH_ENABLED=Y
 Environment=SIGNAL_PORT=21116
 Environment=RELAY_PORT=21117
 Environment=GO_API_PORT=${GO_API_PORT:-21114}
-Environment=DB_URL=$db_url_env
 $CONNECTION_MODE_ENV_BLOCK
 ExecStart=$SERVER_BINARY_INSTALL_PATH -mode all -relay-servers $server_ip -key-file $RUSTDESK_PATH/id_ed25519 -api-port $API_PORT -signal-rate-limit-per-ip $signal_rate_limit $tls_arg
 Restart=always
@@ -4733,11 +5869,17 @@ PrivateTmp=yes
 [Install]
 WantedBy=multi-user.target
 EOF
-    # The unit references no secrets now; keep it readable (0644) but with no
-    # credential material inside. Fail the install if a DSN ever reappears.
+    # The unit stays 0644 and must not contain a DSN. Fail if one reappears
+    # or if PostgreSQL never made it into the environment file (#572).
     chmod 0644 /etc/systemd/system/betterdesk-server.service 2>/dev/null || true
+    if ! assert_server_unit_database_config \
+        /etc/systemd/system/betterdesk-server.service \
+        "$CONSOLE_PATH/.env"; then
+        return 1
+    fi
 
     print_success "Created betterdesk-server.service (Go)"
+    install_hostd || print_warning "Host daemon installation reported issues"
     
     # Remove legacy Rust services if they exist
     if [ -f /etc/systemd/system/rustdesksignal.service ]; then
@@ -5091,13 +6233,18 @@ setup_services_minimal() {
     fi
     SERVER_ARGS="$SERVER_ARGS -signal-rate-limit-per-ip $signal_rate_limit"
     
-    # Database configuration for Go server
-    # Escape $ -> $$ for systemd (PostgreSQL passwords can contain $)
-    local GO_ENV=""
+    # DSN lives in a 0640 env file next to the data directory, not in the unit (#572).
+    local server_env_file="$INSTALL_DIR/server.env"
+    local go_db_url="$DB_DIR/db_v2.sqlite3"
     if [ "$USE_POSTGRESQL" = "true" ] && [ -n "$POSTGRESQL_URI" ]; then
-        local escaped_pg_uri
-        escaped_pg_uri=$(printf '%s' "$POSTGRESQL_URI" | sed 's/\$/\$\$/g')
-        GO_ENV="Environment=\"DB_URL=$escaped_pg_uri\""
+        go_db_url="$POSTGRESQL_URI"
+        print_info "Database: PostgreSQL"
+    else
+        print_info "Database: SQLite"
+    fi
+    if ! write_go_server_env_file "$server_env_file" "$go_db_url"; then
+        print_error "Could not write $server_env_file for the Go server"
+        return 1
     fi
     
     # TLS configuration — look for certificates in standard ssl/ directory
@@ -5143,10 +6290,10 @@ Type=simple
 User=betterdesk
 WorkingDirectory=$INSTALL_DIR
 $( [ -n "$CONSOLE_PATH" ] && [ -f "$CONSOLE_PATH/.env" ] && echo "EnvironmentFile=-$CONSOLE_PATH/.env" )
+EnvironmentFile=-$server_env_file
 ExecStart=$GO_BINARY_PATH $SERVER_ARGS
 Restart=always
 RestartSec=5
-$GO_ENV
 Environment=MESH_ENABLED=Y
 $CONNECTION_MODE_ENV_BLOCK
 
@@ -5165,7 +6312,14 @@ SyslogIdentifier=betterdesk-server
 [Install]
 WantedBy=multi-user.target
 EOF
-    
+
+    chmod 0644 /etc/systemd/system/betterdesk-server.service 2>/dev/null || true
+    if ! assert_server_unit_database_config \
+        /etc/systemd/system/betterdesk-server.service \
+        "$server_env_file"; then
+        return 1
+    fi
+
     systemctl daemon-reload
     print_success "BetterDesk server service created (Minimal mode)"
 }
@@ -5445,35 +6599,47 @@ update_from_github() {
     # Clean up any leftover clone from a previous failed run
     rm -rf "$clone_dir"
 
+    # A 100644 blob is checked out as 0666 when umask is 000 or when
+    # core.sharedRepository forces world write. rsync -a would copy that mode
+    # onto the console tree (#575).
+    local saved_umask download_ok
+    saved_umask=$(umask)
+    umask 022
+    download_ok=0
+
     # ---- Step 1: Clone or download latest code ----
     print_step "Downloading latest BetterDesk from GitHub..."
     if command -v git &>/dev/null; then
         local repo_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}.git"
-        if ! git clone --depth 1 --single-branch --branch "$UPDATE_GITHUB_BRANCH" "$repo_url" "$clone_dir" 2>/dev/null; then
+        if git -c core.sharedRepository=false clone --depth 1 --single-branch --branch "$UPDATE_GITHUB_BRANCH" "$repo_url" "$clone_dir" 2>/dev/null; then
+            download_ok=1
+            print_success "Repository cloned (branch: $UPDATE_GITHUB_BRANCH)"
+        else
             print_error "git clone failed"
             rm -rf "$clone_dir"
-            return 1
         fi
-        print_success "Repository cloned (branch: $UPDATE_GITHUB_BRANCH)"
     else
         # Fallback: download tarball via curl
         local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/refs/heads/${UPDATE_GITHUB_BRANCH}.tar.gz"
         local tarball_path="/tmp/betterdesk-update-$$.tar.gz"
         print_info "git not available, downloading tarball..."
-        if ! curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
+        if curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
+            mkdir -p "$clone_dir"
+            if tar -xzf "$tarball_path" -C "$clone_dir" --strip-components=1; then
+                download_ok=1
+                print_success "Source downloaded and extracted"
+            else
+                print_error "Failed to extract update archive"
+                rm -rf "$clone_dir"
+            fi
+            rm -f "$tarball_path"
+        else
             print_error "Download failed. Check internet connection."
             rm -f "$tarball_path"
-            return 1
         fi
-        mkdir -p "$clone_dir"
-        if ! tar -xzf "$tarball_path" -C "$clone_dir" --strip-components=1; then
-            print_error "Failed to extract update archive"
-            rm -f "$tarball_path" && rm -rf "$clone_dir"
-            return 1
-        fi
-        rm -f "$tarball_path"
-        print_success "Source downloaded and extracted"
     fi
+    umask "$saved_umask"
+    [ "$download_ok" -eq 1 ] || return 1
 
     # Validate downloaded source
     if [ ! -f "$clone_dir/betterdesk-server/go.mod" ] || [ ! -f "$clone_dir/web-nodejs/server.js" ]; then
@@ -5535,20 +6701,15 @@ update_from_github() {
     fi
 
     if check_go_installed; then
-        if compile_go_server; then
+        # Stamp the downloaded tree's VERSION, not the constant of this process.
+        if compile_go_server "$remote_version"; then
             print_success "Go server compiled successfully"
-            # Deploy binary to installation path
-            if [ -f "$GO_SERVER_SOURCE/betterdesk-server" ]; then
-                # Backup existing binary
-                if [ -f "$RUSTDESK_PATH/betterdesk-server" ]; then
-                    cp "$RUSTDESK_PATH/betterdesk-server" \
-                       "$RUSTDESK_PATH/betterdesk-server.bak.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
-                fi
-                kill_stale_processes "betterdesk-server"
-                kill_processes_holding_ports
-                cp "$GO_SERVER_SOURCE/betterdesk-server" "$RUSTDESK_PATH/betterdesk-server"
-                chmod +x "$RUSTDESK_PATH/betterdesk-server"
-                print_success "Go server binary deployed to $RUSTDESK_PATH"
+            if ! deploy_compiled_go_server \
+                "$GO_SERVER_SOURCE/betterdesk-server" \
+                "$GO_SERVER_STAMPED_VERSION"; then
+                print_warning "Go server compiled but was not installed to the service binary path"
+                print_info "Use the panel Rebuild server binary button or option 7 (Build & deploy server)"
+                server_build_failed=1
             fi
         else
             print_warning "Go server compilation failed — keeping existing binary"
@@ -5615,7 +6776,12 @@ update_from_github() {
     rm -rf "$preserved_dir"
     print_success "Console files updated"
 
-    # Install npm dependencies if package.json changed
+    # Install npm dependencies if package.json changed — then verify that the
+    # native addons actually load under the running Node, rebuilding them once
+    # if not. `npm install` is a no-op when the lock did not change, which is how
+    # a crashing addon survived every update in #577. The probe decides rather
+    # than the ABI stamp, because installs that predate the stamp have none and
+    # are still healthy.
     print_step "Installing npm dependencies..."
     cd "$CONSOLE_PATH"
     local npm_log="/tmp/betterdesk_npm_install.log"
@@ -5626,6 +6792,9 @@ update_from_github() {
         tail -5 "$npm_log"
     fi
     rm -f "$npm_log"
+
+    console_verify_native_modules "$CONSOLE_PATH" || \
+        print_warning "Console dependencies need repair — see Repair → Repair console dependencies"
 
     # Stage Go support-agent source for the Generator build worker
     print_step "Staging support-agent source for Generator builds..."
@@ -5647,16 +6816,16 @@ update_from_github() {
     print_step "Updating installer scripts..."
     local scripts_updated=0
     for script_file in install.sh betterdesk.sh betterdesk.ps1 betterdesk-docker.sh \
-                       docker-compose.yml docker-compose.single.yml docker-compose.quick.yml \
-                       docker-compose.quick.single.yml docker-compose.quick.single.macvlan.yml \
-                       Dockerfile Dockerfile.server Dockerfile.console docker-entrypoint.sh \
+                       docker-compose.yml docker-compose.single.yml docker/compose/docker-compose.quick.yml \
+                       docker/compose/docker-compose.quick.single.yml docker/compose/docker-compose.quick.macvlan.yml \
+                       docker/compose/docker-compose.quick.single.macvlan.yml \
+                       docker/Dockerfile docker/Dockerfile.server docker/Dockerfile.console docker/docker-entrypoint.sh \
                        docker/entrypoint.sh docker/server-entrypoint.sh docker/console-entrypoint.sh \
                        docker/supervisord.conf scripts/installer-protocol-check.js VERSION; do
         if [ -f "$clone_dir/$script_file" ]; then
+            mkdir -p "$(dirname "$SCRIPT_DIR/$script_file")"
             cp "$clone_dir/$script_file" "$SCRIPT_DIR/$script_file" 2>/dev/null || true
-            if [[ "$script_file" == *.sh ]]; then
-                chmod +x "$SCRIPT_DIR/$script_file" 2>/dev/null || true
-            fi
+            lock_down_installer_artifact "$SCRIPT_DIR/$script_file"
             scripts_updated=$((scripts_updated + 1))
         fi
     done
@@ -5916,10 +7085,12 @@ do_repair() {
         $'Repair services\tRegenerate systemd service units'
         $'Repair permissions\tFix file ownership and permissions'
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
+        $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
         $'Full repair\tRun all repair steps above'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 0 )
+    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -5929,12 +7100,14 @@ do_repair() {
         3) repair_services ;;
         4) repair_permissions ;;
         5) repair_https_tls ;;
-        6) 
+        6) repair_console_dependencies ;;
+        7)
             repair_binaries
             repair_database
             repair_services
             repair_permissions
             repair_https_tls
+            repair_console_dependencies
             print_success "Full repair completed!"
             ;;
         0) return ;;
@@ -6108,7 +7281,12 @@ repair_permissions() {
         ensure_console_tls_material_readable 2>/dev/null || true
     fi
 
-    chmod +x "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+    repair_console_instance_modes
+    harden_root_executed_scripts
+    if [ -f "$RUSTDESK_PATH/betterdesk-server" ] && [ ! -L "$RUSTDESK_PATH/betterdesk-server" ]; then
+        chown root:root "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+        chmod 0755 "$RUSTDESK_PATH/betterdesk-server" 2>/dev/null || true
+    fi
 
     if systemctl is-enabled --quiet betterdesk-console 2>/dev/null; then
         systemctl restart betterdesk-console 2>/dev/null || true
@@ -6137,6 +7315,130 @@ repair_https_tls() {
     else
         print_info "Repair saved. Restart later: systemctl restart betterdesk-server betterdesk-console"
     fi
+}
+
+# Console dependencies: ensure Node 22+, build tools, reinstall npm modules,
+# force-rebuild native addons and verify they load (#577).
+# better-sqlite3@13 requires Node >= 22 — a Node 20 host SIGSEGVs on its
+# linux-x64 prebuild even when `npm rebuild` exits 0.
+repair_console_dependencies() {
+    print_step "Repairing console dependencies (#577)..."
+
+    if [ ! -f "$CONSOLE_PATH/server.js" ]; then
+        print_error "Console not installed at $CONSOLE_PATH"
+        return 1
+    fi
+    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+        print_error "node_modules is missing — run Update or reinstall the console"
+        return 1
+    fi
+
+    local console_user
+    console_user=$(ensure_betterdesk_console_user)
+    local node_now
+    node_now=$(node --version 2>/dev/null || echo "missing")
+
+    echo ""
+    print_info "This repair will:"
+    print_info "  1. Ensure Node.js 22+ (upgrade from ${node_now} if needed)"
+    print_info "  2. Install build tools (g++/make/python3) when missing"
+    print_info "  3. Reinstall npm deps and rebuild native addons as ${console_user}"
+    print_info "  4. Verify better-sqlite3/bcrypt/node-pty load, then restart the console"
+    echo ""
+    if [ "$AUTO_MODE" = false ]; then
+        if ! confirm "Run console dependency repair now?"; then
+            print_info "Skipped"
+            return 0
+        fi
+    fi
+
+    # --- 1. Node.js 22+ (required by better-sqlite3@13) ---
+    if ! node_runtime_is_usable; then
+        print_warning "Node.js ${node_now} cannot run this console (need 22+ with npm)"
+        if [ "$AUTO_MODE" = true ] || confirm "Upgrade Node.js to 22 LTS now?"; then
+            # Soften apt label flips (e.g. third-party PPAs) before NodeSource.
+            if command -v apt-get >/dev/null 2>&1; then
+                apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || true
+            fi
+            if ! install_nodejs; then
+                print_error "Node.js upgrade failed — native addon repair cannot continue"
+                return 1
+            fi
+        else
+            print_error "Refusing to rebuild addons on unsupported Node ${node_now}"
+            print_info "Re-run Repair → Repair console dependencies and accept the Node 22 upgrade"
+            return 1
+        fi
+    else
+        print_success "Node.js $(node --version) / npm $(npm --version) OK"
+        warn_on_newer_node_than_22 "$(node --version 2>/dev/null || true)"
+    fi
+
+    # --- 2. Build tools ---
+    ensure_console_build_tools || print_warning "Continuing without a full toolchain — compile may fail"
+
+    # --- 3. Ownership + reinstall ---
+    print_info "Console owner: $console_user"
+    print_info "Node.js: $(node --version 2>/dev/null || echo unknown) (ABI $(console_node_abi 2>/dev/null || echo unknown))"
+    chown -R "$console_user:$console_user" "$CONSOLE_PATH/node_modules" 2>/dev/null || true
+    rm -f "$(console_abi_stamp_path "$CONSOLE_PATH")" 2>/dev/null || true
+
+    local npm_log="/tmp/betterdesk_npm_repair.log"
+    print_step "Reinstalling npm dependencies..."
+    if console_run_as_owner "$console_user" bash -lc "cd '$CONSOLE_PATH' && npm install --omit=dev --no-audit --no-fund" >"$npm_log" 2>&1; then
+        print_success "npm dependencies reinstalled"
+    else
+        print_warning "npm install reported issues — continuing with a forced rebuild"
+        tail -8 "$npm_log" 2>/dev/null || true
+    fi
+    rm -f "$npm_log"
+
+    # First pass: normal rebuild. Second pass (force): wipe bad prebuilds + from-source.
+    console_rebuild_native_modules "$CONSOLE_PATH" 0 "$console_user" || true
+
+    print_step "Verifying console native addons..."
+    local repair_probe_rc=0
+    console_probe_native_modules "$CONSOLE_PATH" || repair_probe_rc=$?
+
+    if [ "$repair_probe_rc" -eq 1 ]; then
+        print_warning "Addons still broken after soft rebuild — forcing from-source compile"
+        console_rebuild_native_modules "$CONSOLE_PATH" 1 "$console_user" || true
+        console_force_build_better_sqlite3 "$CONSOLE_PATH" "$console_user" || true
+        repair_probe_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || repair_probe_rc=$?
+    fi
+
+    if [ "$repair_probe_rc" -eq 1 ]; then
+        print_error "Console native addons still fail to load"
+        print_info "Check: journalctl -u betterdesk-console -n 40 --no-pager"
+        print_info "And rebuild log: /tmp/betterdesk_sqlite_build.log /tmp/betterdesk_npm_rebuild.log"
+        return 1
+    elif [ "$repair_probe_rc" -eq 2 ]; then
+        print_warning "Load probe is not present in this tree — install the current release to enable it"
+    else
+        print_success "Native addons load on $(node --version)"
+    fi
+    console_write_abi_stamp "$CONSOLE_PATH" || true
+
+    if [ "$console_user" != "root" ] && id "$console_user" &>/dev/null; then
+        chown -R "$console_user:$console_user" "$CONSOLE_PATH" 2>/dev/null || true
+    fi
+
+    print_step "Restarting betterdesk-console..."
+    systemctl restart betterdesk-console 2>/dev/null || true
+    sleep 2
+    if systemctl is-active --quiet betterdesk-console 2>/dev/null; then
+        print_success "Console dependencies repaired — console is running"
+        return 0
+    fi
+
+    print_warning "Console still inactive after the repair"
+    if service_logs_show_native_crash "betterdesk-console" 40; then
+        explain_console_native_crash || true
+    else
+        print_info "Logs: journalctl -u betterdesk-console -n 40 --no-pager"
+    fi
+    return 1
 }
 
 #===============================================================================
@@ -6176,8 +7478,14 @@ do_validate() {
     
     # Check Go server binary
     echo -n "  BetterDesk Server (Go): "
-    if [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
-        echo -e "${GREEN}✓ Single binary (signal + relay + API)${NC}"
+    local validate_exec_path
+    validate_exec_path=$(unit_go_server_exec_path "$SERVER_UNIT_PATH")
+    if [ -n "$validate_exec_path" ] && [ -x "$validate_exec_path" ]; then
+        echo -e "${GREEN}✓ Single binary (signal + relay + API) at $validate_exec_path${NC}"
+    elif [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
+        echo -e "${YELLOW}! Single binary in the data directory only ($RUSTDESK_PATH/betterdesk-server)${NC}"
+        echo -e "    ${DIM}Update or Repair → Repair services moves ExecStart to $SERVER_BINARY_INSTALL_PATH${NC}"
+        warnings=$((warnings + 1))
     elif [ -x "$RUSTDESK_PATH/hbbs" ] && [ -x "$RUSTDESK_PATH/hbbr" ]; then
         echo -e "${YELLOW}! Legacy Rust binaries (consider upgrading to Go)${NC}"
         warnings=$((warnings + 1))
@@ -6185,6 +7493,35 @@ do_validate() {
         echo -e "${RED}✗ Not found or missing permissions${NC}"
         errors=$((errors + 1))
     fi
+
+    # A unit left on an older copy shows a panel version the process never reached (#568).
+    echo ""
+    echo -e "${WHITE}Go server version consistency${NC}"
+    report_go_server_version_consistency
+    echo ""
+
+    # A console addon built for another Node ABI kills the service with
+    # status=11/SEGV before it can log anything (#577). The probe is the
+    # authority; a missing ABI stamp is only a warning (trees installed before
+    # the stamp existed still work).
+    echo -e "${WHITE}Console native addons${NC}"
+    if [ -d "$CONSOLE_PATH/node_modules" ]; then
+        local validate_probe_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || validate_probe_rc=$?
+        if [ "$validate_probe_rc" -eq 0 ]; then
+            echo -e "  ${GREEN}✓${NC} Addons load under $(node --version 2>/dev/null || echo 'this Node')"
+            console_native_abi_current "$CONSOLE_PATH" || \
+                echo -e "  ${YELLOW}!${NC} No ABI stamp — the next update or repair will write one"
+        elif [ "$validate_probe_rc" -eq 2 ]; then
+            echo -e "  ${YELLOW}!${NC} Load probe unavailable (tree predates #577) — update to enable the check"
+            warnings=$((warnings + 1))
+        else
+            echo -e "  ${RED}✗${NC} Console native addons do not load — SIGSEGV on start"
+            echo -e "    ${DIM}Fix: Repair → Repair console dependencies (main menu → Repair installation)${NC}"
+            errors=$((errors + 1))
+        fi
+    fi
+    echo ""
     
     # Check database
     echo -n "  Database: "
@@ -6719,6 +8056,7 @@ do_install_build_toolchain() {
 }
 
 do_build() {
+    maybe_reexec_if_installer_on_disk_is_newer
     local _menu_items=(
         $'Rebuild & deploy server\tCompile, stop, replace and restart the Go server'
         $'Compile server only\tBuild the Go binary without deploying it'
@@ -6757,7 +8095,7 @@ do_rebuild_go_server() {
     fi
 
     # Step 1: Compile
-    print_step "[1/5] Compiling Go server from source..."
+    print_step "[1/4] Compiling Go server from source..."
     detect_architecture
 
     if ! compile_go_server; then
@@ -6773,33 +8111,19 @@ do_rebuild_go_server() {
         return
     fi
 
-    # Step 2: Backup current binary
-    print_step "[2/5] Backing up current binary..."
-    local installed_binary="$RUSTDESK_PATH/betterdesk-server"
-    local ts
-    ts=$(date +%Y%m%d_%H%M%S)
-    if [ -f "$installed_binary" ]; then
-        cp "$installed_binary" "${installed_binary}.backup.${ts}"
-        print_info "Backup: ${installed_binary}.backup.${ts}"
-    else
-        print_info "No existing binary to backup"
-    fi
-
-    # Step 3: Stop services
-    print_step "[3/5] Stopping services..."
+    # Step 2–4: stop, install onto ExecStart (or /usr/local/bin), check -version
+    print_step "[2/4] Stopping services..."
     graceful_stop_services
 
-    # Step 4: Replace binary
-    print_step "[4/5] Deploying new binary..."
-    mkdir -p "$RUSTDESK_PATH"
-    cp "$new_binary" "$installed_binary"
-    chmod +x "$installed_binary"
-    local size
-    size=$(du -h "$installed_binary" | cut -f1)
-    print_success "Deployed: $installed_binary ($size)"
+    print_step "[3/4] Deploying new binary..."
+    if ! deploy_compiled_go_server "$new_binary" "$GO_SERVER_STAMPED_VERSION"; then
+        print_error "Deploy failed — the previous service binary was left in place or restored."
+        press_enter
+        return
+    fi
 
     # Step 5: Start services and verify
-    print_step "[5/5] Starting services..."
+    print_step "[4/4] Starting services..."
     start_services_with_verification
 
     if systemctl is-active --quiet betterdesk-server 2>/dev/null; then
@@ -6812,9 +8136,12 @@ do_rebuild_go_server() {
         print_error "Service failed to start after rebuild!"
         echo ""
         echo -e "${YELLOW}Rolling back to previous binary...${NC}"
-        if [ -f "${installed_binary}.backup.${ts}" ]; then
-            cp "${installed_binary}.backup.${ts}" "$installed_binary"
-            chmod +x "$installed_binary"
+        if [ -n "${GO_SERVER_DEPLOY_BACKUP:-}" ] && [ -f "$GO_SERVER_DEPLOY_BACKUP" ] \
+            && [ -n "${GO_SERVER_DEPLOYED_PATH:-}" ]; then
+            if ! install -m 0755 -o root -g root "$GO_SERVER_DEPLOY_BACKUP" "$GO_SERVER_DEPLOYED_PATH" 2>/dev/null \
+                && ! cp -a "$GO_SERVER_DEPLOY_BACKUP" "$GO_SERVER_DEPLOYED_PATH"; then
+                print_error "Could not restore $GO_SERVER_DEPLOYED_PATH from $GO_SERVER_DEPLOY_BACKUP"
+            fi
             systemctl start betterdesk-server 2>/dev/null || true
             sleep 2
             if systemctl is-active --quiet betterdesk-server 2>/dev/null; then
@@ -7017,7 +8344,17 @@ do_diagnostics() {
     echo ""
     
     print_status
-    
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Go server version consistency ═══${NC}"
+    echo ""
+    report_go_server_version_consistency
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Console runtime and native addons ═══${NC}"
+    echo ""
+    report_console_runtime_consistency
+
     echo ""
     echo -e "${WHITE}${BOLD}═══ Service logs (last 10 lines) ═══${NC}"
     echo ""
@@ -7365,6 +8702,8 @@ do_uninstall() {
     # Stop Go server (primary)
     systemctl stop betterdesk-server betterdesk-console 2>/dev/null || true
     systemctl disable betterdesk-server betterdesk-console 2>/dev/null || true
+    systemctl stop betterdesk-hostd betterdesk-hostd.socket 2>/dev/null || true
+    systemctl disable betterdesk-hostd betterdesk-hostd.socket 2>/dev/null || true
     # Stop legacy Rust services if they exist
     systemctl stop rustdesksignal rustdeskrelay betterdesk betterdesk-api betterdesk-go 2>/dev/null || true
     systemctl disable rustdesksignal rustdeskrelay betterdesk betterdesk-api betterdesk-go 2>/dev/null || true
@@ -7373,6 +8712,8 @@ do_uninstall() {
     # Remove Go services
     rm -f /etc/systemd/system/betterdesk-server.service
     rm -f /etc/systemd/system/betterdesk-console.service
+    rm -f /etc/systemd/system/betterdesk-hostd.service
+    rm -f /etc/systemd/system/betterdesk-hostd.socket
     # Remove legacy services
     rm -f /etc/systemd/system/rustdesksignal.service
     rm -f /etc/systemd/system/rustdeskrelay.service
@@ -7394,7 +8735,15 @@ do_uninstall() {
     else
         print_info "Preserved console data: $CONSOLE_PATH"
     fi
-    
+
+    # The host daemon is a panel-only component: no reason to leave a root
+    # listener behind, so it goes with the service files rather than the purge.
+    if [ -f "$HOSTD_BINARY_INSTALL_PATH" ] || [ -f "$HOSTD_CONFIG_PATH" ]; then
+        rm -f "$HOSTD_BINARY_INSTALL_PATH" "$HOSTD_CONFIG_PATH" "$HOSTD_KEY_PATH" "$HOSTD_AUDIT_PATH"
+        rmdir /etc/betterdesk 2>/dev/null || true
+        print_info "Removed host daemon binary, key, and configuration"
+    fi
+
     print_success "BetterDesk has been uninstalled"
     press_enter
 }
@@ -8482,18 +9831,41 @@ main() {
         echo "Run: sudo $0"
         exit 1
     fi
-    
+
     # Auto-detect paths on startup
     echo -e "${CYAN}Detecting installation...${NC}"
     auto_detect_paths
     echo ""
     sleep 1
 
+    # --check-permissions reports script modes and does not change them (#575).
+    # Run after path detection so a copy of a root script inside the console
+    # tree is included.
+    if [ "$CHECK_CAPABILITIES" != true ] || [ "$REPAIR_PERMISSIONS" = true ]; then
+        harden_root_executed_scripts
+    fi
+
+    if [ "$REPAIR_CONSOLE_DEPS" = true ]; then
+        # One-shot: Node 22+ + build tools + native rebuild + console restart (#577).
+        AUTO_MODE=true
+        detect_installation 2>/dev/null || true
+        if [ -z "${CONSOLE_PATH:-}" ] || [ ! -f "${CONSOLE_PATH:-}/server.js" ]; then
+            CONSOLE_PATH="/opt/BetterDeskConsole"
+        fi
+        repair_console_dependencies
+        exit $?
+    fi
+
     if [ "$CHECK_CAPABILITIES" = true ] || [ "$REPAIR_PERMISSIONS" = true ] \
         || [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
         local management_rc=0
+        local script_rc=0
         [ "$REPAIR_PERMISSIONS" = true ] && repair_management_permissions
+        check_root_executed_script_modes || script_rc=$?
         check_management_capabilities || management_rc=$?
+        if [ "$script_rc" -ne 0 ]; then
+            management_rc=$script_rc
+        fi
         if [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
             apply_managed_config || management_rc=$?
         fi

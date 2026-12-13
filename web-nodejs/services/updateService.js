@@ -31,19 +31,23 @@ const {
     privilegedSystemdUnitHint,
 } = require('../lib/linuxSystemdUnitPrivileged');
 const {
+    buildEnsureConsoleUserCommand,
     canUsePrivilegedUpdate,
     daemonReload: privilegedDaemonReload,
     deployServerBinaryViaBroker,
     getBrokerVersion,
+    getRootBrokerMaintenanceStatus,
     inspectServerBinaryDeployViaBroker,
     isRoot: brokerIsRoot,
     restartService: privilegedRestartService,
+    stopService: privilegedStopService,
 } = require('../lib/privilegedUpdateHelper');
 const { readProductVersion, readEmbeddedServerVersion } = require('../lib/productVersion');
 const updateManifestSignature = require('../lib/updateManifestSignature');
 const { createConsoleDeployGraph } = require('../lib/consoleDeployGraph');
 const { resolveChildPath, resolvePathUnderRoot, existsConfinedChild, removeConfinedChild } = require('../lib/safePath');
-const { runConsoleNpmInstall } = require('../lib/consoleNpmInstall');
+const consoleNpmInstall = require('../lib/consoleNpmInstall');
+const { runConsoleNpmInstall } = consoleNpmInstall;
 const {
     NON_CRITICAL_UPDATE_FAILURES,
     isNonCriticalUpdateFailure,
@@ -203,10 +207,13 @@ const COMPONENTS = {
         // matched by exact file names, not prefix
         files: [
             'install.sh', 'betterdesk.sh', 'betterdesk.ps1', 'betterdesk-docker.sh',
-            'docker-compose.yml', 'docker-compose.single.yml', 'docker-compose.quick.yml',
-            'docker-compose.quick.single.yml', 'docker-compose.quick.single.macvlan.yml',
-            'Dockerfile', 'Dockerfile.server', 'Dockerfile.console',
-            'docker-entrypoint.sh', 'docker/entrypoint.sh',
+            'docker-compose.yml', 'docker-compose.single.yml',
+            'docker/compose/docker-compose.quick.yml',
+            'docker/compose/docker-compose.quick.single.yml',
+            'docker/compose/docker-compose.quick.macvlan.yml',
+            'docker/compose/docker-compose.quick.single.macvlan.yml',
+            'docker/Dockerfile', 'docker/Dockerfile.server', 'docker/Dockerfile.console',
+            'docker/docker-entrypoint.sh', 'docker/entrypoint.sh',
             'docker/server-entrypoint.sh', 'docker/console-entrypoint.sh',
             'docker/supervisord.conf', 'scripts/installer-protocol-check.js'
         ],
@@ -621,7 +628,7 @@ function getDockerUpdateInstructions() {
             images: [
                 `ghcr.io/${owner}/betterdesk:${tag}`
             ],
-            composeHint: 'docker-compose.quick.single.yml',
+            composeHint: 'docker/compose/docker-compose.quick.single.yml',
             layout: 'single'
         };
     }
@@ -637,7 +644,7 @@ function getDockerUpdateInstructions() {
             `ghcr.io/${owner}/betterdesk-console:${tag}`,
             `ghcr.io/${owner}/betterdesk-server:${tag}`
         ],
-        composeHint: 'docker-compose.quick.yml',
+        composeHint: 'docker/compose/docker-compose.quick.yml',
         layout: 'split'
     };
 }
@@ -1059,6 +1066,10 @@ function runPrivileged(command, options = {}) {
     if (restartMatch) {
         return privilegedRestartService(restartMatch[1]);
     }
+    const stopMatch = /^systemctl stop '?([A-Za-z0-9_.@-]+)'?$/.exec(String(command || ''));
+    if (stopMatch) {
+        return privilegedStopService(stopMatch[1]);
+    }
     throw new Error('Unallowlisted privileged service command');
 }
 
@@ -1078,6 +1089,12 @@ const BILLING_ENV_KEYS = [
     'BILLING_TIMEZONE',
 ];
 
+/** Keys the Windows Go service must mirror from console .env for panel-trust (#567). */
+const PANEL_TRUST_ENV_KEYS = [
+    'PANEL_TRUST_SECRET',
+    'PANEL_TRUST_ALLOWED_HOSTS',
+];
+
 function parseEnvFileKeys(content, keys) {
     const out = {};
     if (!content || typeof content !== 'string') return out;
@@ -1094,7 +1111,14 @@ function parseEnvFileKeys(content, keys) {
     return out;
 }
 
-function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
+/**
+ * Merge selected KEY=VALUE pairs into an NSSM AppEnvironmentExtra blob.
+ * Preserves unrelated keys; only updates keys present in `vars`.
+ */
+function mergeEnvVarsIntoWindowsServiceExtra(existingExtra, vars) {
+    if (!vars || typeof vars !== 'object') {
+        return { text: existingExtra, changed: false };
+    }
     const lines = (existingExtra || '')
         .replace(/\r\n/g, '\n')
         .split('\n')
@@ -1107,9 +1131,8 @@ function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
         map.set(line.slice(0, eq), line.slice(eq + 1));
     }
     let changed = false;
-    for (const key of BILLING_ENV_KEYS) {
-        if (billingVars[key] === undefined) continue;
-        const nextVal = billingVars[key];
+    for (const [key, nextVal] of Object.entries(vars)) {
+        if (nextVal === undefined) continue;
         if (map.get(key) !== nextVal) {
             map.set(key, nextVal);
             changed = true;
@@ -1120,18 +1143,53 @@ function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
     return { text: merged, changed: true };
 }
 
-function syncBillingEnvToWindowsGoServer() {
+function mergeBillingEnvIntoWindowsServiceExtra(existingExtra, billingVars) {
+    return mergeEnvVarsIntoWindowsServiceExtra(existingExtra, billingVars);
+}
+
+function syncEnvKeysToWindowsGoServer(keys) {
     const envPath = path.join(ROOT_DIR, '.env');
     if (!fs.existsSync(envPath)) return { changed: false };
-    const billingVars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), BILLING_ENV_KEYS);
-    if (!Object.keys(billingVars).length) return { changed: false };
+    const vars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), keys);
+    if (!Object.keys(vars).length) return { changed: false };
 
     const serviceName = COMPONENTS.server.service;
     const serverEnvRaw = execSync(`nssm get "${serviceName}" AppEnvironmentExtra 2>nul`, {
         timeout: 5000,
         stdio: 'pipe'
     }).toString();
-    const patch = mergeBillingEnvIntoWindowsServiceExtra(serverEnvRaw, billingVars);
+    const patch = mergeEnvVarsIntoWindowsServiceExtra(serverEnvRaw, vars);
+    if (!patch.changed) return { changed: false };
+    execFileSync('nssm', ['set', serviceName, 'AppEnvironmentExtra', patch.text], {
+        timeout: 5000,
+        stdio: 'pipe'
+    });
+    return { changed: true };
+}
+
+function syncBillingEnvToWindowsGoServer() {
+    return syncEnvKeysToWindowsGoServer(BILLING_ENV_KEYS);
+}
+
+/**
+ * Mirror panel-trust keys from console .env into Go NSSM env (#567).
+ * Skip blank PANEL_TRUST_SECRET so an empty .env line cannot wipe a good NSSM value.
+ */
+function syncPanelTrustEnvToWindowsGoServer() {
+    const envPath = path.join(ROOT_DIR, '.env');
+    if (!fs.existsSync(envPath)) return { changed: false };
+    const trustVars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), PANEL_TRUST_ENV_KEYS);
+    if (trustVars.PANEL_TRUST_SECRET !== undefined && !String(trustVars.PANEL_TRUST_SECRET).trim()) {
+        delete trustVars.PANEL_TRUST_SECRET;
+    }
+    if (!Object.keys(trustVars).length) return { changed: false };
+
+    const serviceName = COMPONENTS.server.service;
+    const serverEnvRaw = execSync(`nssm get "${serviceName}" AppEnvironmentExtra 2>nul`, {
+        timeout: 5000,
+        stdio: 'pipe'
+    }).toString();
+    const patch = mergeEnvVarsIntoWindowsServiceExtra(serverEnvRaw, trustVars);
     if (!patch.changed) return { changed: false };
     execFileSync('nssm', ['set', serviceName, 'AppEnvironmentExtra', patch.text], {
         timeout: 5000,
@@ -1149,11 +1207,57 @@ function ensureMeshEnabledInServiceEnv(envText) {
 }
 
 /**
- * Ensure Go server systemd unit loads console .env (NTP / billing keys for timesync).
+ * True when the unit already loads the console .env (optional `-` prefix allowed).
+ * Any other EnvironmentFile= alone is not enough (#567).
+ */
+function unitLoadsConsoleEnvironmentFile(unitText, envFilePath) {
+    if (!unitText || !envFilePath) return false;
+    let want;
+    try {
+        want = path.resolve(String(envFilePath).trim());
+    } catch (_e) {
+        return false;
+    }
+    const re = /^EnvironmentFile=(-?)\s*(.+?)\s*$/gm;
+    let match;
+    while ((match = re.exec(unitText)) !== null) {
+        const candidateRaw = String(match[2] || '').trim();
+        if (!candidateRaw) continue;
+        try {
+            if (path.resolve(candidateRaw) === want) return true;
+        } catch (_e) { /* ignore bad paths */ }
+    }
+    return false;
+}
+
+/**
+ * Remove a blank DB_URL assignment from a systemd unit (#572).
+ * On systemd 252 Environment= overrides EnvironmentFile=, so an empty value
+ * hides the DSN in the 0600 console .env and the Go server opens SQLite.
+ * A non-empty value is left in place.
+ * @param {string} unitText
+ * @returns {{ text: string, changed: boolean }}
+ */
+function stripEmptyGoDbUrlAssignment(unitText) {
+    if (!unitText || typeof unitText !== 'string') return { text: unitText, changed: false };
+    const text = unitText
+        .replace(/^Environment="DB_URL="[ \t]*\r?\n/gm, '')
+        .replace(/^Environment=DB_URL=[ \t]*\r?\n/gm, '')
+        .replace(/^Environment="DB_URL="[ \t]*$/gm, '')
+        .replace(/^Environment=DB_URL=[ \t]*$/gm, '');
+    return { text, changed: text !== unitText };
+}
+
+/**
+ * Ensure Go server systemd unit loads console .env (panel-trust / NTP / billing).
+ * Adds EnvironmentFile for the console .env when missing or pointing elsewhere (#567).
  */
 function ensureGoServerEnvironmentFile(unitText, envFilePath) {
     if (!unitText || typeof unitText !== 'string') return { text: unitText, changed: false };
-    if (/^EnvironmentFile=/m.test(unitText)) return { text: unitText, changed: false };
+    if (!envFilePath) return { text: unitText, changed: false };
+    if (unitLoadsConsoleEnvironmentFile(unitText, envFilePath)) {
+        return { text: unitText, changed: false };
+    }
     const envLine = `EnvironmentFile=-${envFilePath}`;
     if (/^Environment=AUTH_DB_PATH=/m.test(unitText)) {
         return {
@@ -1250,6 +1354,15 @@ function sanitizeGoServerServiceConfig() {
             } catch (_e) { /* server service may not exist */ }
 
             try {
+                const trustPatch = syncPanelTrustEnvToWindowsGoServer();
+                if (trustPatch.changed) {
+                    result.changed = true;
+                    result.needsRestart = true;
+                    result.changes.push('synced PANEL_TRUST_* env to BetterDesk Go Server NSSM environment');
+                }
+            } catch (_e) { /* server service may not exist */ }
+
+            try {
                 const consoleService = COMPONENTS.console.service;
                 const envRaw = execSync(`nssm get "${consoleService}" AppEnvironmentExtra 2>nul`, {
                     timeout: 5000,
@@ -1310,6 +1423,13 @@ function sanitizeGoServerServiceConfig() {
             clean = signalPortPatch.text;
             result.needsRestart = true;
             result.changes.push('set SIGNAL_PORT=21116 / RELAY_PORT=21117 / GO_API_PORT=21114 on betterdesk-server systemd unit (#219)');
+        }
+
+        const dbUrlPatch = stripEmptyGoDbUrlAssignment(clean);
+        if (dbUrlPatch.changed) {
+            clean = dbUrlPatch.text;
+            result.needsRestart = true;
+            result.changes.push('removed empty DB_URL assignment so the Go server reads the environment file (#572)');
         }
 
         if (clean !== original) {
@@ -2106,13 +2226,15 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
     // the panel, so a rejected deploy keeps the documented manual root step.
     if (!IS_WINDOWS && typeof process.getuid === 'function' && process.getuid() !== 0) {
         const manualCommand = buildManualServerDeployCommand(builtBinaryPath, targetPath);
+        const ensureCommand = buildEnsureConsoleUserCommand(ROOT_DIR);
         const broker = getBrokerVersion();
         if (!broker.available) {
             return {
                 success: false,
                 error: 'The fixed root update broker is not installed. Run once as root: '
-                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                    + ensureCommand,
                 manualCommand,
+                ensureCommand,
             };
         }
         if (broker.stale) {
@@ -2120,8 +2242,9 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
                 success: false,
                 error: 'The installed root update broker is older than this panel and cannot deploy '
                     + 'the server binary. Run once as root: '
-                    + 'sudo node web-nodejs/scripts/linux-ensure-console-user.js',
+                    + ensureCommand,
                 manualCommand,
+                ensureCommand,
             };
         }
         try {
@@ -2139,6 +2262,7 @@ function deployServerBinaryPrivileged(builtBinaryPath, targetPath) {
                 success: false,
                 error: `${detail} Manual root step: ${manualCommand}`,
                 manualCommand,
+                ensureCommand,
             };
         }
     }
@@ -2793,10 +2917,32 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             results.failed.push({ file: 'console-repair', error: err.message });
         }
 
-        // npm install when package.json changed
-        if (consoleFiles.some(f => f.localPath === 'package.json')) {
-            const npmResult = runConsoleNpmInstall({ rootDir: ROOT_DIR, dataDir: config.dataDir, execSync });
-            if (npmResult.success) {
+        // npm install when package.json changed; a probe decides whether the
+        // preserved node_modules tree still loads its native addons (#577).
+        // Existing installs have no ABI stamp, so the probe — not the stamp —
+        // must decide, and it only triggers a rebuild when an addon is broken.
+        const nativeProbe = consoleNpmInstall.probeConsoleNativeModules(ROOT_DIR);
+        // An error with no addon named means the probe could not run at all;
+        // do not force a full rebuild on that, only on a confirmed failure.
+        const nativeBroken = !nativeProbe.ok
+            && ((nativeProbe.failed || []).length > 0 || (nativeProbe.crashed || []).length > 0);
+        const packageChanged = consoleFiles.some(f => f.localPath === 'package.json');
+        if (nativeBroken) {
+            console.warn(
+                `[UPDATE] Console native addons do not load (${(nativeProbe.failed || []).join(', ')}); rebuilding`
+            );
+        }
+        if (packageChanged || nativeBroken) {
+            const npmResult = runConsoleNpmInstall({
+                rootDir: ROOT_DIR,
+                dataDir: config.dataDir,
+                execSync,
+                // A stale addon is exactly the case `npm install` does not fix:
+                // the tree and the lock are unchanged, so the old binaries stay.
+                rebuild: nativeBroken,
+            });
+            results.consoleNative = npmResult.native;
+            if (npmResult.success && npmResult.nativeOk !== false) {
                 results.npmInstalled = true;
             } else {
                 results.failed.push({
@@ -3120,7 +3266,15 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
     if (criticalFailures.length === 0) {
         try {
             const merged = mergeConsoleEnvAfterUpdate();
-            if (merged) results.envMerged = merged.added || [];
+            if (merged) {
+                results.envMerged = merged.added || [];
+                results.envFilled = merged.filled || [];
+                const envTouched = [...(merged.added || []), ...(merged.filled || [])];
+                if (envTouched.includes('PANEL_TRUST_SECRET') || envTouched.includes('DB_URL')) {
+                    // Go reads PANEL_TRUST_SECRET and DB_URL only at startup (#567, #572).
+                    results.needsServerRestart = true;
+                }
+            }
         } catch (err) {
             console.warn(`[UPDATE] .env merge skipped: ${err.message}`);
         }
@@ -3131,6 +3285,9 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             results.linuxPrivilegeSyncFinal = syncLinuxPanelUpdatePrivileges();
         }
         results.servicePatch = patchServiceDefinitions();
+        if (results.servicePatch && results.servicePatch.needsRestart) {
+            results.needsServerRestart = true;
+        }
     }
 
     if (results.needsConsoleRestart && criticalFailures.length === 0) {
@@ -3175,6 +3332,31 @@ function restartService(serviceName) {
             hint: nonCritical
                 ? 'Restart BetterDeskServer manually (Admin PowerShell: nssm restart BetterDeskServer) or run betterdesk.ps1 → Update'
                 : undefined,
+        };
+    }
+}
+
+/**
+ * Stop an allowlisted BetterDesk service for a short maintenance operation.
+ * The database migration restarts the server on both success and failure.
+ */
+function stopService(serviceName) {
+    const expectedService = IS_WINDOWS ? 'BetterDeskServer' : 'betterdesk-server';
+    if (serviceName !== expectedService) {
+        return { success: false, service: serviceName, error: 'Service is not allowlisted' };
+    }
+    try {
+        if (IS_WINDOWS) {
+            execSync(`nssm stop "${serviceName}"`, { timeout: 30000, stdio: 'pipe' });
+        } else {
+            runPrivileged(`systemctl stop ${shellQuote(serviceName)}`, { timeout: 30000, stdio: 'pipe' });
+        }
+        return { success: true, service: serviceName };
+    } catch (err) {
+        return {
+            success: false,
+            service: serviceName,
+            error: err.message || String(err),
         };
     }
 }
@@ -3526,10 +3708,14 @@ async function rebuildServerBinary(opts = {}) {
         success: deploy.success,
         backupPath: deploy.backupPath || null,
         error: deploy.error || null,
-        targetPath
+        targetPath,
+        manualCommand: deploy.manualCommand || null,
+        ensureCommand: deploy.ensureCommand || null,
     };
     if (!deploy.success) {
         result.error = deploy.error || 'Deploy failed';
+        result.manualCommand = deploy.manualCommand || null;
+        result.ensureCommand = deploy.ensureCommand || buildEnsureConsoleUserCommand(ROOT_DIR);
         markServerBinaryStale({ reason: 'deploy_failed', detail: result.error, sha: remoteSHA });
         return result;
     }
@@ -3641,11 +3827,22 @@ async function runUpdatePreflight(opts = {}) {
         warnings.push(`Console npm cache is not writable under ${config.dataDir}/npm-cache`);
     }
 
+    let brokerMaintenance = null;
     if (process.platform === 'linux' && typeof process.getuid === 'function' && process.getuid() !== 0) {
-        if (!canUsePrivilegedUpdate()) {
-            warnings.push(
-                'The fixed root update broker is not installed — run linux-ensure-console-user.js as root once'
-            );
+        brokerMaintenance = getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR });
+        if (brokerMaintenance.required) {
+            if (brokerMaintenance.reason === 'stale') {
+                issues.push(
+                    `The installed root update broker is older than this panel `
+                    + `(v${brokerMaintenance.version} < v${brokerMaintenance.expectedVersion}). `
+                    + `Run once as root: ${brokerMaintenance.command}`
+                );
+            } else {
+                issues.push(
+                    `The fixed root update broker is not installed. `
+                    + `Run once as root: ${brokerMaintenance.command}`
+                );
+            }
         }
     }
     const binaryPath = detectServerBinaryPath();
@@ -3715,12 +3912,26 @@ async function runUpdatePreflight(opts = {}) {
         ready: issues.length === 0,
         issues,
         warnings,
+        brokerMaintenance,
         capabilities: managementCapabilities.getCapabilityReport(),
         go: goInfo,
         canBuildServer,
         disk,
         remoteSHA
     };
+}
+
+/**
+ * Linux bare-metal: whether the fixed root update broker must be refreshed
+ * before panel install/restart/deploy can finish safely.
+ *
+ * @returns {ReturnType<typeof getRootBrokerMaintenanceStatus>}
+ */
+function getUpdateBrokerMaintenanceStatus() {
+    if (isImageBasedDockerDeployment()) {
+        return getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR, docker: true });
+    }
+    return getRootBrokerMaintenanceStatus({ consoleRoot: ROOT_DIR });
 }
 
 module.exports = {
@@ -3737,10 +3948,17 @@ module.exports = {
     spawnPromise,
     buildEnvWithGo,
     runUpdatePreflight,
+    getUpdateBrokerMaintenanceStatus,
     sanitizeGoServerServiceConfig,
     syncBillingEnvToWindowsGoServer,
+    syncPanelTrustEnvToWindowsGoServer,
+    mergeEnvVarsIntoWindowsServiceExtra,
+    mergeBillingEnvIntoWindowsServiceExtra,
+    unitLoadsConsoleEnvironmentFile,
     BILLING_ENV_KEYS,
+    PANEL_TRUST_ENV_KEYS,
     restartService,
+    stopService,
     daemonReload,
     listBackups,
     deleteBackup,
@@ -3775,6 +3993,7 @@ module.exports = {
     MAX_GITHUB_REDIRECTS,
     ensureMeshEnabledInServiceEnv,
     ensureGoServerEnvironmentFile,
+    stripEmptyGoDbUrlAssignment,
     ensureGoServerSignalRelayPorts,
     githubApiError,
     COMPONENTS,

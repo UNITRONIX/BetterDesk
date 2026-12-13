@@ -741,6 +741,16 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 		}
 		return registerPkResponse(pb.RegisterPkResponse_NOT_DEPLOYED)
 	}
+	if existingPeer == nil {
+		if err := db.EnforceSQLiteNewPeerLimit(s.db, id); err != nil {
+			if errors.Is(err, db.ErrSQLiteDeviceLimit) {
+				log.Printf("[signal] Rejected new peer PK registration: %s from %s (sqlite_device_limit)", id, clientHost)
+				return registerPkResponse(pb.RegisterPkResponse_NOT_DEPLOYED)
+			}
+			log.Printf("[signal] Failed to enforce SQLite active-device limit for %s: %v", id, err)
+			return registerPkResponse(pb.RegisterPkResponse_SERVER_ERROR)
+		}
+	}
 
 	// Check ban status
 	banned, err := s.db.IsPeerBanned(id)

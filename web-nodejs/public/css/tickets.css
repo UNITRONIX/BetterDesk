@@ -6,9 +6,25 @@
     padding: 0;
 }
 
-.tickets-page .page-header {
-    margin-bottom: 24px;
+.helpdesk-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin: 0 0 20px;
 }
+
+.helpdesk-tabs .tab-btn {
+    text-decoration: none;
+}
+
+.tickets-page .page-header {
+    margin-bottom: 16px;
+}
+
+.help-requests-page .page-header {
+    margin-bottom: 16px;
+}
+
 
 .tickets-page .page-title h1 {
     margin: 0;

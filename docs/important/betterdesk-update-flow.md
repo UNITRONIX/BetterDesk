@@ -17,15 +17,49 @@
   separately reports whether the panel can update files, write allowlisted
   `.env` settings, restart BetterDesk services, repair permissions, create
   backups and complete a post-operation health check.
-- **Linux privilege boundary:** the panel never executes a repository JavaScript file through `sudo` and never writes root-owned systemd units or Go binaries. A root operator must run `sudo node web-nodejs/scripts/linux-ensure-console-user.js` after installation or after a privileged layout change; this installs the fixed root-owned update broker at `/usr/local/libexec/betterdesk/betterdesk-privileged-update.js`. The broker permits `systemctl daemon-reload`, restart of `betterdesk-console` / `betterdesk-server`, validated BetterDesk `.env` writes and rollback from a generated backup.
-- **Broker protocol version (audit H10, 2026-11-13):** the panel reads `version` from a stdin `{ action: 'check' }` call — the same argv sudoers allows. An extra `--check` argument does not match the exact sudoers rule and is reported as "broker not installed". A broker installed by an older release predates the secrets cleanup and must be replaced by rerunning the ensure script; the panel treats a stale broker as unavailable rather than assuming feature parity. **Version 3** adds the gated `deploy_server_binary` action, so a host updated only through the panel needs one root run of `node web-nodejs/scripts/linux-ensure-console-user.js` before the panel can deploy a server binary again (`tests/privilegedBroker.manifest.test.js` keeps both constants in lockstep). After that bootstrap, Settings → Updates runs as `betterdesk` and does not need root. The ensure script also moves `betterdesk-server` from `User=root` (or a missing `User=`) to `User=betterdesk`; a custom service account is left unchanged and still needs the manual binary deploy.
+- **Linux privilege boundary:** the panel never executes a repository JavaScript file through `sudo` and never writes root-owned systemd units or Go binaries. A root operator must run `sudo node <install>/scripts/linux-ensure-console-user.js` (absolute path from Settings → Updates / broker banner — not a separate clone) after installation or after a privileged layout change; this installs the fixed root-owned update broker at `/usr/local/libexec/betterdesk/betterdesk-privileged-update.js`. The broker permits `systemctl daemon-reload`, allowlisted service restarts/stops, validated BetterDesk `.env` writes and rollback from a generated backup. Explicit Rebuild failures keep that absolute command on a sticky panel so it can be copied (#535).
+- **Go panel broker bridge (stage H0, 2026-12-12):** the Go server can drive the same fixed
+  broker via `HOST_UPDATE_MODE=broker` (default `off`; no client-facing route or Node behaviour
+  changes). `betterdesk-server/hostexec` invokes the exact sudoers-allowed argv
+  (`sudo -n <node> /usr/local/libexec/betterdesk/betterdesk-privileged-update.js`, stdin JSON,
+  35 s timeout) and the panel routes `GET /api/system/host/status`,
+  `POST /api/system/service/{restart,stop}`, `POST /api/system/daemon/reload`,
+  `POST /api/system/server-binary/{check,deploy}` mirror the broker's service and source-path
+  allowlists before invoking it. A stale broker (protocol < 5) fails closed with the one-time
+  root ensure command in the response, identical to the Node helper's maintenance banner.
+  `GET /api/system/control-plane/status` now reports the updater owner dynamically
+  (`node` / `hostexec(broker)` / `hostexec(hostd)`).
+  **Verified on the test host (2026-12-12): the `betterdesk-server` systemd unit ships
+  `NoNewPrivileges=yes`, so the Go service cannot invoke sudo and the broker bridge stays
+  unavailable there by design — the route reports `host_path_unavailable` with the ensure
+  command instead of degrading the unit. A broker path from the Go server only works on hosts
+  that remove that hardening; the intended Go-native path is the hostd local socket (stage H1),
+  which needs no privilege transition. Default `HOST_UPDATE_MODE=off` keeps today's behaviour
+  everywhere.**
+- **Host daemon (stage H1, 2026-12-13):** `betterdesk-server/cmd/hostd` is a small root-owned
+  daemon the Go panel talks to over `/run/betterdesk/hostd.sock` (systemd socket activation;
+  `SO_PEERCRED` must match the service uid) or `\\.\pipe\betterdesk-hostd` on Windows (pipe DACL
+  pinned to SYSTEM + the panel virtual account, token-SID peer check). Wire protocol lives in
+  `internal/hostproto`: one JSON envelope per connection (≤16 KB, 4-byte length framing),
+  HMAC-SHA256 over a canonical serialization with a domain separator, unix-ms timestamp inside
+  ±60 s, in-memory nonce FIFO (4096) against replay, fail-closed error codes the panel maps to
+  HTTP. Actions in H1 are `check`, `daemon_reload`, `restart`, `stop`, each service checked
+  against `/etc/betterdesk/hostd.json` allowlists (mirrored pre-invocation in the panel); file
+  and deploy actions follow in H2. The key is `/etc/betterdesk/hostd.key`
+  (`root:betterdesk 0640`, ≥16 bytes hex). Audit: one JSON line per request to journald plus
+  `/var/log/betterdesk/hostd-audit.log` (0600), secret-shaped payload fields redacted.
+  Installation is opt-in (`BETTERDESK_INSTALL_HOSTD=1` on both installers) and `HOST_UPDATE_MODE`
+  stays the single switch; when the daemon is unreachable the routes fail closed with
+  `host_path_unavailable` and never fall back to sudo or Node.
+- **Go data directory modes (#568):** `$RUSTDESK_PATH` (typically `/opt/rustdesk`) is **`2770 root:betterdesk`** so SQLite can create `-wal`/`-shm` when services run as `User=betterdesk`. `$RUSTDESK_PATH/ssl` stays **`2750`**. The Go binary remains **`/usr/local/bin/betterdesk-server`** (`root:root`). Ensure refuses to migrate `User=root` → `User=betterdesk` until the service account can write the data directory. Do not add `betterdesk` to the root group.
+- **Broker protocol version (audit H10, 2026-11-13):** the panel reads `version` from a stdin `{ action: 'check' }` call — the same argv sudoers allows. An extra `--check` argument does not match the exact sudoers rule and is reported as "broker not installed". A broker installed by an older release predates the secrets cleanup and must be replaced by rerunning the ensure script; the panel treats a stale broker as unavailable rather than assuming feature parity. **Version 3** adds the gated `deploy_server_binary` action. **Version 4** adds an allowlisted stop operation and a dedicated SQLite→PostgreSQL environment commit. **Version 5** adds a backup operation restricted to the configured SQLite database and its sidecars; none of these actions adds database secrets to the general managed-key manifest. A host whose broker predates v5 needs one root run of `node web-nodejs/scripts/linux-ensure-console-user.js` before using the migration wizard. The ensure script also moves `betterdesk-server` from `User=root` (or a missing `User=`) to `User=betterdesk`; a custom service account is left unchanged and still needs the manual binary deploy.
 - The fixed broker also permits only validated BetterDesk `.env` writes and
   rollback from a generated backup. Environment keys are loaded from the
   root-owned management manifest, and paths, ports, booleans and branch names
   are validated before a write.
-- **No secret keys in the managed manifest (audit H10, 2026-11-13):** `DATABASE_URL`, `SESSION_SECRET`, `DEFAULT_ADMIN_PASSWORD`, `UPDATE_GITHUB_TOKEN`, `ORG_PEER_VAULT_KEY`, `API_KEY_PATH`, `API_TOKEN_EXPIRY_DAYS` and `SMTP_PASS` are deliberately absent from `web-nodejs/config/management-capabilities.json`. Changing the DB password, the session signing key, the bootstrap admin password or the update token is a root CLI operation, never a panel action — otherwise a `server.config` session could rotate credentials and take over the account and the update channel. `tests/privilegedBroker.manifest.test.js` fails the build if a secret-bearing key creeps back in.
+- **No secret keys in the managed manifest (audit H10, 2026-11-13):** `DATABASE_URL`, `DB_URL`, `SESSION_SECRET`, `DEFAULT_ADMIN_PASSWORD`, `UPDATE_GITHUB_TOKEN`, `ORG_PEER_VAULT_KEY`, `API_KEY_PATH`, `API_TOKEN_EXPIRY_DAYS` and `SMTP_PASS` remain absent from `web-nodejs/config/management-capabilities.json`. Arbitrary database credential edits remain unavailable to panel configuration. The sole exception is the `migrate-database-to-postgres` broker action: after the wizard has preflighted the destination and migrated SQLite, it atomically sets only `DB_TYPE=postgres`, `DATABASE_URL` and `DB_URL`, preserving the rest of `.env` and keeping a backup. This is intentionally not a general-purpose secret-writing interface.
 - **Root-owned Go binary:** when the Go server target is not writable by the console user, the panel asks the fixed root broker instead of writing directly. The broker's `deploy_server_binary` action fails closed unless the Go server runs as the **same non-root account as the console** — in that layout replacing the binary adds no privilege, because the service account already executes arbitrary code. Every other layout (Go server as root, or a different account) still requires the documented root deploy step, and the panel returns that command ready to paste. Do not add a sudoers rule for `linux-deploy-server-binary.js`, `linux-ensure-console-user.js`, or any script under the writable console tree.
-- **Migration:** a root operator must rerun the ensure script once to replace older broad sudoers entries and remove any legacy `ExecStartPre=+...linux-ensure-console-user.js` line from the console unit. Verify with `sudo visudo -cf /etc/sudoers.d/betterdesk-console-updates` and `sudo systemctl cat betterdesk-console`.
+- **Migration:** the panel stops the Go service before creating a timestamped SQLite/WAL backup next to the configured database. It copies a working snapshot to the console data directory so the migrator can run without write access to the root-owned Go data directory. Before migration it refuses to switch if it finds populated SQLite tables or non-default columns outside the Go migrator’s supported set, including an active legacy `auth.db`; this avoids silently dropping console-owned data. The console blocks API writes while the migration runs; existing panel sessions are not copied and users will need to sign in again after the console restart. It commits the new DSN only after migration succeeds, then restarts the server and schedules a console restart. Failures before the environment commit retain the SQLite configuration and restart the server against it. This wizard currently supports native Linux/systemd installs only; Docker and Windows service environments require separate environment-update workflows. A root operator must rerun the ensure script once to install broker v5 on existing hosts and replace older broad sudoers entries; also remove any legacy `ExecStartPre=+...linux-ensure-console-user.js` line from the console unit. Verify with `sudo visudo -cf /etc/sudoers.d/betterdesk-console-updates` and `sudo systemctl cat betterdesk-console`.
 - **Windows path root (#272):** `resolveProjectRoot()` must never resolve to a drive root (`C:\`). Default layout `C:\BetterDeskConsole` + `C:\BetterDesk` writes Scripts & Docker files under the console directory. `ensureParentDirForFile()` skips `mkdir` on filesystem roots (Node throws `EPERM` on `mkdir('C:\\')`). NSSM OpenService Access Denied when restarting `BetterDeskServer` is non-critical — restart the Go service manually or via `betterdesk.ps1` if needed.
 
 ### Embedded Support Client rebuild phase
@@ -106,9 +140,15 @@ harness distinguishes TCP reachability from HTTP success, accepts a recorded
 | `betterdesk-docker.sh` GitHub rebuild | Yes — host `web-nodejs/data` + running console volume |
 | `docker compose pull` (GHCR images) | Yes — console startup syncs image SHA and prunes stale result |
 
+## Retired Go-only single-container image
+
+`Dockerfile.single` and `docker-compose.single-go.yml` were removed in 3.6.x.
+Use the official installers or the single Go binary. `CONSOLE_UI=go` remains an
+opt-in runtime mode, but it is no longer packaged as a separate image.
+
 ## Docker Compose (GHCR images)
 
-When the console runs from `ghcr.io/.../betterdesk-console` (see `docker-compose.quick.yml`):
+When the console runs from `ghcr.io/.../betterdesk-console` (see `docker/compose/docker-compose.quick.yml`):
 
 - Updates are **image-based**, not in-app GitHub file download + Go compile.
 - Each console image embeds the build commit (`BETTERDESK_IMAGE_SHA` / `/app/.image-commit`). On startup the panel syncs `data/.update_sha` to that value, clears stale `.server_binary_stale` markers, and drops obsolete `data/.last_update_result.json` from earlier in-app attempts (#192).

@@ -11,6 +11,7 @@ const dashboardRoutes = require('./dashboard.routes');
 const devicesRoutes = require('./devices.routes');
 const keysRoutes = require('./keys.routes');
 const settingsRoutes = require('./settings.routes');
+const databaseMigrationRoutes = require('./database-migration.routes');
 const generatorRoutes = require('./generator.routes');
 const i18nRoutes = require('./i18n.routes');
 const usersRoutes = require('./users.routes');
@@ -111,7 +112,9 @@ router.use('/', dashboardRoutes);
 router.use('/', devicesRoutes);
 router.use('/', keysRoutes);
 router.use('/', settingsRoutes);
+router.use('/', databaseMigrationRoutes);
 router.use('/', generatorRoutes);
+router.use('/', require('./quick-support.routes'));  // Quick Support agents: /quick-support, /api/quick-support/*, /qs/:id/*
 router.use('/', require('./client-branding.routes'));
 router.use('/', usersRoutes);
 router.use('/', panelAccessRoutes);
@@ -166,5 +169,6 @@ router.use('/', serverManagementRoutes);                 // admin-facing: /serve
 router.use('/', serverAttestationRoutes);                // admin-facing: /server-attestation, /api/server-attestation/*
 router.use('/', phase45Routes);                          // Phase 4/5: /api/users/me/profile, /api/agent-templates, /portal
 router.use('/', pairingRoutes);                           // Short-code pairing: /pairing, /api/panel/pairing/codes
+router.use('/', require('./liveWs.routes'));             // Live WS channel handoff: /api/betterdesk/live-ws
 
 module.exports = router;

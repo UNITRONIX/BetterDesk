@@ -41,16 +41,15 @@ const PRIVILEGED_MANIFEST_SOURCE = path.join(
     'management-capabilities.json',
 );
 /**
- * setgid + group rx on the shared Go data dir.
+ * setgid + group rwx on the shared Go data dir.
  *
- * SECURITY (audit C3, 2026-11-13): this used to be 2775. Group write on the
- * directory lets the console service user add or replace entries there, which
- * includes the root-run server binary — that made any panel compromise a host
- * root compromise. The console still writes the individual files it owns
- * (`blocklist.txt`, `audit.jsonl`, `.env`), which keep group write below, but
- * it can no longer rename anything into place.
+ * Audit C3 (2026-11-13) used 2750 so the console could not create/replace
+ * entries next to a root-run binary in this tree. The binary now lives at
+ * `/usr/local/bin/betterdesk-server` (root:root), and both services run as
+ * `betterdesk`, so SQLite needs directory write to create `-wal`/`-shm`
+ * sidecars (#568 / earlier #206). Keep world bits off; ssl stays tighter.
  */
-const SHARED_GO_DATA_DIR_MODE = '2750';
+const SHARED_GO_DATA_DIR_MODE = '2770';
 /** setgid + group rx — console reads TLS material written by root */
 const SHARED_GO_SSL_DIR_MODE = '2750';
 
@@ -70,6 +69,58 @@ function resolveJournalctlPath() {
 
 function resolveEnsureConsoleUserScriptPath(consoleRoot) {
     return path.join(consoleRoot || CONSOLE_PATH, 'scripts/linux-ensure-console-user.js');
+}
+
+/**
+ * Console data directory used for write checks and permission sync.
+ * Prefers config.dataDir (DATA_DIR) when it differs from <console>/data (#535).
+ * @param {string} [consolePath]
+ * @param {string} [configuredDataDir]
+ * @returns {string}
+ */
+function resolveConsoleDataDir(consolePath = CONSOLE_PATH, configuredDataDir = config.dataDir) {
+    const defaultDir = path.join(consolePath, 'data');
+    const configured = String(configuredDataDir || '').trim();
+    if (!configured) return defaultDir;
+    try {
+        return path.resolve(configured);
+    } catch (_) {
+        return defaultDir;
+    }
+}
+
+/**
+ * @param {string} unitContent
+ * @returns {string|null}
+ */
+function extractWorkingDirectory(unitContent) {
+    const match = String(unitContent || '').match(/^WorkingDirectory=(.+)$/m);
+    if (!match) return null;
+    const value = match[1].trim();
+    return value || null;
+}
+
+/**
+ * Warn when this script's tree is not the live console WorkingDirectory (#535).
+ * @param {string} [consolePath]
+ * @param {{ content?: string }|null} [service]
+ * @returns {string|null}
+ */
+function consoleRootMismatchWarning(consolePath = CONSOLE_PATH, service = null) {
+    const unit = service || readServiceFile(CONSOLE_SERVICE);
+    const workingDirectory = extractWorkingDirectory(unit && unit.content);
+    if (!workingDirectory) return null;
+    let resolvedWd;
+    let resolvedConsole;
+    try {
+        resolvedWd = path.resolve(workingDirectory);
+        resolvedConsole = path.resolve(consolePath);
+    } catch (_) {
+        return null;
+    }
+    if (resolvedWd === resolvedConsole) return null;
+    return `systemd WorkingDirectory (${resolvedWd}) differs from this script console root `
+        + `(${resolvedConsole}); run ensure against the installed console path`;
 }
 
 function buildUpdateSudoersContent() {
@@ -240,8 +291,13 @@ function ensureSystemUser() {
 }
 
 function ensureDataDir() {
-    const dataDir = path.join(CONSOLE_PATH, 'data');
+    const dataDir = resolveConsoleDataDir();
     fs.mkdirSync(dataDir, { recursive: true });
+    // Keep the default tree present when DATA_DIR points elsewhere.
+    const defaultDir = path.join(CONSOLE_PATH, 'data');
+    if (path.resolve(defaultDir) !== path.resolve(dataDir)) {
+        fs.mkdirSync(defaultDir, { recursive: true });
+    }
     return dataDir;
 }
 
@@ -268,7 +324,9 @@ function listSharedGoDataFiles(rustdeskPath) {
     const files = [
         path.join(rustdeskPath, '.env'),
         path.join(rustdeskPath, '.api_key'),
+        path.join(rustdeskPath, 'id_ed25519'),
         path.join(rustdeskPath, 'id_ed25519.pub'),
+        path.join(rustdeskPath, 'mesh_agent_server.pem'),
         path.join(rustdeskPath, 'blocklist.txt'),
         path.join(rustdeskPath, 'audit.jsonl'),
         path.join(rustdeskPath, 'ssl', 'betterdesk.crt'),
@@ -286,12 +344,14 @@ function applySharedGoFilePermissions(filePath, svcUser, runFn = runPrivilegedAr
     if (!fs.existsSync(filePath)) return;
     runFn('chown', [`root:${svcUser}`, filePath]);
     runFn('chmod', ['g+r', filePath]);
+    const meshWritable = path.basename(filePath) === 'mesh_agent_server.pem';
     if (filePath.includes('db_v2')
         || filePath.endsWith('.api_key')
         || filePath.endsWith('.env')
         || filePath.endsWith('blocklist.txt')
         || filePath.endsWith('audit.jsonl')
-        || filePath.includes(`${path.sep}ssl${path.sep}`)) {
+        || filePath.includes(`${path.sep}ssl${path.sep}`)
+        || meshWritable) {
         runFn('chmod', ['g+rw', filePath]);
     } else {
         runFn('chmod', ['640', filePath]);
@@ -588,13 +648,17 @@ function fixSharedPermissions() {
         return { ok: false, skipped: true, error: 'root maintenance required for permission sync' };
     }
     try {
+        const dataDir = resolveConsoleDataDir();
         runPrivilegedArgv('mkdir', ['-p', '/var/lib/betterdesk']);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data')]);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data', 'go-cache', 'mod')]);
-        runPrivilegedArgv('mkdir', ['-p', path.join(CONSOLE_PATH, 'data', 'go-cache', 'build')]);
+        runPrivilegedArgv('mkdir', ['-p', dataDir]);
+        runPrivilegedArgv('mkdir', ['-p', path.join(dataDir, 'go-cache', 'mod')]);
+        runPrivilegedArgv('mkdir', ['-p', path.join(dataDir, 'go-cache', 'build')]);
         runPrivilegedArgv('mkdir', ['-p', '/var/lib/betterdesk/.npm']);
         runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, '/var/lib/betterdesk']);
         runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, CONSOLE_PATH]);
+        if (path.resolve(dataDir) !== path.resolve(path.join(CONSOLE_PATH, 'data'))) {
+            runPrivilegedArgv('chown', ['-R', `${SVC_USER}:${SVC_USER}`, dataDir]);
+        }
 
         for (const step of getSharedGoDataDirPermissionSteps(RUSTDESK_PATH, SVC_USER)) {
             runPrivilegedArgv(step.bin, step.args);
@@ -648,9 +712,9 @@ function verifyDirWritableByUser(dirPath, label = 'directory') {
 }
 
 /**
- * Verify the console service user against the hardened shared-data layout.
- * The Go data directory is deliberately not writable by the console user
- * (mode 2750); only selected files inside it remain group-writable.
+ * Verify the console service user against the shared-data layout.
+ * Go data dir must be group-writable (2770) so SQLite can create WAL/SHM
+ * sidecars when services run as betterdesk (#568). SSL stays read/traverse.
  */
 function verifyConsoleUserAccess(options = {}) {
     const svcUser = options.svcUser || SVC_USER;
@@ -661,26 +725,35 @@ function verifyConsoleUserAccess(options = {}) {
     const consolePath = options.consolePath || CONSOLE_PATH;
     const rustdeskPath = options.rustdeskPath || RUSTDESK_PATH;
     const sharedFiles = options.sharedFiles || listSharedGoDataFiles(rustdeskPath);
+    // Prefer DATA_DIR only for the live script tree. Explicit consolePath overrides
+    // (unit tests / alternate roots) keep <console>/data unless configuredDataDir is set.
+    const configuredDataDir = Object.prototype.hasOwnProperty.call(options, 'configuredDataDir')
+        ? options.configuredDataDir
+        : (options.consolePath ? null : config.dataDir);
+    const dataDir = options.dataDir || resolveConsoleDataDir(consolePath, configuredDataDir);
 
     if (!userExistsCheck()) {
         return { ok: false, error: `system user ${SVC_USER} does not exist` };
     }
-    const dataDir = path.join(consolePath, 'data');
     const dataCheck = verifyAccess(dataDir, fs.constants.W_OK, 'console data', 'write');
     if (!dataCheck.ok) return dataCheck;
 
+    // Directory write is required for SQLite sidecars; do not migrate User=
+    // when this fails (ensureLinuxConsoleServiceUser gates on permissionsOk).
     const dataDirCheck = verifyAccess(
         rustdeskPath,
-        fs.constants.R_OK | fs.constants.X_OK,
+        fs.constants.W_OK,
         'Go server data',
-        'access'
+        'write'
     );
     if (!dataDirCheck.ok) return dataDirCheck;
 
     for (const filePath of sharedFiles) {
         if (!fileExists(filePath)) continue;
+        const sharedBase = path.basename(filePath);
         const isReadOnlySharedFile = filePath.includes(`${path.sep}ssl${path.sep}`)
-            || filePath.endsWith('id_ed25519.pub');
+            || sharedBase === 'id_ed25519'
+            || sharedBase === 'id_ed25519.pub';
         const fileCheck = verifyAccess(
             filePath,
             isReadOnlySharedFile ? fs.constants.R_OK : fs.constants.W_OK,
@@ -828,11 +901,23 @@ function patchServerServiceUserLine() {
  * @returns {{ changed: boolean, user?: string, changes: string[], warnings?: string[], error?: string, fatal?: boolean, skipped?: boolean, permissionsOk?: boolean }}
  */
 function ensureLinuxConsoleServiceUser() {
-    const result = { changed: false, changes: [], warnings: [], permissionsOk: false, fatal: false };
+    const dataDir = resolveConsoleDataDir();
+    const result = {
+        changed: false,
+        changes: [],
+        warnings: [],
+        permissionsOk: false,
+        fatal: false,
+        consoleRoot: CONSOLE_PATH,
+        dataDir,
+    };
     if (process.platform !== 'linux') {
         return { ...result, skipped: true, reason: 'not-linux' };
     }
     try {
+        const mismatch = consoleRootMismatchWarning(CONSOLE_PATH);
+        if (mismatch) result.warnings.push(mismatch);
+
         ensureDataDir();
         ensureSystemUser();
 
@@ -953,6 +1038,9 @@ module.exports = {
     ensureDeployScriptExecutable,
     resolveSystemctlPath,
     resolveEnsureConsoleUserScriptPath,
+    resolveConsoleDataDir,
+    extractWorkingDirectory,
+    consoleRootMismatchWarning,
     patchServiceUserLine,
     patchServerServiceUserLine,
     migrateServiceUserFromRoot,

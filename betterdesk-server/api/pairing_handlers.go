@@ -22,14 +22,17 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
-	"net/http"
 	"net"
+	"net/http"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/unitronix/betterdesk-server/db"
 )
 
 const (
@@ -559,6 +562,13 @@ func (s *Server) handlePairingRedeem(w http.ResponseWriter, r *http.Request) {
 		PublicKey:  body.PublicKey,
 	}
 	resp := s.enrollPairedDevice(r, enrollment)
+	if resp.Error == "sqlite_device_limit" {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "sqlite_device_limit",
+			"code":  "sqlite_device_limit",
+		})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    resp.Status == "approved" || resp.Status == "pending",
 		"id":         record.ID,
@@ -650,6 +660,12 @@ func (s *Server) enrollPairedDevice(r *http.Request, req *EnrollmentRequest) Enr
 	}
 
 	if err := s.createPeerFromEnrollment(req, s.remoteIP(r), true); err != nil {
+		if errors.Is(err, db.ErrSQLiteDeviceLimit) {
+			return EnrollmentResponse{
+				Status: "rejected", DeviceID: req.DeviceID,
+				Error: "sqlite_device_limit", Message: "SQLite active-device limit reached",
+			}
+		}
 		return EnrollmentResponse{
 			Status: "rejected", DeviceID: req.DeviceID, Message: "Failed to enroll device",
 		}

@@ -1,0 +1,91 @@
+{
+    "label":  "after-a1-a4",
+    "recorded_at":  "2026-12-10T16:09:47.8258386+01:00",
+    "commit":  "8a68b94333c5263f7e93f70ba240ea901e12ff80",
+    "branch":  "dev",
+    "go_version":  "go version go1.26.11 windows/amd64",
+    "bench_time":  "200x",
+    "host":  "DESKTOP-GA5NT3I",
+    "cpu_count":  32,
+    "platforms":  "go-bench",
+    "benchmarks":  {
+                       "BenchmarkPeersListClientGroup":  {
+                                                             "ns_per_op":  3743250,
+                                                             "bytes_per_op":  1152495,
+                                                             "allocs_per_op":  21081,
+                                                             "samples":  3
+                                                         },
+                       "BenchmarkListPeersCompressed":  {
+                                                            "ns_per_op":  3798195,
+                                                            "bytes_per_op":  1266019,
+                                                            "allocs_per_op":  11803,
+                                                            "samples":  3
+                                                        },
+                       "BenchmarkListPeers":  {
+                                                  "ns_per_op":  3510010,
+                                                  "bytes_per_op":  730770,
+                                                  "allocs_per_op":  11789,
+                                                  "samples":  3
+                                              },
+                       "BenchmarkWriteRawBytesMax/64KB":  {
+                                                              "ns_per_op":  1050,
+                                                              "bytes_per_op":  75,
+                                                              "allocs_per_op":  3,
+                                                              "samples":  3
+                                                          },
+                       "BenchmarkAuthorizationRegistry":  {
+                                                              "ns_per_op":  3068,
+                                                              "bytes_per_op":  172,
+                                                              "allocs_per_op":  2,
+                                                              "samples":  3
+                                                          },
+                       "BenchmarkAuthorizationRegistryParallel":  {
+                                                                      "ns_per_op":  1624,
+                                                                      "bytes_per_op":  141,
+                                                                      "allocs_per_op":  2,
+                                                                      "samples":  3
+                                                                  },
+                       "BenchmarkMetrics":  {
+                                                "ns_per_op":  1275518,
+                                                "bytes_per_op":  17172,
+                                                "allocs_per_op":  403,
+                                                "samples":  3
+                                            },
+                       "BenchmarkWriteRawBytesMax/1MB":  {
+                                                             "ns_per_op":  36962,
+                                                             "bytes_per_op":  75,
+                                                             "allocs_per_op":  3,
+                                                             "samples":  3
+                                                         },
+                       "BenchmarkPanelCatalog":  {
+                                                     "ns_per_op":  1171906,
+                                                     "bytes_per_op":  18938,
+                                                     "allocs_per_op":  260,
+                                                     "samples":  3
+                                                 },
+                       "BenchmarkCopyWithPool":  {
+                                                     "ns_per_op":  14128,
+                                                     "bytes_per_op":  196,
+                                                     "allocs_per_op":  1,
+                                                     "samples":  3
+                                                 },
+                       "BenchmarkPanelSession":  {
+                                                     "ns_per_op":  78246186,
+                                                     "bytes_per_op":  18282,
+                                                     "allocs_per_op":  270,
+                                                     "samples":  3
+                                                 },
+                       "BenchmarkReadRawBytesMax":  {
+                                                        "ns_per_op":  7560,
+                                                        "bytes_per_op":  65588,
+                                                        "allocs_per_op":  4,
+                                                        "samples":  3
+                                                    },
+                       "BenchmarkCopyPlain":  {
+                                                  "ns_per_op":  20265,
+                                                  "bytes_per_op":  32776,
+                                                  "allocs_per_op":  2,
+                                                  "samples":  3
+                                              }
+                   }
+}

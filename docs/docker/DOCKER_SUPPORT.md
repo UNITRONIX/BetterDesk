@@ -2,7 +2,7 @@
 
 Complete guide for running BetterDesk Console with RustDesk in Docker containers.
 
-> **Images**: Pre-built images are published to [GitHub Container Registry](https://github.com/UNITRONIX/BetterDesk/pkgs/container/betterdesk-server) (`ghcr.io/unitronix/…`) with version tags aligned to [CHANGELOG.md](../../CHANGELOG.md). Use [DOCKER_QUICKSTART.md](DOCKER_QUICKSTART.md) and `docker-compose.quick.yml` to pull by tag. For custom changes, build locally with `docker compose build` or `docker compose up --build` (not on Docker Hub).
+> **Images**: Pre-built images are published to [GitHub Container Registry](https://github.com/UNITRONIX/BetterDesk/pkgs/container/betterdesk-server) (`ghcr.io/unitronix/…`) with version tags aligned to [CHANGELOG.md](../../CHANGELOG.md). Use [DOCKER_QUICKSTART.md](DOCKER_QUICKSTART.md) and `docker/compose/docker-compose.quick.yml` to pull by tag. For custom changes, build locally with `docker compose build` or `docker compose up --build` (not on Docker Hub).
 
 ## Table of Contents
 
@@ -100,7 +100,7 @@ services:
   console:
     build:
       context: ./console
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: betterdesk-console
     ports:
       - "5000:5000"
@@ -123,7 +123,7 @@ networks:
     driver: bridge
 ```
 
-### 3. Create Console Dockerfile
+### 3. Create Console docker/Dockerfile
 
 ```bash
 mkdir -p console
@@ -254,7 +254,7 @@ services:
   console:
     build:
       context: ./console
-      dockerfile: Dockerfile
+      dockerfile: docker/Dockerfile
     container_name: betterdesk-console
     hostname: betterdesk-console
     ports:
@@ -300,7 +300,7 @@ networks:
 
 If you want to use the enhanced HBBS with ban enforcement:
 
-### 1. Custom Dockerfile for HBBS
+### 1. Custom docker/Dockerfile for HBBS
 
 ```dockerfile
 FROM debian:bullseye-slim

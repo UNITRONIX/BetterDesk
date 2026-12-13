@@ -9,7 +9,7 @@ sh: 1: executable file not found in $PATH
 
 ### Quick Solution (30 seconds):
 
-**Step 1:** Open `Dockerfile.console`
+**Step 1:** Open `docker/Dockerfile.console`
 
 **Step 2:** Find this line:
 ```dockerfile
@@ -81,7 +81,7 @@ Set-StrictMode -Version Latest
 ## 📋 Quick Checklist
 
 ### Docker Fix:
-- [ ] Open Dockerfile.console
+- [ ] Open docker/Dockerfile.console
 - [ ] Add `bash \` to apt-get install
 - [ ] Run `docker-compose build --no-cache`
 - [ ] Run `docker-compose up -d`
@@ -142,7 +142,7 @@ Set-StrictMode -Version Latest
 ## 📞 Contact
 
 If problems persist:
-1. Check full documentation: [TROUBLESHOOTING.md](TROUBLESHOOTING.md)
+1. Check full documentation: [TROUBLESHOOTING.md](TROUBLESHOOTING_EN.md)
 2. Report issue: GitHub Issues
 3. Include:
    - Error output

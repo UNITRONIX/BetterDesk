@@ -10,7 +10,7 @@ Error response from daemon: pull access denied for betterdesk-hbbr, repository d
 ```
 
 ### Cause
-BetterDesk images are **NOT published to Docker Hub**. They must be **built locally** from the provided Dockerfiles.
+BetterDesk images are **NOT published to Docker Hub**. They must be **built locally** from the provided docker/Dockerfiles.
 
 > **Note**: This issue is now fixed in the latest docker-compose.yml with `pull_policy: never`. If you still see this error, update your files.
 
@@ -39,7 +39,7 @@ chmod +x docker-quickstart.sh
 This is the expected behavior - the images are built from:
 - `Dockerfile.hbbs` - Signal server with BetterDesk API
 - `Dockerfile.hbbr` - Relay server
-- `Dockerfile.console` - Web console
+- `docker/Dockerfile.console` - Web console
 
 ---
 
@@ -56,7 +56,7 @@ Or HTTP 500 errors to `/api/*` endpoints.
 This happens when you're using **original RustDesk binaries** instead of **BetterDesk enhanced binaries**. The original binaries don't create the `peer` table with the columns BetterDesk Console expects.
 
 **Root causes:**
-1. Using an outdated Dockerfile that copies from `rustdesk/rustdesk-server:latest`
+1. Using an outdated docker/Dockerfile that copies from `rustdesk/rustdesk-server:latest`
 2. Not rebuilding images after updating the repository
 3. Manual installation with original RustDesk binaries
 
@@ -64,7 +64,7 @@ This happens when you're using **original RustDesk binaries** instead of **Bette
 
 **For Docker users:**
 ```bash
-# 1. Update repository to get latest Dockerfiles
+# 1. Update repository to get latest docker/Dockerfiles
 git pull origin main
 
 # 2. Remove old images
@@ -106,11 +106,11 @@ target betterdesk-console: failed to solve: process "/bin/sh -c echo \"nameserve
 ```
 
 ### Cause
-Oracle Cloud VMs have `/etc/resolv.conf` managed by `oraclevcn` service and it's **read-only**. The Dockerfile tries to modify DNS settings which fails.
+Oracle Cloud VMs have `/etc/resolv.conf` managed by `oraclevcn` service and it's **read-only**. The docker/Dockerfile tries to modify DNS settings which fails.
 
 ### ✅ Solution
 
-**This is now fixed in the latest version.** The Dockerfile.console now checks if the file is writable before attempting to modify it:
+**This is now fixed in the latest version.** The docker/Dockerfile.console now checks if the file is writable before attempting to modify it:
 
 ```dockerfile
 RUN if [ -w /etc/resolv.conf ] && ! grep -q "oraclevcn" /etc/resolv.conf 2>/dev/null; then \
@@ -177,7 +177,7 @@ docker compose build --no-cache
 **Option 2: Use host network during build**
 ```bash
 # Build with host network
-docker build --network=host -f Dockerfile.console -t betterdesk-console:local .
+docker build --network=host -f docker/Dockerfile.console -t betterdesk-console:local .
 docker build --network=host -f Dockerfile.hbbs -t betterdesk-hbbs:local .
 docker build --network=host -f Dockerfile.hbbr -t betterdesk-hbbr:local .
 
@@ -398,7 +398,7 @@ After running the above script you should see:
 To prevent this issue in the future, you can use the improved configuration:
 
 ### 1. Get improved files
-Replace your current `Dockerfile.console` with the improved version that automatically runs migration.
+Replace your current `docker/Dockerfile.console` with the improved version that automatically runs migration.
 
 ### 2. Rebuild container
 ```bash
@@ -444,7 +444,7 @@ If no file is found yet, wait for first boot to finish and check `docker compose
 
 ### Problem: Panel login fails but `/opt/rustdesk/.admin_credentials` looks correct (#385)
 
-**Symptom:** Fresh Docker install (`docker-compose.single.yml`, `docker-compose.quick.yml`, or `install.sh`). You read the bootstrap password from `/opt/rustdesk/.admin_credentials` (or `betterdesk-show-admin-credentials`), but the web panel at `:5000` returns **Invalid username or password**.
+**Symptom:** Fresh Docker install (`docker-compose.single.yml`, `docker/compose/docker-compose.quick.yml`, or `install.sh`). You read the bootstrap password from `/opt/rustdesk/.admin_credentials` (or `betterdesk-show-admin-credentials`), but the web panel at `:5000` returns **Invalid username or password**.
 
 **Cause:** On first boot without `ADMIN_PASSWORD`, the Go server and Node.js console could each generate a random password. The credentials file then did not match the password hash stored for the admin user. Fresh SQLite installations use the centralized `/opt/rustdesk/db_v2.sqlite3` store (and PostgreSQL installations use the primary PostgreSQL database); `auth.db` is only a legacy migration path.
 
@@ -612,9 +612,9 @@ docker exec betterdesk node /app/scripts/reset-password.js 'YourNewPassword' adm
 Failed to start server: SqliteError: attempt to write a readonly database
 ```
 
-**Cause:** Legacy `docker-compose.quick.yml` briefly pointed `DB_PATH` at `/app/data/db_v2.sqlite3` on the console volume while the Go server mounts that volume read-only for `auth.db` sync — wrong path for the shared peer DB (#299).
+**Cause:** Legacy `docker/compose/docker-compose.quick.yml` briefly pointed `DB_PATH` at `/app/data/db_v2.sqlite3` on the console volume while the Go server mounts that volume read-only for `auth.db` sync — wrong path for the shared peer DB (#299).
 
-**Fix:** Use current `docker-compose.quick.yml` (`DB_PATH=/opt/rustdesk/db_v2.sqlite3`), then:
+**Fix:** Use current `docker/compose/docker-compose.quick.yml` (`DB_PATH=/opt/rustdesk/db_v2.sqlite3`), then:
 
 ```bash
 docker compose pull && docker compose up -d
@@ -633,9 +633,9 @@ contains names ('ENV_NTP_SERVERS') which cannot be expanded.
 
 **Cause:** `supervisord.conf` interpolates billing/NTP env vars for the Go server. Older images / Portainer stacks / bare `docker run` that omit `NTP_SERVERS`, `BILLING_MAX_CLOCK_SKEW_MS`, `BILLING_REQUIRE_SYNCED_CLOCK`, and `BILLING_TRUST_OS_NTP` crash at supervisord parse time (#299).
 
-**Fix (current images):** entrypoint and Dockerfile supply defaults — pull/rebuild the AIO image and recreate the container.
+**Fix (current images):** entrypoint and docker/Dockerfile supply defaults — pull/rebuild the AIO image and recreate the container.
 
-**Workaround (until you can update the image):** add the vars to your compose/stack (official `docker-compose.quick.single.yml` already includes them), then:
+**Workaround (until you can update the image):** add the vars to your compose/stack (official `docker/compose/docker-compose.quick.single.yml` already includes them), then:
 
 ```bash
 cd /opt/betterdesk/docker   # or your compose directory
@@ -852,7 +852,7 @@ On the **Go `server`** service (not only the console), set:
 PANEL_SIGNAL_PROXY_CIDRS=172.16.0.0/12,127.0.0.0/8,::1/128
 ```
 
-Official [`docker-compose.quick.yml`](../../docker-compose.quick.yml) / [`docker-compose.yml`](../../docker-compose.yml) now default to that value. Recreate the server after changing env:
+Official [`docker/compose/docker-compose.quick.yml`](../../docker/compose/docker-compose.quick.yml) / [`docker-compose.yml`](../../docker-compose.yml) now default to that value. Recreate the server after changing env:
 
 ```bash
 docker compose up -d
@@ -890,7 +890,7 @@ Approving the **target** device does not fix this — the reject is about the **
 
 The signal server received a 64-character opaque client login token on PunchHole/RequestRelay, but that token hash is missing, expired, or revoked in the **same** database Go uses (`client_sessions`). Common Docker/VPS causes:
 
-1. **Source-build compose not rebuilt** — `docker-compose.yml` uses `betterdesk-*:local` + `pull_policy: never`. `docker compose pull` does not update those images; use `git pull` + `docker compose up -d --build`, or switch to `docker-compose.quick.yml` (GHCR) and pull there.
+1. **Source-build compose not rebuilt** — `docker-compose.yml` uses `betterdesk-*:local` + `pull_policy: never`. `docker compose pull` does not update those images; use `git pull` + `docker compose up -d --build`, or switch to `docker/compose/docker-compose.quick.yml` (GHCR) and pull there.
 2. **Wrong Client API URL** — API Server pointed at panel `:5000` or only a partial Nginx path (e.g. `/api/ws/` → Go while `/api/login` still hits the panel). Login may “succeed” in the UI without writing a Go `client_sessions` row that PunchHole can validate.
 3. **Split DB / stale token** — Go and console not on the same SQLite/Postgres store, or an old local token after image/DB recreate. Env paths alone (`DB_URL` / `DB_PATH`) are not enough; both containers must see the same file/DSN content.
 4. **Misconfigured TLS on Go behind Nginx** — `TLS_API=Y` (or signal/relay TLS) without certs, or double TLS when the reverse proxy already terminates HTTPS. Upstream to Go should stay plain HTTP.
@@ -990,7 +990,7 @@ OCI runtime exec failed: exec failed: unable to start container process: exec: "
 The official `rustdesk/rustdesk-server:latest` image is based on `FROM scratch` which contains only the binaries without any shell or utilities.
 
 ### Solution
-BetterDesk Console now uses custom Dockerfiles (`Dockerfile.hbbs` and `Dockerfile.hbbr`) that:
+BetterDesk Console now uses custom docker/Dockerfiles (`Dockerfile.hbbs` and `Dockerfile.hbbr`) that:
 1. Copy binaries from the official RustDesk image
 2. Use `busybox:musl` as base for shell support
 3. Provide essential tools: `sh`, `nc`, `wget`, `cat`, `ls`, `echo`, etc.

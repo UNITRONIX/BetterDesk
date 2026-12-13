@@ -73,6 +73,7 @@ const (
 	PermBillingManage  = "billing.manage"
 	PermBillingReports = "billing.reports"
 	PermBillingExport  = "billing.export"
+	PermReportManage   = "report.manage"
 )
 
 // AllPermissions is the complete list of permission strings for validation.
@@ -90,7 +91,7 @@ var AllPermissions = []string{
 	PermEnrollmentManage, PermEnrollmentApprove,
 	PermChatAccess,
 	PermBrandingEdit,
-	PermBillingView, PermBillingManage, PermBillingReports, PermBillingExport,
+	PermBillingView, PermBillingManage, PermBillingReports, PermBillingExport, PermReportManage,
 }
 
 // DefaultRolePermissions maps each built-in role to its default set of permissions.
@@ -137,7 +138,7 @@ var DefaultRolePermissions = map[string]map[string]bool{
 		PermChatAccess,
 		PermEnrollmentManage, PermEnrollmentApprove,
 		PermBrandingEdit,
-		PermBillingView, PermBillingManage, PermBillingReports, PermBillingExport,
+		PermBillingView, PermBillingManage, PermBillingReports, PermBillingExport, PermReportManage,
 	}),
 
 	RoleOperator: buildPermMap([]string{

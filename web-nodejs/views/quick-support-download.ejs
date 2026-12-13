@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title><%= branding.company_name %> — Quick Support</title>
+    <link rel="stylesheet" href="/css/material-icons-local.css">
+    <link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            min-height: 100vh;
+            background: <%= branding.background || '#ffffff' %>;
+            color: #1f2937;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        .qs-page {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 48px 24px;
+            text-align: center;
+        }
+        .qs-logo { max-width: 220px; max-height: 88px; margin-bottom: 36px; }
+        .qs-logo-svg { display: block; width: 72px; height: 72px; margin-bottom: 36px; color: <%= branding.primary_color %>; }
+        .qs-logo-svg svg { width: 100%; height: 100%; fill: currentColor; }
+        .qs-logo-icon {
+            width: 72px; height: 72px; border-radius: 16px;
+            background: <%= branding.primary_color %>; color: #fff;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 36px; margin-bottom: 36px;
+        }
+        .qs-logo-text {
+            font-size: 28px; font-weight: 700; letter-spacing: -0.02em;
+            margin-bottom: 36px; color: <%= branding.primary_color %>;
+        }
+        .qs-logo-text .qs-accent { opacity: .65; }
+        .qs-status {
+            font-size: 18px;
+            line-height: 1.5;
+            color: #374151;
+            max-width: 560px;
+        }
+        .qs-status strong { font-weight: 600; }
+        .qs-link {
+            display: inline-block;
+            margin-top: 28px;
+            font-size: 14px;
+            color: <%= branding.primary_color %>;
+            text-decoration: underline;
+        }
+        .qs-link[hidden] { display: none; }
+        .qs-empty {
+            margin-top: 20px;
+            font-size: 15px;
+            color: #b45309;
+        }
+        .qs-empty[hidden] { display: none; }
+        @media (prefers-color-scheme: dark) {
+            html, body { background: <%= branding.background || '#0b1020' %>; color: #e5e7eb; }
+            .qs-status { color: #cbd5e1; }
+        }
+    </style>
+</head>
+<body>
+    <%
+    // Auto-detect the visitor's OS/arch on the client, then start the matching
+    // download. The page still works with JS disabled: every ready package is
+    // reachable through the fallback link.
+    const ready = (builds || []).filter((b) => b.status === 'ready');
+    const readyKeys = ready.map((b) => `${b.platform}/${b.arch}/${b.format}`);
+    %>
+
+    <main class="qs-page">
+        <% if (branding.logo_type === 'image' && branding.logo_url) { %>
+            <img class="qs-logo" src="<%= branding.logo_url %>" alt="<%= branding.company_name %>">
+        <% } else if (branding.logo_type === 'svg' && branding.logo_svg) { %>
+            <span class="qs-logo-svg"><%- branding.logo_svg %></span>
+        <% } else if (branding.logo_type === 'text' && branding.logo_text) { %>
+            <p class="qs-logo-text">
+                <%= branding.logo_text %><% if (branding.logo_text_accent) { %><span class="qs-accent"><%= branding.logo_text_accent %></span><% } %>
+            </p>
+        <% } else { %>
+            <div class="qs-logo-icon">
+                <span class="material-icons" aria-hidden="true"><%= branding.logo_icon || 'support_agent' %></span>
+            </div>
+        <% } %>
+
+        <p class="qs-status" id="qs-status">
+            <strong>Quick Support download started.</strong><br>
+            <span id="qs-status-detail">Preparing the version for your operating system…</span>
+        </p>
+
+        <a class="qs-link" id="qs-fallback" href="#" hidden>Download again</a>
+        <p class="qs-empty" id="qs-empty" hidden>No package is available for your system yet.</p>
+    </main>
+
+    <script nonce="<%= typeof cspNonce !== 'undefined' ? cspNonce : '' %>">
+        (function () {
+            'use strict';
+            var AGENT = <%= safeJsonScript(agent.agent_id) %>;
+            var READY = <%= safeJsonScript(readyKeys) %>;
+
+            var PLATFORM_LABEL = {
+                windows: 'Windows',
+                linux: 'Linux',
+                macos: 'macOS'
+            };
+
+            function url(key) {
+                return '/qs/' + encodeURIComponent(AGENT) + '/download/' + key;
+            }
+
+            // userAgentData is the only reliable source for CPU architecture;
+            // the legacy platform string cannot tell Windows ARM64 from x64.
+            function detect() {
+                var ua = navigator.userAgent || '';
+                var platform = '';
+                var arch = '';
+                try {
+                    var data = navigator.userAgentData;
+                    if (data && data.platform) platform = data.platform;
+                    if (data && data.getHighEntropyValues) {
+                        return data.getHighEntropyValues(['architecture', 'platform'])
+                            .then(function (values) {
+                                return {
+                                    platform: (values.platform || platform || '').toLowerCase(),
+                                    arch: (values.architecture || '').toLowerCase()
+                                };
+                            })
+                            .catch(function () {
+                                return { platform: platform.toLowerCase(), arch: '' };
+                            });
+                    }
+                } catch (_) {}
+
+                if (/windows/i.test(ua)) platform = 'windows';
+                else if (/macintosh|mac os x/i.test(ua)) platform = 'macos';
+                else if (/linux|x11/i.test(ua)) platform = 'linux';
+
+                // arm64 appears explicitly on Windows-on-ARM and aarch64 UA strings;
+                // everything else is assumed x64, which matches every supported release.
+                if (/aarch64|arm64/i.test(ua)) arch = 'arm64';
+                else if (platform) arch = 'x64';
+                return Promise.resolve({ platform: platform, arch: arch });
+            }
+
+            function pick(detected) {
+                if (!READY.length) return null;
+                function find(p, a, f) {
+                    var key = p + '/' + a + '/' + f;
+                    return READY.indexOf(key) >= 0 ? key : null;
+                }
+
+                // Only installers exist: an end user should double-click (or run
+                // one package command) and be done. No archives to unpack.
+                var platform = detected.platform;
+                if (!platform) {
+                    // Unknown platform: first available package, so the page never dead-ends.
+                    return READY[0];
+                }
+                if (platform === 'windows') {
+                    var arch = detected.arch || 'x64';
+                    return find('windows', arch, 'exe') || find('windows', arch, 'msi');
+                }
+                if (platform === 'linux') {
+                    var linuxArch = detected.arch || 'x64';
+                    // Native package for the family where the server built one.
+                    return find('linux', linuxArch, 'deb')
+                        || find('linux', linuxArch, 'rpm')
+                        || find('linux', linuxArch, 'pkg.tar.zst');
+                }
+                if (platform === 'macos') {
+                    return find('macos', detected.arch || 'arm64', 'dmg');
+                }
+                // A recognised platform with no matching installer stays null:
+                // offering a package for another OS would fail to install.
+                return null;
+            }
+
+            function start() {
+                detect().then(function (detected) {
+                    var key = pick(detected || {});
+                    var detail = document.getElementById('qs-status-detail');
+                    var fallback = document.getElementById('qs-fallback');
+
+                    if (!key) {
+                        document.getElementById('qs-empty').hidden = false;
+                        if (detail) detail.textContent = '';
+                        return;
+                    }
+
+                    var href = url(key);
+                    var parts = key.split('/');
+                    var label = (PLATFORM_LABEL[parts[0]] || parts[0]) + ' (' + parts[1] + ')';
+                    if (detail) {
+                        detail.textContent = 'Quick Support for ' + label + ' is downloading now.';
+                    }
+                    if (fallback) {
+                        fallback.href = href;
+                        fallback.hidden = false;
+                    }
+
+                    // Start immediately; the visible link stays as a retry path.
+                    var frame = document.createElement('iframe');
+                    frame.style.display = 'none';
+                    frame.src = href;
+                    document.body.appendChild(frame);
+
+                    setTimeout(function () {
+                        if (fallback) fallback.textContent = 'Download did not start? Click here';
+                    }, 5000);
+                });
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', start);
+            } else {
+                start();
+            }
+        })();
+    </script>
+</body>
+</html>

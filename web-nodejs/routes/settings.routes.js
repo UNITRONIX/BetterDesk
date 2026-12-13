@@ -11,11 +11,13 @@ const config = require('../config/config');
 const keyService = require('../services/keyService');
 const db = require('../services/database');
 const brandingService = require('../services/brandingService');
+const panelBranding = require('../services/panelBranding');
 const fontService = require('../services/fontService');
 const serverBackend = require('../services/serverBackend');
 const backupService = require('../services/backupService');
 const scheduledBackupService = require('../services/scheduledBackupService');
 const updateService = require('../services/updateService');
+const consoleNativeInstall = require('../lib/consoleNpmInstall');
 const { resolveChildPath } = require('../lib/safePath');
 const { unlinkMulterFiles } = require('../lib/multerCleanup');
 const { canScheduleConsoleRestart } = require('../lib/updateFailurePolicy');
@@ -25,6 +27,7 @@ const {
     resolveLastUpdateResultForDisplay,
 } = require('../lib/updateResultStore');
 const { splitUpdateFailures } = require('../lib/updateFailurePolicy');
+const { resolveVersionConsistency } = require('../lib/serverVersionConsistency');
 const advancedConfig = require('../services/advancedConfigService');
 const restartCoordinator = require('../services/restartCoordinator');
 const serverConnectionConfig = require('../services/serverConnectionConfigService');
@@ -370,9 +373,11 @@ router.get('/api/settings/audit', requireAuth, async (req, res) => {
 /**
  * GET /api/settings/branding - Get current branding configuration
  */
-router.get('/api/settings/branding', requireAuth, (req, res) => {
+router.get('/api/settings/branding', requireAuth, async (req, res) => {
     try {
-        const branding = brandingService.getBranding();
+        const localBranding = brandingService.getBranding();
+        const goBranding = await panelBranding.loadBrandingFromGo(req);
+        const branding = panelBranding.mergeGoBranding(localBranding, goBranding);
         res.json({
             success: true,
             data: branding,
@@ -382,16 +387,21 @@ router.get('/api/settings/branding', requireAuth, (req, res) => {
         });
     } catch (err) {
         console.error('Get branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
 /**
  * GET /api/settings/appearance - Versioned appearance model for the settings UI
  */
-router.get('/api/settings/appearance', requireAuth, (req, res) => {
+router.get('/api/settings/appearance', requireAuth, async (req, res) => {
     try {
-        const branding = brandingService.getBranding();
+        const localBranding = brandingService.getBranding();
+        const goBranding = await panelBranding.loadBrandingFromGo(req);
+        const branding = panelBranding.mergeGoBranding(localBranding, goBranding);
         res.json({
             success: true,
             data: brandingService.getAppearanceModel(branding),
@@ -401,7 +411,10 @@ router.get('/api/settings/appearance', requireAuth, (req, res) => {
         });
     } catch (err) {
         console.error('Get appearance error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -415,7 +428,7 @@ router.post('/api/settings/branding', requireAuth, requirePermission('branding.e
             return res.status(400).json({ success: false, error: 'Invalid branding data' });
         }
         
-        await brandingService.saveBranding(updates);
+        await panelBranding.saveBranding(updates, req);
         const savedBranding = brandingService.getBranding();
         const readability = brandingService.assessAppearanceReadability(savedBranding);
 
@@ -438,7 +451,10 @@ router.post('/api/settings/branding', requireAuth, requirePermission('branding.e
         });
     } catch (err) {
         console.error('Save branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -595,7 +611,7 @@ router.post('/api/settings/branding/upload-background', requireAuth, requirePerm
                 [target]: url,
                 [targetMap[target]]: 'image'
             };
-            await brandingService.saveBranding(updates);
+            await panelBranding.saveBranding(updates, req);
             branding = brandingService.getBranding();
         }
 
@@ -622,14 +638,17 @@ router.post('/api/settings/branding/upload-background', requireAuth, requirePerm
  */
 router.post('/api/settings/branding/reset', requireAuth, requirePermission('branding.edit'), async (req, res) => {
     try {
-        await brandingService.resetBranding();
+        await panelBranding.resetBranding(req);
         
         await db.logAction(req.session?.userId, 'branding_reset', 'Reset branding to defaults', req.ip);
         
         res.json({ success: true, message: 'Branding reset to defaults' });
     } catch (err) {
         console.error('Reset branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -654,7 +673,7 @@ router.get('/api/settings/branding/export', requireAuth, requirePermission('bran
 router.post('/api/settings/branding/import', requireAuth, requirePermission('branding.edit'), async (req, res) => {
     try {
         const preset = req.body;
-        const success = await brandingService.importPreset(preset);
+        const success = await panelBranding.importPreset(preset, req);
         
         if (!success) {
             return res.status(400).json({ success: false, error: 'Invalid theme preset file' });
@@ -665,7 +684,10 @@ router.post('/api/settings/branding/import', requireAuth, requirePermission('bra
         res.json({ success: true, message: 'Theme imported successfully' });
     } catch (err) {
         console.error('Import branding error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -739,7 +761,7 @@ router.post('/api/settings/branding/profiles/:id/apply', requireAuth, requirePer
         if (!Number.isFinite(id)) {
             return res.status(400).json({ success: false, error: 'Invalid profile id' });
         }
-        const ok = await brandingService.applyProfile(id);
+        const ok = await panelBranding.applyProfile(id, req);
         if (!ok) {
             return res.status(404).json({ success: false, error: 'Profile not found or invalid' });
         }
@@ -747,7 +769,10 @@ router.post('/api/settings/branding/profiles/:id/apply', requireAuth, requirePer
         res.json({ success: true, data: brandingService.getBranding(), revision: brandingService.getBrandingRevision() });
     } catch (err) {
         console.error('Apply branding profile error:', err);
-        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error')
+        });
     }
 });
 
@@ -839,7 +864,7 @@ router.post('/api/settings/themes/:id/apply', requireAuth, requirePermission('br
         }
 
         const preset = JSON.parse(fs.readFileSync(themeFile, 'utf8'));
-        const success = await brandingService.importPreset(preset);
+        const success = await panelBranding.importPreset(preset, req);
 
         if (!success) {
             return res.status(400).json({ success: false, error: 'Invalid theme format' });
@@ -851,7 +876,10 @@ router.post('/api/settings/themes/:id/apply', requireAuth, requirePermission('br
         res.json({ success: true, message: `Theme "${req.params.id}" applied` });
     } catch (err) {
         console.error('Apply theme error:', err);
-        res.status(500).json({ success: false, error: 'Failed to apply theme' });
+        res.status(err.status || 500).json({
+            success: false,
+            error: err.fromGo && [400, 403].includes(err.status) ? err.message : 'Failed to apply theme'
+        });
     }
 });
 
@@ -1314,6 +1342,21 @@ router.get('/api/settings/updates/preflight', requireAuth, requirePermission('se
 });
 
 /**
+ * GET /api/settings/updates/broker-status
+ *
+ * Lightweight status for the Updates banner: whether the fixed root update
+ * broker is missing or older than this panel and needs a one-time root refresh.
+ */
+router.get('/api/settings/updates/broker-status', requireAuth, requirePermission('server.config'), (_req, res) => {
+    try {
+        res.json({ success: true, data: updateService.getUpdateBrokerMaintenanceStatus() });
+    } catch (err) {
+        console.error('Update broker status error:', err);
+        res.status(500).json({ success: false, error: err.message || 'broker_status_failed' });
+    }
+});
+
+/**
  * GET /api/settings/management/capabilities
  *
  * Read-only host capability report used by the panel and repair tools.
@@ -1587,6 +1630,19 @@ router.post('/api/settings/updates/install', requireAuth, requirePermission('ser
             });
         }
 
+        const brokerMaintenance = updateService.getUpdateBrokerMaintenanceStatus();
+        if (brokerMaintenance && brokerMaintenance.required) {
+            const detail = brokerMaintenance.reason === 'stale'
+                ? `The installed root update broker is older than this panel `
+                    + `(v${brokerMaintenance.version} < v${brokerMaintenance.expectedVersion}).`
+                : 'The fixed root update broker is not installed.';
+            return res.status(409).json({
+                success: false,
+                error: `${detail} Run once as root: ${brokerMaintenance.command}`,
+                brokerMaintenance,
+            });
+        }
+
         const { remoteSHA, createBackup } = req.body;
         if (!remoteSHA || !/^[0-9a-f]{7,40}$/i.test(remoteSHA)) {
             return res.status(400).json({ success: false, error: 'Valid remoteSHA is required' });
@@ -1712,13 +1768,92 @@ router.post('/api/settings/updates/install', requireAuth, requirePermission('ser
  * Go server binary is out of date (server source updated but binary not
  * rebuilt). Lets the panel surface a security warning instead of silently
  * reporting "up to date".
+ *
+ * Also compares the version the Go process reports against the product VERSION:
+ * an update that installed onto a path systemd does not execute leaves the
+ * panel claiming a version the running binary never reached (#568).
  */
-router.get('/api/settings/updates/server-binary/status', requireAuth, requirePermission('server.config'), (req, res) => {
+router.get('/api/settings/updates/server-binary/status', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
         const status = updateService.getServerBinaryStatus();
-        res.json({ success: true, data: status });
+        if (status && status.dockerMode) {
+            return res.json({ success: true, data: { ...status, mismatch: false } });
+        }
+        let runningVersion = '';
+        try {
+            const health = await serverBackend.getHealth();
+            runningVersion = health?.version || '';
+        } catch (_e) {
+            runningVersion = '';
+        }
+        const versionState = resolveVersionConsistency({
+            runningVersion,
+            productVersion: updateService.getLocalVersion(),
+        });
+        res.json({
+            success: true,
+            data: {
+                ...status,
+                ...versionState,
+                stale: !!status.stale || versionState.mismatch,
+                staleReason: status.reason || versionState.reason,
+            },
+        });
     } catch (err) {
         console.error('Server binary status error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+/**
+ * Cache for the console dependency probe. Each probe spawns a child process per
+ * native addon, so the Settings page (which loads this on every visit) must not
+ * re-run it on every request. Short TTL only: a repair has to become visible
+ * without a restart.
+ */
+const CONSOLE_NATIVE_PROBE_TTL_MS = 60000;
+let consoleNativeProbeCache = null;
+
+function readConsoleNativeStatus(rootDir) {
+    const now = Date.now();
+    if (consoleNativeProbeCache && (now - consoleNativeProbeCache.at) < CONSOLE_NATIVE_PROBE_TTL_MS) {
+        return consoleNativeProbeCache.value;
+    }
+    const probe = consoleNativeInstall.probeConsoleNativeModules(rootDir);
+    const stamp = consoleNativeInstall.inspectConsoleAbiStamp(rootDir);
+    const value = {
+        nodeVersion: process.version,
+        abi: process.versions.modules,
+        arch: process.arch,
+        stamp: stamp.stamp || null,
+        stampCurrent: stamp.current,
+        stampReason: stamp.reason,
+        native: probe,
+        // A stale stamp alone is informational; a failing probe means the next
+        // console start is expected to die.
+        mismatch: !probe.ok || (!!probe.crashed && probe.crashed.length > 0),
+    };
+    consoleNativeProbeCache = { at: now, value };
+    return value;
+}
+
+/**
+ * GET /api/settings/updates/console-dependencies/status - Report whether the
+ * console's native addons still load under the running Node.
+ *
+ * `node_modules` survives updates, so an addon built for another Node ABI stays
+ * in place and segfaults on the first `require`: systemd shows
+ * `status=11/SEGV` with no Node output, and the panel itself cannot report it
+ * because the panel is the process that dies (#577).
+ */
+router.get('/api/settings/updates/console-dependencies/status', requireAuth, requirePermission('server.config'), (req, res) => {
+    try {
+        res.json({
+            success: true,
+            data: readConsoleNativeStatus(path.join(__dirname, '..')),
+        });
+    } catch (err) {
+        console.error('Console dependencies status error:', err);
         res.status(500).json({ success: false, error: req.t('errors.server_error') });
     }
 });

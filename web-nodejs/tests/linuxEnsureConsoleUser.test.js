@@ -10,6 +10,9 @@ const {
     listSharedGoDataFiles,
     applySharedGoFilePermissions,
     verifyConsoleUserAccess,
+    resolveConsoleDataDir,
+    extractWorkingDirectory,
+    consoleRootMismatchWarning,
     readEnvFileValue,
     isTruthyEnvValue,
     resolveLetsEncryptLiveDir,
@@ -67,7 +70,7 @@ describe('linux-ensure-console-user helpers', () => {
             { bin: 'chown', args: [`root:${SVC_USER}`, path.join(rustdeskPath, 'ssl')] },
             { bin: 'chmod', args: [SHARED_GO_SSL_DIR_MODE, path.join(rustdeskPath, 'ssl')] },
         ]));
-        expect(SHARED_GO_DATA_DIR_MODE).toBe('2750');
+        expect(SHARED_GO_DATA_DIR_MODE).toBe('2770');
         expect(SHARED_GO_SSL_DIR_MODE).toBe('2750');
     });
 
@@ -79,6 +82,8 @@ describe('linux-ensure-console-user helpers', () => {
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-wal'));
         expect(files).toContain(path.join(base, 'db_v2.sqlite3-shm'));
         expect(files).toContain(path.join(base, '.api_key'));
+        expect(files).toContain(path.join(base, 'id_ed25519'));
+        expect(files).toContain(path.join(base, 'mesh_agent_server.pem'));
         expect(files).toContain(path.join(base, 'blocklist.txt'));
         expect(files).toContain(path.join(base, 'audit.jsonl'));
     });
@@ -100,7 +105,37 @@ describe('linux-ensure-console-user helpers', () => {
         }
     });
 
-    test('verifies hardened Go data directory as readable and shared files as writable (#535)', () => {
+    test('applySharedGoFilePermissions keeps the server key readable and the mesh cert writable (#572)', () => {
+        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-key-perm-'));
+        const keyPath = path.join(dir, 'id_ed25519');
+        const meshPath = path.join(dir, 'mesh_agent_server.pem');
+        fs.writeFileSync(keyPath, 'key');
+        fs.writeFileSync(meshPath, 'pem');
+        try {
+            const keyCalls = [];
+            applySharedGoFilePermissions(keyPath, SVC_USER, (bin, args) => {
+                keyCalls.push([bin, ...args]);
+            });
+            expect(keyCalls).toEqual([
+                ['chown', `root:${SVC_USER}`, keyPath],
+                ['chmod', 'g+r', keyPath],
+                ['chmod', '640', keyPath],
+            ]);
+            const meshCalls = [];
+            applySharedGoFilePermissions(meshPath, SVC_USER, (bin, args) => {
+                meshCalls.push([bin, ...args]);
+            });
+            expect(meshCalls).toEqual([
+                ['chown', `root:${SVC_USER}`, meshPath],
+                ['chmod', 'g+r', meshPath],
+                ['chmod', 'g+rw', meshPath],
+            ]);
+        } finally {
+            fs.rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test('verifies Go data directory as writable for SQLite sidecars (#568)', () => {
         const accesses = [];
         const result = verifyConsoleUserAccess({
             userExistsCheck: () => true,
@@ -127,9 +162,9 @@ describe('linux-ensure-console-user helpers', () => {
             },
             {
                 targetPath: '/opt/rustdesk',
-                mode: fs.constants.R_OK | fs.constants.X_OK,
+                mode: fs.constants.W_OK,
                 label: 'Go server data',
-                verb: 'access',
+                verb: 'write',
             },
             {
                 targetPath: '/opt/rustdesk/blocklist.txt',
@@ -144,6 +179,72 @@ describe('linux-ensure-console-user helpers', () => {
                 verb: 'read',
             },
         ]);
+    });
+
+    test('prefers configured DATA_DIR for console data write check (#535)', () => {
+        const accesses = [];
+        const customData = '/var/lib/betterdesk-console-data';
+        const result = verifyConsoleUserAccess({
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            configuredDataDir: customData,
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [],
+            fileExists: () => false,
+            verifyAccess: (targetPath, mode, label, verb) => {
+                accesses.push({ targetPath, mode, label, verb });
+                return { ok: true };
+            },
+        });
+        expect(result.ok).toBe(true);
+        expect(accesses[0]).toEqual({
+            targetPath: path.resolve(customData),
+            mode: fs.constants.W_OK,
+            label: 'console data',
+            verb: 'write',
+        });
+        expect(resolveConsoleDataDir('/opt/BetterDeskConsole', customData)).toBe(path.resolve(customData));
+        expect(resolveConsoleDataDir('/opt/BetterDeskConsole', '')).toBe(
+            path.join('/opt/BetterDeskConsole', 'data')
+        );
+    });
+
+    test('warns when systemd WorkingDirectory differs from script console root (#535)', () => {
+        expect(extractWorkingDirectory('[Service]\nWorkingDirectory=/opt/BetterDeskConsole\n'))
+            .toBe('/opt/BetterDeskConsole');
+        expect(extractWorkingDirectory('[Service]\nUser=betterdesk\n')).toBeNull();
+
+        const mismatch = consoleRootMismatchWarning('/home/user/Rustdesk-FreeConsole/web-nodejs', {
+            content: 'WorkingDirectory=/opt/BetterDeskConsole\n',
+        });
+        expect(mismatch).toMatch(/WorkingDirectory/);
+        expect(mismatch).toMatch(/BetterDeskConsole/);
+        expect(mismatch).toMatch(/Rustdesk-FreeConsole/);
+
+        expect(consoleRootMismatchWarning('/opt/BetterDeskConsole', {
+            content: 'WorkingDirectory=/opt/BetterDeskConsole\n',
+        })).toBeNull();
+    });
+
+    test('fails verify when Go data directory is not writable (#568)', () => {
+        const result = verifyConsoleUserAccess({
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [],
+            fileExists: () => false,
+            verifyAccess: (targetPath, mode, label, verb) => {
+                if (label === 'Go server data') {
+                    return {
+                        ok: false,
+                        error: `${SVC_USER} cannot ${verb} ${label} (${targetPath})`,
+                    };
+                }
+                return { ok: true };
+            },
+        });
+        expect(result.ok).toBe(false);
+        expect(result.error).toMatch(/cannot write Go server data/);
     });
 
     test('applies group write to console-managed Go files (#535)', () => {

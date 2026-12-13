@@ -1,0 +1,22 @@
+[Unit]
+Description=BetterDesk privileged host daemon
+Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Requires=betterdesk-hostd.socket
+After=betterdesk-hostd.socket
+
+[Service]
+Type=simple
+User=0
+Group=0
+Environment=HOSTD_CONFIG=/etc/betterdesk/hostd.json
+ExecStart=/usr/local/bin/betterdesk-hostd
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/log/betterdesk
+
+[Install]
+WantedBy=multi-user.target

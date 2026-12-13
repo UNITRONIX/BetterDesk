@@ -9,7 +9,12 @@ jest.mock('../middleware/auth', () => ({
     roleHasEffectivePermission: jest.fn().mockResolvedValue(true),
 }));
 
+jest.mock('../services/deviceGroupService', () => ({
+    authorizeUserDeviceAccess: jest.fn().mockResolvedValue({ allowed: true, device: { id: 'stub' } }),
+}));
+
 const { verifyDeviceWsAuth } = require('../lib/deviceTokenAuth');
+const deviceGroupService = require('../services/deviceGroupService');
 const { initChatRelay } = require('../services/chatRelay');
 
 function openSocket(url) {
@@ -249,6 +254,30 @@ describe('Chat Relay Protocol', () => {
         const message = await panelMessage;
         expect(message.from).toBe(deviceId);
         expect(message.conversation_id).toBe(deviceId);
+    });
+
+    it('rejects an operator socket for a device outside the user scope with 404', async () => {
+        deviceGroupService.authorizeUserDeviceAccess.mockResolvedValueOnce({
+            allowed: false,
+            statusCode: 404,
+            reason: 'out-of-scope',
+        });
+
+        const deviceId = nextDeviceId();
+        await expect(openSocket(`ws://127.0.0.1:${address.port}/ws/chat-operator/${deviceId}`))
+            .rejects.toThrow(/404/);
+        expect(deviceGroupService.authorizeUserDeviceAccess).toHaveBeenCalledWith(
+            expect.any(Object),
+            expect.objectContaining({ username: 'operator1' }),
+            deviceId,
+        );
+    });
+
+    it('leaves the standalone panel exempt from the device scope check', async () => {
+        deviceGroupService.authorizeUserDeviceAccess.mockClear();
+        const panel = await connect('/ws/chat-operator/panel');
+        expect(panel.readyState).toBe(WebSocket.OPEN);
+        expect(deviceGroupService.authorizeUserDeviceAccess).not.toHaveBeenCalled();
     });
 
     it('relays operator key exchange frames to the connected agent', async () => {

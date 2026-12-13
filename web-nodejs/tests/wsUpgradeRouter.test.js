@@ -56,6 +56,22 @@ describe('wsUpgradeRouter', () => {
         expect(socket.destroy).not.toHaveBeenCalled();
     });
 
+    test('a throwing route handler answers 500 and destroys the socket', () => {
+        const { registerUpgradeHandler } = require('../services/wsUpgradeRouter');
+        const server = new EventEmitter();
+        registerUpgradeHandler(server, (p) => p === '/ws/boom', () => {
+            throw new Error('boom');
+        });
+
+        const socket = { write: jest.fn(), destroy: jest.fn() };
+        const spy = jest.spyOn(console, 'error').mockImplementation(() => {});
+        server.emit('upgrade', { url: '/ws/boom', headers: { host: 'localhost' } }, socket, Buffer.alloc(0));
+        spy.mockRestore();
+
+        expect(socket.write).toHaveBeenCalledWith('HTTP/1.1 500 Internal Server Error\r\n\r\n');
+        expect(socket.destroy).toHaveBeenCalled();
+    });
+
     test('production WS inits share a single upgrade listener on one HTTP server', () => {
         const sessionStub = (req, _res, next) => {
             req.session = { userId: 1 };

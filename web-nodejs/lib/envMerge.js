@@ -15,6 +15,7 @@ const PROTECTED_KEYS = new Set([
     'DEFAULT_ADMIN_PASSWORD',
     'DEFAULT_ADMIN_USERNAME',
     'DATABASE_URL',
+    'DB_URL',
     'DB_TYPE',
     'DB_PATH',
     'ORG_PEER_VAULT_KEY',
@@ -115,14 +116,21 @@ function buildEnvSubstitutions(opts = {}) {
     );
 
     const goApiBase = `http://localhost:${goPort}/api`;
+    const dbPath = pick('DB_PATH', config.dbPath, rustdeskDir ? `${rustdeskDir}/db_v2.sqlite3` : '');
+    const databaseUrl = pick('DATABASE_URL', config.databaseUrl, '');
+    // Go reads DB_URL. An empty existing value must not block the fallback (#572).
+    const dbUrlFallback = String(dbType).toLowerCase() === 'postgres' && databaseUrl
+        ? databaseUrl
+        : dbPath;
 
     return {
         RUSTDESK_DIR: rustdeskDir,
         PUB_KEY_PATH: pick('PUB_KEY_PATH', config.pubKeyPath, rustdeskDir ? `${rustdeskDir}/id_ed25519.pub` : ''),
         API_KEY_PATH: pick('API_KEY_PATH', config.apiKeyPath, rustdeskDir ? `${rustdeskDir}/.api_key` : ''),
         DB_TYPE: dbType,
-        DB_PATH: pick('DB_PATH', config.dbPath, rustdeskDir ? `${rustdeskDir}/db_v2.sqlite3` : ''),
-        DATABASE_URL: pick('DATABASE_URL', config.databaseUrl, ''),
+        DB_PATH: dbPath,
+        DATABASE_URL: databaseUrl,
+        DB_URL: pick('DB_URL', dbUrlFallback, ''),
         DATA_DIR: pick('DATA_DIR', config.dataDir, ''),
         GO_API_PORT: String(goPort),
         HBBS_API_URL: pick('HBBS_API_URL', goApiBase),
@@ -133,6 +141,10 @@ function buildEnvSubstitutions(opts = {}) {
         ORG_PEER_VAULT_KEY: pick('ORG_PEER_VAULT_KEY', ''),
         REMOTE_TARGET_VAULT_KEY: remoteTargetVaultKey,
         PANEL_TRUST_SECRET: panelTrustSecret,
+        BACKEND_PANEL_USERS: pick('BACKEND_PANEL_USERS', config.backendPanelUsers, 'go'),
+        BACKEND_PANEL_BRANDING: pick('BACKEND_PANEL_BRANDING', config.backendPanelBranding, 'go'),
+        BACKEND_PANEL_NETWORK: pick('BACKEND_PANEL_NETWORK', config.backendPanelNetwork, 'go'),
+        BACKEND_PANEL_DATAGUARD: pick('BACKEND_PANEL_DATAGUARD', config.backendPanelDataguard, 'go'),
         GUACD_ADDRESS: pick('GUACD_ADDRESS', '127.0.0.1:4822'),
         SSL_CERT_PATH: sslCert,
         SSL_KEY_PATH: sslKey
@@ -156,6 +168,31 @@ function fillEmptyGeneratedSecrets(existingContent) {
         filled.push(key);
     }
     return { content, filled };
+}
+
+/**
+ * A blank or still-unsubstituted DB_URL does not count as a real Go DSN (#572).
+ * @param {string} value
+ */
+function dbUrlNeedsFill(value) {
+    const current = String(value ?? '').trim();
+    return current === '' || /^__.+__$/.test(current);
+}
+
+/**
+ * Replace a blank DB_URL with the resolved substitution. Never overwrite a real value.
+ * Missing keys are left for mergeEnv to append from the template.
+ * @returns {{ content: string, filled: boolean }}
+ */
+function fillEmptyDbUrl(content, dbUrl) {
+    const value = String(dbUrl ?? '').trim();
+    const source = String(content || '');
+    if (!value || dbUrlNeedsFill(value)) return { content: source, filled: false };
+    const map = parseEnvLines(source).map;
+    if (!map.has('DB_URL') || !dbUrlNeedsFill(map.get('DB_URL'))) {
+        return { content: source, filled: false };
+    }
+    return { content: upsertEnvKey(source, 'DB_URL', value), filled: true };
 }
 
 /**
@@ -262,18 +299,23 @@ function mergeEnvFile(opts) {
         let content = buildFreshEnv(templateRaw);
         const filledFresh = fillEmptyGeneratedSecrets(content);
         content = filledFresh.content;
+        const dbFilled = fillEmptyDbUrl(content, substitutions.DB_URL);
+        content = dbFilled.content;
+        const filled = dbFilled.filled ? [...filledFresh.filled, 'DB_URL'] : filledFresh.filled;
         fs.writeFileSync(targetPath, content, { mode: 0o600 });
         return {
             mode: 'fresh',
             added: [...parseEnvLines(templateRaw).map.keys()],
-            filled: filledFresh.filled
+            filled
         };
     }
 
     const { content: merged, added } = mergeEnv(existing, templateRaw);
     const filledMerge = fillEmptyGeneratedSecrets(merged);
-    fs.writeFileSync(targetPath, filledMerge.content, { mode: 0o600 });
-    return { mode: 'merge', added, filled: filledMerge.filled };
+    const dbFilled = fillEmptyDbUrl(filledMerge.content, substitutions.DB_URL);
+    const filled = dbFilled.filled ? [...filledMerge.filled, 'DB_URL'] : filledMerge.filled;
+    fs.writeFileSync(targetPath, dbFilled.content, { mode: 0o600 });
+    return { mode: 'merge', added, filled };
 }
 
 module.exports = {
@@ -287,5 +329,6 @@ module.exports = {
     buildFreshEnv,
     upsertEnvKey,
     fillEmptyGeneratedSecrets,
+    fillEmptyDbUrl,
     mergeEnvFile
 };

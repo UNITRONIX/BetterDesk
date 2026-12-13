@@ -7,6 +7,35 @@
     align-items: start;
 }
 
+/* Flatten the profile card onto the page surface (no separate box chrome). */
+.client-branding-form-card.card,
+.ux35-page .client-branding-form-card.card,
+.ux36-page .ux35-content .client-branding-form-card.card {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    overflow: visible;
+}
+
+.client-branding-form-card .card-header,
+.ux35-page .client-branding-form-card .card-header,
+.ux36-page .ux35-content .client-branding-form-card .card-header {
+    padding-left: 0;
+    padding-right: 0;
+    border-bottom: none;
+}
+
+.client-branding-form-card .card-body,
+.ux35-page .client-branding-form-card .card-body,
+.ux36-page .ux35-content .client-branding-form-card .card-body {
+    padding-left: 0;
+    padding-right: 0;
+    padding-top: 0.75rem;
+}
+
 .client-branding-form .form-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;

@@ -3,7 +3,9 @@ package signal
 import (
 	"bytes"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"net"
 	"path/filepath"
 	"strings"
@@ -78,6 +80,25 @@ func TestRelayAdvertisedAddrUsesWSClientIPWithoutProxyPort(t *testing.T) {
 	}
 	if got.Port != 0 {
 		t.Fatalf("advertised port = %d, want 0 instead of proxy port", got.Port)
+	}
+}
+
+func TestRegisterPkRejectsNewPeerAtSQLiteDeviceLimit(t *testing.T) {
+	t.Setenv("SQLITE_MAX_ACTIVE_DEVICES", "50")
+	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
+	for i := 0; i < 50; i++ {
+		if err := database.UpsertPeer(&db.Peer{ID: fmt.Sprintf("LIMIT%02d", i)}); err != nil {
+			t.Fatalf("insert peer %d: %v", i, err)
+		}
+	}
+
+	if got := registerPkResult(srv.processRegisterPk(newRegisterPk("LIMIT50"), "203.0.113.10:50123")); got != pb.RegisterPkResponse_NOT_DEPLOYED {
+		t.Fatalf("RegisterPk result = %v, want %v", got, pb.RegisterPkResponse_NOT_DEPLOYED)
+	}
+	if peer, err := database.GetPeer("LIMIT50"); err != nil {
+		t.Fatal(err)
+	} else if peer != nil {
+		t.Fatalf("peer was persisted despite device limit: %#v", peer)
 	}
 }
 
@@ -497,6 +518,50 @@ func TestProcessRegisterPkPreservesPersistedIdentityAfterRestart(t *testing.T) {
 		Pk:   storedPK,
 	}, "203.0.113.10:50123")); got != pb.RegisterPkResponse_OK {
 		t.Fatalf("matching persisted identity = %v, want OK", got)
+	}
+}
+
+func TestProcessRegisterPkAcceptsBase64EnrollmentUUID(t *testing.T) {
+	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
+	const dashed = "84604a69-cb43-4523-b568-902d08eaa38c"
+	wire := []byte(dashed)
+	encoded := base64.StdEncoding.EncodeToString(wire)
+	storedPK := bytes.Repeat([]byte{0x42}, 32)
+	if err := database.UpsertPeer(&db.Peer{
+		ID:     "WIN484",
+		UUID:   encoded,
+		PK:     storedPK,
+		Status: "OFFLINE",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	other := &pb.RegisterPk{
+		Id:   "WIN484",
+		Uuid: []byte("11111111-1111-4111-8111-111111111111"),
+		Pk:   storedPK,
+	}
+	if got := registerPkResult(srv.processRegisterPk(other, "203.0.113.10:50123")); got != pb.RegisterPkResponse_UUID_MISMATCH {
+		t.Fatalf("different machine = %v, want UUID_MISMATCH", got)
+	}
+	kept, err := database.GetPeer("WIN484")
+	if err != nil || kept == nil || kept.UUID != encoded {
+		t.Fatalf("rejected RegisterPk rewrote uuid: %+v %v", kept, err)
+	}
+
+	if got := registerPkResult(srv.processRegisterPk(&pb.RegisterPk{
+		Id:   "WIN484",
+		Uuid: wire,
+		Pk:   storedPK,
+	}, "203.0.113.10:50123")); got != pb.RegisterPkResponse_OK {
+		t.Fatalf("base64 enrollment uuid = %v, want OK", got)
+	}
+	peer, err := database.GetPeer("WIN484")
+	if err != nil || peer == nil {
+		t.Fatalf("GetPeer: %v %+v", err, peer)
+	}
+	if peer.UUID != hex.EncodeToString(wire) {
+		t.Fatalf("stored uuid = %s, want hex of the dashed uid", peer.UUID)
 	}
 }
 

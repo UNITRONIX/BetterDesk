@@ -26,10 +26,10 @@ fail() {
     printf 'FAIL: %s\n' "$*" >&2
     if [[ -f "$OVERRIDE_FILE" ]] && [[ -n "$DOCKER_BIN" ]]; then
         docker compose -p "$PROJECT" \
-            -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+            -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
             -f "$OVERRIDE_FILE" logs --tail=120 >&2 || true
         docker compose -p "$PROJECT" \
-            -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+            -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
             -f "$OVERRIDE_FILE" exec -T -u betterdesk betterdesk \
             sh -c 'ls -la /opt/rustdesk; sqlite3 /opt/rustdesk/db_v2.sqlite3 "SELECT COUNT(*) FROM users;"' >&2 || true
         ls -la "$TEST_DIR/rustdesk" >&2 || true
@@ -40,7 +40,7 @@ fail() {
 wait_for_bootstrap_admin() {
     for _ in {1..30}; do
         if docker compose -p "$PROJECT" \
-            -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+            -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
             -f "$OVERRIDE_FILE" logs 2>&1 \
             | grep -Eq 'INITIAL ADMIN CREDENTIALS|Admin password hash migrated|Default admin user created'; then
             return 0
@@ -52,7 +52,7 @@ wait_for_bootstrap_admin() {
 
 cleanup() {
     docker compose -p "$PROJECT" \
-        -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+        -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
         -f "$OVERRIDE_FILE" down -v --remove-orphans >/dev/null 2>&1 || true
     rm -rf "$TEST_DIR"
 }
@@ -75,7 +75,7 @@ EOF
 
 if [[ "$IMAGE" == ghcr.io/* ]]; then
     docker compose -p "$PROJECT" \
-        -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+        -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
         -f "$OVERRIDE_FILE" pull betterdesk
 fi
 
@@ -89,49 +89,49 @@ docker run --rm \
     -c 'chown -R 10001:10001 /opt/rustdesk /app/data && chmod 700 /opt/rustdesk /app/data'
 
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" up -d --wait
 
 wait_for_bootstrap_admin
 
 first_key=$(docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" exec -T -u betterdesk betterdesk \
     sh -c 'cat /opt/rustdesk/.api_key' | tr -d '\r\n')
 [ "$first_key" = "stable-test-api-key" ] \
     || fail "existing API key was not preserved on first start"
 
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" restart betterdesk
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" up -d --wait
 
 second_key=$(docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" exec -T -u betterdesk betterdesk \
     sh -c 'cat /opt/rustdesk/.api_key' | tr -d '\r\n')
 [ "$second_key" = "$first_key" ] \
     || fail "API key changed after a hardened-container restart"
 
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" exec -T -u betterdesk betterdesk \
     sh -c 'rm -f /opt/rustdesk/.admin_credentials'
 [ ! -e "$TEST_DIR/rustdesk/.admin_credentials" ] \
     || fail "credentials file could not be removed from the bind mount"
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" restart betterdesk
 docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" up -d --wait
 
 [ ! -e "$TEST_DIR/rustdesk/.admin_credentials" ] \
     || fail "bootstrap recreated credentials for an existing database"
 if docker compose -p "$PROJECT" \
-    -f "$SCRIPT_ROOT/docker-compose.quick.single.yml" \
+    -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
     -f "$OVERRIDE_FILE" logs 2>&1 \
     | grep -Eq 'Format string .*ENV_(DEFAULT_ADMIN|INIT_ADMIN)'; then
     fail "supervisord failed to expand admin environment variables"

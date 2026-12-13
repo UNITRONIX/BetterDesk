@@ -21,7 +21,21 @@ type ClipboardPayload struct {
 }
 
 // RelayClipboard forwards clipboard data from the viewer to the CDAP device.
+// The write is only accepted for the live desktop session on this exact
+// device; view-only sessions may not modify the device clipboard.
 func (gw *Gateway) RelayClipboard(ctx context.Context, deviceID, sessionID, format, data string) error {
+	sessionVal, ok := gw.desktopSessions.Load(sessionID)
+	if !ok {
+		return fmt.Errorf("desktop session %s not found", sessionID)
+	}
+	session := sessionVal.(*DesktopSession)
+	if session.DeviceID != deviceID {
+		return fmt.Errorf("desktop session %s does not belong to device %s", sessionID, deviceID)
+	}
+	if session.ViewOnly {
+		return ErrViewOnly
+	}
+
 	val, ok := gw.devices.Load(deviceID)
 	if !ok {
 		return fmt.Errorf("device %s not connected", deviceID)

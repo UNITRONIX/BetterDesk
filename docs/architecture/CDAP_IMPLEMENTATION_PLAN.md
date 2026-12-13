@@ -3,7 +3,7 @@
 > **Version**: 1.0.0  
 > **Status**: Draft  
 > **Created**: 2026-03-19  
-> **Depends on**: [CUSTOM_DEVICE_API.md](CUSTOM_DEVICE_API.md) v0.2.0
+> **Depends on**: [CUSTOM_DEVICE_API.md](../features/CUSTOM_DEVICE_API.md) v0.2.0
 
 ---
 

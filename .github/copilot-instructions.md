@@ -250,8 +250,9 @@ Rustdesk-FreeConsole/
 ├── docs/                    # Documentation (English)
 ├── dev_modules/             # Development & testing utilities
 ├── archive/                 # Archived files (not in git)
-├── Dockerfile.*             # Docker images
-├── docker-compose.yml       # Docker orchestration
+├── docker/                  # Dockerfiles, entrypoints, prebuilt Compose profiles
+├── docker-compose.yml       # Source-build split stack
+├── docker-compose.single.yml # Source-build all-in-one
 └── migrations/              # Database migrations
 ```
 
@@ -1029,28 +1030,15 @@ Pełna dokumentacja: [CONTRIBUTING_TRANSLATIONS.md](../docs/development/CONTRIBU
 
 ## 🔨 Skrypty Budowania
 
-### Interaktywne skrypty kompilacji
-
-| Skrypt | Platforma | Opis |
-|--------|-----------|------|
-| `build-betterdesk.sh` | Linux/macOS | Interaktywny build z wyborem wersji/platformy |
-| `build-betterdesk.ps1` | Windows | Interaktywny build PowerShell |
-
-### Użycie
+### Kompilacja serwera Go
 
 ```bash
-# Linux - tryb interaktywny
-./build-betterdesk.sh
-
-# Linux - tryb automatyczny
-./build-betterdesk.sh --auto
-
-# Windows - tryb interaktywny
-.\build-betterdesk.ps1
-
-# Windows - tryb automatyczny
-.\build-betterdesk.ps1 -Auto
+cd betterdesk-server
+go build -o betterdesk-server .
 ```
+
+Instalacja/aktualizacja: `sudo ./betterdesk.sh --auto` (Linux) lub
+`.\betterdesk.ps1` (Windows).
 
 ### GitHub Actions CI/CD
 

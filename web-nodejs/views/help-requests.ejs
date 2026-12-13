@@ -1,8 +1,9 @@
+<% const helpdeskTabsHtml = include('partials/helpdesk-tabs'); %>
 <%- include('layouts/main', {
     title: _('help_request.title'),
-    pageStyles: ['help-requests'],
+    pageStyles: ['tickets', 'help-requests'],
     pageScripts: ['help-requests'],
-    currentPage: 'help-requests',
+    currentPage: typeof currentPage !== 'undefined' ? currentPage : 'tickets',
     breadcrumb: [{ label: _('help_request.title') }],
     body: `
         <div class="help-requests-page">
@@ -13,6 +14,8 @@
                 </div>
                 <p class="page-subtitle">${_('help_request.subtitle') || 'Manage incoming help requests from desktop clients'}</p>
             </div>
+
+            ${helpdeskTabsHtml}
 
             <!-- Stats -->
             <div class="hr-stats" id="hr-stats">

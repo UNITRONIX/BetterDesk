@@ -1,7 +1,7 @@
 ﻿#Requires -RunAsAdministrator
 <#
 .SYNOPSIS
-    BetterDesk Console Manager v3.6.20 - All-in-One Interactive Tool for Windows
+    BetterDesk Console Manager v3.6.55 - All-in-One Interactive Tool for Windows
 
 .DESCRIPTION
     Features:
@@ -122,7 +122,7 @@ param(
 # Configuration
 #===============================================================================
 
-$script:VERSION = "3.6.20"
+$script:VERSION = "3.6.55"
 $script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # Auto mode flags
@@ -205,6 +205,7 @@ $script:COMMON_CONSOLE_PATHS = @(
 
 # Service names
 $script:SERVER_SERVICE = "BetterDeskServer"    # Go server (replaces HBBS + HBBR)
+$script:HOSTD_SERVICE = "BetterDeskHostd"      # Stage H1 privileged host daemon
 $script:HBBS_SERVICE = "BetterDeskSignal"      # Legacy Rust signal
 $script:HBBR_SERVICE = "BetterDeskRelay"       # Legacy Rust relay
 $script:CONSOLE_SERVICE = "BetterDeskConsole"
@@ -839,9 +840,14 @@ function Merge-ConsoleEnv {
     $env:BD_SUBST_RUSTDESK_DIR = $script:RUSTDESK_PATH
     $env:BD_SUBST_PUB_KEY_PATH = Join-Path $script:RUSTDESK_PATH "id_ed25519.pub"
     $env:BD_SUBST_API_KEY_PATH = Join-Path $script:RUSTDESK_PATH ".api_key"
+    $goDbUrl = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3"
+    if ($dbType -eq "postgres" -and $databaseUrl) {
+        $goDbUrl = $databaseUrl
+    }
     $env:BD_SUBST_DB_TYPE = $dbType
     $env:BD_SUBST_DB_PATH = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3"
     $env:BD_SUBST_DATABASE_URL = $databaseUrl
+    $env:BD_SUBST_DB_URL = $goDbUrl
     $env:BD_SUBST_DATA_DIR = $dataDir
     $env:BD_SUBST_GO_API_PORT = [string]$goPort
     $env:BD_SUBST_HBBS_API_URL = "http://localhost:${goPort}/api"
@@ -1394,18 +1400,18 @@ function Choose-DatabaseType {
         if ($script:USE_POSTGRESQL) {
             Print-Info "Auto mode: Using PostgreSQL"
         } else {
-            Print-Info "Auto mode: Using SQLite (default)"
+            Print-Info "Auto mode: Using SQLite (default; at most 50 devices)"
         }
         return
     }
     
     Write-Host ""
     $items = @(
-        "SQLite`tSingle-file DB, zero setup (recommended)",
-        "PostgreSQL`tProduction backend with connection pooling"
+        "SQLite`tSingle-file DB, zero setup, up to 50 devices",
+        "PostgreSQL`tRequired above 50 devices; pooled SQL backend"
     )
     $returns = @("1", "2")
-    Invoke-MenuChoose -Title "Select Database Type" -Subtitle "SQLite is recommended for most installs" -Items $items -Returns $returns
+    Invoke-MenuChoose -Title "Select Database Type" -Subtitle "SQLite is limited to 50 devices; PostgreSQL is required above that" -Items $items -Returns $returns
     $dbChoice = $script:MENU_CHOICE
     if ([string]::IsNullOrEmpty($dbChoice)) { $dbChoice = "1" }
     
@@ -1490,9 +1496,19 @@ function Migrate-SQLiteToPostgreSQL {
         return
     }
     
-    # Check if SQLite has data
+    # Check if SQLite has data. The Go server stores devices in "peers";
+    # the Node console used "peer".
+    $peerTable = "peer"
+    $migrationMode = "nodejs2go"
     try {
-        $peerCount = & sqlite3 $sqliteDb "SELECT COUNT(*) FROM peer;" 2>$null
+        $goPeers = & sqlite3 $sqliteDb "SELECT 1 FROM sqlite_master WHERE type='table' AND name='peers';" 2>$null
+        if ($goPeers -eq "1") {
+            $peerTable = "peers"
+            $migrationMode = "sqlite2pg"
+        }
+    } catch {}
+    try {
+        $peerCount = & sqlite3 $sqliteDb "SELECT COUNT(*) FROM $peerTable;" 2>$null
     } catch {
         $peerCount = 0
     }
@@ -1504,8 +1520,8 @@ function Migrate-SQLiteToPostgreSQL {
             Print-Step "Creating backup before migration..."
             & $migrateBin -mode backup -src $sqliteDb 2>&1 | Out-Null
             
-            Print-Step "Running SQLite -> PostgreSQL migration..."
-            $result = & $migrateBin -mode nodejs2go -src $sqliteDb -dst $script:POSTGRESQL_URI 2>&1
+            Print-Step "Running SQLite -> PostgreSQL migration ($migrationMode mode)..."
+            $result = & $migrateBin -mode $migrationMode -src $sqliteDb -dst $script:POSTGRESQL_URI 2>&1
             if ($LASTEXITCODE -eq 0) {
                 Print-Success "Migration completed! $peerCount devices migrated."
             } else {
@@ -2028,6 +2044,79 @@ function Maybe-UpdateServices {
     Print-Info "Services present — patched in place (Repair → Repair services for full recreate)"
 }
 
+# Stage H1: the privileged host daemon, an opt-in LocalSystem service the
+# panel talks to over \\.\pipe\betterdesk-hostd. Nothing changes until
+# HOST_UPDATE_MODE=hostd is set in the console environment; installing the
+# daemon alone keeps the panel on its current path.
+function Install-BetterDeskHostd {
+    param([string]$Nssm)
+
+    if ($env:BETTERDESK_INSTALL_HOSTD -ne "1") { return }
+
+    $hostdSrc = @(
+        (Join-Path $script:RUSTDESK_PATH "betterdesk-hostd.exe"),
+        (Join-Path $script:ScriptDir "betterdesk-hostd-windows-amd64.exe")
+    ) | Where-Object { Test-Path $_ } | Select-Object -First 1
+    if (-not $hostdSrc) {
+        Print-Info "No betterdesk-hostd binary found; skipping host daemon install"
+        return
+    }
+
+    $hostdHome = Join-Path $env:ProgramData "BetterDesk\hostd"
+    New-Item -ItemType Directory -Force -Path $hostdHome | Out-Null
+    $hostdExe = Join-Path $hostdHome "betterdesk-hostd.exe"
+    Copy-Item $hostdSrc $hostdExe -Force
+
+    $keyPath = Join-Path $hostdHome "hostd.key"
+    if (-not (Test-Path $keyPath)) {
+        $bytes = New-Object byte[] 32
+        [System.Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+        (([System.BitConverter]::ToString($bytes)) -replace '-', '').ToLower() |
+            Set-Content -NoNewline -Encoding ascii $keyPath
+    }
+    $jsonPath = Join-Path $hostdHome "hostd.json"
+
+    # The panel runs as the NT SERVICE virtual account of its own service; the
+    # daemon pins that SID on the pipe, so resolve it from the installed
+    # BetterDeskServer service (must exist before this runs).
+    $svcAcct = "NT SERVICE\$($script:SERVER_SERVICE)"
+    $svcSid = $null
+    try {
+        $svcSid = (New-Object System.Security.Principal.NTAccount($svcAcct)).
+            Translate([System.Security.Principal.SecurityIdentifier]).Value
+    } catch { }
+    if (-not $svcSid) {
+        Print-Warning "Could not resolve the panel service SID; skipping host daemon install"
+        return
+    }
+
+    $cfg = [ordered]@{
+        serviceUser    = $svcAcct
+        serviceUserSid = $svcSid
+        allowRestart   = @("BetterDeskServer", "BetterDeskConsole")
+        allowStop      = @("BetterDeskServer")
+        keyPath        = $keyPath
+        auditPath      = (Join-Path $hostdHome "hostd-audit.log")
+    }
+    $cfg | ConvertTo-Json | Set-Content -Encoding ascii $jsonPath
+
+    # Only SYSTEM and the panel account reach the key and config; the pipe
+    # DACL in the daemon mirrors the same two principals.
+    icacls $keyPath /inheritance:r /grant "SYSTEM:F" "$($svcAcct):R" 2>$null | Out-Null
+    icacls $jsonPath /inheritance:r /grant "SYSTEM:F" "$($svcAcct):R" 2>$null | Out-Null
+
+    & $Nssm install $script:HOSTD_SERVICE $hostdExe ""
+    & $Nssm set $script:HOSTD_SERVICE DisplayName "BetterDesk Host Daemon"
+    & $Nssm set $script:HOSTD_SERVICE Description "BetterDesk privileged host operations daemon (named pipe)"
+    & $Nssm set $script:HOSTD_SERVICE ObjectName "LocalSystem"
+    & $Nssm set $script:HOSTD_SERVICE Start SERVICE_AUTO_START
+    & $Nssm set $script:HOSTD_SERVICE AppEnvironmentExtra "HOSTD_CONFIG=$jsonPath"
+    & $Nssm set $script:HOSTD_SERVICE AppStdout (Join-Path $hostdHome "hostd.log")
+    & $Nssm set $script:HOSTD_SERVICE AppStderr (Join-Path $hostdHome "hostd_error.log")
+    & $Nssm restart $script:HOSTD_SERVICE 2>$null | Out-Null
+    Print-Success "Installed $script:HOSTD_SERVICE (pipe \\.\pipe\betterdesk-hostd)"
+}
+
 function Setup-Services {
     Print-Step "Configuring Windows services..."
     
@@ -2116,6 +2205,8 @@ function Setup-Services {
     & $nssm remove $script:SERVER_SERVICE confirm 2>$null
     & $nssm stop $script:CONSOLE_SERVICE 2>$null
     & $nssm remove $script:CONSOLE_SERVICE confirm 2>$null
+    & $nssm stop $script:HOSTD_SERVICE 2>$null
+    & $nssm remove $script:HOSTD_SERVICE confirm 2>$null
     
     # Remove legacy Flask API service (deprecated in v2.3.0)
     & $nssm stop "BetterDeskAPI" 2>$null
@@ -2216,12 +2307,27 @@ function Setup-Services {
     # queued for operator approval. Existing installs are left untouched.
     if ($script:FRESH_INSTALL) { $serverEnvExtra += "ENROLLMENT_MODE=managed" }
     $serverEnvExtra += "MESH_ENABLED=Y"
+    # Panel trust bridge: Go must see the same secret as the Node console (#567).
+    $panelTrustEnvFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $panelTrustEnvFile) {
+        $trustSecretLine = Get-Content $panelTrustEnvFile | Where-Object { $_ -like 'PANEL_TRUST_SECRET=*' } | Select-Object -First 1
+        if ($trustSecretLine) {
+            $trustSecret = ($trustSecretLine -split '=', 2)[1].Trim()
+            if ($trustSecret) { $serverEnvExtra += "PANEL_TRUST_SECRET=$trustSecret" }
+        }
+        $trustHostsLine = Get-Content $panelTrustEnvFile | Where-Object { $_ -like 'PANEL_TRUST_ALLOWED_HOSTS=*' } | Select-Object -First 1
+        if ($trustHostsLine) {
+            $trustHosts = ($trustHostsLine -split '=', 2)[1].Trim()
+            if ($trustHosts) { $serverEnvExtra += "PANEL_TRUST_ALLOWED_HOSTS=$trustHosts" }
+        }
+    }
     & $nssm set $script:SERVER_SERVICE AppEnvironmentExtra $serverEnvExtra
     
     # Privilege separation: drop the Go server to its low-privilege virtual account.
     Set-ServiceLeastPrivilege -ServiceName $script:SERVER_SERVICE -NssmPath $nssm -Paths @($script:RUSTDESK_PATH)
     
     Print-Success "Created BetterDesk Go Server service"
+    Install-BetterDeskHostd -Nssm $nssm
     
     # Console Service (Web Interface) - Node.js only
     if ($script:CONSOLE_TYPE -eq "nodejs") {
@@ -2295,7 +2401,9 @@ function Get-GoBillingEnvLauncherLines {
         'NTP_SERVERS',
         'BILLING_MAX_CLOCK_SKEW_MS',
         'BILLING_REQUIRE_SYNCED_CLOCK',
-        'BILLING_TRUST_OS_NTP'
+        'BILLING_TRUST_OS_NTP',
+        'PANEL_TRUST_SECRET',
+        'PANEL_TRUST_ALLOWED_HOSTS'
     )
     if (-not $EnvFilePath -or -not (Test-Path $EnvFilePath)) {
         return $lines
@@ -2308,6 +2416,7 @@ function Get-GoBillingEnvLauncherLines {
         $key = $parts[0].Trim()
         if ($keys -notcontains $key) { continue }
         $value = $parts[1].Trim()
+        if (-not $value -and $key -eq 'PANEL_TRUST_SECRET') { continue }
         $lines += "set `"$key=$value`""
     }
     return $lines
@@ -3579,9 +3688,10 @@ function Update-FromGitHub {
     Print-Step "Updating installer scripts..."
     $scriptFiles = @(
         "install.sh", "betterdesk.sh", "betterdesk.ps1", "betterdesk-docker.sh",
-        "docker-compose.yml", "docker-compose.single.yml", "docker-compose.quick.yml",
-        "docker-compose.quick.single.yml", "docker-compose.quick.single.macvlan.yml",
-        "Dockerfile", "Dockerfile.server", "Dockerfile.console", "docker-entrypoint.sh",
+        "docker-compose.yml", "docker-compose.single.yml", "docker/compose/docker-compose.quick.yml",
+        "docker/compose/docker-compose.quick.single.yml", "docker/compose/docker-compose.quick.macvlan.yml",
+        "docker/compose/docker-compose.quick.single.macvlan.yml",
+        "docker/Dockerfile", "docker/Dockerfile.server", "docker/Dockerfile.console", "docker/docker-entrypoint.sh",
         "docker\entrypoint.sh", "docker\server-entrypoint.sh", "docker\console-entrypoint.sh",
         "docker\supervisord.conf", "scripts\installer-protocol-check.js", "VERSION"
     )
@@ -3589,7 +3699,12 @@ function Update-FromGitHub {
     foreach ($sf in $scriptFiles) {
         $src = Join-Path $cloneDir $sf
         if (Test-Path $src) {
-            Copy-Item -Path $src -Destination (Join-Path $script:ScriptDir $sf) -Force -ErrorAction SilentlyContinue
+            $dest = Join-Path $script:ScriptDir $sf
+            $destDir = Split-Path -Parent $dest
+            if ($destDir) {
+                New-Item -ItemType Directory -Force -Path $destDir | Out-Null
+            }
+            Copy-Item -Path $src -Destination $dest -Force -ErrorAction SilentlyContinue
             $scriptsUpdated++
         }
     }
@@ -4768,6 +4883,7 @@ function Do-Uninstall {
         & $nssm remove $script:HBBS_SERVICE confirm 2>$null
         & $nssm remove $script:HBBR_SERVICE confirm 2>$null
         & $nssm remove $script:CONSOLE_SERVICE confirm 2>$null
+        & $nssm remove $script:HOSTD_SERVICE confirm 2>$null
     }
 
     # Also remove services directly when NSSM is unavailable or a stale
@@ -4777,6 +4893,7 @@ function Do-Uninstall {
         $script:HBBS_SERVICE,
         $script:HBBR_SERVICE,
         $script:CONSOLE_SERVICE,
+        $script:HOSTD_SERVICE,
         "BetterDeskAPI"
     )) {
         if (Get-Service -Name $serviceName -ErrorAction SilentlyContinue) {
@@ -4805,6 +4922,14 @@ function Do-Uninstall {
         Print-Info "Preserved console data: $script:CONSOLE_PATH"
     }
     
+    # The host daemon is a panel-only component: never leave a SYSTEM
+    # listener behind after an uninstall.
+    $hostdHome = Join-Path $env:ProgramData "BetterDesk\hostd"
+    if (Test-Path $hostdHome) {
+        Remove-Item -Path $hostdHome -Recurse -Force -ErrorAction SilentlyContinue
+        Print-Info "Removed host daemon binary, key, and configuration"
+    }
+
     Print-Success "BetterDesk has been uninstalled"
     Press-Enter
 }

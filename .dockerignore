@@ -9,6 +9,7 @@
 **/node_modules/
 web-nodejs/data/
 web-nodejs/uploads/
+/data/
 
 # Git
 .git/
@@ -46,6 +47,17 @@ betterdesk-agent-client/
 betterdesk-agent/
 rdclient-desktop/
 betterdesk-mgmt/
+
+# Legacy local trees, caches and root-only image duplicates
+*_old/
+.cargo-cache/
+.cache/
+.tmp-*
+artifacts/
+/betterdesk.png
+/betterdesk_icon.png
+/betterdesk_wallpaper.png
+/BD_icon_small.png
 
 # Sensitive files
 *.key

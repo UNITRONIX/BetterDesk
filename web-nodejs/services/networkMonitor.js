@@ -23,6 +23,7 @@ const dns = require('dns');
 const { spawn } = require('child_process');
 const os = require('os');
 const config = require('../config/config');
+const panelNetwork = require('./panelNetwork');
 const { assertSafeResolvedHost, assertSafeMonitoringUrl, SsrfBlockedError } = require('../lib/ssrfGuard');
 
 const MONITOR_OPTS = { allowPrivate: true };
@@ -268,7 +269,7 @@ class NetworkMonitor {
     /**
      * Run a single check for a specific target.
      */
-    async checkTarget(target) {
+    async checkTarget(target, options = {}) {
         const { id, check_type, host, port, url, timeout_ms } = target;
         const timeout = timeout_ms || DEFAULT_TIMEOUT_MS;
         let result;
@@ -298,22 +299,35 @@ class NetworkMonitor {
         // Determine status
         const status = result.success ? 'up' : 'down';
 
-        // Save result to DB
+        const checkedAt = new Date().toISOString();
         try {
-            await this.db.insertNetworkCheck({
-                target_id: id,
-                status,
-                rtt_ms: result.rtt_ms,
-                status_code: result.status_code || null,
-                error_msg: result.error,
-            });
-
-            // Update target last status
-            await this.db.updateNetworkTarget(id, {
-                last_status: status,
-                last_check_at: new Date().toISOString(),
-                last_rtt_ms: result.rtt_ms,
-            });
+            if (options.skipSave) {
+                // Caller records the result through the current owner.
+            } else if (panelNetwork.useGo()) {
+                const recorded = await panelNetwork.recordCheck(id, {
+                    status,
+                    rtt_ms: result.rtt_ms,
+                    status_code: result.status_code || null,
+                    error_msg: result.error || null,
+                    checked_at: checkedAt,
+                });
+                if (recorded === null) {
+                    throw new Error('Go network owner is unavailable');
+                }
+            } else {
+                await this.db.insertNetworkCheck({
+                    target_id: id,
+                    status,
+                    rtt_ms: result.rtt_ms,
+                    status_code: result.status_code || null,
+                    error_msg: result.error,
+                });
+                await this.db.updateNetworkTarget(id, {
+                    last_status: status,
+                    last_check_at: checkedAt,
+                    last_rtt_ms: result.rtt_ms,
+                });
+            }
         } catch (dbErr) {
             console.error(`[NetworkMonitor] DB save error for target ${id}:`, dbErr.message);
         }
@@ -326,7 +340,9 @@ class NetworkMonitor {
      */
     async checkAll() {
         try {
-            const targets = await this.db.getNetworkTargets({ enabled: true });
+            const targets = panelNetwork.useGo()
+                ? await panelNetwork.listFromGo({ enabled: 'true' })
+                : await this.db.getNetworkTargets({ enabled: true });
             if (!targets || targets.length === 0) return [];
 
             const results = [];

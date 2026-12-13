@@ -93,7 +93,7 @@
     let availableTags = [];
     let selectedTags = new Set();
     let selectedIds = new Set();
-    let currentFilter = 'online';
+    let currentFilter = 'all';
     let currentFolder = 'all';
     let currentGroup = 'all';
     let currentSort = { field: 'last_online', order: 'desc' };
@@ -109,6 +109,8 @@
     const DRAG_SCROLL_MAX_SPEED = 20;
     const STORAGE_PER_PAGE = 'bd_devices_per_page';
     const STORAGE_SHOW_DELETED = 'bd_devices_show_deleted';
+    const STORAGE_STATUS_FILTER = 'bd_devices_status_filter';
+    const STATUS_FILTERS = new Set(['all', 'online', 'offline', 'banned', 'mesh_agent']);
     const PER_PAGE_OPTIONS = [10, 20, 50, 100];
     let contextMenuState = null;
     let hScrollSyncing = false;
@@ -255,6 +257,32 @@
         let ws = null;
         let retryDelay = 3000;
 
+        const handleDeviceStatusPayload = (data) => {
+            if (data.type === 'device_status') {
+                updateDeviceStatusInPlace(data.device_id, data.status);
+                document.dispatchEvent(new CustomEvent('devices:live-status', {
+                    detail: { id: data.device_id, status: data.status }
+                }));
+                return;
+            }
+            if (data.type === 'device_id_changed') {
+                document.dispatchEvent(new CustomEvent('devices:id-changed', {
+                    detail: { old_id: data.old_id, new_id: data.new_id, source: data.source || '' }
+                }));
+                loadDevices();
+            }
+        };
+
+        // When live-ws.js is loaded, it resolves the target (console proxy or the
+        // Go server directly) and handles reconnect tickets. The inline path
+        // below stays as the fallback for pages that do not load it.
+        if (window.BetterDeskLive && typeof window.BetterDeskLive.open === 'function') {
+            window.BetterDeskLive.open('device-status', {
+                onMessage: handleDeviceStatusPayload
+            });
+            return;
+        }
+
         function connect() {
             ws = new WebSocket(wsUrl);
 
@@ -264,18 +292,7 @@
 
             ws.onmessage = (event) => {
                 try {
-                    const data = JSON.parse(event.data);
-                    if (data.type === 'device_status') {
-                        updateDeviceStatusInPlace(data.device_id, data.status);
-                        document.dispatchEvent(new CustomEvent('devices:live-status', {
-                            detail: { id: data.device_id, status: data.status }
-                        }));
-                    } else if (data.type === 'device_id_changed') {
-                        document.dispatchEvent(new CustomEvent('devices:id-changed', {
-                            detail: { old_id: data.old_id, new_id: data.new_id, source: data.source || '' }
-                        }));
-                        loadDevices();
-                    }
+                    handleDeviceStatusPayload(JSON.parse(event.data));
                 } catch (_) {}
             };
 
@@ -1672,7 +1689,7 @@
                     </div>
                     <div class="form-group">
                         <label>${remoteText('devices.remote_platform', 'Operating system')}</label>
-                        <input class="form-input" name="platform" maxlength="80" placeholder="Windows / Linux" value="${escape(device?.platform || '')}">
+                        <input class="form-input" name="platform" maxlength="80" placeholder="${remoteText('devices.remote_platform_placeholder', 'Windows / Linux')}" value="${escape(device?.platform || '')}">
                     </div>
                 </div>
                 <div class="form-row">
@@ -1713,7 +1730,7 @@
                 </div>
                 <div class="form-group">
                     <label>${remoteText('devices.remote_fingerprint', 'Trusted certificate fingerprint')}</label>
-                    <input class="form-input" name="cert_fingerprint" maxlength="128" placeholder="SHA-256 fingerprint" value="${escape(device?.cert_fingerprint || '')}">
+                    <input class="form-input" name="cert_fingerprint" maxlength="128" placeholder="${remoteText('devices.remote_fingerprint_placeholder', 'SHA-256 fingerprint')}" value="${escape(device?.cert_fingerprint || '')}">
                     <small class="form-help">${remoteText('devices.remote_fingerprint_hint', 'Leave empty to require confirmation on first connection.')}</small>
                 </div>
                 <label class="toggle-row">
@@ -3012,21 +3029,38 @@
     }
     
     /**
+     * Status filter saved in this browser. Missing, invalid, or blocked
+     * storage falls back to every device, including offline ones.
+     */
+    function readStoredStatusFilter() {
+        try {
+            const saved = localStorage.getItem(STORAGE_STATUS_FILTER);
+            if (STATUS_FILTERS.has(saved)) return saved;
+        } catch (_) { /* localStorage may be disabled */ }
+        return 'all';
+    }
+
+    function writeStoredStatusFilter(value) {
+        try {
+            localStorage.setItem(STORAGE_STATUS_FILTER, value);
+        } catch (_) { /* localStorage may be disabled */ }
+    }
+
+    /**
      * Initialize filters
      */
     function initFilters() {
         const statusFilter = document.getElementById('device-status-filter');
         if (!statusFilter) return;
 
-        const allowed = new Set(['all', 'online', 'offline', 'banned', 'mesh_agent']);
-        if (allowed.has(currentFilter)) {
-            statusFilter.value = currentFilter;
-        }
+        currentFilter = readStoredStatusFilter();
+        statusFilter.value = currentFilter;
 
         statusFilter.addEventListener('change', () => {
             const next = statusFilter.value || 'all';
-            currentFilter = allowed.has(next) ? next : 'all';
+            currentFilter = STATUS_FILTERS.has(next) ? next : 'all';
             if (statusFilter.value !== currentFilter) statusFilter.value = currentFilter;
+            writeStoredStatusFilter(currentFilter);
             currentPage = 1;
             applyFilters();
         });

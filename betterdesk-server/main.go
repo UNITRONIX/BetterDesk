@@ -11,6 +11,10 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	osSignal "os/signal"
 	"path/filepath"
@@ -26,7 +30,9 @@ import (
 	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
+	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/internal/migrate"
 	"github.com/unitronix/betterdesk-server/internal/productversion"
 	"github.com/unitronix/betterdesk-server/logging"
 	"github.com/unitronix/betterdesk-server/meshcentral"
@@ -37,6 +43,7 @@ import (
 	"github.com/unitronix/betterdesk-server/security"
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
+	"github.com/unitronix/betterdesk-server/web"
 )
 
 var (
@@ -48,6 +55,12 @@ var (
 	sqliteAuthConsolidationBackupDir         string
 	sqliteAuthConsolidationPreferTargetCreds bool
 	sqliteAuthConsolidationRollback          string
+
+	migrateToPostgres bool
+	migrateTargetDB   string
+	migrateSourceDB   string
+	migrateDryRun     bool
+	migrateBackupDir  string
 )
 
 type persistedTimeSyncConfig struct {
@@ -165,6 +178,34 @@ func main() {
 		fmt.Println(string(encoded))
 		return
 	}
+	if migrateToPostgres {
+		source := migrateSourceDB
+		if strings.TrimSpace(source) == "" {
+			source = cfg.DBPath
+		}
+		if migrate.IsPostgresDSN(source) {
+			log.Fatal("SQLite -> PostgreSQL migration: source is already a PostgreSQL DSN")
+		}
+		if !migrate.IsPostgresDSN(migrateTargetDB) {
+			log.Fatal("SQLite -> PostgreSQL migration: -target-db must be a postgres:// or postgresql:// DSN")
+		}
+		report, err := migrate.Run(context.Background(), migrate.Options{
+			SourcePath: source,
+			TargetDSN:  migrateTargetDB,
+			DryRun:     migrateDryRun,
+			BackupDir:  migrateBackupDir,
+			Log:        log.Printf,
+		})
+		if err != nil {
+			log.Fatalf("SQLite -> PostgreSQL migration failed: %v", err)
+		}
+		encoded, err := json.Marshal(report)
+		if err != nil {
+			log.Fatalf("Encode migration report: %v", err)
+		}
+		fmt.Println(string(encoded))
+		return
+	}
 
 	log.Printf("========================================")
 	log.Printf("  BetterDesk Server %s", Version)
@@ -221,6 +262,19 @@ func main() {
 		log.Fatalf("Failed to initialize keypair: %v", err)
 	}
 	log.Printf("Server public key: %s", kp.PublicKeyBase64())
+
+	// Per-instance Quick Support signing keys live beside the server key so they
+	// are backed up and permissioned the same way. Pairs are generated on first
+	// use; a server that never issues agents does not touch the disk.
+	instanceKeyMgr := instancekeys.NewManager(filepath.Dir(cfg.KeyFile))
+	if set, keyErr := instanceKeyMgr.Load(); keyErr != nil {
+		// Not fatal: agents cannot be built without these, but the server still
+		// runs. The endpoint reports 503 and the panel surfaces the reason.
+		log.Printf("[warn] Quick Support instance keys unavailable: %v", keyErr)
+	} else {
+		log.Printf("Quick Support profile signing key: %s", set.Profile.PublicKeyBase64())
+		log.Printf("Quick Support update  signing key: %s", set.Update.PublicKeyBase64())
+	}
 
 	// Initialize database
 	database, err := db.Open(cfg.DBPath)
@@ -335,7 +389,7 @@ func main() {
 		adminPasswordGenerated := false
 		adminPasswordFromFile := false
 		if adminPass == "" {
-			dbDir := filepath.Dir(cfg.DBPath)
+			dbDir := bootstrapDataDir(cfg)
 			if existingPass := readBootstrapAdminPassword(dbDir); existingPass != "" {
 				adminPass = existingPass
 				adminPasswordFromFile = true
@@ -360,7 +414,7 @@ func main() {
 		log.Printf("  INITIAL ADMIN CREDENTIALS")
 		log.Printf("  Username: %s", adminUser)
 		if adminPasswordGenerated {
-			dbDir := filepath.Dir(cfg.DBPath)
+			dbDir := bootstrapDataDir(cfg)
 			credsFile, err := writeBootstrapAdminCredentials(dbDir, adminUser, adminPass)
 			if err != nil {
 				log.Fatalf("Failed to write credentials file: %v", err)
@@ -475,6 +529,16 @@ func main() {
 		log.Printf("[SECURITY] NOTICE: API_WS_ALLOWED_ORIGINS is not set — API events WebSocket accepts all origins")
 	}
 
+	// Profiler is opt-in (PPROF_PORT / --pprof-port) and loopback-only. It is
+	// how scripts/perf produces CPU and heap profiles; nothing depends on it in
+	// production.
+	stopProfiler, err := startProfiler(cfg)
+	if err != nil {
+		log.Printf("WARN: pprof disabled: %v", err)
+		stopProfiler = func() {}
+	}
+	defer stopProfiler()
+
 	// Start servers based on mode
 	switch cfg.Mode {
 	case "all":
@@ -518,6 +582,7 @@ func main() {
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
+		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
 		apiSrv.SetTimeSyncService(timeSyncSvc)
 		apiSrv.SetBillingService(billingSvc)
 		vaultKey := cfg.OrgPeerVaultKey
@@ -592,6 +657,11 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		if err != nil {
+			log.Fatalf("Failed to start Go console UI: %v", err)
+		}
+		defer stopConsoleUI()
 
 		if cdapGw != nil {
 			if err := cdapGw.Start(ctx); err != nil {
@@ -637,6 +707,7 @@ func main() {
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
+		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
 		vaultKey := cfg.OrgPeerVaultKey
 		if vaultKey == "" {
 			vaultKey = jwtSecret
@@ -655,6 +726,11 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		if err != nil {
+			log.Fatalf("Failed to start Go console UI: %v", err)
+		}
+		defer stopConsoleUI()
 
 		adminSrv.SetPeerMap(sig.PeerMap())
 		if err := adminSrv.Start(ctx); err != nil {
@@ -688,6 +764,94 @@ func main() {
 	log.Printf("Received signal %v, shutting down...", sig)
 	cancel()
 	log.Printf("Server stopped")
+}
+
+// startConsoleWeb is opt-in (CONSOLE_UI=go). The SSR console and its
+// same-origin API proxy run on CONSOLE_UI_PORT, independently from the Go API
+// listener. PANEL_UI=node proxies page requests to the Node console at
+// PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
+// (the default) serves the Go pages.
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), error) {
+	if cfg == nil || cfg.ConsoleUI != "go" {
+		return func() {}, nil
+	}
+
+	renderer, err := web.New(web.Options{
+		ProductVersion:  Version,
+		AppName:         envOr("APP_NAME", "BetterDesk"),
+		DefaultLanguage: envOr("DEFAULT_LANGUAGE", "en"),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("console web renderer: %w", err)
+	}
+
+	scheme := "http"
+	if cfg.APITLSEnabled() {
+		scheme = "https"
+	}
+	apiTarget := &url.URL{
+		Scheme: scheme,
+		Host:   net.JoinHostPort("127.0.0.1", fmt.Sprintf("%d", cfg.APIPort)),
+	}
+	apiProxy := httputil.NewSingleHostReverseProxy(apiTarget)
+	apiProxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+		log.Printf("[console-web] API proxy failed: %v", err)
+		http.Error(w, "API unavailable", http.StatusBadGateway)
+	}
+
+	var nodeProxy http.Handler
+	if strings.EqualFold(strings.TrimSpace(cfg.PanelUI), "node") {
+		target := strings.TrimSpace(cfg.PanelNodeURL)
+		parsed, parseErr := url.Parse(target)
+		if target == "" || parseErr != nil || parsed.Scheme == "" || parsed.Host == "" {
+			log.Printf("[console-web] PANEL_UI=node needs a valid PANEL_NODE_URL (got %q); serving Go pages", target)
+		} else {
+			proxy := httputil.NewSingleHostReverseProxy(parsed)
+			proxy.ErrorHandler = func(w http.ResponseWriter, _ *http.Request, err error) {
+				log.Printf("[console-web] Node page proxy failed: %v", err)
+				http.Error(w, "console unavailable", http.StatusBadGateway)
+			}
+			nodeProxy = proxy
+			log.Printf("[console-web] proxying pages to Node console at %s", parsed.Redacted())
+		}
+	}
+
+	addr := fmt.Sprintf(":%d", cfg.ConsoleUIPort)
+	listener, err := net.Listen("tcp", addr)
+	if err != nil {
+		return nil, fmt.Errorf("listen %s: %w", addr, err)
+	}
+	server := &http.Server{
+		Addr: addr,
+		Handler: web.NewHandler(apiProxy, nodeProxy, renderer, web.HandlerOptions{
+			Identity: identity,
+			NodeURL:  cfg.PanelNodeURL,
+		}),
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+	go func() {
+		if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+			log.Printf("[console-web] server error: %v", err)
+		}
+	}()
+	log.Printf("[console-web] Go console listening on %s (API proxy → %s)", addr, apiTarget)
+
+	return func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			log.Printf("[console-web] shutdown: %v", err)
+			_ = server.Close()
+		}
+	}, nil
+}
+
+func envOr(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
 }
 
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {
@@ -797,6 +961,23 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// bootstrapDataDir resolves the directory for bootstrap credential files.
+// A PostgreSQL DSN is not a filesystem path, so it falls back to the key file
+// directory (where .api_key lives) instead of deriving an invalid path.
+func bootstrapDataDir(cfg *config.Config) string {
+	lower := strings.ToLower(cfg.DBPath)
+	if strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://") {
+		if dir := filepath.Dir(cfg.KeyFile); dir != "" {
+			return dir
+		}
+		return "."
+	}
+	if dir := filepath.Dir(cfg.DBPath); dir != "" {
+		return dir
+	}
+	return "."
 }
 
 func writeBootstrapAdminCredentials(dbDir, adminUser, adminPass string) (string, error) {
@@ -1021,7 +1202,9 @@ func attachPanelTrust(apiSrv *api.Server) {
 // attachPanelSync wires RustDesk group/folder sync to PostgreSQL, the
 // consolidated SQLite store, or a legacy auth.db during the migration window.
 func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database db.Database, primaryDBPath, authDBPath string) func() {
+	apiSrv.SetPanelTicketStore(nil)
 	if pg, ok := database.(*db.PostgresDB); ok {
+		apiSrv.SetPanelTicketStore(pg)
 		apiSrv.SetPanelStore(pg)
 		if billingSvc != nil {
 			billingSvc.SetPanelSyncStore(pg)
@@ -1030,12 +1213,42 @@ func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database d
 		return func() {}
 	}
 	if _, ok := database.(*db.SQLiteDB); ok {
-		consolidated, err := db.SQLiteAuthConsolidated(primaryDBPath)
+		authMode := strings.ToLower(strings.TrimSpace(os.Getenv("SQLITE_AUTH_DB_MODE")))
+		consolidated := authMode == "consolidated"
+		var err error
+		if authMode != "legacy" && authMode != "consolidated" {
+			_, legacyErr := os.Stat(authDBPath)
+			if strings.TrimSpace(authDBPath) == "" || os.IsNotExist(legacyErr) {
+				// Match the console's auto mode: without a legacy auth.db, its
+				// auth tables (including tickets) live in the primary database.
+				consolidated = true
+			} else if legacyErr != nil {
+				err = legacyErr
+			} else {
+				consolidated, err = db.SQLiteAuthConsolidated(primaryDBPath)
+			}
+		}
 		if err != nil {
 			log.Printf("WARN: cannot determine SQLite consolidation state: %v", err)
 		} else if consolidated {
+			if ticketStore, ok := database.(db.PanelTicketStore); ok {
+				apiSrv.SetPanelTicketStore(ticketStore)
+			}
 			authDBPath = primaryDBPath
 			log.Printf("RustDesk panel sync: consolidated SQLite database")
+		} else if strings.TrimSpace(authDBPath) != "" {
+			apiSrv.SetPanelAutomationStore(nil)
+			ticketStore, ticketErr := db.OpenConsoleTickets(authDBPath)
+			if ticketErr != nil {
+				log.Printf("WARN: Go ticket store not opened (%s): %v", authDBPath, ticketErr)
+			} else {
+				apiSrv.SetPanelTicketStore(ticketStore)
+				apiSrv.SetPanelAutomationStore(ticketStore)
+				log.Printf("Panel tickets: Go writes to legacy auth.db at %s", authDBPath)
+				// The panel sync store below is read-only and has a separate handle.
+				// Keep the ticket handle alive for the API server's lifetime.
+				return attachLegacyPanelStores(apiSrv, billingSvc, authDBPath, ticketStore)
+			}
 		}
 	}
 	if strings.TrimSpace(authDBPath) == "" {
@@ -1053,6 +1266,23 @@ func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database d
 	}
 	log.Printf("RustDesk panel sync: legacy auth.db at %s", authDBPath)
 	return func() { _ = consoleAuth.Close() }
+}
+
+func attachLegacyPanelStores(apiSrv *api.Server, billingSvc *billing.Service, authDBPath string, ticketStore *db.ConsoleTicketDB) func() {
+	consoleAuth, err := db.OpenConsoleAuth(authDBPath)
+	if err != nil {
+		log.Printf("WARN: console auth.db not opened (%s): %v — RustDesk groups from panel may be missing", authDBPath, err)
+		return func() { _ = ticketStore.Close() }
+	}
+	apiSrv.SetPanelStore(consoleAuth)
+	if billingSvc != nil {
+		billingSvc.SetPanelSyncStore(consoleAuth)
+	}
+	log.Printf("RustDesk panel sync: legacy auth.db at %s", authDBPath)
+	return func() {
+		_ = consoleAuth.Close()
+		_ = ticketStore.Close()
+	}
 }
 
 func parseFlags() *config.Config {
@@ -1082,6 +1312,11 @@ func parseFlags() *config.Config {
 	flag.StringVar(&sqliteAuthConsolidationBackupDir, "migrate-sqlite-auth-backup-dir", "", "Directory for SQLite auth consolidation backups")
 	flag.BoolVar(&sqliteAuthConsolidationPreferTargetCreds, "migrate-sqlite-auth-prefer-target-credentials", false, "Keep the target (Go server) password hash when a shared account differs only in hash format; logs a warning per account")
 	flag.StringVar(&sqliteAuthConsolidationRollback, "rollback-sqlite-auth", "", "Restore the selected SQLite DB from a consolidation snapshot, then exit")
+	flag.BoolVar(&migrateToPostgres, "migrate-to-postgres", false, "Copy the SQLite database into PostgreSQL, print a JSON report, then exit")
+	flag.StringVar(&migrateTargetDB, "target-db", "", "PostgreSQL DSN for -migrate-to-postgres")
+	flag.StringVar(&migrateSourceDB, "migrate-source-db", "", "SQLite file to migrate (default: the -db value)")
+	flag.BoolVar(&migrateDryRun, "migrate-dry-run", false, "Inspect both schemas and report without writing to PostgreSQL")
+	flag.StringVar(&migrateBackupDir, "migrate-backup-dir", "", "Directory for the pre-migration SQLite backup")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Password for admin TCP interface")
 	flag.BoolVar(&cfg.ForceHTTPS, "force-https", cfg.ForceHTTPS, "Reject non-TLS API requests")
 	flag.BoolVar(&cfg.TrustProxy, "trust-proxy", cfg.TrustProxy, "Trust X-Forwarded-For/X-Real-IP headers from reverse proxy (requires --trusted-proxies)")
@@ -1103,6 +1338,7 @@ func parseFlags() *config.Config {
 	flag.IntVar(&cfg.CDAPPort, "cdap-port", cfg.CDAPPort, "CDAP WebSocket gateway port (default 21122)")
 	flag.BoolVar(&cfg.CDAPEnabled, "cdap", cfg.CDAPEnabled, "Enable CDAP gateway for custom devices")
 	flag.BoolVar(&cfg.CDAPTLS, "tls-cdap", cfg.CDAPTLS, "Enable TLS on CDAP gateway port (requires --tls-cert and --tls-key)")
+	flag.IntVar(&cfg.PprofPort, "pprof-port", cfg.PprofPort, "Loopback-only Go profiler port (0 = disabled; for scripts/perf)")
 
 	showVersion := flag.Bool("version", false, "Show version and exit")
 	flag.Parse()

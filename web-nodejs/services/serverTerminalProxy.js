@@ -29,11 +29,40 @@ const os = require('os');
 const path = require('path');
 const { spawn } = require('child_process');
 
+// Loaded on first use, not at module load: a `node-pty` built for another Node
+// ABI segfaults inside `require`, which cannot be caught and kills the whole
+// console before it prints a banner (#577). The addon is therefore first loaded
+// in a child process; only a probe that survives is required in-process. A
+// broken copy degrades to the pipe fallback instead of taking the panel down.
 let pty = null;
-try {
-    pty = require('node-pty');
-} catch (_) {
-    pty = null;
+let ptyLoadAttempted = false;
+
+function nodePtyLoadsCleanly() {
+    try {
+        const { probeConsoleNativeModules } = require('../lib/consoleNpmInstall');
+        const report = probeConsoleNativeModules(path.join(__dirname, '..'), { only: ['node-pty'] });
+        if (report.error && !report.modules.length) return true; // probe unavailable: try the old way
+        return !!report.ok;
+    } catch (_) {
+        return true;
+    }
+}
+
+function loadPty() {
+    if (ptyLoadAttempted) return pty;
+    ptyLoadAttempted = true;
+    if (!nodePtyLoadsCleanly()) {
+        pty = null;
+        console.warn('[srv-term] node-pty fails its load probe (stale build?), using pipe fallback');
+        return pty;
+    }
+    try {
+        pty = require('node-pty');
+    } catch (err) {
+        pty = null;
+        console.warn('[srv-term] node-pty unavailable, using pipe fallback:', err && err.message);
+    }
+    return pty;
 }
 
 const isWindows = process.platform === 'win32';
@@ -161,10 +190,11 @@ function buildSpawnOptions(userInfo, cols, rows, ptyMode) {
 }
 
 function spawnPty(cols, rows, userInfo) {
-    if (!pty) return null;
+    const ptyModule = loadPty();
+    if (!ptyModule) return null;
     try {
         const options = buildSpawnOptions(userInfo, cols, rows, true);
-        const child = pty.spawn(userInfo.shell || DEFAULT_SHELL, [], {
+        const child = ptyModule.spawn(userInfo.shell || DEFAULT_SHELL, [], {
             name: 'xterm-256color',
             cols: cols || 80,
             rows: rows || 24,
@@ -307,7 +337,7 @@ function initServerTerminalProxy(server, sessionMiddleware, opts) {
                         platform: process.platform,
                         user: terminalUser.username,
                         cwd: terminalUser.homedir || os.homedir(),
-                        pty_available: !!pty
+                        pty_available: !!loadPty()
                     });
                     shell.onData((data) => send({ type: 'output', data }));
                     shell.onExit(({ exitCode, signal }) => {
@@ -355,6 +385,6 @@ function initServerTerminalProxy(server, sessionMiddleware, opts) {
 
 module.exports = {
     initServerTerminalProxy,
-    isPtyAvailable: () => !!pty,
+    isPtyAvailable: () => !!loadPty(),
     activeSessionCount: () => ACTIVE_SESSIONS.size
 };

@@ -39,7 +39,8 @@ npm start
 ### Docker
 
 ```bash
-docker build -f Dockerfile.console.node -t betterdesk-console .
+# Run from the repository root
+docker build -f docker/Dockerfile.console -t betterdesk-console .
 docker run -d -p 5000:5000 \
   -v /opt/rustdesk:/opt/rustdesk \
   -e SESSION_SECRET=your-secret-here \

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
@@ -418,31 +419,49 @@ func (s *Server) handleOIDCCallback(w http.ResponseWriter, r *http.Request) {
 		s.auditLog.Log(audit.ActionAuthLogin, s.remoteIP(r), user.Username, map[string]string{"method": "oidc"})
 	}
 
-	_ = s.db.UpdateUserLogin(user.ID)
-
-	// Issue JWT token
-	token, err := s.jwtManager.Generate(user.Username, user.Role)
-	if err != nil {
-		log.Printf("[OIDC] Failed to generate JWT for %s: %v", user.Username, err)
-		loginErr("oidc_error")
-		return
-	}
-
 	// Return URL was captured from OAuth state inside ExchangeCode.
 	returnURL := result.ReturnURL
 	if !auth.IsRelativeReturnURL(returnURL) {
 		returnURL = "/"
 	}
 
-	// Store a one-time auth code that the panel will exchange via a
-	// server-to-server POST to /api/auth/oidc/exchange. This prevents the
-	// JWT from being exposed in the browser URL bar, Referer headers,
-	// browser history, and access logs.
-	authCode, err := s.oidcProvider.StoreAuthCode(token, user.Username, user.Role, returnURL)
-	if err != nil {
-		log.Printf("[OIDC] Failed to store auth code for %s: %v", user.Username, err)
-		loginErr("oidc_error")
-		return
+	// Optional second factor (GHSA-c72v owner decision): an account with an
+	// authenticator app gets a short-lived partial token instead of an access
+	// token. The panel shows a "2FA recommended" step where the code can be
+	// confirmed or explicitly skipped — nothing is enforced, the user chooses.
+	var authCode string
+	if user.TOTPEnabled {
+		partialToken, err := s.jwtManager.GenerateWithTTL(user.Username, "__2fa_pending__", 5*time.Minute)
+		if err != nil {
+			log.Printf("[OIDC] Failed to generate partial token for %s: %v", user.Username, err)
+			loginErr("oidc_error")
+			return
+		}
+		authCode, err = s.oidcProvider.StorePartialAuthCode(partialToken, user.Username, user.Role, returnURL)
+		if err != nil {
+			log.Printf("[OIDC] Failed to store partial auth code for %s: %v", user.Username, err)
+			loginErr("oidc_error")
+			return
+		}
+	} else {
+		token, err := s.jwtManager.Generate(user.Username, user.Role)
+		if err != nil {
+			log.Printf("[OIDC] Failed to generate JWT for %s: %v", user.Username, err)
+			loginErr("oidc_error")
+			return
+		}
+		_ = s.db.UpdateUserLogin(user.ID)
+
+		// Store a one-time auth code that the panel will exchange via a
+		// server-to-server POST to /api/auth/oidc/exchange. This prevents the
+		// JWT from being exposed in the browser URL bar, Referer headers,
+		// browser history, and access logs.
+		authCode, err = s.oidcProvider.StoreAuthCode(token, user.Username, user.Role, returnURL)
+		if err != nil {
+			log.Printf("[OIDC] Failed to store auth code for %s: %v", user.Username, err)
+			loginErr("oidc_error")
+			return
+		}
 	}
 
 	// Redirect to Node.js session handler with ONLY the auth code.
@@ -466,6 +485,54 @@ func (s *Server) handleOIDCSessionRedirect(w http.ResponseWriter, r *http.Reques
 
 	if code == "" {
 		http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_invalid"), http.StatusFound)
+		return
+	}
+
+	// Go-hosted console: the callback already redirected here, so finish the
+	// sign-in in-process instead of bouncing through Node. The session cookie
+	// is what the console's API middleware checks on every request.
+	if s.consoleUIIsGo() && s.oidcProvider != nil {
+		entry := s.oidcProvider.ConsumeAuthCode(code)
+		if entry == nil {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_invalid"), http.StatusFound)
+			return
+		}
+		user, err := s.db.GetUser(entry.Username)
+		if err != nil || user == nil || auth.IsDeviceRole(user.Role) {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_no_account"), http.StatusFound)
+			return
+		}
+		target := entry.ReturnURL
+		if !auth.IsRelativeReturnURL(target) {
+			target = "/"
+		}
+
+		// Optional second factor: park the SSO-verified login and show the
+		// TOTP step, which offers "confirm" and "continue without 2FA".
+		if entry.Requires2FA {
+			pending, perr := randomToken(24)
+			if perr != nil {
+				writeInternalError(w, perr, "CreateOIDCTOTPPending")
+				return
+			}
+			s.browserSessions.putPendingOIDCTOTP(pending, user.Username, target)
+			loginURL := "/login?oidc_2fa=1&pending=" + url.QueryEscape(pending)
+			if target != "/" {
+				loginURL += "&return_url=" + url.QueryEscape(target)
+			}
+			http.Redirect(w, r, loginURL, http.StatusFound)
+			return
+		}
+
+		if _, ok := s.issueBrowserSession(w, r, user); !ok {
+			http.Redirect(w, r, oidcLoginRedirectURL(cfg, "oidc_error"), http.StatusFound)
+			return
+		}
+		_ = s.db.UpdateUserLogin(user.ID)
+		if s.totpSetupRequired(user) {
+			target = "/account?setup=totp"
+		}
+		http.Redirect(w, r, target, http.StatusFound)
 		return
 	}
 
@@ -509,12 +576,20 @@ func (s *Server) handleOIDCExchange(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{
-		"token":      entry.Token,
+	resp := map[string]any{
 		"username":   entry.Username,
 		"role":       entry.Role,
 		"return_url": entry.ReturnURL,
-	})
+	}
+	if entry.Requires2FA {
+		// Additive fields: the caller must complete the second-factor step
+		// (or skip it) before an access token exists.
+		resp["requires_2fa"] = true
+		resp["partial_token"] = entry.Token
+	} else {
+		resp["token"] = entry.Token
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleGetOIDCEnabled returns whether OIDC is enabled and the display name.

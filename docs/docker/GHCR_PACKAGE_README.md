@@ -7,7 +7,7 @@ This is the **recommended** BetterDesk Docker deployment. It bundles the Go serv
 ## Quick start
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 
@@ -38,4 +38,4 @@ Pin a release tag with `BETTERDESK_IMAGE_TAG` (see [DOCKER_QUICKSTART.md](DOCKER
 
 ## Legacy split images
 
-For two-container deployments, use `betterdesk-server` and `betterdesk-console` with `docker-compose.quick.yml` or `install.sh --split`.
+For two-container deployments, use `betterdesk-server` and `betterdesk-console` with `docker/compose/docker-compose.quick.yml` or `install.sh --split`.

@@ -1,0 +1,73 @@
+{{define "devices_page"}}<div class="devices-page devices-layout" id="devices-page"
+     data-can-ban="{{.HasPermission "device.ban"}}"
+     data-can-delete="{{.HasPermission "device.delete"}}"
+     data-can-wol="{{.HasPermission "device.connect"}}"
+     data-node-url="{{.NodeURL}}">
+    <div class="devices-header">
+        <div class="devices-title">
+            <h1>{{.TOr "devices.title" "Devices"}}</h1>
+            <span class="devices-count" id="devices-count">0</span>
+        </div>
+    </div>
+
+    <div class="devices-main">
+        <div class="devices-toolbar">
+            <div class="toolbar-search search-wrapper">
+                <span class="material-icons" aria-hidden="true">search</span>
+                <input type="text" class="form-input" id="device-search" autocomplete="off"
+                       placeholder="{{.TOr "devices.search_placeholder" "Search devices"}}">
+            </div>
+            <label class="toolbar-status-filter" for="device-status-filter">
+                <select class="form-select toolbar-filter-select" id="device-status-filter"
+                        aria-label="{{.TOr "devices.status" "Status"}}">
+                    <option value="all" selected>{{.TOr "devices.filter_all" "All devices"}}</option>
+                    <option value="online">{{.TOr "devices.filter_online" "Online"}}</option>
+                    <option value="offline">{{.TOr "devices.filter_offline" "Offline"}}</option>
+                    <option value="banned">{{.TOr "devices.filter_banned" "Banned"}}</option>
+                </select>
+            </label>
+            <label class="show-deleted-toggle toolbar-toggle" for="device-show-deleted">
+                <input type="checkbox" id="device-show-deleted">
+                <span>{{.TOr "devices.show_deleted" "Show deleted"}}</span>
+            </label>
+            <button class="btn-icon toolbar-icon" id="device-refresh-btn" title="{{.TOr "actions.refresh" "Refresh"}}" aria-label="{{.TOr "actions.refresh" "Refresh"}}">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+            </button>
+        </div>
+
+        <div class="devices-table-container mobile-card-list">
+            <div class="devices-table-scroll" id="devices-table-scroll">
+                <table class="devices-table" id="devices-table">
+                    <thead>
+                        <tr>
+                            <th data-column="id">{{.TOr "devices.id" "ID"}}</th>
+                            <th data-column="hostname">{{.TOr "devices.hostname" "Hostname"}}</th>
+                            <th data-column="platform">{{.TOr "devices.platform" "Platform"}}</th>
+                            <th data-column="last_online">{{.TOr "devices.last_seen" "Last seen"}}</th>
+                            <th data-column="status">{{.TOr "devices.status" "Status"}}</th>
+                            <th class="col-actions" data-column="actions"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="devices-tbody">
+                        <tr class="loading-row">
+                            <td colspan="6" style="text-align:center;padding:40px">
+                                <span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span>
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="devices-pagination" id="devices-pagination">
+                <div class="pagination-info"><span id="devices-pagination-info"></span></div>
+                <div class="pagination-controls" id="devices-pagination-controls"></div>
+            </div>
+        </div>
+
+        <div class="devices-empty hidden" id="devices-empty">
+            <span class="material-icons devices-empty-icon" aria-hidden="true">devices_other</span>
+            <h3 class="devices-empty-title">{{.TOr "devices.empty_title" "No devices yet"}}</h3>
+            <p class="devices-empty-text">{{.TOr "devices.empty_text" "Devices appear here after they connect to the server or are approved from Registrations."}}</p>
+        </div>
+    </div>
+</div>{{end}}

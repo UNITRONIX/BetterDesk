@@ -12,6 +12,7 @@ const {
     resolvePathUnderRoot,
     readLangFileText,
     langFileExists,
+    writeConfinedChild,
 } = require('../lib/safePath');
 
 describe('safePath', () => {
@@ -85,5 +86,18 @@ describe('safePath', () => {
         fs.writeFileSync(path.join(langDir, 'en.json'), '{"hello":"world"}');
         expect(readLangFileText(langDir, 'en')).toBe('{"hello":"world"}');
         expect(langFileExists(langDir, 'en')).toBe(true);
+    });
+
+    test('writeConfinedChild writes a child file inside the root', () => {
+        const target = writeConfinedChild(tmpRoot, 'eo.json', '{"a":1}');
+        expect(target).toBe(path.join(tmpRoot, 'eo.json'));
+        expect(fs.readFileSync(target, 'utf8')).toBe('{"a":1}');
+    });
+
+    test('writeConfinedChild rejects traversal, slashes and NUL', () => {
+        expect(() => writeConfinedChild(tmpRoot, '../evil.json', 'x')).toThrow(/segment/i);
+        expect(() => writeConfinedChild(tmpRoot, '..\\evil.json', 'x')).toThrow(/segment/i);
+        expect(() => writeConfinedChild(tmpRoot, 'sub/evil.json', 'x')).toThrow(/segment/i);
+        expect(() => writeConfinedChild(tmpRoot, 'evil\0.json', 'x')).toThrow(/segment/i);
     });
 });

@@ -1414,6 +1414,10 @@
         document.querySelectorAll('.scale-item').forEach(function (btn) {
             btn.classList.toggle('active', btn.dataset.scale === p.scale);
         });
+        var zoomTrigger = document.getElementById('btn-scale-zoom-trigger');
+        if (zoomTrigger) {
+            zoomTrigger.classList.toggle('active', String(p.scale || '').indexOf('zoom') === 0);
+        }
         document.querySelectorAll('.codec-item').forEach(function (btn) {
             btn.classList.toggle('active', btn.dataset.codec === p.codec);
         });
@@ -1751,14 +1755,173 @@
         });
     });
 
-    // Scale items
+    // Display menu cascading levels (quality / codec / scale / keyboard / zoom)
+    (function setupDisplayMenuCascade() {
+        var menu = document.getElementById('display-menu');
+        if (!menu) return;
+
+        var ROOT_PANELS = ['quality', 'codec', 'scale', 'keyboard'];
+        var closeTimer = 0;
+        var CLOSE_DELAY_MS = 280;
+
+        function panelEl(id) {
+            return menu.querySelector('[data-cascade-panel="' + id + '"]');
+        }
+
+        function triggerEl(id) {
+            return menu.querySelector('.display-cascade-trigger[data-cascade="' + id + '"]');
+        }
+
+        function setOpen(id, open) {
+            var panel = panelEl(id);
+            var trigger = triggerEl(id);
+            if (panel) {
+                if (open) panel.removeAttribute('hidden');
+                else panel.setAttribute('hidden', '');
+            }
+            if (trigger) {
+                trigger.setAttribute('aria-expanded', open ? 'true' : 'false');
+                trigger.classList.toggle('active', !!open);
+            }
+        }
+
+        function closeZoom() {
+            setOpen('zoom', false);
+        }
+
+        function closeRootPanels(exceptId) {
+            ROOT_PANELS.forEach(function (id) {
+                if (id !== exceptId) setOpen(id, false);
+            });
+            if (exceptId !== 'scale') closeZoom();
+        }
+
+        function closeAllCascades() {
+            closeRootPanels(null);
+            closeZoom();
+        }
+
+        function cancelCloseTimer() {
+            if (closeTimer) {
+                clearTimeout(closeTimer);
+                closeTimer = 0;
+            }
+        }
+
+        function scheduleCloseAll() {
+            cancelCloseTimer();
+            closeTimer = setTimeout(function () {
+                closeTimer = 0;
+                closeAllCascades();
+            }, CLOSE_DELAY_MS);
+        }
+
+        function openCascade(id) {
+            cancelCloseTimer();
+            if (id === 'zoom') {
+                var zoomOpen = triggerEl('zoom') && triggerEl('zoom').getAttribute('aria-expanded') === 'true';
+                setOpen('scale', true);
+                setOpen('zoom', !zoomOpen);
+                return;
+            }
+            var already = triggerEl(id) && triggerEl(id).getAttribute('aria-expanded') === 'true';
+            closeRootPanels(already ? null : id);
+            if (!already) setOpen(id, true);
+        }
+
+        function alignFlyout(panel, trigger) {
+            if (!panel || !trigger || panel.hasAttribute('hidden')) return;
+            if (panel.classList.contains('display-menu-zoom-inline')) return;
+            if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) {
+                panel.style.top = '';
+                return;
+            }
+            // Staircase: align flyout top with the triggering row.
+            var menuRect = menu.getBoundingClientRect();
+            var triggerRect = trigger.getBoundingClientRect();
+            panel.style.top = Math.max(0, triggerRect.top - menuRect.top) + 'px';
+        }
+
+        function showRootPanel(id, trigger) {
+            cancelCloseTimer();
+            closeRootPanels(id);
+            setOpen(id, true);
+            alignFlyout(panelEl(id), trigger || triggerEl(id));
+            if (id !== 'scale') closeZoom();
+        }
+
+        menu.querySelectorAll('.display-cascade-trigger').forEach(function (btn) {
+            btn.addEventListener('click', function (e) {
+                e.stopPropagation();
+                var id = this.dataset.cascade;
+                if (id === 'zoom') {
+                    openCascade('zoom');
+                    return;
+                }
+                // Click toggles only when already open; otherwise opens.
+                var already = this.getAttribute('aria-expanded') === 'true';
+                cancelCloseTimer();
+                if (already) {
+                    setOpen(id, false);
+                    if (id === 'scale') closeZoom();
+                } else {
+                    showRootPanel(id, this);
+                }
+            });
+            btn.addEventListener('mouseenter', function () {
+                var id = this.dataset.cascade;
+                // Zoom expands only on click (inline accordion).
+                if (id === 'zoom') {
+                    cancelCloseTimer();
+                    return;
+                }
+                if (window.matchMedia && window.matchMedia('(max-width: 720px)').matches) return;
+                showRootPanel(id, this);
+            });
+        });
+
+        // Keep open while pointer is over root OR any flyout; delay-close on true leave.
+        menu.addEventListener('mouseenter', cancelCloseTimer);
+        menu.addEventListener('mouseleave', scheduleCloseAll);
+        menu.querySelectorAll('.display-menu-flyout').forEach(function (flyout) {
+            flyout.addEventListener('mouseenter', cancelCloseTimer);
+            flyout.addEventListener('mouseleave', function (e) {
+                // Leaving into another menu descendant should not schedule close.
+                if (e.relatedTarget && menu.contains(e.relatedTarget)) {
+                    cancelCloseTimer();
+                    return;
+                }
+                scheduleCloseAll();
+            });
+        });
+
+        // Reset cascade whenever the display dropdown closes.
+        var displayBtn = document.getElementById('btn-display');
+        if (displayBtn) {
+            displayBtn.addEventListener('click', function () {
+                setTimeout(function () {
+                    if (!menu.classList.contains('open')) {
+                        cancelCloseTimer();
+                        closeAllCascades();
+                    }
+                }, 0);
+            });
+        }
+    })();
+
+    // Scale items (including zoom-125 / zoom-150 / zoom-200)
     document.querySelectorAll('.scale-item').forEach(btn => {
         btn.addEventListener('click', function () {
             var session = getActiveSession();
-            withClient(c => c.setScaleMode(this.dataset.scale));
-            if (session) updateSessionViewerPref(session, { scale: this.dataset.scale });
+            var scale = this.dataset.scale;
+            withClient(c => c.setScaleMode(scale));
+            if (session) updateSessionViewerPref(session, { scale: scale });
             document.querySelectorAll('.scale-item').forEach(b => b.classList.remove('active'));
             this.classList.add('active');
+            var zoomTrigger = document.getElementById('btn-scale-zoom-trigger');
+            if (zoomTrigger) {
+                zoomTrigger.classList.toggle('active', String(scale || '').indexOf('zoom') === 0);
+            }
         });
     });
 

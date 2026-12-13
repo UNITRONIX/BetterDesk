@@ -1,0 +1,300 @@
+{{define "tickets_page"}}{{$helpTab := and (eq .ActiveTab "help-requests") (.Viewer.HasSection "help-requests")}}<div class="console-page tickets-page" id="tickets-page"
+     data-can-write="{{.HasPermission "device.edit"}}"
+     data-self="{{.Viewer.Username}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{if $helpTab}}{{.TOr "help_request.title" "Help Requests"}}{{else}}{{.TOr "tickets.title" "Tickets"}}{{end}}</h1>
+            <p class="subtitle">{{if $helpTab}}{{.TOr "help_request.subtitle" "Manage incoming help requests from desktop clients"}}{{else}}{{.TOr "tickets.subtitle" "Support tickets and issue tracking"}}{{end}}</p>
+        </div>
+        {{if not $helpTab}}
+        <div class="page-actions">
+            {{if .HasPermission "device.edit"}}
+            <button type="button" class="btn btn-primary" id="tickets-add">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "tickets.create" "New Ticket"}}
+            </button>
+            {{end}}
+        </div>
+        {{end}}
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "tickets.title" "Tickets"}}">
+        <a class="tab-btn{{if not $helpTab}} active{{end}}" href="/tickets">
+            <span class="material-icons" aria-hidden="true">confirmation_number</span>
+            {{.TOr "tickets.title" "Tickets"}}
+        </a>
+        {{if .Viewer.HasSection "help-requests"}}
+        <a class="tab-btn{{if $helpTab}} active{{end}}" href="/tickets?tab=help-requests">
+            <span class="material-icons" aria-hidden="true">support_agent</span>
+            {{.TOr "nav.help_requests" "Help Requests"}}
+        </a>
+        {{end}}
+    </nav>
+
+    {{if $helpTab}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">support_agent</span>
+            <span class="console-card-title">{{.TOr "help_request.title" "Help Requests"}}</span>
+            <div class="console-card-action tickets-filters">
+                <select class="form-select form-input-sm" id="help-filter-status" aria-label="{{.TOr "help_request.status" "Status"}}">
+                    <option value="">{{.TOr "help_request.filter_all" "All"}}</option>
+                    <option value="pending">{{.TOr "help_request.pending" "Pending"}}</option>
+                    <option value="acknowledged">{{.TOr "help_request.accepted" "Accepted"}}</option>
+                    <option value="resolved">{{.TOr "help_request.resolved" "Resolved"}}</option>
+                    <option value="cancelled">{{.TOr "tickets.status_closed" "Closed"}}</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="help-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "help_request.device" "Device"}}</th>
+                        <th>{{.TOr "help_request.hostname" "Hostname"}}</th>
+                        <th>{{.TOr "help_request.message" "Message"}}</th>
+                        <th>{{.TOr "help_request.status" "Status"}}</th>
+                        <th>{{.TOr "tickets.created_at" "Created"}}</th>
+                        <th>{{.TOr "tickets.assigned_to" "Assigned To"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="help-requests-body">
+                    <tr><td colspan="7" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{else}}
+    <div class="tickets-stats" aria-live="polite">
+        <div class="tickets-stat">
+            <span class="tickets-stat-label">{{.TOr "tickets.stats_total" "Total"}}</span>
+            <span class="tickets-stat-value" id="ticket-stat-total">-</span>
+        </div>
+        <div class="tickets-stat">
+            <span class="tickets-stat-label">{{.TOr "tickets.stats_open" "Open"}}</span>
+            <span class="tickets-stat-value" id="ticket-stat-open">-</span>
+        </div>
+        <div class="tickets-stat">
+            <span class="tickets-stat-label">{{.TOr "tickets.stats_in_progress" "In Progress"}}</span>
+            <span class="tickets-stat-value" id="ticket-stat-in-progress">-</span>
+        </div>
+        <div class="tickets-stat">
+            <span class="tickets-stat-label">{{.TOr "tickets.stats_resolved" "Resolved"}}</span>
+            <span class="tickets-stat-value" id="ticket-stat-resolved">-</span>
+        </div>
+        <div class="tickets-stat">
+            <span class="tickets-stat-label">{{.TOr "tickets.stats_closed" "Closed"}}</span>
+            <span class="tickets-stat-value" id="ticket-stat-closed">-</span>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">confirmation_number</span>
+            <span class="console-card-title">{{.TOr "tickets.title" "Tickets"}}</span>
+            <div class="console-card-action tickets-filters">
+                <input class="form-input form-input-sm" type="search" id="tickets-search" maxlength="200"
+                       placeholder="{{.TOr "tickets.search_placeholder" "Search tickets..."}}"
+                       aria-label="{{.TOr "tickets.search_placeholder" "Search tickets..."}}">
+                <select class="form-select form-input-sm" id="tickets-filter-status" aria-label="{{.TOr "tickets.status" "Status"}}">
+                    <option value="">{{.TOr "tickets.filter_all" "All"}}</option>
+                    <option value="open">{{.TOr "tickets.status_open" "Open"}}</option>
+                    <option value="in_progress">{{.TOr "tickets.status_in_progress" "In Progress"}}</option>
+                    <option value="resolved">{{.TOr "tickets.status_resolved" "Resolved"}}</option>
+                    <option value="closed">{{.TOr "tickets.status_closed" "Closed"}}</option>
+                </select>
+                <select class="form-select form-input-sm" id="tickets-filter-priority" aria-label="{{.TOr "tickets.priority" "Priority"}}">
+                    <option value="">{{.TOr "tickets.filter_all" "All"}}</option>
+                    <option value="low">{{.TOr "tickets.priority_low" "Low"}}</option>
+                    <option value="medium">{{.TOr "tickets.priority_medium" "Medium"}}</option>
+                    <option value="high">{{.TOr "tickets.priority_high" "High"}}</option>
+                    <option value="critical">{{.TOr "tickets.priority_critical" "Critical"}}</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="tickets-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "tickets.ticket_id" "Ticket ID"}}</th>
+                        <th>{{.TOr "tickets.ticket_title" "Title"}}</th>
+                        <th>{{.TOr "tickets.status" "Status"}}</th>
+                        <th>{{.TOr "tickets.priority" "Priority"}}</th>
+                        <th>{{.TOr "tickets.category" "Category"}}</th>
+                        <th>{{.TOr "tickets.assigned_to" "Assigned To"}}</th>
+                        <th>{{.TOr "tickets.created_at" "Created"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="tickets-body">
+                    <tr><td colspan="8" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+
+    <div class="modal-overlay" id="ticket-create-modal" role="dialog" aria-modal="true" aria-labelledby="ticket-create-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="ticket-create-title">{{.TOr "tickets.create" "New Ticket"}}</h2>
+                <button type="button" class="btn-icon" id="ticket-create-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="ticket-create-form">
+                <div class="form-group">
+                    <label class="form-label" for="ticket-create-title-input">{{.TOr "tickets.ticket_title" "Title"}}</label>
+                    <input class="form-input" id="ticket-create-title-input" required maxlength="200">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="ticket-create-description">{{.TOr "tickets.description" "Description"}}</label>
+                    <textarea class="form-input" id="ticket-create-description" rows="4" maxlength="20000"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="ticket-create-priority">{{.TOr "tickets.priority" "Priority"}}</label>
+                        <select class="form-select" id="ticket-create-priority">
+                            <option value="low">{{.TOr "tickets.priority_low" "Low"}}</option>
+                            <option value="medium" selected>{{.TOr "tickets.priority_medium" "Medium"}}</option>
+                            <option value="high">{{.TOr "tickets.priority_high" "High"}}</option>
+                            <option value="critical">{{.TOr "tickets.priority_critical" "Critical"}}</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="ticket-create-category">{{.TOr "tickets.category" "Category"}}</label>
+                        <select class="form-select" id="ticket-create-category">
+                            <option value="general" selected>{{.TOr "tickets.category_general" "General"}}</option>
+                            <option value="hardware">{{.TOr "tickets.category_hardware" "Hardware"}}</option>
+                            <option value="software">{{.TOr "tickets.category_software" "Software"}}</option>
+                            <option value="network">{{.TOr "tickets.category_network" "Network"}}</option>
+                            <option value="access">{{.TOr "tickets.category_access" "Access"}}</option>
+                            <option value="other">{{.TOr "tickets.category_other" "Other"}}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="ticket-create-device">{{.TOr "tickets.device" "Device"}}</label>
+                    <input class="form-input" id="ticket-create-device" maxlength="255" placeholder="ID">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="ticket-create-assignee">{{.TOr "tickets.assigned_to" "Assigned To"}}</label>
+                    <input class="form-input" id="ticket-create-assignee" maxlength="255">
+                </div>
+                <p class="form-error" id="ticket-create-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="ticket-create-cancel">{{.TOr "common.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="ticket-create-submit" form="ticket-create-form">{{.TOr "common.save" "Save"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="ticket-detail-modal" role="dialog" aria-modal="true" aria-labelledby="ticket-detail-title" hidden>
+        <div class="modal modal-lg">
+            <div class="modal-header">
+                <h2 id="ticket-detail-title">{{.TOr "tickets.detail" "Ticket Detail"}}</h2>
+                <button type="button" class="btn-icon" id="ticket-detail-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="tickets-detail-grid">
+                    <div class="tickets-detail-meta">
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.ticket_id" "Ticket ID"}}</span><span id="ticket-detail-id">-</span></div>
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.created_by" "Created By"}}</span><span id="ticket-detail-creator">-</span></div>
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.device" "Device"}}</span><span id="ticket-detail-device">-</span></div>
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.sla_due" "SLA Due"}}</span><span id="ticket-detail-sla">-</span></div>
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.created_at" "Created"}}</span><span id="ticket-detail-created">-</span></div>
+                        <div><span class="tickets-meta-label">{{.TOr "tickets.updated_at" "Updated"}}</span><span id="ticket-detail-updated">-</span></div>
+                    </div>
+                    <div class="tickets-detail-controls">
+                        <label class="form-group">
+                            <span class="form-label">{{.TOr "tickets.status" "Status"}}</span>
+                            <select class="form-select" id="ticket-detail-status" data-can-write="{{.HasPermission "device.edit"}}">
+                                <option value="open">{{.TOr "tickets.status_open" "Open"}}</option>
+                                <option value="in_progress">{{.TOr "tickets.status_in_progress" "In Progress"}}</option>
+                                <option value="resolved">{{.TOr "tickets.status_resolved" "Resolved"}}</option>
+                                <option value="closed">{{.TOr "tickets.status_closed" "Closed"}}</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span class="form-label">{{.TOr "tickets.priority" "Priority"}}</span>
+                            <select class="form-select" id="ticket-detail-priority" data-can-write="{{.HasPermission "device.edit"}}">
+                                <option value="low">{{.TOr "tickets.priority_low" "Low"}}</option>
+                                <option value="medium">{{.TOr "tickets.priority_medium" "Medium"}}</option>
+                                <option value="high">{{.TOr "tickets.priority_high" "High"}}</option>
+                                <option value="critical">{{.TOr "tickets.priority_critical" "Critical"}}</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span class="form-label">{{.TOr "tickets.category" "Category"}}</span>
+                            <select class="form-select" id="ticket-detail-category" data-can-write="{{.HasPermission "device.edit"}}">
+                                <option value="general">{{.TOr "tickets.category_general" "General"}}</option>
+                                <option value="hardware">{{.TOr "tickets.category_hardware" "Hardware"}}</option>
+                                <option value="software">{{.TOr "tickets.category_software" "Software"}}</option>
+                                <option value="network">{{.TOr "tickets.category_network" "Network"}}</option>
+                                <option value="access">{{.TOr "tickets.category_access" "Access"}}</option>
+                                <option value="other">{{.TOr "tickets.category_other" "Other"}}</option>
+                            </select>
+                        </label>
+                        <label class="form-group">
+                            <span class="form-label">{{.TOr "tickets.assigned_to" "Assigned To"}}</span>
+                            <input class="form-input" id="ticket-detail-assignee" maxlength="255" data-can-write="{{.HasPermission "device.edit"}}">
+                        </label>
+                    </div>
+                </div>
+                <h3 class="tickets-detail-title" id="ticket-detail-subject">-</h3>
+                <p class="tickets-detail-description" id="ticket-detail-description"></p>
+
+                <h3 class="console-subtitle">{{.TOr "tickets.attachments" "Attachments"}}</h3>
+                <ul class="tickets-attachments" id="ticket-detail-attachments">
+                    <li class="tickets-muted">{{.TOr "tickets.no_attachments" "No attachments"}}</li>
+                </ul>
+                <p class="tickets-muted tickets-attachment-notice">{{.TOr "tickets.upload_attachment" "Upload Attachment"}}: {{.TOr "tickets.upload_node_notice" "attachment upload is only available in the Node console until binary file storage is integrated"}}</p>
+
+                <h3 class="console-subtitle">{{.TOr "tickets.comments" "Comments"}}</h3>
+                <div class="tickets-comments" id="ticket-detail-comments">
+                    <p class="tickets-muted">{{.TOr "tickets.no_comments" "No comments yet"}}</p>
+                </div>
+                <form class="tickets-comment-form" id="ticket-comment-form">
+                    <textarea class="form-input" id="ticket-comment-body" rows="3"
+                              placeholder="{{.TOr "tickets.comment_placeholder" "Write a comment..."}}" maxlength="10000" required></textarea>
+                    {{if .HasPermission "device.edit"}}
+                    <label class="form-check">
+                        <input type="checkbox" id="ticket-comment-internal">
+                        <span>{{.TOr "tickets.internal_note" "Internal note (not visible to end users)"}}</span>
+                    </label>
+                    {{end}}
+                    <button type="submit" class="btn btn-secondary btn-sm" id="ticket-comment-submit">
+                        <span class="material-icons" aria-hidden="true">send</span>
+                        {{.TOr "tickets.add_comment" "Add Comment"}}
+                    </button>
+                </form>
+                <p class="form-error" id="ticket-detail-error" hidden></p>
+            </div>
+            <div class="modal-footer">
+                {{if .HasPermission "device.edit"}}
+                <button type="button" class="btn btn-danger btn-sm" id="ticket-detail-delete">
+                    <span class="material-icons" aria-hidden="true">delete</span>
+                    {{.TOr "tickets.delete" "Delete Ticket"}}
+                </button>
+                {{end}}
+                <span class="tickets-footer-spacer"></span>
+                <button type="button" class="btn btn-secondary" id="ticket-detail-close-btn">{{.TOr "actions.close" "Close"}}</button>
+                {{if .HasPermission "device.edit"}}
+                <button type="button" class="btn btn-primary" id="ticket-detail-save">{{.TOr "common.save" "Save"}}</button>
+                {{end}}
+            </div>
+        </div>
+    </div>
+</div>{{end}}

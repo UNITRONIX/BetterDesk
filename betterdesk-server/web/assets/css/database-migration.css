@@ -1,0 +1,170 @@
+.sqlite-limit-banner {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 20px;
+    color: var(--text-primary, #e6edf3);
+    background: var(--accent-yellow-muted, rgba(210, 153, 34, 0.18));
+    border-bottom: 1px solid var(--accent-yellow, #d29922);
+}
+
+.sqlite-limit-banner[hidden],
+.sqlite-migration-overlay[hidden] {
+    display: none;
+}
+
+.sqlite-limit-banner-icon {
+    color: var(--accent-yellow, #d29922);
+    flex: 0 0 auto;
+}
+
+.sqlite-limit-banner-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.sqlite-limit-banner-copy p,
+.sqlite-migration-header p {
+    margin: 4px 0 0;
+    color: var(--text-secondary, #8b949e);
+    line-height: 1.45;
+}
+
+.sqlite-limit-banner-action {
+    flex: 0 0 auto;
+}
+
+.sqlite-migration-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    overflow-y: auto;
+    background: rgba(0, 0, 0, 0.68);
+}
+
+.sqlite-migration-dialog {
+    width: min(100%, 520px);
+    max-height: min(92vh, 780px);
+    overflow-y: auto;
+    padding: 24px;
+    color: var(--text-primary, #e6edf3);
+    background: var(--bg-secondary, #161b22);
+    border: 1px solid var(--border-color, #30363d);
+    border-radius: 14px;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
+}
+
+.sqlite-migration-header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 20px;
+}
+
+.sqlite-migration-header h2 {
+    margin: 0;
+    font-size: 1.25rem;
+}
+
+.sqlite-migration-close {
+    display: grid;
+    flex: 0 0 auto;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    color: var(--text-secondary, #8b949e);
+    background: transparent;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.sqlite-migration-close:hover {
+    color: var(--text-primary, #e6edf3);
+    background: var(--bg-tertiary, #21262d);
+}
+
+#sqlite-migration-form {
+    display: grid;
+    gap: 14px;
+}
+
+#sqlite-migration-form label {
+    display: grid;
+    gap: 6px;
+    font-weight: 600;
+}
+
+#sqlite-migration-form input,
+#sqlite-migration-form select {
+    width: 100%;
+    min-height: 42px;
+    padding: 9px 11px;
+    color: var(--text-primary, #e6edf3);
+    background: var(--bg-primary, #0d1117);
+    border: 1px solid var(--border-color, #30363d);
+    border-radius: 8px;
+    font: inherit;
+}
+
+#sqlite-migration-form input:focus,
+#sqlite-migration-form select:focus,
+.sqlite-migration-close:focus-visible {
+    outline: 2px solid var(--accent-blue, #58a6ff);
+    outline-offset: 2px;
+}
+
+.sqlite-migration-row {
+    display: grid;
+    grid-template-columns: minmax(110px, 0.65fr) minmax(0, 1.35fr);
+    gap: 12px;
+}
+
+.sqlite-migration-status {
+    margin: 0;
+    padding: 10px 12px;
+    color: var(--text-primary, #e6edf3);
+    background: var(--bg-tertiary, #21262d);
+    border-radius: 8px;
+}
+
+.sqlite-migration-status[data-state="error"] {
+    color: var(--accent-red, #f85149);
+}
+
+.sqlite-migration-status[data-state="success"] {
+    color: var(--accent-green, #3fb950);
+}
+
+.sqlite-migration-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+}
+
+@media (max-width: 640px) {
+    .sqlite-limit-banner {
+        align-items: flex-start;
+        flex-wrap: wrap;
+        padding: 12px 14px;
+    }
+
+    .sqlite-limit-banner-copy {
+        flex-basis: calc(100% - 38px);
+    }
+
+    .sqlite-limit-banner-action {
+        margin-left: 38px;
+    }
+
+    .sqlite-migration-dialog {
+        padding: 18px;
+    }
+}

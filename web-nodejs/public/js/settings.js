@@ -2137,7 +2137,7 @@
         // Login page
         setVal('login-title', data.loginTitle || '');
         setVal('login-subtitle', data.loginSubtitle || '');
-        checkRadio('login-promo-mode', data.loginPromoMode || 'slides');
+        checkRadio('login-promo-mode', data.loginPromoMode || 'classic');
         checkRadio('login-bg-type', data.loginBgType || 'inherit');
         setVal('login-bg-color', data.loginBgColor || '');
         setVal('login-bg-gradient', data.loginBgGradient || '');
@@ -2215,7 +2215,7 @@
      * color picker sync and image uploads for console/login/agent groups.
      */
     function syncLoginPromoPanels() {
-        const mode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'slides';
+        const mode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'classic';
         const slidesPanel = document.getElementById('login-slides-panel');
         const bgConfig = document.getElementById('login-bg-config');
         if (slidesPanel) slidesPanel.hidden = mode !== 'slides';
@@ -2931,7 +2931,7 @@
         data.loginBgOverlay = document.getElementById('login-bg-overlay')?.value || '';
         data.loginTitle = document.getElementById('login-title')?.value.trim() || '';
         data.loginSubtitle = document.getElementById('login-subtitle')?.value.trim() || '';
-        data.loginPromoMode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'slides';
+        data.loginPromoMode = document.querySelector('input[name="login-promo-mode"]:checked')?.value || 'classic';
         data.loginSlides = collectLoginSlidesFromDom();
         
         // Agent download page
@@ -3505,7 +3505,7 @@
     
     // ==================== Self-Update ====================
     
-    let _updateState = { remoteSHA: null, changedData: null };
+    let _updateState = { remoteSHA: null, changedData: null, dockerMode: false };
     let _updateChannelSaved = null;
     let _updateChannelBusy = false;
     let _updatePreflight = { ready: null, issues: [], warnings: [] };
@@ -3570,7 +3570,14 @@
 
         const rebuildBtn = document.getElementById('update-rebuild-server-btn');
         rebuildBtn?.addEventListener('click', rebuildServerBinary);
+        document.getElementById('update-rebuild-error-dismiss')
+            ?.addEventListener('click', hideRebuildServerError);
         loadServerBinaryStatus();
+        loadConsoleNativeStatus();
+
+        const brokerRecheckBtn = document.getElementById('update-broker-recheck-btn');
+        brokerRecheckBtn?.addEventListener('click', () => loadBrokerMaintenanceStatus({ notifyOk: true }));
+        loadBrokerMaintenanceStatus();
 
         loadUpdateChannel();
         const channelSelect = document.getElementById('update-channel-select');
@@ -3709,6 +3716,15 @@
         }
     }
 
+    function serverVersionMismatchText(status) {
+        return updateI18n(
+            'settings.go_server_version_mismatch',
+            'The running Go server reports {running}, but this panel expects {product}. Update again, then run Build & deploy server so systemd starts the deployed binary.'
+        )
+            .replace('{running}', String(status.runningVersion || '?'))
+            .replace('{product}', String(status.productVersion || '?'));
+    }
+
     async function loadServerBinaryStatus() {
         const warning = document.getElementById('update-stale-warning');
         if (!warning) return;
@@ -3721,9 +3737,15 @@
             if (status && status.stale) {
                 const detailEl = document.getElementById('update-stale-detail');
                 if (detailEl) {
-                    detailEl.textContent = status.detail
-                        ? `${_('updates.server_stale_desc')} (${status.detail})`
-                        : _('updates.server_stale_desc');
+                    if (status.mismatch) {
+                        // Panel version and the running process disagree (#568):
+                        // the update installed a binary systemd is not starting.
+                        detailEl.textContent = serverVersionMismatchText(status);
+                    } else if (status.detail) {
+                        detailEl.textContent = `${_('updates.server_stale_desc')} (${status.detail})`;
+                    } else {
+                        detailEl.textContent = _('updates.server_stale_desc');
+                    }
                 }
                 warning.style.display = '';
             } else {
@@ -3734,22 +3756,178 @@
         }
     }
 
+    function consoleNativeMismatchText(status) {
+        const native = status && status.native ? status.native : {};
+        const crashed = (native.crashed || []).map((entry) => `${entry.pkg} (${entry.signal})`);
+        const failed = native.failed || [];
+        const names = crashed.length ? crashed : failed;
+        return updateI18n(
+            'updates.console_native_hint',
+            'A console dependency was built for a different Node ABI and crashes on load (status=11/SEGV with no log output). From the install tree: sudo ./betterdesk.sh → Repair → Repair console dependencies. If that menu entry is missing, refresh betterdesk.sh via Update, then retry; or run npm rebuild in the console directory and systemctl restart betterdesk-console.'
+        ).replace('{packages}', names.join(', ') || '?')
+            .replace('{node}', String(status.nodeVersion || '?'))
+            .replace('{abi}', String(status.abi || '?'));
+    }
+
+    async function loadConsoleNativeStatus() {
+        const warning = document.getElementById('update-console-native-warning');
+        if (!warning) return;
+        try {
+            const status = await Utils.api('/api/settings/updates/console-dependencies/status');
+            if (!status || !status.mismatch) {
+                warning.style.display = 'none';
+                return;
+            }
+            const detailEl = document.getElementById('update-console-native-detail');
+            if (detailEl) detailEl.textContent = consoleNativeMismatchText(status);
+            warning.style.display = '';
+        } catch (_e) {
+            warning.style.display = 'none';
+        }
+    }
+
+    function renderBrokerMaintenanceBanner(status) {
+        const banner = document.getElementById('update-broker-maintenance');
+        if (!banner) return;
+        const required = !!(status && status.applicable && status.required);
+        if (!required) {
+            banner.style.display = 'none';
+            return;
+        }
+
+        const detailEl = document.getElementById('update-broker-maintenance-detail');
+        const commandEl = document.getElementById('update-broker-maintenance-command');
+        const titleEl = document.getElementById('update-broker-maintenance-title');
+        if (titleEl) titleEl.textContent = _('updates.broker_maintenance_title');
+        if (detailEl) {
+            if (status.reason === 'stale') {
+                detailEl.textContent = updateI18n(
+                    'updates.broker_maintenance_stale',
+                    'The installed root update broker is older than this panel (v{installed} < v{required}). Run the one-time root command below, then click Recheck.'
+                )
+                    .replace('{installed}', String(status.version ?? '?'))
+                    .replace('{required}', String(status.expectedVersion ?? '?'));
+            } else {
+                detailEl.textContent = updateI18n(
+                    'updates.broker_maintenance_missing',
+                    'The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.'
+                );
+            }
+        }
+        if (commandEl) {
+            commandEl.textContent = status.command || '';
+            commandEl.style.display = status.command ? '' : 'none';
+        }
+        banner.style.display = '';
+    }
+
+    async function loadBrokerMaintenanceStatus(opts = {}) {
+        const btn = document.getElementById('update-broker-recheck-btn');
+        const original = btn ? btn.innerHTML : '';
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<span class="material-icons spinning">sync</span> ${updateI18n('updates.broker_maintenance_recheck', 'Recheck broker')}`;
+        }
+        try {
+            const status = await Utils.api('/api/settings/updates/broker-status');
+            renderBrokerMaintenanceBanner(status);
+            if (opts.notifyOk && status && status.applicable && !status.required) {
+                Notifications.success(updateI18n(
+                    'updates.broker_maintenance_ok',
+                    'Root update broker is ready'
+                ));
+            }
+            if (_updateState.remoteSHA) {
+                await refreshUpdatePreflight(!!_updateState.dockerMode);
+            } else {
+                applyInstallButtonState(!!_updateState.dockerMode);
+            }
+            return status;
+        } catch (error) {
+            if (opts.notifyOk) {
+                Notifications.error(error.message || updateI18n(
+                    'updates.broker_maintenance_recheck_failed',
+                    'Could not recheck the root update broker'
+                ));
+            }
+            return null;
+        } finally {
+            if (btn) {
+                btn.disabled = false;
+                btn.innerHTML = original;
+            }
+        }
+    }
+
+    function hideRebuildServerError() {
+        const panel = document.getElementById('update-rebuild-error');
+        if (panel) panel.style.display = 'none';
+    }
+
+    function showRebuildServerError(payload = {}) {
+        const panel = document.getElementById('update-rebuild-error');
+        if (!panel) return;
+        const detailEl = document.getElementById('update-rebuild-error-detail');
+        const hintEl = document.getElementById('update-rebuild-error-hint');
+        const commandEl = document.getElementById('update-rebuild-error-command');
+        const titleEl = document.getElementById('update-rebuild-error-title');
+        const errorText = String(payload.error || _('updates.rebuild_server_failed'));
+        // Prefer the deploy paste command; fall back to the one-time ensure hint.
+        const command = String(
+            payload.manualCommand
+            || payload.ensureCommand
+            || ''
+        ).trim();
+        if (titleEl) titleEl.textContent = _('updates.rebuild_server_failed');
+        if (detailEl) detailEl.textContent = errorText;
+        if (hintEl) hintEl.style.display = command ? '' : 'none';
+        if (commandEl) {
+            commandEl.textContent = command;
+            commandEl.style.display = command ? '' : 'none';
+        }
+        panel.style.display = '';
+        try { panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (_e) { /* ok */ }
+    }
+
+    function extractRebuildFailurePayload(result, error) {
+        const body = (error && error.data && typeof error.data === 'object')
+            ? error.data
+            : (result && typeof result === 'object' ? result : null);
+        const nested = body && body.data && typeof body.data === 'object' ? body.data : body;
+        const deploy = nested && nested.steps && nested.steps.deploy
+            ? nested.steps.deploy
+            : null;
+        return {
+            error: (body && body.error)
+                || (nested && nested.error)
+                || (error && error.message)
+                || _('updates.rebuild_server_failed'),
+            manualCommand: (nested && nested.manualCommand)
+                || (deploy && deploy.manualCommand)
+                || null,
+            ensureCommand: (nested && nested.ensureCommand)
+                || (deploy && deploy.ensureCommand)
+                || null,
+        };
+    }
+
     async function rebuildServerBinary() {
         const btn = document.getElementById('update-rebuild-server-btn');
         if (!btn) return;
         const original = btn.innerHTML;
         btn.disabled = true;
         btn.innerHTML = `<span class="material-icons spinning">sync</span> ${_('updates.rebuilding_server')}`;
+        hideRebuildServerError();
         try {
             const result = await Utils.api('/api/settings/updates/server-binary/rebuild', { method: 'POST' });
             if (result && result.success) {
                 Notifications.success(_('updates.rebuild_server_success'));
                 await loadServerBinaryStatus();
             } else {
-                Notifications.error((result && result.error) || _('updates.rebuild_server_failed'));
+                showRebuildServerError(extractRebuildFailurePayload(result, null));
             }
         } catch (error) {
-            Notifications.error(error.message || _('updates.rebuild_server_failed'));
+            showRebuildServerError(extractRebuildFailurePayload(null, error));
         } finally {
             btn.disabled = false;
             btn.innerHTML = original;
@@ -3774,20 +3952,48 @@
         const installBtn = document.getElementById('update-install-btn');
         const hint = document.getElementById('update-install-blocked-hint');
         if (!installBtn || dockerMode) return;
-        const blocked = _updatePreflight.ready === false;
+        const brokerBlocked = !!(_updatePreflight?.brokerMaintenance?.required);
+        const blocked = _updatePreflight.ready === false || brokerBlocked;
         installBtn.disabled = blocked;
         if (hint) hint.hidden = !blocked;
         if (hint && blocked) {
-            hint.textContent = updateI18n(
-                'updates.install_blocked_hint',
-                'Install is disabled until the issues above are resolved.'
-            );
+            hint.textContent = brokerBlocked
+                ? updateI18n(
+                    'updates.broker_maintenance_blocked',
+                    'Install is blocked until the root update broker is refreshed.'
+                )
+                : updateI18n(
+                    'updates.install_blocked_hint',
+                    'Install is disabled until the issues above are resolved.'
+                );
         }
     }
 
     function updateI18n(key, fallback) {
         const value = _(key);
         return (typeof value === 'string' && value !== key) ? value : fallback;
+    }
+
+    function formatPreflightIssue(message) {
+        const text = String(message || '');
+        const staleMatch = text.match(
+            /root update broker is older than this panel\s*\(v([^<\s]+)\s*<\s*v([^)]+)\)/i
+        );
+        if (staleMatch) {
+            return updateI18n(
+                'updates.broker_maintenance_stale',
+                'The installed root update broker is older than this panel (v{installed} < v{required}). Run the one-time root command below, then click Recheck.'
+            )
+                .replace('{installed}', staleMatch[1])
+                .replace('{required}', staleMatch[2]);
+        }
+        if (/root update broker is not installed/i.test(text)) {
+            return updateI18n(
+                'updates.broker_maintenance_missing',
+                'The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.'
+            );
+        }
+        return text;
     }
 
     function formatPreflightWarning(message) {
@@ -3797,6 +4003,12 @@
             return updateI18n('updates.toolchain_will_install', 'Go toolchain will be installed or updated automatically during the update');
         }
         // Backend preflight still emits English prose — map known deploy warnings for locale UI.
+        if (/root-owned.*fixed root broker/i.test(text)) {
+            return updateI18n(
+                'updates.preflight_server_binary_broker_deploy',
+                'Server binary is root-owned; the panel will deploy it through the fixed root broker'
+            );
+        }
         const binaryDirMatch = text.match(
             /Server binary directory is (?:protected from panel writes|not writable):\s*([^\s—-]+)/i
         );
@@ -3843,6 +4055,13 @@
             host.insertBefore(banner, host.firstChild);
         }
 
+        const brokerMaint = pf.brokerMaintenance && pf.brokerMaintenance.required
+            ? pf.brokerMaintenance
+            : null;
+        if (brokerMaint) {
+            renderBrokerMaintenanceBanner(brokerMaint);
+        }
+
         const blocked = !pf.ready && issues.length > 0;
         banner.className = blocked
             ? 'update-stale-warning win11-updates-alert update-preflight-blocked'
@@ -3852,7 +4071,7 @@
         if (blocked) {
             parts.push(`<strong>${Utils.escapeHtml(updateI18n('updates.preflight_blocked_title', 'Update install blocked'))}</strong>`);
             parts.push(`<ul style="margin:8px 0 0 0;padding-left:18px;font-size:12px;">${
-                issues.map((item) => `<li>${Utils.escapeHtml(item)}</li>`).join('')
+                issues.map((item) => `<li>${Utils.escapeHtml(formatPreflightIssue(item))}</li>`).join('')
             }</ul>`);
         }
         if (allWarnings.length) {
@@ -3963,6 +4182,7 @@
         try {
             const data = await Utils.api('/api/settings/updates/check');
             const dockerMode = renderDockerUpdatePanel(data);
+            _updateState.dockerMode = !!dockerMode;
             
             // Show commit SHA + message
             if (remoteEl) {
@@ -4392,39 +4612,123 @@
         window.location.replace(url.toString());
     }
 
+    // Mirrors presentUpdateFailures() in lib/updateFailurePolicy.js.
+    // The browser bundle cannot require that module.
+    const ROOT_OWNED_UPDATE_ARTIFACTS = new Set([
+        'betterdesk.sh',
+        'betterdesk.ps1',
+        'betterdesk-docker.sh',
+        'install.sh',
+        'docker/docker-entrypoint.sh',
+        'docker/entrypoint.sh',
+        'docker-compose.yml',
+        'docker-compose.single.yml',
+        'docker/compose/docker-compose.quick.yml',
+        'docker/compose/docker-compose.quick.single.yml',
+        'docker/compose/docker-compose.quick.macvlan.yml',
+        'docker/compose/docker-compose.quick.single.macvlan.yml',
+        'docker/Dockerfile',
+        'docker/Dockerfile.server',
+        'docker/Dockerfile.console',
+        'VERSION',
+    ]);
+
+    function isRootOwnedUpdateArtifact(fileKey) {
+        const file = String(fileKey || '').replace(/\\/g, '/');
+        if (!file) return false;
+        if (ROOT_OWNED_UPDATE_ARTIFACTS.has(file)) return true;
+        const base = file.slice(file.lastIndexOf('/') + 1);
+        for (const name of ROOT_OWNED_UPDATE_ARTIFACTS) {
+            if (!name.includes('/') && name === base) return true;
+        }
+        return false;
+    }
+
+    function getUpdateFailureBuckets(result) {
+        if (!result || typeof result !== 'object') {
+            return { critical: [], skipped: [], rootSkips: [] };
+        }
+        let critical;
+        let skipped;
+        if (Array.isArray(result.criticalFailures) || Array.isArray(result.nonCriticalFailures)) {
+            critical = Array.isArray(result.criticalFailures) ? result.criticalFailures : [];
+            skipped = Array.isArray(result.nonCriticalFailures) ? result.nonCriticalFailures : [];
+        } else {
+            critical = [];
+            skipped = [];
+            for (const entry of result.failed || []) {
+                if (entry && entry.nonCritical) skipped.push(entry);
+                else critical.push(entry);
+            }
+        }
+        return {
+            critical,
+            skipped,
+            rootSkips: skipped.filter((entry) => isRootOwnedUpdateArtifact(entry && entry.file)),
+        };
+    }
+
+    function criticalServicesFailed(result) {
+        return (result?.servicesFailed || []).filter(s => !s.nonCritical);
+    }
+
     function hasUpdateFailures(result) {
         if (!result) return false;
         const deployFailed = !!(result.serverDeploy && result.serverDeploy.success === false);
-        return (result.failed?.length || 0) > 0
-            || (result.servicesFailed?.length || 0) > 0
+        const { critical } = getUpdateFailureBuckets(result);
+        return critical.length > 0
+            || criticalServicesFailed(result).length > 0
             || !!result.consoleRestartBlocked
             || !!result.restartTimeout
             || deployFailed;
+    }
+
+    function updateSummaryKey(result) {
+        if (hasUpdateFailures(result)) return 'updates.complete_with_errors';
+        const { rootSkips } = getUpdateFailureBuckets(result);
+        return rootSkips.length ? 'updates.complete_with_skips' : 'updates.complete_summary';
     }
 
     function buildUpdateSummaryHtml(result, options = {}) {
         const { includeSummary = true } = options;
         const lines = [];
         const deployFailed = !!(result?.serverDeploy && result.serverDeploy.success === false);
-        const hasFailures = hasUpdateFailures(result);
+        const { critical, skipped, rootSkips } = getUpdateFailureBuckets(result);
+        const serviceErrors = criticalServicesFailed(result);
         if (includeSummary) {
-            const summaryKey = hasFailures ? 'updates.complete_with_errors' : 'updates.complete_summary';
-            lines.push(`<p>${Utils.escapeHtml(_(summaryKey))}</p>`);
+            lines.push(`<p>${Utils.escapeHtml(_(updateSummaryKey(result)))}</p>`);
         }
         const stats = [
             { label: _('updates.applied'), value: result?.applied?.length || 0 },
-            { label: _('updates.failed'),  value: result?.failed?.length  || 0 },
+            { label: _('updates.failed'), value: critical.length },
             { label: _('updates.removed'), value: result?.removed?.length || 0 }
         ];
+        if (rootSkips.length) {
+            stats.splice(2, 0, { label: _('updates.skipped_root_scripts'), value: rootSkips.length });
+        }
         lines.push(`<ul>${stats.map(s => `<li>${Utils.escapeHtml(s.label)}: <strong>${s.value}</strong></li>`).join('')}</ul>`);
-        if (result?.failed?.length) {
-            lines.push(`<ul class="update-wizard-error-list">${result.failed.map(f =>
+        if (critical.length) {
+            lines.push(`<ul class="update-wizard-error-list">${critical.map(f =>
                 `<li><strong>${Utils.escapeHtml(f.file || 'unknown')}</strong>${f.error ? `: ${Utils.escapeHtml(f.error)}` : ''}</li>`
             ).join('')}</ul>`);
         }
-        if (result?.servicesFailed?.length) {
-            lines.push(`<ul class="update-wizard-error-list">${result.servicesFailed.map(s =>
+        if (serviceErrors.length) {
+            lines.push(`<ul class="update-wizard-error-list">${serviceErrors.map(s =>
                 `<li><strong>${Utils.escapeHtml(s.service || 'service')}</strong>${s.error ? `: ${Utils.escapeHtml(s.error)}` : ''}</li>`
+            ).join('')}</ul>`);
+        }
+        if (rootSkips.length) {
+            if (critical.length || serviceErrors.length) {
+                lines.push(`<p>${Utils.escapeHtml(_('updates.root_script_skip_hint'))}</p>`);
+            }
+            lines.push(`<ul>${rootSkips.map(f =>
+                `<li><strong>${Utils.escapeHtml(f.file || 'unknown')}</strong></li>`
+            ).join('')}</ul>`);
+        }
+        const otherSkipped = skipped.filter((entry) => !isRootOwnedUpdateArtifact(entry && entry.file));
+        if (otherSkipped.length) {
+            lines.push(`<ul>${otherSkipped.map(f =>
+                `<li><strong>${Utils.escapeHtml(_('updates.skipped'))}: ${Utils.escapeHtml(f.file || 'unknown')}</strong>${f.error ? ` — ${Utils.escapeHtml(f.error)}` : ''}</li>`
             ).join('')}</ul>`);
         }
         if (result?.consoleRestartBlocked) {
@@ -4514,8 +4818,18 @@
             setModalClosable(true);
             updateModalTitle(_('updates.modal_done_title'));
             banner.classList.add('is-success');
-            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_('updates.restart_complete_msg'))}</p>`;
-            if (bannerDetails) bannerDetails.innerHTML = '';
+            if (bannerText) {
+                const parts = [`<p>${Utils.escapeHtml(_('updates.restart_complete_msg'))}</p>`];
+                if (getUpdateFailureBuckets(result).rootSkips.length) {
+                    parts.push(`<p>${Utils.escapeHtml(_('updates.complete_with_skips'))}</p>`);
+                }
+                bannerText.innerHTML = parts.join('');
+            }
+            if (bannerDetails) {
+                bannerDetails.innerHTML = getUpdateFailureBuckets(result).rootSkips.length
+                    ? buildUpdateSummaryHtml(result, { includeSummary: false })
+                    : '';
+            }
             updateModalFooter([
                 closeFooterBtn,
                 { label: _('updates.modal_reload_now'), class: 'btn-primary', icon: 'refresh', onClick: reloadConsole }
@@ -4525,7 +4839,7 @@
             setModalClosable(true);
             updateModalTitle(_('updates.modal_done_title'));
             banner.classList.add('is-success');
-            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_('updates.complete_summary'))}</p>`;
+            if (bannerText) bannerText.innerHTML = `<p>${Utils.escapeHtml(_(updateSummaryKey(result)))}</p>`;
             if (bannerDetails) bannerDetails.innerHTML = buildUpdateSummaryHtml(result, { includeSummary: false });
             const footer = [closeFooterBtn];
             const needsReload = (result?.applied || []).some(p => /\.(js|css|html|ejs)$/i.test(p));
@@ -4812,9 +5126,16 @@
         }
 
         const applied = result.applied?.length || 0;
-        const failed  = result.failed?.length || 0;
+        const { critical: criticalFailures, skipped: skippedFailures, rootSkips } = getUpdateFailureBuckets(result);
+        const failed  = criticalFailures.length;
         const removed = result.removed?.length || 0;
-        logUpdate(`${_('updates.applied')}: ${applied} · ${_('updates.failed')}: ${failed} · ${_('updates.removed')}: ${removed}`);
+        const statsLine = [
+            `${_('updates.applied')}: ${applied}`,
+            `${_('updates.failed')}: ${failed}`,
+            rootSkips.length ? `${_('updates.skipped_root_scripts')}: ${rootSkips.length}` : '',
+            `${_('updates.removed')}: ${removed}`,
+        ].filter(Boolean).join(' · ');
+        logUpdate(statsLine);
         if (result.agentRebuildDeferred) {
             logUpdate(`Support Agent rebuild deferred until the console restarts (${result.agentRebuildRemoteSHA?.slice(0, 7) || 'pending'}).`);
         } else if (result.agentRebuildQueued) {
@@ -4825,14 +5146,24 @@
                     .replace('{{paths}}', String(result.agentSourcePaths ?? 0))
             );
         }
-        for (const item of (result.failed || [])) {
+        for (const item of criticalFailures) {
+            logUpdate(`${item.file}: ${item.error || ''}`);
+        }
+        if (rootSkips.length) {
+            logUpdate(_('updates.root_script_skip_hint'));
+            for (const item of rootSkips) {
+                logUpdate(`${_('updates.skipped')}: ${item.file || 'unknown'}`);
+            }
+        }
+        for (const item of skippedFailures) {
+            if (isRootOwnedUpdateArtifact(item && item.file)) continue;
             if (item.file === 'support-agent-source-sync') {
                 logUpdate(`${_('updates.agent_source_sync_failed')} ${item.error || ''}`);
             } else {
-                logUpdate(`${item.file}: ${item.error || ''}`);
+                logUpdate(`${_('updates.skipped')}: ${item.file || 'unknown'}${item.error ? `: ${item.error}` : ''}`);
             }
         }
-        for (const item of (result.servicesFailed || [])) {
+        for (const item of criticalServicesFailed(result)) {
             logUpdate(`${item.service}: ${item.error || ''}`);
         }
         if (result.outboundClientsNeedReregister) {
@@ -4854,12 +5185,14 @@
             setUpdatePhase('done', 'done', _('updates.complete_with_errors'));
             showUpdateCompletionModal(result);
             loadServerBinaryStatus();
+            loadConsoleNativeStatus();
         } else {
             setUpdatePhase('restart', 'skipped', _('updates.no_restart_needed'));
             setUpdatePhase('done', 'done', _('updates.complete'));
             showUpdateCompletionModal(result);
             enableUpdateInstallBtn();
             loadServerBinaryStatus();
+            loadConsoleNativeStatus();
         }
     }
 

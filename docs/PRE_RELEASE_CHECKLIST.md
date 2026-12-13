@@ -83,7 +83,7 @@ Use this checklist before every tagged release to ensure quality and stability.
 - [ ] **API reachable**: `curl http://localhost:21114/api/health` returns OK
 - [ ] **Console reachable**: `curl http://localhost:5000` returns HTML
 - [ ] **Single-container (local build):** `docker compose -f docker-compose.single.yml up -d` works
-- [ ] **Official quick-start (GHCR pull):** `docker compose -f docker-compose.quick.single.yml pull && up -d` works
+- [ ] **Official quick-start (GHCR pull):** `docker compose -f docker/compose/docker-compose.quick.single.yml pull && up -d` works
 
 ## 8. Installer Scripts
 

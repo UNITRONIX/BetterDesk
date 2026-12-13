@@ -30,6 +30,7 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
     const settingsView = read('views', 'settings.ejs');
     const loginJs = read('public', 'js', 'login.js');
     const loginView = read('views', 'login.ejs');
+    const loginCss = read('public', 'css', 'login.css');
     const desktopLoginJs = read('public', 'js', 'desktop-login.js');
     const desktopLoginView = read('views', 'desktop-login.ejs');
 
@@ -58,6 +59,34 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
         assert.match(shellJs, /focusableIn/);
         assert.match(shellJs, /e\.key === 'ArrowLeft'/);
         assert.match(shellJs, /sidebar\.inert/);
+    });
+
+    it('parks secondary console pages under a default-collapsed Lab section', () => {
+        assert.match(sidebar, /data-panel="lab"/);
+        assert.match(sidebar, /data-default-collapsed="true"/);
+        assert.match(sidebar, /nav\.lab/);
+        assert.match(sidebar, /ux35-sidebar-heading-icon/);
+        assert.match(sidebar, />science</);
+        assert.doesNotMatch(sidebar, /data-panel="server-mgmt"/);
+        assert.match(shellJs, /data-default-collapsed/);
+        assert.match(ux35Css, /\.ux35-sidebar-heading-icon/);
+        [
+            '/scaling',
+            '/network',
+            '/activity',
+            '/cdap',
+            '/fleet',
+            '/chat',
+            '/cdap-studio',
+            '/dataguard',
+            '/resource-control',
+            '/server-management?tab=overview',
+            '/server-management?tab=terminal',
+            '/server-management?tab=files',
+            '/server-management?tab=services',
+        ].forEach((href) => {
+            assert.match(sidebar, new RegExp(`href="${href.replace(/[.?]/g, '\\$&')}"`));
+        });
     });
 
     it('only renders aria-current for the active bottom navigation item', () => {
@@ -192,7 +221,7 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
 
     it('keeps OIDC password recovery explicit on the login page', () => {
         assert.match(loginJs, /params\.get\('autoLaunch'\) === '0'/);
-        assert.match(loginJs, /data\.prefer_sso && !passwordBypass && !data\.local_bypass && !hasOidcError/);
+        assert.match(loginJs, /data\.prefer_sso && !passwordBypass && !oidc2fa && !data\.local_bypass && !hasOidcError/);
         assert.match(loginJs, /window\.location\.replace\('\/api\/auth\/oidc\/authorize'\)/);
     });
 
@@ -216,6 +245,20 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
         assert.match(settingsJs, /function renderLoginSlidesEditor/);
         assert.match(settingsJs, /loginPromoMode/);
         assert.match(settingsJs, /loginSlides/);
+    });
+
+    it('fits split login form to short ultrawide viewports without scroll (#571)', () => {
+        assert.match(loginCss, /Fit short ultrawide viewports \(#571\)/);
+        assert.match(
+            loginCss,
+            /\.login-page\.login-layout-slides \.login-form \.form-group[\s\S]*?margin-bottom:\s*clamp\(/
+        );
+        assert.match(loginCss, /@media \(min-width:\s*901px\) and \(max-height:\s*760px\)/);
+        assert.match(loginCss, /@media \(min-width:\s*901px\) and \(max-height:\s*640px\)/);
+        assert.doesNotMatch(
+            loginCss,
+            /\.login-page\.login-layout-slides \.login-main\s*\{[^}]*overflow-y:\s*auto/
+        );
     });
 
     it('keeps personal TOTP in Authentication while gating admin panels', () => {

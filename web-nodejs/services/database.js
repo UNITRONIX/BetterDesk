@@ -252,6 +252,17 @@ const facade = {
     promoteAgentBundleGeneration: (brandingHash) =>
         adapter.promoteAgentBundleGeneration(brandingHash),
 
+    // ---- Quick Support agents (replaces agent_bundles for new work) ----
+    createQuickSupportAgent:      (data) => adapter.createQuickSupportAgent(data),
+    getQuickSupportAgent:         (agentId) => adapter.getQuickSupportAgent(agentId),
+    listQuickSupportAgents:       (opts) => adapter.listQuickSupportAgents(opts),
+    updateQuickSupportAgent:      (agentId, fields) => adapter.updateQuickSupportAgent(agentId, fields),
+    deleteQuickSupportAgent:      (agentId) => adapter.deleteQuickSupportAgent(agentId),
+    incrementQuickSupportAgentDownload: (agentId) => adapter.incrementQuickSupportAgentDownload(agentId),
+    upsertQuickSupportBuild:      (data) => adapter.upsertQuickSupportBuild(data),
+    getQuickSupportBuild:         (q) => adapter.getQuickSupportBuild(q),
+    listQuickSupportBuilds:       (agentId) => adapter.listQuickSupportBuilds(agentId),
+
     // ---- User Groups ----
     getAllUserGroups:    () => adapter.getAllUserGroups(),
     getUserGroupByGuid: (guid) => adapter.getUserGroupByGuid(guid),
@@ -280,6 +291,9 @@ const facade = {
     removeDeviceFromGroup: (groupGuid, peerId) => adapter.removeDeviceFromGroup(groupGuid, peerId),
     getDeviceGroupMembers: (groupGuid) => adapter.getDeviceGroupMembers(groupGuid),
     getDeviceGroupsForPeer: (peerId) => adapter.getDeviceGroupsForPeer(peerId),
+    getDeviceGroupsForPeers: (peerIds) => (adapter.getDeviceGroupsForPeers
+        ? adapter.getDeviceGroupsForPeers(peerIds)
+        : Promise.resolve(new Map())),
     setDeviceGroupUserAccess: (groupGuid, usernames) => adapter.setDeviceGroupUserAccess(groupGuid, usernames),
     setDeviceGroupUserGroupAccess: (groupGuid, groupGuids) => adapter.setDeviceGroupUserGroupAccess(groupGuid, groupGuids),
     getDeviceGroupAccessForUser: (userId) => adapter.getDeviceGroupAccessForUser(userId),

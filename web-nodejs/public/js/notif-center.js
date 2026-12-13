@@ -79,7 +79,7 @@
         for (const item of state.items.slice(0, MAX_ITEMS)) {
             const row = document.createElement('a');
             row.className = 'notif-item' + (item.read ? '' : ' notif-unread');
-            row.href = item.link || '/help-requests';
+            row.href = item.link || '/tickets?tab=help-requests';
             row.dataset.id = String(item.id);
 
             const icon = document.createElement('span');
@@ -259,7 +259,7 @@
                 icon: 'support_agent',
                 link: deviceId
                     ? ('/devices?device=' + encodeURIComponent(deviceId))
-                    : '/help-requests',
+                    : '/tickets?tab=help-requests',
                 read: false,
                 created_at: payload.timestamp || new Date().toISOString(),
                 kind: 'help_request',

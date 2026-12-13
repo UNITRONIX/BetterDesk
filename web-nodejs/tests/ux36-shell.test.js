@@ -77,7 +77,7 @@ describe('UX 3.6 beta shell contract', () => {
             assert.strictEqual(pageKey('settings', 'branding', false), 'settings:branding');
         });
 
-        it('treats the pairing page and the generator page as active entries', () => {
+        it('treats the pairing page as its own active entry and retires the generator link', () => {
             // Pairing has one entry, pointing at its own page. It used to be a
             // dashboard deep link with a dialog on top, so it needed an alias.
             assert.strictEqual(pageKey('pairing', '', false), 'pairing');
@@ -85,8 +85,14 @@ describe('UX 3.6 beta shell contract', () => {
             assert.strictEqual(pairingNav.activePage.page, 'pairing');
             assert.strictEqual(pairingNav.activePage.href, '/pairing');
 
-            const nav = buildNav({ ...full(), currentPage: 'generator' });
-            assert.strictEqual(nav.activePage.page, 'agents');
+            // The in-panel generator and its "agents" landing page are retired;
+            // Quick Support is the single entry that replaces both.
+            const nav = buildNav({ ...full(), currentPage: 'quick-support' });
+            assert.strictEqual(nav.activePage.page, 'quick-support');
+            const pages = nav.sections.flatMap((s) => s.pages.map((p) => p.page));
+            assert.ok(pages.includes('quick-support'));
+            assert.ok(!pages.includes('agents'));
+            assert.ok(!pages.includes('generator'));
         });
 
         it('only points at translation keys that exist in English', () => {

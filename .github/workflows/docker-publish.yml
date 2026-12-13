@@ -42,7 +42,7 @@ on:
   push:
     branches: [main, dev]
     paths:
-      - 'Dockerfile*'
+      - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
       - 'betterdesk-server/**'
@@ -194,7 +194,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: ./Dockerfile.server
+          file: ./docker/Dockerfile.server
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}/betterdesk-server,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -271,7 +271,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: ./Dockerfile.console
+          file: ./docker/Dockerfile.console
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}/betterdesk-console,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -354,7 +354,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/Dockerfile
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}/betterdesk,push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
@@ -404,10 +404,10 @@ jobs:
         include:
           - name: server
             image: betterdesk-server
-            file: Dockerfile.server
+            file: docker/Dockerfile.server
           - name: console
             image: betterdesk-console
-            file: Dockerfile.console
+            file: docker/Dockerfile.console
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 330
     permissions:
@@ -490,7 +490,7 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
         with:
           context: .
-          file: ./Dockerfile
+          file: ./docker/Dockerfile
           outputs: type=image,name=${{ env.IMAGE_PREFIX }}/betterdesk,push-by-digest=true,name-canonical=true,push=true
           labels: |
             org.opencontainers.image.version=${{ needs.read-version.outputs.version }}
@@ -677,20 +677,20 @@ jobs:
             echo "### Pin a version (production — recommended)"
             echo "\`\`\`bash"
             echo "export BETTERDESK_IMAGE_TAG=${pin_ver}"
-            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker-compose.quick.single.yml -o docker-compose.yml"
+            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml"
             echo "docker compose pull"
             echo "docker compose up -d"
             echo "\`\`\`"
             echo ""
             echo "### Rolling stable tip (\`latest\` = last successful stable image publish)"
             echo "\`\`\`bash"
-            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker-compose.quick.single.yml -o docker-compose.yml"
+            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml"
             echo "BETTERDESK_IMAGE_TAG=latest docker compose up -d"
             echo "\`\`\`"
             echo ""
             echo "### Legacy split layout (two images)"
             echo "\`\`\`bash"
-            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker-compose.quick.yml -o docker-compose.yml"
+            echo "curl -fsSL https://raw.githubusercontent.com/${{ github.repository }}/main/docker/compose/docker-compose.quick.yml -o docker-compose.yml"
             echo "docker compose pull && docker compose up -d"
             echo "\`\`\`"
             echo ""

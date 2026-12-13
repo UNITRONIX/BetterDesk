@@ -35,6 +35,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	_ "modernc.org/sqlite"
+
+	"github.com/unitronix/betterdesk-server/internal/migrate"
 )
 
 // ── Types ─────────────────────────────────────────────────────────────
@@ -353,261 +355,21 @@ func runSQLite2PG(srcPath, dstDSN string) {
 		log.Fatal("Usage: migrate -mode sqlite2pg -src <sqlite-path> -dst <postgres://...>")
 	}
 	requireFile(srcPath)
-	bp := createBackup(srcPath)
-	log.Printf("Backup created: %s", bp)
 
-	srcDB, err := sql.Open("sqlite", fmt.Sprintf("file:%s?mode=ro&_journal_mode=WAL", srcPath))
+	report, err := migrate.Run(context.Background(), migrate.Options{
+		SourcePath: srcPath,
+		TargetDSN:  dstDSN,
+		Log:        log.Printf,
+	})
 	if err != nil {
-		log.Fatalf("Open source: %v", err)
+		log.Fatalf("SQLite -> PostgreSQL migration failed: %v", err)
 	}
-	defer srcDB.Close()
-
-	ctx := context.Background()
-	pool, err := pgxpool.New(ctx, dstDSN)
+	encoded, err := json.MarshalIndent(report, "", "  ")
 	if err != nil {
-		log.Fatalf("Connect to PostgreSQL: %v", err)
+		log.Fatalf("Encode report: %v", err)
 	}
-	defer pool.Close()
-	if err := pool.Ping(ctx); err != nil {
-		log.Fatalf("PostgreSQL ping: %v", err)
-	}
-
-	log.Println("Creating PostgreSQL schema...")
-	for _, stmt := range pgSchemaStatements() {
-		if _, err := pool.Exec(ctx, stmt); err != nil {
-			log.Fatalf("Schema creation failed: %v", err)
-		}
-	}
-
-	// Detect source schema type
-	schema := detectSQLiteSchema(srcDB)
-	log.Printf("Detected source schema: %s", schema)
-
-	var total int
-
-	// Copy peers
-	if tableExists(srcDB, "peers") {
-		n, err := copyPeersSQLite2PG(ctx, srcDB, pool)
-		if err != nil {
-			log.Fatalf("Copy peers: %v", err)
-		}
-		log.Printf("  peers: %d rows", n)
-		total += n
-	}
-
-	// Copy server_config
-	if tableExists(srcDB, "server_config") {
-		n, err := copyConfigSQLite2PG(ctx, srcDB, pool)
-		if err != nil {
-			log.Fatalf("Copy server_config: %v", err)
-		}
-		log.Printf("  server_config: %d rows", n)
-		total += n
-	}
-
-	// Copy id_change_history
-	if tableExists(srcDB, "id_change_history") {
-		n, err := copyIDHistorySQLite2PG(ctx, srcDB, pool)
-		if err != nil {
-			log.Fatalf("Copy id_change_history: %v", err)
-		}
-		log.Printf("  id_change_history: %d rows", n)
-		total += n
-	}
-
-	// Copy users
-	if tableExists(srcDB, "users") {
-		n, err := copyUsersSQLite2PG(ctx, srcDB, pool)
-		if err != nil {
-			log.Fatalf("Copy users: %v", err)
-		}
-		log.Printf("  users: %d rows", n)
-		total += n
-	}
-
-	// Copy api_keys
-	if tableExists(srcDB, "api_keys") {
-		n, err := copyAPIKeysSQLite2PG(ctx, srcDB, pool)
-		if err != nil {
-			log.Fatalf("Copy api_keys: %v", err)
-		}
-		log.Printf("  api_keys: %d rows", n)
-		total += n
-	}
-
-	log.Printf("Migration complete: %d total rows copied to PostgreSQL", total)
-}
-
-func copyPeersSQLite2PG(ctx context.Context, src *sql.DB, dst *pgxpool.Pool) (int, error) {
-	rows, err := src.Query(`SELECT id, uuid, pk, ip, user, hostname, os, version,
-		status, nat_type, last_online, created_at,
-		disabled, banned, ban_reason, banned_at,
-		soft_deleted, deleted_at, note, tags, heartbeat_seq FROM peers`)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var (
-			id, uuid, ip, user, hostname, osStr, version, status string
-			banReason, note, tags                                string
-			natType                                              int
-			heartbeatSeq                                         int64
-			pk                                                   []byte
-			lastOnlineStr, createdAtStr                          string
-			bannedAtStr, deletedAtStr                            sql.NullString
-			disabledInt, bannedInt, softDeletedInt               int
-		)
-		if err := rows.Scan(&id, &uuid, &pk, &ip, &user, &hostname, &osStr, &version,
-			&status, &natType, &lastOnlineStr, &createdAtStr,
-			&disabledInt, &bannedInt, &banReason, &bannedAtStr,
-			&softDeletedInt, &deletedAtStr, &note, &tags, &heartbeatSeq); err != nil {
-			log.Printf("WARN: skip peer row: %v", err)
-			continue
-		}
-
-		_, err := dst.Exec(ctx, `
-			INSERT INTO peers (id, uuid, pk, ip, "user", hostname, os, version,
-			    status, nat_type, last_online, created_at,
-			    disabled, banned, ban_reason, banned_at,
-			    soft_deleted, deleted_at, note, tags, heartbeat_seq)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
-			ON CONFLICT (id) DO NOTHING`,
-			id, uuid, pk, ip, user, hostname, osStr, version,
-			status, natType, parseTime(lastOnlineStr), parseTimeDefault(createdAtStr),
-			disabledInt != 0, bannedInt != 0, banReason, parseNullTime(bannedAtStr),
-			softDeletedInt != 0, parseNullTime(deletedAtStr), note, tags, heartbeatSeq)
-		if err != nil {
-			log.Printf("WARN: peer %s: %v", id, err)
-			continue
-		}
-		count++
-	}
-	return count, rows.Err()
-}
-
-func copyConfigSQLite2PG(ctx context.Context, src *sql.DB, dst *pgxpool.Pool) (int, error) {
-	rows, err := src.Query(`SELECT key, value FROM server_config`)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var key, value string
-		if err := rows.Scan(&key, &value); err != nil {
-			continue
-		}
-		_, err := dst.Exec(ctx, `INSERT INTO server_config (key, value) VALUES ($1, $2)
-			ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
-		if err != nil {
-			log.Printf("WARN: config %s: %v", key, err)
-			continue
-		}
-		count++
-	}
-	return count, rows.Err()
-}
-
-func copyIDHistorySQLite2PG(ctx context.Context, src *sql.DB, dst *pgxpool.Pool) (int, error) {
-	rows, err := src.Query(`SELECT old_id, new_id, changed_at, reason FROM id_change_history`)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var oldID, newID, reason string
-		var changedAtStr string
-		if err := rows.Scan(&oldID, &newID, &changedAtStr, &reason); err != nil {
-			continue
-		}
-		_, err := dst.Exec(ctx, `INSERT INTO id_change_history (old_id, new_id, changed_at, reason)
-			VALUES ($1, $2, $3, $4)`, oldID, newID, parseTimeDefault(changedAtStr), reason)
-		if err != nil {
-			log.Printf("WARN: id_history %s→%s: %v", oldID, newID, err)
-			continue
-		}
-		count++
-	}
-	return count, rows.Err()
-}
-
-func copyUsersSQLite2PG(ctx context.Context, src *sql.DB, dst *pgxpool.Pool) (int, error) {
-	rows, err := src.Query(`SELECT username, password_hash, role, totp_secret, totp_enabled,
-		created_at, last_login FROM users`)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var (
-			username, passwordHash, role string
-			totpSecret                   sql.NullString
-			totpEnabled                  int
-			createdAt, lastLogin         string
-		)
-		if err := rows.Scan(&username, &passwordHash, &role, &totpSecret,
-			&totpEnabled, &createdAt, &lastLogin); err != nil {
-			log.Printf("WARN: skip user row: %v", err)
-			continue
-		}
-
-		secret := ""
-		if totpSecret.Valid {
-			secret = totpSecret.String
-		}
-
-		_, err := dst.Exec(ctx, `
-			INSERT INTO users (username, password_hash, role, totp_secret, totp_enabled,
-			    created_at, last_login)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (username) DO NOTHING`,
-			username, passwordHash, role, secret, totpEnabled != 0,
-			parseTimeDefault(createdAt), parseTime(lastLogin))
-		if err != nil {
-			log.Printf("WARN: user %s: %v", username, err)
-			continue
-		}
-		count++
-	}
-	return count, rows.Err()
-}
-
-func copyAPIKeysSQLite2PG(ctx context.Context, src *sql.DB, dst *pgxpool.Pool) (int, error) {
-	rows, err := src.Query(`SELECT key_hash, key_prefix, name, role, created_at, expires_at, last_used
-		FROM api_keys`)
-	if err != nil {
-		return 0, err
-	}
-	defer rows.Close()
-
-	count := 0
-	for rows.Next() {
-		var keyHash, keyPrefix, name, role string
-		var createdAt, expiresAt, lastUsed string
-		if err := rows.Scan(&keyHash, &keyPrefix, &name, &role, &createdAt, &expiresAt, &lastUsed); err != nil {
-			continue
-		}
-		_, err := dst.Exec(ctx, `
-			INSERT INTO api_keys (key_hash, key_prefix, name, role, created_at, expires_at, last_used)
-			VALUES ($1, $2, $3, $4, $5, $6, $7)
-			ON CONFLICT (key_hash) DO NOTHING`,
-			keyHash, keyPrefix, name, role,
-			parseTimeDefault(createdAt), parseTime(expiresAt), parseTime(lastUsed))
-		if err != nil {
-			log.Printf("WARN: api_key %s: %v", keyPrefix, err)
-			continue
-		}
-		count++
-	}
-	return count, rows.Err()
+	fmt.Println(string(encoded))
+	log.Printf("Migration complete: %d rows copied, %d skipped", report.TotalCopied, report.TotalSkipped)
 }
 
 // ── Mode: pg2sqlite ───────────────────────────────────────────────────

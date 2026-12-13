@@ -1,0 +1,24 @@
+{{define "mobile_nav"}}<nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="{{.TOr "mobile_nav.label" "Main navigation"}}">
+    <a href="/" class="mobile-bottom-nav-item{{if eq .ActivePage "dashboard"}} active{{end}}" data-nav="home"{{if eq .ActivePage "dashboard"}} aria-current="page"{{end}}>
+        <span class="material-icons" aria-hidden="true">home</span>
+        <span>{{.T "mobile_nav.home"}}</span>
+    </a>
+    {{if .HasPermission "device.view"}}
+    <a href="/devices" class="mobile-bottom-nav-item{{if eq .ActivePage "devices"}} active{{end}}" data-nav="devices"{{if eq .ActivePage "devices"}} aria-current="page"{{end}}>
+        <span class="material-icons" aria-hidden="true">devices</span>
+        <span>{{.T "mobile_nav.devices"}}</span>
+    </a>
+    {{end}}
+    <a href="/remote" class="mobile-bottom-nav-item{{if eq .ActivePage "remote"}} active{{end}}" data-nav="remote"{{if eq .ActivePage "remote"}} aria-current="page"{{end}}>
+        <span class="material-icons" aria-hidden="true">desktop_windows</span>
+        <span>{{.T "mobile_nav.remote"}}</span>
+    </a>
+    <a href="/chat" class="mobile-bottom-nav-item{{if eq .ActivePage "chat"}} active{{end}}" data-nav="chat"{{if eq .ActivePage "chat"}} aria-current="page"{{end}}>
+        <span class="material-icons" aria-hidden="true">chat</span>
+        <span>{{.T "mobile_nav.chat"}}</span>
+    </a>
+    <button type="button" class="mobile-bottom-nav-item" id="mobile-more-btn" data-nav="more" aria-expanded="false" aria-controls="ux35-sidebar">
+        <span class="material-icons" aria-hidden="true">menu</span>
+        <span>{{.T "mobile_nav.more"}}</span>
+    </button>
+</nav>{{end}}

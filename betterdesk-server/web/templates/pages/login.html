@@ -1,0 +1,343 @@
+{{define "login"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+{{template "head" .}}
+<link rel="stylesheet" href="/css/login.css?v={{.AssetV}}">
+</head>
+<body class="login-page">
+<div class="login-main">
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-brand">
+                <div class="login-logo">
+                    <span class="material-icons">dns</span>
+                    <span class="login-logo-text">{{.AppName}}</span>
+                </div>
+            </div>
+            <div class="login-heading">
+                <h1 class="login-title">{{.T "auth.login_title"}}</h1>
+                <p class="login-subtitle">{{.T "auth.login_subtitle"}}</p>
+            </div>
+
+            <div class="login-error hidden" id="login-error" role="alert">
+                <span class="material-icons">error</span>
+                <span id="error-message"></span>
+            </div>
+
+            <form class="login-form" id="login-form" autocomplete="on">
+                <div class="form-group">
+                    <label class="form-label" for="username">
+                        <span class="material-icons" style="font-size: 16px;">person</span>
+                        {{.T "auth.username"}}
+                    </label>
+                    <input type="text" id="username" name="username" class="form-input"
+                           placeholder="{{.T "auth.username_placeholder"}}"
+                           autocomplete="username" required autofocus>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">
+                        <span class="material-icons" style="font-size: 16px;">lock</span>
+                        {{.T "auth.password"}}
+                    </label>
+                    <div class="password-wrapper">
+                        <input type="password" id="password" name="password" class="form-input"
+                               placeholder="{{.T "auth.password_placeholder"}}"
+                               autocomplete="current-password" required>
+                        <button type="button" class="password-toggle" id="password-toggle"
+                                aria-label="{{.T "auth.password"}}">
+                            <span class="material-icons">visibility</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="login-options">
+                    <div class="login-language-picker" title="{{.T "settings.language"}}">
+                        <span class="material-icons" aria-hidden="true">language</span>
+                        <select id="login-language-select" aria-label="{{.T "settings.language"}}">
+                            {{range .Langs}}<option value="{{.Code}}"{{if eq .Code $.Lang}} selected{{end}}>{{.Native}}</option>
+                            {{end}}
+                        </select>
+                    </div>
+                </div>
+                <div class="login-forgot">
+                    <a href="/forgot-password">{{.T "auth.forgot_link"}}</a>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="login-btn">
+                    <span class="material-icons">login</span>
+                    {{.T "auth.login"}}
+                </button>
+            </form>
+
+            <div class="login-sso hidden" id="login-sso">
+                <div class="login-divider"><span>{{.T "auth.or"}}</span></div>
+                <a class="btn btn-secondary login-btn" id="login-sso-btn" href="/api/auth/oidc/authorize?return_url=%2F">
+                    <span class="material-icons">key</span>
+                    <span id="login-sso-label">{{.T "auth.login_sso"}}</span>
+                </a>
+            </div>
+
+            <form class="login-form hidden" id="totp-form">
+                <div class="totp-header">
+                    <span class="material-icons totp-icon">verified_user</span>
+                    <h2 class="totp-title">{{.T "auth.totp_title"}}</h2>
+                    <p class="totp-subtitle">{{.T "auth.totp_subtitle"}}</p>
+                    <p class="totp-subtitle hidden" id="totp-recommended">{{.T "auth.totp_recommended"}}</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="totp-code">
+                        <span class="material-icons" style="font-size: 16px;">pin</span>
+                        {{.T "auth.totp_code"}}
+                    </label>
+                    <input type="text" id="totp-code" name="totp-code" class="form-input totp-input"
+                           placeholder="000000" autocomplete="one-time-code"
+                           maxlength="14" spellcheck="false" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="totp-btn">
+                    <span class="material-icons">verified_user</span>
+                    {{.T "auth.totp_verify"}}
+                </button>
+                <button type="button" class="btn btn-secondary login-btn hidden" id="totp-skip" style="margin-top: 0.75rem;">
+                    <span class="material-icons">skip_next</span>
+                    {{.T "auth.totp_skip"}}
+                </button>
+                <div class="totp-back-link" id="totp-back-link">
+                    <a href="#" id="totp-back">
+                        <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                        {{.T "auth.totp_back_to_login"}}
+                    </a>
+                </div>
+            </form>
+
+            <p class="console-go-note">{{.T "dashboard.subtitle"}}</p>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{.Nonce}}">
+(() => {
+    "use strict";
+    const messages = {
+        invalid: {{.T "auth.invalid_credentials"}},
+        failed: {{.T "auth.login_failed"}},
+        tooMany: {{.T "auth.too_many_attempts"}},
+        totpInvalid: {{.T "auth.totp_invalid_code"}},
+        totpExpired: {{.T "auth.totp_session_expired"}},
+        network: {{.T "common.error"}},
+        ssoWith: {{.T "auth.login_sso_with"}},
+        oidcDenied: {{.T "auth.oidc_denied"}},
+        oidcInvalid: {{.T "auth.oidc_invalid"}},
+        oidcNoAccount: {{.T "auth.oidc_no_account"}},
+        oidcCollision: {{.T "auth.oidc_collision"}},
+        oidcUnverifiedEmail: {{.T "auth.oidc_unverified_email"}},
+        oidcFailed: {{.T "auth.oidc_error"}}
+    };
+
+    const loginForm = document.getElementById("login-form");
+    const totpForm = document.getElementById("totp-form");
+    const errorBox = document.getElementById("login-error");
+    const errorText = document.getElementById("error-message");
+    const loginBtn = document.getElementById("login-btn");
+    const totpBtn = document.getElementById("totp-btn");
+    const totpSkipBtn = document.getElementById("totp-skip");
+    const totpRecommended = document.getElementById("totp-recommended");
+    const totpBackLink = document.getElementById("totp-back-link");
+    let pendingToken = "";
+    let returnURL = "";
+    let oidcTotpPending = false;
+
+    function showError(text) {
+        errorText.textContent = text;
+        errorBox.classList.remove("hidden");
+    }
+    function hideError() {
+        errorBox.classList.add("hidden");
+        errorText.textContent = "";
+    }
+    function setBusy(button, busy) {
+        button.disabled = busy;
+    }
+
+    function redirectAfterLogin(body) {
+        window.location.replace((body && body.return_url) || returnURL || "/");
+    }
+
+    function showTotpPrompt(recommended) {
+        // The "recommended" variant is the OIDC login: the code can be confirmed
+        // or skipped. The password-login variant keeps the hard requirement and
+        // offers only "back to sign-in".
+        totpRecommended.classList.toggle("hidden", !recommended);
+        totpSkipBtn.classList.toggle("hidden", !recommended);
+        totpBackLink.classList.toggle("hidden", recommended);
+        hideError();
+        totpForm.classList.remove("hidden");
+        document.getElementById("totp-code").focus();
+    }
+
+    async function postJSON(url, payload) {
+        const response = await fetch(url, {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "Accept": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        let body = {};
+        try { body = await response.json(); } catch (_) { body = {}; }
+        return { response, body };
+    }
+
+    loginForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideError();
+        setBusy(loginBtn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/session", {
+                username: document.getElementById("username").value.trim(),
+                password: document.getElementById("password").value
+            });
+            if (response.ok) {
+                if (body.totp_setup_required) {
+                    window.location.replace("/account?setup=totp");
+                    return;
+                }
+                if (body.requires_2fa) {
+                    pendingToken = body.pending_token || "";
+                    loginForm.classList.add("hidden");
+                    showTotpPrompt(false);
+                    return;
+                }
+                redirectAfterLogin(body);
+                return;
+            }
+            if (response.status === 401) showError(messages.invalid);
+            else if (response.status === 429) showError(messages.tooMany);
+            else showError(body.error || messages.failed);
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(loginBtn, false);
+        }
+    });
+
+    totpForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideError();
+        setBusy(totpBtn, true);
+        try {
+            const code = document.getElementById("totp-code").value.trim();
+            const { response, body } = await postJSON("/api/panel/session/totp", {
+                pending_token: pendingToken,
+                code: code
+            });
+            if (response.ok) {
+                redirectAfterLogin(body);
+                return;
+            }
+            if (response.status === 401) {
+                const expired = /expired|sign in again/i.test(String(body.error || ""));
+                showError(expired ? messages.totpExpired : messages.totpInvalid);
+            } else if (response.status === 429) {
+                showError(messages.tooMany);
+            } else {
+                showError(body.error || messages.failed);
+            }
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(totpBtn, false);
+        }
+    });
+
+    totpSkipBtn.addEventListener("click", async () => {
+        hideError();
+        setBusy(totpSkipBtn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/session/totp/skip", {
+                pending_token: pendingToken
+            });
+            if (response.ok) {
+                redirectAfterLogin(body);
+                return;
+            }
+            if (response.status === 429) {
+                showError(messages.tooMany);
+            } else if (response.status === 401) {
+                showError(messages.totpExpired);
+            } else {
+                showError(body.error || messages.failed);
+            }
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(totpSkipBtn, false);
+        }
+    });
+
+    document.getElementById("totp-back").addEventListener("click", (event) => {
+        event.preventDefault();
+        pendingToken = "";
+        hideError();
+        totpForm.classList.add("hidden");
+        loginForm.classList.remove("hidden");
+        document.getElementById("username").focus();
+    });
+
+    document.getElementById("password-toggle").addEventListener("click", () => {
+        const input = document.getElementById("password");
+        const icon = document.querySelector("#password-toggle .material-icons");
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        icon.textContent = show ? "visibility_off" : "visibility";
+    });
+
+    document.getElementById("login-language-select").addEventListener("change", (event) => {
+        window.location.assign("/login?lang=" + encodeURIComponent(event.target.value));
+    });
+
+    const params = new URLSearchParams(window.location.search);
+    const oidcError = params.get("error");
+    if (oidcError) {
+        const known = {
+            oidc_denied: messages.oidcDenied,
+            oidc_invalid: messages.oidcInvalid,
+            oidc_no_account: messages.oidcNoAccount,
+            oidc_collision: messages.oidcCollision,
+            oidc_unverified_email: messages.oidcUnverifiedEmail,
+            oidc_error: messages.oidcFailed
+        };
+        showError(known[oidcError] || messages.oidcFailed);
+    }
+
+    // An SSO sign-in that passed the IdP but still has a second factor to
+    // confirm lands here. The code is optional: skipping is offered.
+    if (params.get("oidc_2fa") === "1") {
+        const pending = params.get("pending") || "";
+        if (pending) {
+            pendingToken = pending;
+            returnURL = params.get("return_url") || "";
+            oidcTotpPending = true;
+            loginForm.classList.add("hidden");
+            showTotpPrompt(true);
+        }
+    }
+
+    fetch("/api/auth/oidc/status", { headers: { "Accept": "application/json" } })
+        .then((response) => response.ok ? response.json() : null)
+        .then((status) => {
+            if (!status || !status.enabled || oidcTotpPending) return;
+            const sso = document.getElementById("login-sso");
+            const label = document.getElementById("login-sso-label");
+            if (label && status.display_name) {
+                label.textContent = messages.ssoWith.replace("{provider}", status.display_name);
+            }
+            if (sso) sso.classList.remove("hidden");
+            if (status.prefer_sso) loginForm.classList.add("hidden");
+        })
+        .catch(() => {});
+
+    fetch("/api/panel/session", { credentials: "same-origin", headers: { "Accept": "application/json" } })
+        .then((response) => { if (response.ok) window.location.replace("/"); })
+        .catch(() => {});
+})();
+</script>
+</body>
+</html>
+{{end}}

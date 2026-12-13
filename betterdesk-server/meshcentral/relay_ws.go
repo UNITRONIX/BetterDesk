@@ -76,17 +76,21 @@ func (g *Gateway) handleRelayWS(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
 	if g.ctx != nil {
-		ctx2, c2 := context.WithCancel(g.ctx)
+		// Both contexts are bound to locals before the watcher starts. Reading ctx inside the
+		// goroutine while the handler still assigns ctx2 to it races, and the race decides
+		// which lifetime the derived context is tied to: the request's or the gateway's.
+		reqCtx, gwCtx := ctx, g.ctx
+		ctx2, c2 := context.WithCancel(gwCtx)
 		defer c2()
+		ctx = ctx2
 		go func() {
 			select {
-			case <-g.ctx.Done():
+			case <-gwCtx.Done():
 				cancel()
-			case <-ctx.Done():
+			case <-reqCtx.Done():
 				c2()
 			}
 		}()
-		ctx = ctx2
 	}
 
 	g.pairRelay(ctx, relayID, peer, q.Get("p"))

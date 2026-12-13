@@ -32,10 +32,10 @@ describe('login promo slides branding', () => {
         assert.strictEqual(sanitized[0].overlay, '90');
 
         assert.strictEqual(brandingService.normalizeLoginPromoMode('classic'), 'classic');
-        assert.strictEqual(brandingService.normalizeLoginPromoMode('nope'), 'slides');
+        assert.strictEqual(brandingService.normalizeLoginPromoMode('nope'), 'classic');
         assert.strictEqual(
             brandingService.resolveLoginPromoMode(undefined, { loginBgImageUrl: '/uploads/x.jpg' }, false),
-            'slides'
+            'classic'
         );
         assert.strictEqual(
             brandingService.resolveLoginPromoMode('single', { loginBgType: 'inherit' }, true),

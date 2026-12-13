@@ -15,10 +15,10 @@ on:
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
-      - 'Dockerfile*'
+      - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
-      - 'docker-entrypoint.sh'
+      - 'docker/docker-entrypoint.sh'
       - '.github/workflows/installer-ci.yml'
   pull_request:
     branches: [main, dev]
@@ -34,10 +34,10 @@ on:
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
-      - 'Dockerfile*'
+      - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
-      - 'docker-entrypoint.sh'
+      - 'docker/docker-entrypoint.sh'
       - '.github/workflows/installer-ci.yml'
   workflow_dispatch:
     inputs:
@@ -169,10 +169,10 @@ jobs:
           for file in \
             docker-compose.yml \
             docker-compose.single.yml \
-            docker-compose.quick.yml \
-            docker-compose.quick.single.yml \
-            docker-compose.quick.macvlan.yml \
-            docker-compose.quick.single.macvlan.yml; do
+            docker/compose/docker-compose.quick.yml \
+            docker/compose/docker-compose.quick.single.yml \
+            docker/compose/docker-compose.quick.macvlan.yml \
+            docker/compose/docker-compose.quick.single.macvlan.yml; do
             docker compose -f "$file" config --quiet
           done
 
@@ -201,8 +201,8 @@ jobs:
       - name: Start official single-container stack
         run: |
           set -euo pipefail
-          docker compose -f docker-compose.quick.single.yml pull
-          docker compose -f docker-compose.quick.single.yml up -d --wait
+          docker compose -f docker/compose/docker-compose.quick.single.yml pull
+          docker compose -f docker/compose/docker-compose.quick.single.yml up -d --wait
       - name: Verify API and console health
         run: |
           set -euo pipefail
@@ -214,7 +214,7 @@ jobs:
             --api-url http://127.0.0.1:21121/api/health \
             --panel-url http://127.0.0.1:5000/health \
             --port 127.0.0.1:21121
-          docker compose -f docker-compose.quick.single.yml ps
+          docker compose -f docker/compose/docker-compose.quick.single.yml ps
       - name: Tear down smoke stack
         if: always()
-        run: docker compose -f docker-compose.quick.single.yml down -v
+        run: docker compose -f docker/compose/docker-compose.quick.single.yml down -v

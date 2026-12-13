@@ -109,7 +109,14 @@ describe('i18n System', () => {
                 'backup.smb_test_success',
                 'languages.upload',
                 'languages.badge_custom',
-                'languages.custom_survives_update'
+                'languages.custom_survives_update',
+                'database_migration.sqlite_limit_title',
+                'database_migration.sqlite_limit_message',
+                'database_migration.migrate_title',
+                'database_migration.migrate_session_note',
+                'database_migration.migrate_start',
+                'database_migration.migrate_failed',
+                'database_migration.migrate_unavailable'
             ];
             files.forEach(file => {
                 const content = JSON.parse(fs.readFileSync(path.join(langDir, file), 'utf8'));
@@ -212,6 +219,22 @@ describe('i18n System', () => {
         it('rejects path-traversal language codes', () => {
             const result = i18nService.manager.saveLanguage('../evil', { meta: { lang: 'x' } });
             expect(result.success).toBe(false);
+        });
+
+        it('rejects traversal, absolute and NUL codes for save and delete', () => {
+            const payload = { meta: { lang: 'x' }, common: { loading: 'x' } };
+            const codes = ['../evil', '..\\evil', '/etc/passwd', 'C:\\evil', 'eo\0x', 'eo/../en'];
+            for (const code of codes) {
+                expect(i18nService.manager.saveLanguage(code, payload).success).toBe(false);
+                expect(i18nService.manager.deleteLanguage(code).success).toBe(false);
+            }
+        });
+
+        it('leaves no file behind for rejected codes', () => {
+            i18nService.manager.saveLanguage('../escaped', { meta: { lang: 'x' } });
+            i18nService.manager.deleteLanguage('../escaped');
+            expect(fs.readdirSync(tmpDir)).toEqual([]);
+            expect(fs.existsSync(path.join(tmpDir, '..', 'escaped.json'))).toBe(false);
         });
 
         it('refuses to overwrite core languages', () => {

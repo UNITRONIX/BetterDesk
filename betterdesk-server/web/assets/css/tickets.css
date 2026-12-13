@@ -1,0 +1,206 @@
+/* BetterDesk Go console — tickets & help requests. */
+
+.tickets-page .tickets-filters {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+.tickets-page .tickets-filters .form-input-sm,
+.tickets-page .tickets-filters .form-select {
+    min-width: 140px;
+}
+
+.tickets-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: var(--space-md, 16px);
+    margin-bottom: var(--space-lg, 20px);
+}
+
+.tickets-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: var(--space-md, 16px);
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-elevated, #1c1c1f);
+}
+
+.tickets-stat-label {
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.tickets-stat-value {
+    font-size: 1.5rem;
+    font-weight: 700;
+    color: var(--text-primary, #eee);
+}
+
+.tickets-page #ticket-detail-modal .modal {
+    max-width: 920px;
+}
+
+.tickets-detail-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    gap: var(--space-lg, 20px);
+    margin-bottom: var(--space-md, 16px);
+}
+
+.tickets-detail-meta {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+    align-content: start;
+}
+
+.tickets-detail-meta > div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+
+.tickets-meta-label {
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.tickets-detail-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 12px;
+}
+
+.tickets-detail-controls .form-group {
+    margin: 0;
+}
+
+.tickets-detail-title {
+    margin: var(--space-md, 16px) 0 4px;
+    font-size: 1.15rem;
+    font-weight: 600;
+}
+
+.tickets-detail-description {
+    margin: 0 0 var(--space-md, 16px);
+    color: var(--text-secondary, #c3c7cb);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.tickets-attachments {
+    list-style: none;
+    margin: 0 0 6px;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.tickets-attachments li a {
+    color: var(--accent-blue, #6ea8fe);
+    text-decoration: none;
+}
+
+.tickets-attachment-notice {
+    font-size: 0.8rem;
+    margin: 0 0 var(--space-md, 16px);
+}
+
+.tickets-comments {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: 280px;
+    overflow-y: auto;
+    margin-bottom: var(--space-md, 16px);
+}
+
+.tickets-comment {
+    padding: 10px 12px;
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-surface, #17181a);
+}
+
+.tickets-comment-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+    font-size: 0.8rem;
+    color: var(--text-secondary, #9aa0a6);
+}
+
+.tickets-comment-author {
+    font-weight: 600;
+    color: var(--text-primary, #eee);
+}
+
+.tickets-comment-body {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 0.9rem;
+}
+
+.tickets-comment-internal {
+    font-size: 0.7rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    color: var(--accent-amber, #f5a524);
+    border: 1px solid currentColor;
+    border-radius: 999px;
+    padding: 0 6px;
+}
+
+.tickets-comment-form {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    align-items: flex-start;
+}
+
+.tickets-comment-form textarea {
+    width: 100%;
+    resize: vertical;
+}
+
+.tickets-muted {
+    color: var(--text-secondary, #9aa0a6);
+    font-size: 0.85rem;
+}
+
+.ticket-priority {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: capitalize;
+}
+
+.ticket-priority-critical { color: #f87171; }
+.ticket-priority-high { color: #fb923c; }
+.ticket-priority-medium { color: #eab308; }
+.ticket-priority-low { color: #94a3b8; }
+
+.tickets-footer-spacer {
+    flex: 1;
+}
+
+@media (max-width: 720px) {
+    .tickets-detail-grid,
+    .tickets-detail-controls,
+    .tickets-detail-meta {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

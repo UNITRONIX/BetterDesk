@@ -100,6 +100,10 @@ func credentialsFromKey(key *rsa.PrivateKey, savePath string) (*AgentCredentials
 	return cred, nil
 }
 
+// agentKeyFileMode keeps the PEM group-writable so User=betterdesk can rewrite
+// it on startup when the file is root:betterdesk (see #568 / ensure 660).
+const agentKeyFileMode = os.FileMode(0660)
+
 func saveAgentKey(path string, key *rsa.PrivateKey) error {
 	dir := filepath.Dir(path)
 	if dir != "." && dir != "" {
@@ -111,7 +115,17 @@ func saveAgentKey(path string, key *rsa.PrivateKey) error {
 		Type:  "RSA PRIVATE KEY",
 		Bytes: x509.MarshalPKCS1PrivateKey(key),
 	})
-	return os.WriteFile(path, pemBytes, 0600)
+	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, pemBytes) {
+		return nil
+	}
+	if err := os.WriteFile(path, pemBytes, agentKeyFileMode); err != nil {
+		return err
+	}
+	// WriteFile filters the mode through the process umask, so a host running
+	// with 0027 (CI, hardened services) would leave the key at 0640 and
+	// User=betterdesk could no longer rewrite it on the next start (#568).
+	// Set the intended mode explicitly so it does not depend on umask.
+	return os.Chmod(path, agentKeyFileMode)
 }
 
 // WebCertHashes contains the two certificate pins used by MeshAgent versions.

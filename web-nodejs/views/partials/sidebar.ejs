@@ -129,13 +129,9 @@
                 <span class="material-icons" aria-hidden="true">inventory_2</span>
                 <span class="sidebar-link-text"><%= _('nav.inventory') %></span>
             </a>
-            <a href="/tickets" class="sidebar-link <%= currentPage === 'tickets' ? 'active' : '' %>">
+            <a href="/tickets" class="sidebar-link <%= currentPage === 'tickets' || currentPage === 'help-requests' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">confirmation_number</span>
                 <span class="sidebar-link-text"><%= _('nav.tickets') %></span>
-            </a>
-            <a href="/help-requests" class="sidebar-link <%= currentPage === 'help-requests' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">support_agent</span>
-                <span class="sidebar-link-text"><%= _('nav.help_requests') %></span>
             </a>
             <% } %>
             <% if (hasPermission('server.config')) { %>

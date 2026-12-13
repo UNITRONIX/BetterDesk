@@ -40,7 +40,7 @@ With Ban Enforcer:
 - ✅ Devices show as "banned" in web UI
 - ✅ Devices are actively blocked from connecting
 
-**Ban Enforcer is automatically offered during update.** See [BAN_ENFORCER.md](BAN_ENFORCER.md) for details.
+**Ban Enforcer is automatically offered during update.** See [CHANGELOG.md](../../CHANGELOG.md) for release details.
 
 ## Prerequisites
 
@@ -271,10 +271,9 @@ sudo systemctl restart betterdesk
 ## Support
 
 For issues or questions:
-- Check [CHANGELOG.md](CHANGELOG.md) for detailed changes
-- Review [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) for future plans
+- Check [CHANGELOG.md](../../CHANGELOG.md) for detailed changes
 - Check server logs: `journalctl -u betterdesk -f`
 
 ## License
 
-MIT License - See [LICENSE](LICENSE) file for details
+AGPL-3.0 — see [LICENSE](../../LICENSE) for details.

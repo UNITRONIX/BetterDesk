@@ -13,6 +13,7 @@ describe('write-installer-env-subst', () => {
             ...process.env,
             BD_SUBST_DEFAULT_ADMIN_PASSWORD: 'p@$$ word&"quoted"=value',
             BD_SUBST_DATABASE_URL: 'postgres://user:p%40ss@db:5432/betterdesk?sslmode=disable',
+            BD_SUBST_DB_URL: 'postgres://user:p%40ss@db:5432/betterdesk?sslmode=disable',
             BD_SUBST_SSL_KEY_PATH: 'C:\\BetterDesk\\ssl\\private key.pem',
         };
 
@@ -25,6 +26,7 @@ describe('write-installer-env-subst', () => {
             const parsed = JSON.parse(fs.readFileSync(output, 'utf8'));
             expect(parsed.DEFAULT_ADMIN_PASSWORD).toBe(env.BD_SUBST_DEFAULT_ADMIN_PASSWORD);
             expect(parsed.DATABASE_URL).toBe(env.BD_SUBST_DATABASE_URL);
+            expect(parsed.DB_URL).toBe(env.BD_SUBST_DB_URL);
             expect(parsed.SSL_KEY_PATH).toBe(env.BD_SUBST_SSL_KEY_PATH);
             if (process.platform !== 'win32') {
                 expect(fs.statSync(output).mode & 0o777).toBe(0o600);

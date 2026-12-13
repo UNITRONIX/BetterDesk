@@ -1,0 +1,431 @@
+/* BetterDesk Go console — settings hub. */
+(function () {
+    'use strict';
+
+    var page = document.getElementById('settings-page');
+    if (!page) return;
+
+    var tab = page.getAttribute('data-tab') || 'general';
+    var canWrite = page.getAttribute('data-can-write') === 'true';
+
+    function csrf () {
+        return (window.BetterDesk && window.BetterDesk.csrfToken) || '';
+    }
+
+    function api (path, options) {
+        options = options || {};
+        var headers = { 'Accept': 'application/json' };
+        if (options.body) headers['Content-Type'] = 'application/json';
+        if (options.method && options.method !== 'GET') headers['X-CSRF-Token'] = csrf();
+        return fetch(path, {
+            method: options.method || 'GET',
+            credentials: 'same-origin',
+            headers: headers,
+            body: options.body ? JSON.stringify(options.body) : undefined
+        }).then(function (response) {
+            return response.text().then(function (raw) {
+                var data = null;
+                try { data = raw ? JSON.parse(raw) : null; } catch (e) { data = null; }
+                if (!response.ok) {
+                    var error = new Error((data && (data.error || data.message)) || ('HTTP ' + response.status));
+                    error.status = response.status;
+                    throw error;
+                }
+                return data;
+            });
+        });
+    }
+
+    function toast (message, kind) {
+        var host = document.getElementById('toast-container');
+        if (!host) return;
+        var item = document.createElement('div');
+        item.className = 'toast toast-' + (kind || 'info');
+        item.setAttribute('role', 'status');
+        item.textContent = message;
+        item.style.cssText = 'padding:10px 14px;margin-top:8px;border-radius:8px;background:var(--bg-elevated,#222);border:1px solid var(--border-color,#333);color:var(--text-primary,#eee);box-shadow:0 8px 24px rgba(0,0,0,.25)';
+        host.appendChild(item);
+        window.setTimeout(function () { item.remove(); }, 3200);
+    }
+
+    function text (id, value) {
+        var node = document.getElementById(id);
+        if (node) node.textContent = value === undefined || value === null || value === '' ? '-' : String(value);
+    }
+
+    function showError (id, message) {
+        var node = document.getElementById(id);
+        if (!node) return;
+        node.textContent = message || '';
+        node.hidden = !message;
+    }
+
+    function showSuccess (id, message) {
+        var node = document.getElementById(id);
+        if (!node) return;
+        node.textContent = message || '';
+        node.hidden = !message;
+    }
+
+    function humanDuration (seconds) {
+        seconds = Math.max(0, Math.floor(seconds || 0));
+        var days = Math.floor(seconds / 86400);
+        var hours = Math.floor((seconds % 86400) / 3600);
+        var minutes = Math.floor((seconds % 3600) / 60);
+        var parts = [];
+        if (days) parts.push(days + 'd');
+        if (hours) parts.push(hours + 'h');
+        parts.push(minutes + 'm');
+        return parts.join(' ');
+    }
+
+    function formatSize (bytes) {
+        if (!bytes) return '0 B';
+        var units = ['B', 'KB', 'MB', 'GB'];
+        var value = bytes;
+        var index = 0;
+        while (value >= 1024 && index < units.length - 1) { value /= 1024; index++; }
+        return (index === 0 ? value : value.toFixed(1)) + ' ' + units[index];
+    }
+
+    function formatDate (value) {
+        if (!value) return '-';
+        var date = new Date(value);
+        return isNaN(date.getTime()) ? '-' : date.toLocaleString();
+    }
+
+    /* ── General + time (shared overview) ───────────────── */
+
+    function loadOverview () {
+        return api('/api/panel/settings').then(function (data) {
+            var server = data.server || {};
+            var devices = data.devices || {};
+            var ports = server.ports || {};
+
+            text('settings-version', server.version);
+            text('settings-host', server.host);
+            text('settings-console-ui', server.console_ui === 'go' ? 'Go (embedded)' : 'Node');
+            text('settings-uptime', humanDuration(server.uptime_seconds));
+            var assignments = Object.keys(ports).map(function (key) { return key + ' ' + ports[key]; });
+            text('settings-ports', assignments.join('  \u00b7  '));
+
+            text('settings-db-engine', server.database_engine === 'sqlite' ? 'SQLite' : 'PostgreSQL');
+            text('settings-db-devices', (devices.total || 0) + ' (' + (devices.online || 0) + ' online)');
+            if (devices.limit) {
+                text('settings-db-limit', devices.total + ' / ' + devices.limit);
+            } else {
+                text('settings-db-limit', 'Unlimited');
+            }
+
+            var banner = document.getElementById('settings-db-banner');
+            if (banner && devices.limit) {
+                var usage = devices.limit ? Math.round((devices.total / devices.limit) * 100) : 0;
+                if (usage >= 80) {
+                    var percentage = usage > 100 ? 100 : usage;
+                    document.getElementById('settings-db-banner-text').textContent =
+                        devices.total + ' of ' + devices.limit + ' SQLite device slots are in use (' + percentage + '%). ' +
+                        'Install PostgreSQL before the ceiling blocks new enrollments.';
+                    banner.hidden = false;
+                } else {
+                    banner.hidden = true;
+                }
+            }
+
+            var migrateBlock = document.getElementById('settings-migrate-block');
+            if (migrateBlock) {
+                migrateBlock.hidden = server.database_engine !== 'sqlite' || !canWrite;
+            }
+
+            if (tab === 'time') startClock(data.time || {});
+        });
+    }
+
+    /* ── SQLite → PostgreSQL migration ──────────────────── */
+
+    function bindDatabaseMigration () {
+        var button = document.getElementById('settings-migrate-start');
+        if (!button) return;
+        var input = document.getElementById('settings-migrate-dsn');
+        var status = document.getElementById('settings-migrate-status');
+        var steps = document.getElementById('settings-migrate-steps');
+
+        function setBusy (busy) {
+            button.disabled = busy;
+            if (input) input.disabled = busy;
+        }
+
+        function showStatus (message) {
+            if (!status) return;
+            status.textContent = message || '';
+            status.hidden = !message;
+        }
+
+        function showSteps (list) {
+            if (!steps) return;
+            steps.innerHTML = '';
+            (list || []).forEach(function (step) {
+                var item = document.createElement('li');
+                item.textContent = step;
+                steps.appendChild(item);
+            });
+            steps.hidden = !(list && list.length);
+        }
+
+        function poll (jobID) {
+            api('/api/system/database/migrate-postgres/' + encodeURIComponent(jobID)).then(function (job) {
+                if (job.status === 'running') {
+                    showStatus('Migration is running. You can keep working in another tab.');
+                    window.setTimeout(function () { poll(jobID); }, 1500);
+                    return;
+                }
+                setBusy(false);
+                if (job.status === 'failed') {
+                    showStatus('Migration failed: ' + (job.error || 'unknown error'));
+                    return;
+                }
+                var report = job.report || {};
+                var missing = (report.tables || []).filter(function (table) { return table.missingInTarget; }).length;
+                showStatus('Migration completed: ' + (report.totalCopied || 0) + ' rows copied' +
+                    (missing ? '; ' + missing + ' source tables were not present in the target' : '') + '.');
+                if (job.restart_required) showSteps(job.steps || []);
+                if (input) input.value = '';
+            }).catch(function (error) {
+                setBusy(false);
+                showStatus(error.message || 'Could not read the migration status.');
+            });
+        }
+
+        button.addEventListener('click', function () {
+            var dsn = input ? (input.value || '').trim() : '';
+            showError('settings-migrate-error', '');
+            showSteps(null);
+            if (!/^postgres(ql)?:\/\//i.test(dsn)) {
+                showError('settings-migrate-error', 'Enter a postgres:// or postgresql:// DSN.');
+                return;
+            }
+            setBusy(true);
+            showStatus('Starting migration…');
+            api('/api/system/database/migrate-postgres', { method: 'POST', body: { target_dsn: dsn } })
+                .then(function (job) {
+                    if (!job || !job.job_id) throw new Error('Migration job was not created.');
+                    poll(job.job_id);
+                })
+                .catch(function (error) {
+                    setBusy(false);
+                    showError('settings-migrate-error', error.message || 'Could not start the migration.');
+                });
+        });
+    }
+
+    var clock = null;
+    function startClock (payload) {
+        if (clock) window.clearInterval(clock);
+        var baseUnix = Number(payload.unix || Math.floor(Date.now() / 1000));
+        var startedAt = Date.now();
+        text('settings-time-zone', payload.timezone);
+        var update = function () {
+            var now = new Date((baseUnix * 1000) + (Date.now() - startedAt));
+            text('settings-time-local', now.toLocaleString());
+            text('settings-time-utc', now.toISOString().replace('T', ' ').replace('Z', ' UTC'));
+        };
+        update();
+        clock = window.setInterval(update, 1000);
+    }
+
+    /* ── Authentication ─────────────────────────────────── */
+
+    function loadSecurity () {
+        api('/api/panel/settings/security').then(function (policy) {
+            var toggle = document.getElementById('settings-require-totp');
+            if (toggle) toggle.checked = Boolean(policy && policy.require_totp_admins);
+        }).catch(function (error) {
+            showError('settings-security-error', error.message || 'Could not load the security policy.');
+        });
+        api('/api/enrollment/mode').then(function (data) {
+            text('settings-enrollment-mode', data && data.mode ? String(data.mode) : '-');
+        }).catch(function (error) {
+            text('settings-enrollment-mode', error.status === 403 ? 'Administrator role required' : '-');
+        });
+    }
+
+    function bindSecurity () {
+        var form = document.getElementById('settings-security-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var toggle = document.getElementById('settings-require-totp');
+            showError('settings-security-error', '');
+            api('/api/panel/settings/security', {
+                method: 'PUT',
+                body: { require_totp_admins: Boolean(toggle && toggle.checked) }
+            }).then(function () {
+                toast('Security policy saved');
+            }).catch(function (error) {
+                showError('settings-security-error', error.message || 'Could not save the policy.');
+            });
+        });
+    }
+
+    /* ── Email ──────────────────────────────────────────── */
+
+    function loadMail () {
+        api('/api/panel/settings/mail').then(function (cfg) {
+            cfg = cfg || {};
+            document.getElementById('settings-mail-enabled').checked = Boolean(cfg.enabled);
+            document.getElementById('settings-mail-host').value = cfg.host || '';
+            document.getElementById('settings-mail-port').value = cfg.port || 587;
+            document.getElementById('settings-mail-username').value = cfg.username || '';
+            document.getElementById('settings-mail-from').value = cfg.from || '';
+            document.getElementById('settings-mail-alert-email').value = cfg.alert_email || '';
+            document.getElementById('settings-mail-secure').checked = Boolean(cfg.secure);
+            document.getElementById('settings-mail-tls-verify').checked = cfg.tls_verify !== false;
+            document.getElementById('settings-mail-password').value = '';
+            var hint = document.getElementById('settings-mail-password-hint');
+            if (hint) hint.hidden = !cfg.has_password;
+            var recipient = document.getElementById('settings-mail-test-to');
+            if (recipient && !recipient.value && cfg.alert_email) recipient.value = cfg.alert_email;
+        }).catch(function (error) {
+            showError('settings-mail-error', error.message || 'Could not load SMTP settings.');
+        });
+    }
+
+    function mailPayload () {
+        return {
+            enabled: Boolean(document.getElementById('settings-mail-enabled').checked),
+            host: document.getElementById('settings-mail-host').value.trim(),
+            port: parseInt(document.getElementById('settings-mail-port').value, 10) || 587,
+            username: document.getElementById('settings-mail-username').value.trim(),
+            password: document.getElementById('settings-mail-password').value,
+            from: document.getElementById('settings-mail-from').value.trim(),
+            alert_email: document.getElementById('settings-mail-alert-email').value.trim(),
+            secure: Boolean(document.getElementById('settings-mail-secure').checked),
+            tls_verify: Boolean(document.getElementById('settings-mail-tls-verify').checked)
+        };
+    }
+
+    function bindMail () {
+        var form = document.getElementById('settings-mail-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            showError('settings-mail-error', '');
+            showSuccess('settings-mail-success', '');
+            api('/api/panel/settings/mail', { method: 'PUT', body: mailPayload() })
+                .then(function (cfg) {
+                    var hint = document.getElementById('settings-mail-password-hint');
+                    if (hint) hint.hidden = !(cfg && cfg.has_password);
+                    document.getElementById('settings-mail-password').value = '';
+                    showSuccess('settings-mail-success', 'SMTP settings saved.');
+                })
+                .catch(function (error) {
+                    showError('settings-mail-error', error.message || 'Could not save SMTP settings.');
+                });
+        });
+        var test = document.getElementById('settings-mail-test');
+        if (!test) return;
+        test.addEventListener('click', function () {
+            showError('settings-mail-error', '');
+            showSuccess('settings-mail-success', '');
+            var to = document.getElementById('settings-mail-test-to').value.trim();
+            test.disabled = true;
+            api('/api/panel/settings/mail/test', { method: 'POST', body: { to: to } })
+                .then(function (result) {
+                    showSuccess('settings-mail-success', 'Test message sent to ' + ((result && result.to) || to || 'the configured recipient') + '.');
+                })
+                .catch(function (error) {
+                    showError('settings-mail-error', error.message || 'Could not send the test message.');
+                })
+                .finally(function () {
+                    test.disabled = false;
+                });
+        });
+    }
+
+    /* ── Backup ─────────────────────────────────────────── */
+
+    function renderBackups (items) {
+        var body = document.getElementById('settings-backup-body');
+        if (!body) return;
+        body.innerHTML = '';
+        if (!items.length) {
+            var row = document.createElement('tr');
+            var cell = document.createElement('td');
+            cell.colSpan = 3;
+            cell.style.textAlign = 'center';
+            cell.style.padding = '24px';
+            cell.className = 'settings-muted';
+            cell.textContent = 'No backups yet.';
+            row.appendChild(cell);
+            body.appendChild(row);
+            return;
+        }
+        items.forEach(function (item) {
+            var row = document.createElement('tr');
+            var name = document.createElement('td');
+            name.textContent = item.name;
+            var size = document.createElement('td');
+            size.textContent = formatSize(item.size);
+            var created = document.createElement('td');
+            created.textContent = formatDate(item.createdAt);
+            row.appendChild(name);
+            row.appendChild(size);
+            row.appendChild(created);
+            body.appendChild(row);
+        });
+    }
+
+    function loadBackups () {
+        showError('settings-backup-error', '');
+        api('/api/system/backup/list').then(function (payload) {
+            renderBackups((payload && payload.backups) || []);
+        }).catch(function (error) {
+            renderBackups([]);
+            showError('settings-backup-error', error.message || 'Could not list backups.');
+        });
+    }
+
+    function bindBackup () {
+        var create = document.getElementById('settings-backup-create');
+        if (!create) return;
+        create.addEventListener('click', function () {
+            showError('settings-backup-error', '');
+            create.disabled = true;
+            api('/api/system/backup/create', { method: 'POST', body: {} })
+                .then(function () {
+                    toast('Backup created');
+                    loadBackups();
+                })
+                .catch(function (error) {
+                    showError('settings-backup-error', error.message || 'Could not create a backup.');
+                })
+                .finally(function () {
+                    create.disabled = false;
+                });
+        });
+        var refresh = document.getElementById('settings-backup-refresh');
+        if (refresh) refresh.addEventListener('click', loadBackups);
+        loadBackups();
+    }
+
+    /* ── Init ───────────────────────────────────────────── */
+
+    if (!canWrite && tab !== 'general' && tab !== 'time') {
+        // The section gate already enforces read permission; writes stay hidden
+        // where the API would reject them.
+    }
+
+    if (tab === 'general' || tab === 'time') {
+        bindDatabaseMigration();
+        loadOverview().catch(function (error) {
+            toast(error.message || 'Could not load server settings', 'error');
+        });
+    } else if (tab === 'auth') {
+        loadSecurity();
+        bindSecurity();
+    } else if (tab === 'email') {
+        loadMail();
+        bindMail();
+    } else if (tab === 'backup') {
+        bindBackup();
+    }
+})();

@@ -10,6 +10,9 @@ import (
 	"encoding/asn1"
 	"encoding/pem"
 	"math/big"
+	"os"
+	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -35,6 +38,45 @@ func TestCookieCodecRoundTrip(t *testing.T) {
 	}
 	if out.RUserID != data.RUserID || out.NodeID != data.NodeID {
 		t.Fatalf("mismatch: %+v", out)
+	}
+}
+
+func TestSaveAgentKeySkipsUnchangedRewrite(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "mesh_agent_server.pem")
+	cred, err := LoadOrCreateAgentCredentials(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.Mode().Perm() != agentKeyFileMode {
+			t.Fatalf("create mode %o, want %o", info.Mode().Perm(), agentKeyFileMode)
+		}
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(path, 0444); err != nil {
+		t.Fatal(err)
+	}
+	reloaded, err := LoadOrCreateAgentCredentials(path)
+	if err != nil {
+		t.Fatalf("reload must skip rewrite when PEM unchanged: %v", err)
+	}
+	if reloaded.ServerID != cred.ServerID {
+		t.Fatalf("ServerID changed on reload: %s vs %s", reloaded.ServerID, cred.ServerID)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(before, after) {
+		t.Fatal("PEM bytes must stay identical when key is unchanged")
 	}
 }
 

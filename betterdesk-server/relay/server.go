@@ -537,14 +537,16 @@ func (s *Server) startRelay(conn1, conn2 net.Conn, uuid string) {
 	done := make(chan struct{})
 	var once sync.Once
 
-	// Bidirectional copy — raw bytes, no protobuf parsing
+	// Bidirectional copy — raw bytes, no protobuf parsing.
+	// copyWithPool reuses a pooled 32 KiB buffer instead of letting each
+	// io.Copy allocate and drop one per session.
 	go func() {
-		io.Copy(w1, r2)
+		copyWithPool(w1, r2)
 		once.Do(func() { close(done) })
 	}()
 
 	go func() {
-		io.Copy(w2, r1)
+		copyWithPool(w2, r1)
 		once.Do(func() { close(done) })
 	}()
 

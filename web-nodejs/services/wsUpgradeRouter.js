@@ -38,7 +38,18 @@ function ensureRouter(server) {
 
         for (const route of state.routes) {
             if (route.match(pathname, req)) {
-                route.handle(req, socket, head);
+                // A throwing handler must not escape into the server's
+                // 'upgrade' emitter: the socket would be left half-open and
+                // the error would crash the process.
+                try {
+                    route.handle(req, socket, head);
+                } catch (err) {
+                    console.error(`[ws-upgrade] handler failed for ${pathname}:`, err);
+                    try {
+                        socket.write('HTTP/1.1 500 Internal Server Error\r\n\r\n');
+                    } catch (_) { /* closed */ }
+                    try { socket.destroy(); } catch (_) { /* closed */ }
+                }
                 return;
             }
         }

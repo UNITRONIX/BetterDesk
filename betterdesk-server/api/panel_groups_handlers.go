@@ -35,6 +35,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/routereg"
 )
 
 // panelGroupStore returns the write store for the active database.
@@ -539,35 +540,21 @@ func dedupe(values []string) []string {
 // registerPanelGroupRoutes mounts the grouping endpoints. Writes need
 // device.edit (groups) or user.edit (grants); reads need device.view or
 // user.view, so a viewer can see the folders but not change them.
-func (s *Server) registerPanelGroupRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /api/panel/device-groups",
-		s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupsList))
-	mux.HandleFunc("POST /api/panel/device-groups",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupsSave))
-	mux.HandleFunc("DELETE /api/panel/device-groups/{guid}",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupsDelete))
-	mux.HandleFunc("GET /api/panel/device-groups/{guid}/peers",
-		s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupPeersGet))
-	mux.HandleFunc("PUT /api/panel/device-groups/{guid}/peers",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupPeersPut))
-	mux.HandleFunc("GET /api/panel/device-groups/{guid}/acl",
-		s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupACLGet))
-	mux.HandleFunc("PUT /api/panel/device-groups/{guid}/acl",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupACLPut))
+func (s *Server) registerPanelGroupRoutes(rs *routereg.Set) {
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/device-groups", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/device-groups", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupsSave))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/device-groups/{guid}", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupsDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/device-groups/{guid}/peers", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupPeersGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/device-groups/{guid}/peers", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupPeersPut))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/device-groups/{guid}/acl", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelDeviceGroupACLGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/device-groups/{guid}/acl", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceGroupACLPut))
 
-	mux.HandleFunc("GET /api/panel/folders",
-		s.requirePermission(auth.PermDeviceView, s.handlePanelFoldersList))
-	mux.HandleFunc("POST /api/panel/folders",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersCreate))
-	mux.HandleFunc("PUT /api/panel/folders/{id}",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersUpdate))
-	mux.HandleFunc("DELETE /api/panel/folders/{id}",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersDelete))
-	mux.HandleFunc("PUT /api/panel/devices/{id}/folder",
-		s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceFolder))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/folders", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelFoldersList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/folders", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/folders/{id}", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/folders/{id}", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelFoldersDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/devices/{id}/folder", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelDeviceFolder))
 
-	mux.HandleFunc("GET /api/panel/users/{id}/grants",
-		s.requirePermission(auth.PermUserView, s.handlePanelUserGrantsGet))
-	mux.HandleFunc("PUT /api/panel/users/{id}/grants",
-		s.requirePermission(auth.PermUserEdit, s.handlePanelUserGrantsPut))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/users/{id}/grants", "perm:user.view", s.requirePermission(auth.PermUserView, s.handlePanelUserGrantsGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/users/{id}/grants", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handlePanelUserGrantsPut))
 }

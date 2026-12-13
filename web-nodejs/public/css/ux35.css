@@ -233,6 +233,8 @@ body.app-page.ux35-page {
     width: var(--ux35-sidebar-width);
     min-width: var(--ux35-sidebar-width);
     max-width: var(--ux35-sidebar-width-max);
+    /* Edge gutter: the nav scrollbar must never sit under the resize handle. */
+    padding-right: 10px;
     background: var(--ux35-sidebar-bg);
     /* No hairline against the content pane; resize handle stays interactive. */
     border-right: none;
@@ -261,8 +263,10 @@ body.app-page.ux35-page {
 
 .ux35-sidebar-nav {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
     overflow-x: hidden;
+    overscroll-behavior: contain;
     padding-bottom: var(--ux35-space-2);
 }
 
@@ -464,6 +468,17 @@ body.app-page.ux35-page {
     cursor: pointer;
     text-align: left;
 }
+.ux35-sidebar-heading-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+}
+.ux35-sidebar-heading-icon {
+    font-size: 14px;
+    line-height: 1;
+    opacity: 0.85;
+}
 .ux35-sidebar-heading-toggle .ux35-section-chevron {
     font-size: 16px;
     line-height: 1;
@@ -556,6 +571,9 @@ body.app-page.ux35-page {
 .ux35-sidebar-footer {
     border-top: 1px solid var(--ux35-border);
     padding: var(--ux35-space-3) var(--ux35-space-4);
+    /* Bleed over the resize gutter so the rule reaches the pane edge. */
+    margin-right: -10px;
+    padding-right: calc(var(--ux35-space-4) + 10px);
     flex-shrink: 0;
 }
 .ux35-sidebar-user {
@@ -598,15 +616,17 @@ body.app-page.ux35-page {
     text-align: center;
 }
 
-/* Resize handle */
+/* Resize handle — sits in the sidebar's reserved edge gutter so it never
+ * covers the nav scrollbar. Above .ux35-sidebar-filter (z-index 5), which is
+ * a later sibling at the same level and would otherwise swallow the top of the strip. */
 .ux35-sidebar-resize {
     position: absolute;
     top: 0;
-    right: -6px;
-    width: 16px;
+    right: 0;
+    width: 10px;
     height: 100%;
     cursor: col-resize;
-    z-index: 5;
+    z-index: 6;
     touch-action: none;
 }
 .ux35-sidebar-resize::after {
@@ -614,8 +634,8 @@ body.app-page.ux35-page {
     position: absolute;
     top: 0;
     bottom: 0;
-    left: 6px;
-    width: 4px;
+    right: 0;
+    width: 3px;
     background: transparent;
 }
 .ux35-sidebar-resize:hover,
@@ -894,6 +914,11 @@ body.embed-mode .ux35-content { padding: var(--ux35-content-padding); }
         height: auto;
         transform: translateX(-105%);
         box-shadow: none;
+        padding-right: 0;
+    }
+    .ux35-sidebar-footer {
+        margin-right: 0;
+        padding-right: var(--ux35-space-4);
     }
     .ux35-shell.ux35-drawer-animating .ux35-sidebar {
         will-change: transform;

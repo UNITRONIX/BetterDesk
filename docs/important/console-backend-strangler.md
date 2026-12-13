@@ -1,19 +1,20 @@
 # Console backend strangler — moving the Node.js panel into the Go server
 
-**Status:** planned (stage P0 — this document)
-**Related:** [Discussion #496](https://github.com/UNITRONIX/BetterDesk/discussions/496), [issue #493](https://github.com/UNITRONIX/BetterDesk/issues/493), [PR #495](https://github.com/UNITRONIX/BetterDesk/pull/495), [betterdesk-go-centralization.md](./betterdesk-go-centralization.md), [betterdesk-api-port-consolidation.md](./betterdesk-api-port-consolidation.md), [sqlite-auth-consolidation.md](./sqlite-auth-consolidation.md), [betterdesk-update-flow.md](./betterdesk-update-flow.md)
+**Status:** in progress (P0–P5 done, P6 in progress; the E0 route-manifest stage is closed)
+**Related:** [Discussion #496](https://github.com/UNITRONIX/BetterDesk/discussions/496), [issue #493](https://github.com/UNITRONIX/BetterDesk/issues/493), [PR #495](https://github.com/UNITRONIX/BetterDesk/pull/495), [go-console-parity-and-api-surface.md](./go-console-parity-and-api-surface.md), [mesh-agent-interop.md](./mesh-agent-interop.md), [betterdesk-go-centralization.md](./betterdesk-go-centralization.md), [betterdesk-api-port-consolidation.md](./betterdesk-api-port-consolidation.md), [sqlite-auth-consolidation.md](./sqlite-auth-consolidation.md), [betterdesk-update-flow.md](./betterdesk-update-flow.md)
 
 ## Status
 
 | Stage | State | Where |
 |---|---|---|
 | P0 — inventory | **done** | this document |
+| E0 — route manifest and frozen surfaces | **done** (2026-12-12; cross-cutting, it gates every later stage) | `betterdesk-server/routereg`, `api/routes_*_test.go`, `docs/api/openapi.json`, [go-console-parity-and-api-surface.md §4.5](./go-console-parity-and-api-surface.md) |
 | P1 — trust bridge | **done** | `betterdesk-server/api/panel_trust.go`, `panel_trust_test.go` |
 | P2 — device groups / folders / ACL / grants | **done** | `betterdesk-server/db/panel_groups*.go`, `api/panel_groups_handlers.go`, `web-nodejs/services/panelGrouping.js` |
-| P3 — users, roles, permissions catalog | **partly done** (catalog served by Go, panel loaded from it) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/lib/panelAccessCatalog.js` |
-| P4 — branding | not started | — |
-| P5 — support/operations domains | not started | — |
-| P6 — UI serving model | not started, deliberately | — |
+| P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |
+| P4 — branding | **done behind flag** (`BACKEND_PANEL_BRANDING=go`) | branding handlers |
+| P5 — support/operations domains | **done behind flags** for tickets, activity, automation, reports, network, DataGuard | `api/panel_ops_handlers.go`, `api/panel_network_handlers.go` |
+| P6 — UI serving model | **in progress** — W1 SSR foundation: login/dashboard/errors, embedded assets, 27 locales, CSP; `CONSOLE_UI=go` + `PANEL_UI=go\|node`. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
 
 ## Why
 
@@ -234,16 +235,40 @@ palette — that rule is a product decision, not a rendering detail.
 ## Stage P5 — support and operations domains
 
 Tickets, activity, automation/alert rules, network checks, DataGuard and saved
-reports: additive table migration plus handlers, then delete the Node writers.
-These have no client-facing API contract, so they are the cheapest remaining
-moves after P2.
+reports now have Go writers behind `BACKEND_PANEL_*=go`. Node remains the
+rollback writer. The network probe loop still runs in the console and records
+results through Go, so there is one writer for the rows.
 
 ## Stage P6 — decide the UI serving model
 
-Only after P2–P4: whether Go serves the console (EJS templates or a built SPA)
-and whether the updater/privileged operations get a Go-side equivalent. This is
-the point where "no Node.js on the server" becomes possible; it is explicitly out
-of scope now.
+`CONSOLE_UI=go` mints an HttpOnly browser session with a CSRF token and serves
+the Go console on `CONSOLE_UI_PORT`. The console itself moved from the
+throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
+
+- `web/` embeds `html/template` layouts/partials, the CSS/font/favicon assets
+  copied from `web-nodejs/public`, and the 27 locale JSON files; the locale
+  catalogue is parsed lazily per request (`web/i18n`), and `i18n_test.go`
+  replaces `npm run i18n:check` by failing when a shipped locale misses an
+  English key.
+- SSR pages so far: `/login` (local password + TOTP, language picker), `/`
+  (dashboard shell with session/health/catalog islands), and the 404/403/500
+  pages. The login form posts to the existing `/api/panel/session` and
+  `/api/panel/session/totp` JSON routes, so no second auth path exists.
+- `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
+- Security headers mirror `middleware/security.js`: per-request CSP nonce,
+  `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
+  `no-store` for HTML and immutable `?v=` caching for assets.
+- `CONSOLE_UI=node` is the default: the Go console listener stays off and the
+  Node console keeps serving every page. Enabling `CONSOLE_UI=go` is opt-in;
+  then `PANEL_UI=node` (default) proxies every non-API request to the Node
+  console at `PANEL_NODE_URL`, so the operator keeps using Node while pages
+  migrate. `PANEL_UI=go` renders pages in Go instead. Without a valid Node URL
+  the Go pages are served and a warning is logged.
+
+Rollback stays `CONSOLE_UI=node` (no Go listener at all). The production
+console, its updater, and privileged host operations stay on Node. PostgreSQL
+`pg_dump` backups are available from Go when `pg_dump` is installed; otherwise
+the Node backup path remains.
 
 ## What must never move casually
 

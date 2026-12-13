@@ -16,16 +16,50 @@ const NON_CRITICAL_UPDATE_FAILURES = new Set([
     'betterdesk.sh',
     'betterdesk.ps1',
     'betterdesk-docker.sh',
+    'install.sh',
+    'docker/docker-entrypoint.sh',
+    'docker/entrypoint.sh',
     'docker-compose.yml',
     'docker-compose.single.yml',
-    'docker-compose.quick.yml',
-    'docker-compose.quick.single.yml',
-    'docker-compose.quick.single.macvlan.yml',
-    'Dockerfile',
-    'Dockerfile.server',
-    'Dockerfile.console',
+    'docker/compose/docker-compose.quick.yml',
+    'docker/compose/docker-compose.quick.single.yml',
+    'docker/compose/docker-compose.quick.macvlan.yml',
+    'docker/compose/docker-compose.quick.single.macvlan.yml',
+    'docker/Dockerfile',
+    'docker/Dockerfile.server',
+    'docker/Dockerfile.console',
     'VERSION',
 ]);
+
+const ROOT_OWNED_UPDATE_ARTIFACTS = new Set([
+    'betterdesk.sh',
+    'betterdesk.ps1',
+    'betterdesk-docker.sh',
+    'install.sh',
+    'docker/docker-entrypoint.sh',
+    'docker/entrypoint.sh',
+    'docker-compose.yml',
+    'docker-compose.single.yml',
+    'docker/compose/docker-compose.quick.yml',
+    'docker/compose/docker-compose.quick.single.yml',
+    'docker/compose/docker-compose.quick.macvlan.yml',
+    'docker/compose/docker-compose.quick.single.macvlan.yml',
+    'docker/Dockerfile',
+    'docker/Dockerfile.server',
+    'docker/Dockerfile.console',
+    'VERSION',
+]);
+
+function isRootOwnedUpdateArtifact(fileKey) {
+    const file = String(fileKey || '').replace(/\\/g, '/');
+    if (!file) return false;
+    if (ROOT_OWNED_UPDATE_ARTIFACTS.has(file)) return true;
+    const base = file.slice(file.lastIndexOf('/') + 1);
+    for (const name of ROOT_OWNED_UPDATE_ARTIFACTS) {
+        if (!name.includes('/') && name === base) return true;
+    }
+    return false;
+}
 
 function isNonCriticalUpdateFailure(fileKey) {
     return NON_CRITICAL_UPDATE_FAILURES.has(fileKey);
@@ -81,6 +115,32 @@ function splitUpdateFailures(failed, rootDir) {
     return { critical, nonCritical };
 }
 
+/**
+ * UI buckets for an update result. Prefer the arrays already split by
+ * splitUpdateFailures; otherwise classify result.failed the same way.
+ * Root-owned installer EACCES lands in skipped, not critical.
+ */
+function presentUpdateFailures(result) {
+    if (!result || typeof result !== 'object') {
+        return { critical: [], skipped: [], rootSkips: [] };
+    }
+    let critical;
+    let skipped;
+    if (Array.isArray(result.criticalFailures) || Array.isArray(result.nonCriticalFailures)) {
+        critical = Array.isArray(result.criticalFailures) ? result.criticalFailures : [];
+        skipped = Array.isArray(result.nonCriticalFailures) ? result.nonCriticalFailures : [];
+    } else {
+        const split = splitUpdateFailures(result.failed || [], null);
+        critical = split.critical;
+        skipped = split.nonCritical;
+    }
+    return {
+        critical,
+        skipped,
+        rootSkips: skipped.filter((entry) => isRootOwnedUpdateArtifact(entry && entry.file)),
+    };
+}
+
 function canScheduleConsoleRestart(result, dataDir) {
     if (!result?.needsConsoleRestart) {
         return { allowed: false };
@@ -115,10 +175,13 @@ function canScheduleConsoleRestart(result, dataDir) {
 
 module.exports = {
     NON_CRITICAL_UPDATE_FAILURES,
+    ROOT_OWNED_UPDATE_ARTIFACTS,
     isNonCriticalUpdateFailure,
+    isRootOwnedUpdateArtifact,
     isPhantomRepairFailure,
     isFailureNonCritical,
     splitUpdateFailures,
+    presentUpdateFailures,
     canScheduleConsoleRestart,
     localPathFromFailureFile,
 };

@@ -55,11 +55,11 @@ var panelSectionCatalog = []panelSection{
 	{Key: "fleet", Label: "Fleet", Group: "operations", ReadPermission: auth.PermOrgManageDevices, WritePermission: auth.PermOrgManageDevices},
 	{Key: "chat", Label: "Chat", Group: "operations", ReadPermission: auth.PermChatAccess, WritePermission: auth.PermChatAccess},
 	{Key: "activity", Label: "Activity", Group: "operations", ReadPermission: auth.PermAuditView},
-	{Key: "automation", Label: "Automation", Group: "operations", ReadPermission: auth.PermDeviceView, WritePermission: auth.PermDeviceEdit},
+	{Key: "automation", Label: "Automation", Group: "operations", ReadPermission: auth.PermDeviceView, WritePermission: auth.PermServerConfig},
 	{Key: "files", Label: "File transfer", Group: "operations", ReadPermission: auth.PermDeviceView, WritePermission: auth.PermDeviceEdit},
 	{Key: "network", Label: "Network", Group: "operations", ReadPermission: auth.PermServerConfig, WritePermission: auth.PermServerConfig},
 	{Key: "dataguard", Label: "Data guard", Group: "operations", ReadPermission: auth.PermServerConfig, WritePermission: auth.PermServerConfig},
-	{Key: "reports", Label: "Reports", Group: "operations", ReadPermission: auth.PermMetricsView},
+	{Key: "reports", Label: "Reports", Group: "operations", ReadPermission: auth.PermMetricsView, WritePermission: auth.PermReportManage},
 	{Key: "agents", Label: "Agents", Group: "operations", ReadPermission: auth.PermDeviceView, WritePermission: auth.PermDeviceEdit},
 	{Key: "toolkit", Label: "Toolkit", Group: "operations", ReadPermission: auth.PermDeviceConnect, WritePermission: auth.PermDeviceEdit},
 	{Key: "commercialization", Label: "Commercialization", Group: "commercialization", ReadPermission: auth.PermBillingView, WritePermission: auth.PermBillingManage},
@@ -112,10 +112,10 @@ func (s *Server) handlePanelCatalog(w http.ResponseWriter, r *http.Request) {
 	permissions := append([]string(nil), auth.AllPermissions...)
 	sort.Strings(permissions)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"sections":     panelSectionCatalog,
-		"groups":       panelSectionGroups,
-		"permissions":  permissions,
+		"sections":      panelSectionCatalog,
+		"groups":        panelSectionGroups,
+		"permissions":   permissions,
 		"role_defaults": roleDefaults(),
-		"source":       "go",
+		"source":        "go",
 	})
 }

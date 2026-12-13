@@ -1,0 +1,62 @@
+/* BetterDesk Go console — public identity pages (forgot/reset/invite). */
+
+.login-forgot {
+    text-align: right;
+    margin-top: -4px;
+}
+
+.login-forgot a,
+.identity-back a {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 0.85rem;
+    color: var(--accent, #4f8cff);
+    text-decoration: none;
+}
+
+.login-forgot a:hover,
+.identity-back a:hover {
+    text-decoration: underline;
+}
+
+.identity-card {
+    max-width: 440px;
+}
+
+.identity-back {
+    margin: 18px 0 0;
+    text-align: center;
+}
+
+.identity-account {
+    margin: 8px 0 0;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--bg-secondary, #161b22);
+    border: 1px solid var(--border-color, #30363d);
+    font-size: 0.88rem;
+    color: var(--text-secondary, #9aa4b2);
+    text-align: center;
+}
+
+.identity-success {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--success-border, rgba(46, 204, 113, 0.45));
+    background: var(--success-bg, rgba(46, 204, 113, 0.1));
+    font-size: 0.9rem;
+    color: var(--text-primary, #e6edf3);
+}
+
+.identity-success .material-icons {
+    color: var(--success, #2ecc71);
+}
+
+.identity-success a {
+    color: var(--accent, #4f8cff);
+}

@@ -1,6 +1,6 @@
 {
   "name": "betterdesk-console",
-  "version": "3.6.20",
+  "version": "3.6.55",
   "description": "BetterDesk Console - Professional Web Management Panel for BetterDesk Server",
   "main": "server.js",
   "scripts": {
@@ -39,6 +39,7 @@
     "axios": "^1.21.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.0.3",
+    "compression": "^1.8.2",
     "cookie-parser": "^1.4.7",
     "csrf-csrf": "^3.0.6",
     "ejs": "^7.0.2",
@@ -72,7 +73,8 @@
     "protobufjs": "^7.6.6",
     "qs": "^6.16.1",
     "browserslist": "^4.28.7",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "glob": "^14.0.6"
   },
   "devDependencies": {
     "jest": "^29.7.0",

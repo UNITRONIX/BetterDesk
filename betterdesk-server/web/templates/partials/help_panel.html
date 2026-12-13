@@ -1,0 +1,22 @@
+{{define "help_panel"}}<div class="bd-help-overlay" id="bd-help-overlay" hidden></div>
+<aside class="bd-help-panel" id="bd-help-panel" aria-hidden="true" aria-labelledby="bd-help-panel-title">
+    <div class="bd-help-panel-header">
+        <h2 class="bd-help-panel-title" id="bd-help-panel-title">
+            <span class="material-icons" aria-hidden="true">favorite</span>
+            <span>{{.TOr "help.panel.title" "Help & Supporters"}}</span>
+        </h2>
+        <button type="button" class="bd-help-panel-close" id="bd-help-panel-close" title="{{.T "actions.close"}}" aria-label="{{.T "actions.close"}}">
+            <span class="material-icons">close</span>
+        </button>
+    </div>
+    <div class="bd-help-panel-body">
+        <p class="bd-help-panel-thanks">{{.TOr "help.panel.thanks" "BetterDesk is free and open source thanks to people and organizations who believe in self-hostable remote management. Thank you."}}</p>
+        <section class="bd-help-section">
+            <h3 class="bd-help-section-title">{{.TOr "help.panel.links" "Support the project"}}</h3>
+            <ul class="bd-help-list">
+                <li class="bd-help-card"><a class="bd-help-name" href="https://github.com/UNITRONIX/BetterDesk" target="_blank" rel="noopener noreferrer">GitHub</a></li>
+                <li class="bd-help-card"><a class="bd-help-name" href="https://github.com/UNITRONIX/BetterDesk/discussions" target="_blank" rel="noopener noreferrer">Discussions</a></li>
+            </ul>
+        </section>
+    </div>
+</aside>{{end}}

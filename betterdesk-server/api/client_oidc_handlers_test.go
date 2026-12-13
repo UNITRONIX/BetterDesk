@@ -215,10 +215,15 @@ func TestEnsureOIDCUserPreservesRoleWhenOnlyDefaultApplies(t *testing.T) {
 	if err := database.CreateUser(user); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.BindUserOIDC(user.ID, "https://idp.example", "sub-oidc-admin"); err != nil {
+		t.Fatal(err)
+	}
 
 	s := &Server{db: database}
 	got, code := s.ensureOIDCUser(&auth.OIDCResult{
 		Username:      "oidc-admin",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-oidc-admin",
 		Role:          auth.RoleViewer,
 		RoleFromGroup: false,
 	}, &auth.OIDCConfig{AllowSignup: true, DefaultRole: auth.RoleViewer})
@@ -247,10 +252,15 @@ func TestEnsureOIDCUserAppliesExplicitGroupRole(t *testing.T) {
 	if err := database.CreateUser(user); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.BindUserOIDC(user.ID, "https://idp.example", "sub-oidc-group-admin"); err != nil {
+		t.Fatal(err)
+	}
 
 	s := &Server{db: database}
 	got, code := s.ensureOIDCUser(&auth.OIDCResult{
 		Username:      "oidc-group-admin",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-oidc-group-admin",
 		Role:          auth.RoleAdmin,
 		RoleFromGroup: true,
 	}, &auth.OIDCConfig{AllowSignup: true, DefaultRole: auth.RoleViewer})
@@ -281,10 +291,13 @@ func TestEnsureOIDCUserStoresNameAndEmail(t *testing.T) {
 	s := &Server{db: database}
 
 	got, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "jdoe",
-		DisplayName: "Jane Mary Doe",
-		Email:       "  jane@example.com ",
-		Role:        auth.RoleAdmin,
+		Username:      "jdoe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		DisplayName:   "Jane Mary Doe",
+		Email:         "  jane@example.com ",
+		EmailVerified: true,
+		Role:          auth.RoleAdmin,
 	}, &auth.OIDCConfig{AllowSignup: true})
 	if code != "" || got == nil {
 		t.Fatalf("ensureOIDCUser code=%q user=%v", code, got)
@@ -301,11 +314,14 @@ func TestEnsureOIDCUserPrefersGivenName(t *testing.T) {
 	s := &Server{db: database}
 
 	_, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "jdoe",
-		GivenName:   "Jane",
-		DisplayName: "Janet Doe",
-		Email:       "jane@example.com",
-		Role:        auth.RoleViewer,
+		Username:      "jdoe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		GivenName:     "Jane",
+		DisplayName:   "Janet Doe",
+		Email:         "jane@example.com",
+		EmailVerified: true,
+		Role:          auth.RoleViewer,
 	}, &auth.OIDCConfig{AllowSignup: true})
 	if code != "" {
 		t.Fatalf("code = %q", code)
@@ -331,13 +347,23 @@ func TestEnsureOIDCUserFillsEmptyProfileOnLaterLogin(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	existing, err := database.GetUser("jdoe")
+	if err != nil || existing == nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	if err := database.BindUserOIDC(existing.ID, "https://idp.example", "sub-jdoe"); err != nil {
+		t.Fatal(err)
+	}
 
 	s := &Server{db: database}
 	_, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "jdoe",
-		DisplayName: "Jane Doe",
-		Email:       "jane@example.com",
-		Role:        auth.RoleViewer,
+		Username:      "jdoe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		DisplayName:   "Jane Doe",
+		Email:         "jane@example.com",
+		EmailVerified: true,
+		Role:          auth.RoleViewer,
 	}, &auth.OIDCConfig{AllowSignup: true})
 	if code != "" {
 		t.Fatalf("code = %q", code)
@@ -371,13 +397,19 @@ func TestEnsureOIDCUserDoesNotOverwriteManualProfile(t *testing.T) {
 	if err := database.FillUserIdentityIfEmpty(created.ID, "Ada", "", "ada@example.com"); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.BindUserOIDC(created.ID, "https://idp.example", "sub-ada"); err != nil {
+		t.Fatal(err)
+	}
 
 	s := &Server{db: database}
 	_, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "ada",
-		DisplayName: "Jane Doe",
-		Email:       "jane@example.com",
-		Role:        auth.RoleAdmin,
+		Username:      "ada",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-ada",
+		DisplayName:   "Jane Doe",
+		Email:         "jane@example.com",
+		EmailVerified: true,
+		Role:          auth.RoleAdmin,
 	}, &auth.OIDCConfig{AllowSignup: true})
 	if code != "" {
 		t.Fatalf("code = %q", code)
@@ -394,10 +426,13 @@ func TestEnsureOIDCUserSkipsInvalidEmail(t *testing.T) {
 	s := &Server{db: database}
 
 	_, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "jdoe",
-		DisplayName: "Jane Doe",
-		Email:       "not-an-email",
-		Role:        auth.RoleViewer,
+		Username:      "jdoe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		DisplayName:   "Jane Doe",
+		Email:         "not-an-email",
+		EmailVerified: true,
+		Role:          auth.RoleViewer,
 	}, &auth.OIDCConfig{AllowSignup: true})
 	if code != "" {
 		t.Fatalf("code = %q", code)
@@ -414,9 +449,12 @@ func TestEnsureOIDCUserSignupDisabledCreatesNothing(t *testing.T) {
 	s := &Server{db: database}
 
 	got, code := s.ensureOIDCUser(&auth.OIDCResult{
-		Username:    "jdoe",
-		DisplayName: "Jane Doe",
-		Email:       "jane@example.com",
+		Username:      "jdoe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		DisplayName:   "Jane Doe",
+		Email:         "jane@example.com",
+		EmailVerified: true,
 	}, &auth.OIDCConfig{AllowSignup: false})
 	if code != "oidc_no_account" || got != nil {
 		t.Fatalf("code=%q user=%v", code, got)
@@ -427,5 +465,259 @@ func TestEnsureOIDCUserSignupDisabledCreatesNothing(t *testing.T) {
 	}
 	if user != nil {
 		t.Fatalf("user created despite signup disabled: %+v", user)
+	}
+}
+
+// GHSA-c72v-gcpw-jq86: an SSO login must never be accepted without a stable
+// (issuer, subject) identity.
+func TestEnsureOIDCUserRejectsMissingIdentityClaims(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	cases := []*auth.OIDCResult{
+		{Username: "jdoe", Issuer: "https://idp.example"},    // no subject
+		{Username: "jdoe", Subject: "sub-jdoe"},              // no issuer
+		{Issuer: "https://idp.example", Subject: "sub-jdoe"}, // no username
+	}
+	for i, result := range cases {
+		got, code := s.ensureOIDCUser(result, &auth.OIDCConfig{AllowSignup: true})
+		if code != "oidc_error" || got != nil {
+			t.Fatalf("case %d: code=%q user=%v", i, code, got)
+		}
+	}
+}
+
+// GHSA-c72v-gcpw-jq86: a local account that happens to share the IdP username
+// must not be adopted, whatever the e-mail claims say.
+func TestEnsureOIDCUserRefusesToAdoptLocalAccount(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("local-password")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := database.CreateUser(&db.User{
+		Username:     "victim",
+		PasswordHash: hash,
+		Role:         auth.RoleAdmin,
+		AuthProvider: db.AuthProviderLocal,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:      "victim",
+		Issuer:        "https://idp.example",
+		Subject:       "attacker-sub",
+		Email:         "victim@example.com",
+		EmailVerified: true,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "oidc_collision" || got != nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+
+	user, err := database.GetUser("victim")
+	if err != nil || user == nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	if user.AuthProvider != db.AuthProviderLocal || user.OIDCSubject != "" || user.Role != auth.RoleAdmin {
+		t.Fatalf("local account was modified: provider=%q subject=%q role=%q", user.AuthProvider, user.OIDCSubject, user.Role)
+	}
+	if bound, err := database.GetUserByOIDCSubject("https://idp.example", "attacker-sub"); err != nil || bound != nil {
+		t.Fatalf("identity unexpectedly bound: user=%v err=%v", bound, err)
+	}
+}
+
+// GHSA-c72v-gcpw-jq86: an OIDC account already bound to another subject is a
+// collision, not a rebind target.
+func TestEnsureOIDCUserRefusesRebindToDifferentSubject(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &db.User{
+		Username:     "alice",
+		PasswordHash: hash,
+		Role:         auth.RoleViewer,
+		AuthProvider: db.AuthProviderOIDC,
+	}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.BindUserOIDC(user.ID, "https://idp.example", "sub-alice"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username: "alice",
+		Issuer:   "https://idp.example",
+		Subject:  "sub-someone-else",
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "oidc_collision" || got != nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+
+	bound, err := database.GetUserByOIDCSubject("https://idp.example", "sub-alice")
+	if err != nil || bound == nil || bound.ID != user.ID {
+		t.Fatalf("original binding lost: user=%v err=%v", bound, err)
+	}
+}
+
+// The stable subject, not the username, identifies the account: an IdP rename
+// signs the operator into the bound account instead of creating a duplicate.
+func TestEnsureOIDCUserSubjectMatchIgnoresUsernameRename(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &db.User{
+		Username:     "jdoe",
+		PasswordHash: hash,
+		Role:         auth.RoleAdmin,
+		AuthProvider: db.AuthProviderOIDC,
+	}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.BindUserOIDC(user.ID, "https://idp.example", "sub-jdoe"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username:      "jane.doe",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-jdoe",
+		Email:         "jane@example.com",
+		EmailVerified: true,
+		Role:          auth.RoleViewer,
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" || got == nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+	if got.ID != user.ID || got.Username != "jdoe" {
+		t.Fatalf("logged into wrong account: id=%d username=%q", got.ID, got.Username)
+	}
+	if dup, err := database.GetUser("jane.doe"); err != nil || dup != nil {
+		t.Fatalf("duplicate account created: %v err=%v", dup, err)
+	}
+}
+
+// Legacy accounts (provider=oidc, no subject) may be bound exactly once, and
+// only when the IdP vouches for the e-mail address.
+func TestEnsureOIDCUserLegacyBindRequiresVerifiedEmail(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &db.User{
+		Username:     "legacy",
+		PasswordHash: hash,
+		Role:         auth.RoleViewer,
+		AuthProvider: db.AuthProviderOIDC,
+	}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username: "legacy",
+		Issuer:   "https://idp.example",
+		Subject:  "sub-legacy",
+		Email:    "legacy@example.com",
+		// EmailVerified deliberately false.
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "oidc_unverified_email" || got != nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+	if bound, err := database.GetUserByOIDCSubject("https://idp.example", "sub-legacy"); err != nil || bound != nil {
+		t.Fatalf("unverified legacy bind happened: user=%v err=%v", bound, err)
+	}
+}
+
+func TestEnsureOIDCUserLegacyBindRequiresMatchingStoredEmail(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	hash, err := auth.HashPassword("unused")
+	if err != nil {
+		t.Fatal(err)
+	}
+	user := &db.User{
+		Username:     "legacy",
+		PasswordHash: hash,
+		Role:         auth.RoleViewer,
+		AuthProvider: db.AuthProviderOIDC,
+	}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.FillUserIdentityIfEmpty(user.ID, "", "", "legacy@example.com"); err != nil {
+		t.Fatal(err)
+	}
+
+	s := &Server{db: database}
+	mismatched := &auth.OIDCResult{
+		Username:      "legacy",
+		Issuer:        "https://idp.example",
+		Subject:       "sub-legacy",
+		Email:         "attacker@example.com",
+		EmailVerified: true,
+	}
+	if got, code := s.ensureOIDCUser(mismatched, &auth.OIDCConfig{AllowSignup: true}); code != "oidc_no_account" || got != nil {
+		t.Fatalf("mismatched email: code=%q user=%v", code, got)
+	}
+
+	matching := *mismatched
+	matching.Email = "LEGACY@example.com"
+	got, code := s.ensureOIDCUser(&matching, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" || got == nil {
+		t.Fatalf("matching email: code=%q user=%v", code, got)
+	}
+	if got.ID != user.ID {
+		t.Fatalf("bound wrong account: id=%d want %d", got.ID, user.ID)
+	}
+	bound, err := database.GetUserByOIDCSubject("https://idp.example", "sub-legacy")
+	if err != nil || bound == nil || bound.ID != user.ID {
+		t.Fatalf("subject not bound: user=%v err=%v", bound, err)
+	}
+}
+
+// New accounts need a verified e-mail when the IdP sends one at all.
+func TestEnsureOIDCUserSignupRequiresVerifiedEmail(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	s := &Server{db: database}
+
+	got, code := s.ensureOIDCUser(&auth.OIDCResult{
+		Username: "jdoe",
+		Issuer:   "https://idp.example",
+		Subject:  "sub-jdoe",
+		Email:    "jane@example.com",
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "oidc_unverified_email" || got != nil {
+		t.Fatalf("code=%q user=%v", code, got)
+	}
+	if user, err := database.GetUser("jdoe"); err != nil || user != nil {
+		t.Fatalf("account created without verified email: %v err=%v", user, err)
+	}
+
+	// Subject-based IdPs without an e-mail claim are still allowed.
+	got, code = s.ensureOIDCUser(&auth.OIDCResult{
+		Username: "jdoe",
+		Issuer:   "https://idp.example",
+		Subject:  "sub-jdoe",
+	}, &auth.OIDCConfig{AllowSignup: true})
+	if code != "" || got == nil {
+		t.Fatalf("no-email signup: code=%q user=%v", code, got)
 	}
 }

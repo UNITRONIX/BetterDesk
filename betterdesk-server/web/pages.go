@@ -1,0 +1,97 @@
+package web
+
+// Console page registry.
+//
+// Adding a console page means adding one pageDef entry plus its template and,
+// optionally, a CSS file and a JS island. The dispatch in handler.go performs
+// the shared work: method guard, login redirect, section permission check, and
+// either the page template or the migration notice.
+
+// pageDef describes one GET page served by the Go console.
+type pageDef struct {
+	Path      string
+	Section   string // panel catalog section; empty means "any signed-in user"
+	Template  string // empty for pages still owned elsewhere
+	Page      string
+	TitleKey  string
+	BodyClass string
+	Styles    []string
+	Scripts   []string
+	Deferred  string // "node" or "hostd" when Template is empty
+	DeferKey  string // optional i18n key explaining the deferral
+}
+
+// consolePages is ordered for readability; lookup uses consolePageIndex.
+var consolePages = []pageDef{
+	{Path: "/", Template: "dashboard_page", Page: "dashboard", TitleKey: "dashboard.title",
+		BodyClass: "dashboard-page", Styles: []string{"dashboard"}, Scripts: []string{"dashboard"}},
+	{Path: "/account", Template: "account_page", Page: "account", TitleKey: "account.title",
+		BodyClass: "section-page", Styles: []string{"console-pages", "account"}, Scripts: []string{"account"}},
+
+	// Implemented sections.
+	{Path: "/devices", Section: "devices", Template: "devices_page", Page: "devices", TitleKey: "nav.devices",
+		BodyClass: "section-page", Styles: []string{"devices"}, Scripts: []string{"devices"}},
+	{Path: "/users", Section: "users", Template: "users_page", Page: "users", TitleKey: "nav.users",
+		BodyClass: "section-page", Styles: []string{"users"}, Scripts: []string{"users"}},
+	{Path: "/registrations", Section: "registrations", Template: "registrations_page", Page: "registrations", TitleKey: "nav.registrations",
+		BodyClass: "section-page", Styles: []string{"registrations"}, Scripts: []string{"registrations"}},
+	{Path: "/server-management", Section: "server-management", Template: "server_management_page", Page: "server-management", TitleKey: "nav.server_management",
+		BodyClass: "section-page", Styles: []string{"dashboard", "ui-polish"}, Scripts: []string{"server_management"}},
+	{Path: "/keys", Section: "server-management", Template: "keys_page", Page: "keys", TitleKey: "nav.keys",
+		BodyClass: "section-page", Styles: []string{"console-pages"}, Scripts: []string{"keys"}},
+	{Path: "/automation", Section: "automation", Template: "automation_page", Page: "automation", TitleKey: "nav.automation",
+		BodyClass: "section-page", Styles: []string{"console-pages"}, Scripts: []string{"automation"}},
+	{Path: "/activity", Section: "activity", Template: "activity_page", Page: "activity", TitleKey: "nav.activity",
+		BodyClass: "section-page", Styles: []string{"console-pages"}, Scripts: []string{"activity_console"}},
+	{Path: "/security-audit", Section: "security-audit", Template: "security_audit_page", Page: "security-audit", TitleKey: "nav.security_audit",
+		BodyClass: "section-page", Styles: []string{"console-pages", "security-audit"}, Scripts: []string{"security_audit"}},
+
+	// Pages still served by the Node console. The Go shell, session and
+	// navigation stay in charge; the body names the owner instead of pretending
+	// the page is finished.
+	{Path: "/pairing", Section: "registrations", Page: "pairing", TitleKey: "nav.pair_agent", Deferred: "node"},
+	{Path: "/client-branding", Section: "settings", Page: "client-branding", TitleKey: "nav.client_branding", Deferred: "node"},
+	{Path: "/tickets", Section: "tickets", Template: "tickets_page", Page: "tickets", TitleKey: "nav.tickets",
+		BodyClass: "section-page", Styles: []string{"tickets"}, Scripts: []string{"tickets"}},
+	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",
+		BodyClass: "section-page", Styles: []string{"reports"}, Scripts: []string{"reports"}},
+	{Path: "/agents", Section: "agents", Page: "agents", TitleKey: "nav.agents", Deferred: "node"},
+	{Path: "/remote", Section: "remote", Page: "remote", TitleKey: "nav.remote", Deferred: "node"},
+	{Path: "/tokens", Section: "settings", Template: "tokens_page", Page: "tokens", TitleKey: "nav.tokens",
+		BodyClass: "section-page", Styles: []string{"tokens"}, Scripts: []string{"tokens"}},
+	{Path: "/organizations", Section: "organizations", Page: "organizations", TitleKey: "nav.organizations", Deferred: "node"},
+	{Path: "/policies", Section: "settings", Page: "policies", TitleKey: "nav.policies", Deferred: "node"},
+	{Path: "/strategies", Section: "strategies", Page: "strategies", TitleKey: "devices.strategies_title", Deferred: "node"},
+	{Path: "/attestation", Section: "server-attestation", Page: "attestation", TitleKey: "nav.attestation", Deferred: "node"},
+	{Path: "/permissions", Section: "permissions", Template: "permissions_page", Page: "permissions", TitleKey: "nav.permissions",
+		BodyClass: "section-page", Styles: []string{"permissions"}, Scripts: []string{"permissions"}},
+	{Path: "/languages", Section: "languages", Page: "languages", TitleKey: "nav.languages", Deferred: "node"},
+	{Path: "/inventory", Section: "devices", Page: "inventory", TitleKey: "nav.inventory", Deferred: "node"},
+	{Path: "/toolkit", Section: "toolkit", Page: "toolkit", TitleKey: "nav.toolkit", Deferred: "node"},
+	{Path: "/scaling", Section: "scaling", Page: "scaling", TitleKey: "nav.scaling", Deferred: "node"},
+	{Path: "/network", Section: "network", Template: "network_page", Page: "network", TitleKey: "nav.network",
+		BodyClass: "section-page", Styles: []string{"network"}, Scripts: []string{"network"}},
+	{Path: "/cdap", Section: "cdap", Page: "cdap", TitleKey: "nav.cdap", Deferred: "node"},
+	{Path: "/fleet", Section: "fleet", Page: "fleet", TitleKey: "nav.fleet", Deferred: "node"},
+	{Path: "/chat", Section: "chat", Page: "chat", TitleKey: "nav.chat", Deferred: "node"},
+	{Path: "/cdap-studio", Section: "cdap", Page: "cdap-studio", TitleKey: "nav.sdk_studio", Deferred: "node"},
+	{Path: "/dataguard", Section: "dataguard", Template: "dataguard_page", Page: "dataguard", TitleKey: "nav.dataguard",
+		BodyClass: "section-page", Styles: []string{"dataguard"}, Scripts: []string{"dataguard"}},
+	{Path: "/resource-control", Section: "resource-control", Page: "resource-control", TitleKey: "nav.resource_control", Deferred: "node"},
+	{Path: "/commercialization", Section: "commercialization", Page: "commercialization", TitleKey: "nav.commercialization", Deferred: "node"},
+	{Path: "/settings", Section: "settings", Template: "settings_page", Page: "settings", TitleKey: "nav.settings",
+		BodyClass: "section-page", Styles: []string{"settings"}, Scripts: []string{"settings"}},
+	{Path: "/server-attestation", Section: "server-attestation", Page: "server-attestation", TitleKey: "nav.server_attestation", Deferred: "node"},
+}
+
+var consolePageIndex = func() map[string]pageDef {
+	index := make(map[string]pageDef, len(consolePages))
+	for _, page := range consolePages {
+		index[page.Path] = page
+	}
+	return index
+}()
+
+// helpRequestsRedirect preserves the Node console's route shape: the section
+// lives as a tab of /tickets.
+const helpRequestsRedirect = "/tickets?tab=help-requests"

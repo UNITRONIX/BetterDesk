@@ -28,6 +28,9 @@ type DesktopSession struct {
 	Username string
 	Role     string
 	FpsMode  string
+	// ViewOnly sessions may receive frames but never relay input, control or
+	// clipboard writes. Enforced server-side on every relay call.
+	ViewOnly bool
 
 	browser    *websocket.Conn
 	deviceConn *DeviceConn
@@ -96,9 +99,14 @@ type DesktopEndPayload struct {
 	Reason    string `json:"reason,omitempty"`
 }
 
+// ErrViewOnly is returned when a view-only session attempts an action that
+// changes device state (input, control, clipboard write).
+var ErrViewOnly = fmt.Errorf("desktop session is view-only")
+
 // StartDesktopSession creates a new remote desktop session between the
-// browser and a CDAP device for screen capture and input relay.
-func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocket.Conn, deviceID, username, role string, width, height, quality, fps int, fpsMode string, codecs []string, videoCodec string) (*DesktopSession, error) {
+// browser and a CDAP device for screen capture and input relay. A viewOnly
+// session relays frames but rejects every input/control/clipboard write.
+func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocket.Conn, deviceID, username, role string, viewOnly bool, width, height, quality, fps int, fpsMode string, codecs []string, videoCodec string) (*DesktopSession, error) {
 	dc := g.GetDeviceConn(deviceID)
 	if dc == nil {
 		return nil, fmt.Errorf("device %s not connected", deviceID)
@@ -154,6 +162,7 @@ func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocke
 		Username:   username,
 		Role:       role,
 		FpsMode:    fpsMode,
+		ViewOnly:   viewOnly,
 		browser:    browserConn,
 		deviceConn: dc,
 		createdAt:  time.Now(),
@@ -169,6 +178,7 @@ func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocke
 		OperatorName: username,
 		Codecs:       codecs,
 		VideoCodec:   videoCodec,
+		ViewOnly:     viewOnly,
 		SessionGrant: grant,
 		Capabilities: capabilities,
 	}
@@ -274,6 +284,7 @@ func newDesktopGrantNonce() (string, error) {
 }
 
 // RelayDesktopInput forwards mouse/keyboard input from browser to device.
+// View-only sessions are rejected server-side.
 func (g *Gateway) RelayDesktopInput(ctx context.Context, sessionID string, input *DesktopInputPayload) error {
 	val, ok := g.desktopSessions.Load(sessionID)
 	if !ok {
@@ -282,6 +293,9 @@ func (g *Gateway) RelayDesktopInput(ctx context.Context, sessionID string, input
 	ds := val.(*DesktopSession)
 	if ds.closed.Load() {
 		return fmt.Errorf("desktop session %s is closed", sessionID)
+	}
+	if ds.ViewOnly {
+		return ErrViewOnly
 	}
 
 	input.SessionID = sessionID
@@ -305,6 +319,9 @@ func (g *Gateway) RelayDesktopControl(ctx context.Context, sessionID, controlTyp
 	ds := val.(*DesktopSession)
 	if ds.closed.Load() {
 		return fmt.Errorf("desktop session %s is closed", sessionID)
+	}
+	if ds.ViewOnly {
+		return ErrViewOnly
 	}
 
 	payload := map[string]interface{}{

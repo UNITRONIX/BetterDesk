@@ -1,9 +1,13 @@
 /**
  * User device scope — folder ACL sync, peer grants, effective visibility.
+ *
+ * Stage P2: peer-grant writes prefer Go (panelGrouping) when
+ * BACKEND_PANEL_GROUPING=go; Node DB remains the documented rollback.
  */
 
 const config = require('../config/config');
 const deviceGroupService = require('./deviceGroupService');
+const panelGrouping = require('./panelGrouping');
 
 function folderGroupGuid(folderId) {
     return `folder_${folderId}`;
@@ -119,8 +123,12 @@ async function warnUnknownPeerIds(db, peerIds) {
     }
 }
 
-async function getUserPeerGrantIds(db, userId) {
+async function getUserPeerGrantIds(db, userId, req) {
     if (!userId) return [];
+    if (panelGrouping.writesGoToGo()) {
+        const fromGo = await panelGrouping.listUserGrantsFromGo(userId, req);
+        if (fromGo && Array.isArray(fromGo.peers)) return fromGo.peers;
+    }
     // Read path stays soft: Users list / enrichment must not 500 if a method is missing.
     if (typeof db.getUserPeerGrants !== 'function') {
         console.error('[userScope] getUserPeerGrants missing on database facade — returning []');
@@ -129,13 +137,28 @@ async function getUserPeerGrantIds(db, userId) {
     return db.getUserPeerGrants(userId);
 }
 
-async function syncUserPeerGrants(db, userId, peerIds) {
+async function syncUserPeerGrants(db, userId, peerIds, req) {
     if (!userId) return [];
+    const normalized = normalizePeerIds(peerIds);
+
+    if (panelGrouping.writesGoToGo()) {
+        try {
+            const saved = await panelGrouping.setUserGrantsInGo(userId, normalized, req);
+            if (saved && Array.isArray(saved.peers)) {
+                await warnUnknownPeerIds(db, saved.peers);
+                return saved.peers;
+            }
+            // Unavailable Go endpoint → fall through to Node writer (rollback / old binary).
+        } catch (err) {
+            if (err && err.fromGo) throw err;
+            throw err;
+        }
+    }
+
     // Write path fails closed: never report success while dropping peerIds (#380).
     if (typeof db.setUserPeerGrants !== 'function') {
         throw peerGrantsUnavailableError('setUserPeerGrants');
     }
-    const normalized = normalizePeerIds(peerIds);
     await db.setUserPeerGrants(userId, normalized);
     await warnUnknownPeerIds(db, normalized);
     return normalized;

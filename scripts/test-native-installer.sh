@@ -139,6 +139,177 @@ FAKE_ID
         || fail "piped native installer did not reach main: ${piped_output}"
 )
 
+test_installer_artifact_mode() (
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    local dir script note mode
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    script="$dir/betterdesk.sh"
+    note="$dir/VERSION"
+    printf '#!/bin/bash\nexit 0\n' > "$script"
+    printf '1\n' > "$note"
+    chmod 0666 "$script" "$note"
+
+    lock_down_installer_artifact "$script"
+    lock_down_installer_artifact "$note"
+    mode=$(stat -c '%a' "$script")
+    [ "$mode" = "755" ] || fail "shell artifact mode is $mode, expected 755"
+    mode=$(stat -c '%a' "$note")
+    [ "$mode" = "644" ] || fail "non-script artifact mode is $mode, expected 644"
+
+    ln -s "$script" "$dir/alias.sh"
+    chmod 0700 "$script"
+    lock_down_installer_artifact "$dir/alias.sh"
+    mode=$(stat -c '%a' "$script")
+    [ "$mode" = "700" ] || fail "symlink artifact follow changed mode to $mode"
+
+    SCRIPT_DIR="$dir"
+    LE_CERTBOT_RELOAD_HOOK="$dir/missing-betterdesk-reload.sh"
+    chmod 0777 "$script"
+    if check_root_executed_script_modes >/dev/null; then
+        fail "check accepted a group/world-writable root script"
+    fi
+    if [ "$EUID" -eq 0 ]; then
+        harden_root_executed_scripts
+        mode=$(stat -c '%a' "$script")
+        [ "$mode" = "755" ] || fail "repair left mode $mode"
+        check_root_executed_script_modes >/dev/null \
+            || fail "check still fails after repair"
+    fi
+)
+
+test_go_server_execstart_migration() (
+    local dir unit server_bin
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    unit="$dir/betterdesk-server.service"
+    server_bin="$dir/usr-local-bin/betterdesk-server"
+
+    export RUSTDESK_PATH="$dir/opt/rustdesk"
+    export SERVER_BINARY_INSTALL_PATH="$server_bin"
+    export SERVER_UNIT_PATH="$unit"
+    mkdir -p "$RUSTDESK_PATH"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    cat > "$unit" <<UNIT
+[Unit]
+Description=BetterDesk Go Server
+
+[Service]
+User=betterdesk
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all -db $RUSTDESK_PATH/db_v2.sqlite3
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+    # A unit running from the group-writable data directory must not be a deploy target (#568).
+    resolved=$(resolve_go_server_install_path)
+    [ "$resolved" = "$server_bin" ] \
+        || fail "data-dir ExecStart resolved to $resolved, expected $server_bin"
+
+    if ! migrate_go_server_execstart_path "$unit" "$server_bin"; then
+        fail "ExecStart migration did not report a rewrite"
+    fi
+    grep -q "^ExecStart=${server_bin} -mode all -db ${RUSTDESK_PATH}/db_v2.sqlite3$" "$unit" \
+        || fail "ExecStart was not rewritten with its arguments preserved: $(grep '^ExecStart=' "$unit")"
+    compgen -G "${unit}.bak.*" > /dev/null || fail "unit backup was not created"
+
+    # Second run is a no-op, and a canonical ExecStart is left alone.
+    if migrate_go_server_execstart_path "$unit" "$server_bin"; then
+        fail "migration rewrote an already canonical ExecStart"
+    fi
+    resolved=$(resolve_go_server_install_path)
+    [ "$resolved" = "$server_bin" ] \
+        || fail "canonical ExecStart resolved to $resolved, expected $server_bin"
+)
+
+# A drop-in `ExecStart=` supersedes the unit file. Rewriting only the main unit
+# would leave the data-dir binary in charge, which is exactly the layout found on
+# betterdesk-test (#568).
+test_go_server_execstart_dropin() (
+    local dir unit server_bin dropin
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    unit="$dir/betterdesk-server.service"
+    server_bin="$dir/usr-local-bin/betterdesk-server"
+    dropin="$unit.d/security-runtime.conf"
+
+    export RUSTDESK_PATH="$dir/opt/rustdesk"
+    export SERVER_BINARY_INSTALL_PATH="$server_bin"
+    export SERVER_UNIT_PATH="$unit"
+    mkdir -p "$RUSTDESK_PATH" "$unit.d"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    cat > "$unit" <<UNIT
+[Service]
+User=betterdesk
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all
+UNIT
+    cat > "$dropin" <<DROPIN
+[Service]
+# Credentials stay out of /proc/<pid>/cmdline.
+ExecStart=
+ExecStart=$RUSTDESK_PATH/betterdesk-server -mode all -api-port 21114
+DROPIN
+
+    resolved=$(unit_go_server_exec_path "$unit")
+    [ "$resolved" = "$RUSTDESK_PATH/betterdesk-server" ] \
+        || fail "drop-in ExecStart resolved to $resolved, expected the data-dir path"
+
+    migrate_go_server_execstart_path "$unit" "$server_bin" >/dev/null 2>&1 \
+        || fail "drop-in migration did not report a rewrite"
+
+    [ "$(unit_go_server_exec_path "$unit")" = "$server_bin" ] \
+        || fail "drop-in still runs $(unit_go_server_exec_path "$unit")"
+    grep -qF "ExecStart=${server_bin} -mode all -api-port 21114" "$dropin" \
+        || fail "drop-in arguments were not preserved: $(grep '^ExecStart=' "$dropin" | tail -1)"
+    # The main unit is rewritten too, so a later drop-in removal cannot resurrect
+    # the data-dir path.
+    grep -qF "ExecStart=${server_bin} -mode all" "$unit" \
+        || fail "main unit still points at the data directory"
+)
+
+# A flat install can leave a stale /opt/VERSION that the panel never writes
+# (betterdesk-test: /opt/VERSION = 3.0.0-alpha, console VERSION = 3.6.40). The
+# console reports its own tree's VERSION, so the script must read the same one or
+# the version check raises a false alarm (#568).
+test_product_version_source() (
+    local dir
+    dir=$(mktemp -d)
+    trap 'rm -rf "$dir"' EXIT
+    export CONSOLE_PATH="$dir/console"
+    export SCRIPT_DIR="$dir/installer"
+    mkdir -p "$CONSOLE_PATH" "$SCRIPT_DIR"
+    printf '3.0.0-alpha\n' > "$SCRIPT_DIR/VERSION"
+    printf '3.6.40\n' > "$CONSOLE_PATH/VERSION"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    resolved=$(resolve_product_version)
+    [ "$resolved" = "3.6.40" ] \
+        || fail "resolve_product_version returned $resolved, expected the console VERSION 3.6.40"
+
+    # Without a usable console VERSION the installer's own constant is the fallback.
+    printf 'garbage\n' > "$CONSOLE_PATH/VERSION"
+    resolved=$(resolve_product_version)
+    [ "$resolved" = "$VERSION" ] \
+        || fail "fallback returned $resolved, expected the script VERSION $VERSION"
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
+test_installer_artifact_mode
+test_go_server_execstart_migration
+test_go_server_execstart_dropin
+test_product_version_source
 printf 'PASS: native installer regression tests\n'

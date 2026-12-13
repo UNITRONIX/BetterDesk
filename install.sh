@@ -18,7 +18,7 @@
 #   --docker | --native          Installation mode (default: docker)
 #   --split                      Legacy two-container layout (server + console images)
 #   --install-dir PATH             Install directory (default: /opt/betterdesk)
-#   --version TAG                  Docker image tag / release baseline (default: 3.6.20)
+#   --version TAG                  Docker image tag / release baseline (default: 3.6.55)
 #   --branch BRANCH                Git branch for native install (default: this installer channel)
 #   --relay-mode auto|local|public Relay auto-detection strategy
 #   --relay-servers IP[:port]      Fixed relay address (overrides --relay-mode)
@@ -51,7 +51,7 @@ BETTERDESK_REPO="${BETTERDESK_REPO:-UNITRONIX/BetterDesk}"
 # --branch / BETTERDESK_BRANCH. Flip to "main" when releasing this file on main.
 BETTERDESK_INSTALLER_CHANNEL="dev"
 BETTERDESK_BRANCH="${BETTERDESK_BRANCH:-$BETTERDESK_INSTALLER_CHANNEL}"
-BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.6.20}"
+BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.6.55}"
 BETTERDESK_RAW_BASE="${BETTERDESK_RAW_BASE:-https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BETTERDESK_BRANCH}}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/betterdesk}"
 INSTALL_MODE="docker"
@@ -448,11 +448,11 @@ install_docker_mode() {
     local relay tmp_compose compose_src layout_label api_health_url
 
     if [ "$DOCKER_LAYOUT" = "split" ]; then
-        compose_src="docker-compose.quick.yml"
+        compose_src="docker/compose/docker-compose.quick.yml"
         layout_label="split (legacy)"
         api_health_url="http://127.0.0.1:21114/api/health"
     else
-        compose_src="docker-compose.quick.single.yml"
+        compose_src="docker/compose/docker-compose.quick.single.yml"
         layout_label="single (official)"
         api_health_url="http://127.0.0.1:21121/api/health"
     fi

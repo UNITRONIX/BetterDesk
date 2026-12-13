@@ -49,23 +49,26 @@ func newDeviceTokenAuthGateway(t *testing.T) (*Gateway, db.Database, string) {
 func TestDeviceTokenAuthenticatesAsDeviceScopedRole(t *testing.T) {
 	gateway, _, token := newDeviceTokenAuthGateway(t)
 
-	username, role, err := gateway.authDeviceToken(AuthPayload{
+	princ, err := gateway.authDeviceToken(AuthPayload{
 		Token:    token,
 		DeviceID: "AGENT001",
 	}, "127.0.0.1")
 	if err != nil {
 		t.Fatalf("authDeviceToken: %v", err)
 	}
-	if username != "device:AGENT001" {
-		t.Fatalf("username = %q, want device-scoped identity", username)
+	if princ.username != "device:AGENT001" {
+		t.Fatalf("username = %q, want device-scoped identity", princ.username)
 	}
-	if role != auth.RoleDevice {
-		t.Fatalf("role = %q, want %q", role, auth.RoleDevice)
+	if princ.role != auth.RoleDevice {
+		t.Fatalf("role = %q, want %q", princ.role, auth.RoleDevice)
 	}
-	if auth.HasPermission(role, auth.RoleOperator) {
+	if princ.tokenPeer != "AGENT001" {
+		t.Fatalf("tokenPeer = %q, want the bound device carried for claim checks", princ.tokenPeer)
+	}
+	if auth.HasPermission(princ.role, auth.RoleOperator) {
 		t.Fatal("device role must not satisfy operator role checks")
 	}
-	if auth.RoleHasPermission(role, auth.PermDeviceView) {
+	if auth.RoleHasPermission(princ.role, auth.PermDeviceView) {
 		t.Fatal("device role must not receive panel permissions")
 	}
 }
@@ -73,7 +76,7 @@ func TestDeviceTokenAuthenticatesAsDeviceScopedRole(t *testing.T) {
 func TestDeviceTokenCannotAuthenticateAnotherDevice(t *testing.T) {
 	gateway, _, token := newDeviceTokenAuthGateway(t)
 
-	if _, _, err := gateway.authDeviceToken(AuthPayload{
+	if _, err := gateway.authDeviceToken(AuthPayload{
 		Token:    token,
 		DeviceID: "OTHER001",
 	}, "127.0.0.1"); err == nil {
@@ -91,7 +94,7 @@ func TestDeviceTokenCannotAuthenticateDisabledDevice(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, _, err := gateway.authDeviceToken(AuthPayload{
+	if _, err := gateway.authDeviceToken(AuthPayload{
 		Token:    token,
 		DeviceID: "AGENT001",
 	}, "127.0.0.1"); err == nil {

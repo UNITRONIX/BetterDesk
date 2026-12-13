@@ -30,6 +30,11 @@ jest.mock('../services/authService', () => ({
     generateTotpSetup: jest.fn().mockResolvedValue({ success: true, qrCode: 'qr', secret: 'SECRET', otpauthUrl: 'otpauth://totp/test' }),
     generateRecoveryCodes: jest.fn().mockReturnValue(['CODE1', 'CODE2']),
     recordAttempt: jest.fn().mockResolvedValue(undefined),
+    verifyTotpViaGo: jest.fn().mockResolvedValue(null),
+    normalizeAuthProvider: jest.fn((provider) => {
+        const value = String(provider || 'local').trim().toLowerCase();
+        return ['local', 'ldap', 'oidc'].includes(value) ? value : 'local';
+    }),
     // Audit H4 (2026-11-13): panel login now consults the shared lockout tracker.
     checkBruteForce: jest.fn().mockResolvedValue({ blocked: false, reason: '', retryAfter: 0 })
 }));
@@ -438,6 +443,7 @@ describe('Auth Routes', () => {
                 id: 42,
                 username: 'sso-user',
                 role: 'viewer',
+                auth_provider: 'oidc',
                 preferred_language: null,
             });
 
@@ -462,6 +468,169 @@ describe('Auth Routes', () => {
                 role: 'operator',
                 preferred_language: null,
             });
+        });
+
+        // GHSA-c72v-gcpw-jq86: SSO must never adopt an account owned by a
+        // password or LDAP provider.
+        it('refuses to link a non-OIDC local account', async () => {
+            betterdeskApi.exchangeOIDCCode.mockResolvedValue({
+                success: true,
+                data: {
+                    token: 'go-jwt-token',
+                    username: 'local-user',
+                    role: 'admin',
+                    return_url: '/',
+                },
+            });
+            db.getUserByUsername.mockResolvedValue({
+                id: 7,
+                username: 'local-user',
+                role: 'admin',
+                auth_provider: 'local',
+                preferred_language: null,
+            });
+
+            const res = await request(app).get('/api/auth/oidc/session?code=valid-code');
+
+            expect(res.status).toBe(302);
+            expect(res.headers.location).toBe('/login?error=oidc_collision');
+            expect(authService.normalizeAuthProvider).toHaveBeenCalled();
+            expect(db.syncUserFromGo).not.toHaveBeenCalled();
+            expect(db.updateLastLogin).not.toHaveBeenCalled();
+        });
+
+        it('parks the login for the optional 2FA step', async () => {
+            betterdeskApi.exchangeOIDCCode.mockResolvedValue({
+                success: true,
+                data: {
+                    username: 'sso-user',
+                    role: 'operator',
+                    return_url: '/devices',
+                    requires_2fa: true,
+                    partial_token: 'partial.jwt.token',
+                },
+            });
+
+            const agent = request.agent(app);
+            const res = await agent.get('/api/auth/oidc/session?code=valid-code');
+
+            expect(res.status).toBe(302);
+            expect(res.headers.location).toBe('/login?oidc_2fa=1');
+            expect(db.getUserByUsername).not.toHaveBeenCalled();
+
+            // The session is not authenticated yet.
+            const verify = await agent.get('/api/auth/verify');
+            expect(verify.status).toBe(401);
+        });
+    });
+
+    describe('POST /api/auth/oidc/2fa', () => {
+        async function startPending(agent) {
+            betterdeskApi.exchangeOIDCCode.mockResolvedValue({
+                success: true,
+                data: {
+                    username: 'sso-user',
+                    role: 'operator',
+                    return_url: '/devices',
+                    requires_2fa: true,
+                    partial_token: 'partial.jwt.token',
+                },
+            });
+            const res = await agent.get('/api/auth/oidc/session?code=valid-code');
+            expect(res.headers.location).toBe('/login?oidc_2fa=1');
+            db.getUserByUsername.mockResolvedValue({
+                id: 42,
+                username: 'sso-user',
+                role: 'viewer',
+                auth_provider: 'oidc',
+                preferred_language: null,
+            });
+        }
+
+        it('rejects completion without a pending login', async () => {
+            const res = await request(app)
+                .post('/api/auth/oidc/2fa')
+                .send({ skip: true });
+
+            expect(res.status).toBe(401);
+            expect(res.body.success).toBe(false);
+        });
+
+        it('skips the optional second factor and signs in', async () => {
+            const agent = request.agent(app);
+            await startPending(agent);
+
+            const res = await agent.post('/api/auth/oidc/2fa').send({ skip: true });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.redirect).toBe('/devices');
+            expect(authService.verifyTotpViaGo).not.toHaveBeenCalled();
+            expect(db.updateLastLogin).toHaveBeenCalledWith(42);
+
+            const verify = await agent.get('/api/auth/verify');
+            expect(verify.status).toBe(200);
+            expect(verify.body.user.username).toBe('sso-user');
+        });
+
+        it('verifies a code through Go and signs in', async () => {
+            authService.verifyTotpViaGo.mockResolvedValue({ token: 'go-jwt-token' });
+            const agent = request.agent(app);
+            await startPending(agent);
+
+            const res = await agent
+                .post('/api/auth/oidc/2fa')
+                .send({ code: '123456' });
+
+            expect(res.status).toBe(200);
+            expect(res.body.success).toBe(true);
+            expect(res.body.redirect).toBe('/devices');
+            expect(authService.verifyTotpViaGo).toHaveBeenCalledWith('partial.jwt.token', '123456');
+
+            const verify = await agent.get('/api/auth/verify');
+            expect(verify.status).toBe(200);
+        });
+
+        it('rejects an invalid code and keeps the session unauthenticated', async () => {
+            authService.verifyTotpViaGo.mockResolvedValue({ rejected: true });
+            const agent = request.agent(app);
+            await startPending(agent);
+
+            const res = await agent
+                .post('/api/auth/oidc/2fa')
+                .send({ code: '000000' });
+
+            expect(res.status).toBe(401);
+            expect(res.body.success).toBe(false);
+
+            const verify = await agent.get('/api/auth/verify');
+            expect(verify.status).toBe(401);
+        });
+
+        it('fails closed when Go is unreachable', async () => {
+            authService.verifyTotpViaGo.mockResolvedValue(null);
+            const agent = request.agent(app);
+            await startPending(agent);
+
+            const res = await agent
+                .post('/api/auth/oidc/2fa')
+                .send({ code: '123456' });
+
+            expect(res.status).toBe(503);
+            expect(res.body.code).toBe('totp_backend_unavailable');
+
+            const verify = await agent.get('/api/auth/verify');
+            expect(verify.status).toBe(401);
+        });
+
+        it('rejects an empty code instead of silently skipping', async () => {
+            const agent = request.agent(app);
+            await startPending(agent);
+
+            const res = await agent.post('/api/auth/oidc/2fa').send({ code: '' });
+
+            expect(res.status).toBe(400);
+            expect(authService.verifyTotpViaGo).not.toHaveBeenCalled();
         });
     });
 });

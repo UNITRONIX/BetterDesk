@@ -80,7 +80,7 @@ guard_sqlite_auth_split() {
         echo "       Only wipe BOTH data stores on disposable test installs:" >&2
         echo "       docker compose down && rm -rf <betterdesk-data>/* <console-data>/*" >&2
         echo "       Then: ADMIN_PASSWORD='YourSecurePassword123' docker compose up -d" >&2
-        echo "       Keep INIT_ADMIN_PASS / DEFAULT_ADMIN_PASSWORD mapped in compose (see docker-compose.quick.single.yml)." >&2
+        echo "       Keep INIT_ADMIN_PASS / DEFAULT_ADMIN_PASSWORD mapped in compose (see docker/compose/docker-compose.quick.single.yml)." >&2
         echo "       Docs: docs/docker/DOCKER_TROUBLESHOOTING.md" >&2
         exit 1
     fi

@@ -1,0 +1,67 @@
+{{define "permissions_page"}}<div class="console-page permissions-page" id="permissions-page">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "permissions.title" "Permissions"}}</h1>
+            <p class="subtitle">{{.TOr "permissions.subtitle" "Review and customise the permissions granted to each role."}}</p>
+        </div>
+    </div>
+
+    <div class="permissions-info-card">
+        <span class="material-icons" aria-hidden="true">info</span>
+        <div class="info-content">
+            <strong>{{.TOr "permissions.info_title" "Role-based access control"}}</strong>
+            <p>{{.TOr "permissions.info_desc" "Changes are stored as custom overrides on top of each role's defaults and take effect on the next request."}}</p>
+        </div>
+    </div>
+
+    <div class="permissions-toolbar">
+        <div class="toolbar-left">
+            <div class="role-selector">
+                <label for="role-select">{{.TOr "permissions.select_role" "Role"}}</label>
+                <select id="role-select">
+                    <option value="" disabled selected>{{.TOr "permissions.select_role_placeholder" "Select a role"}}</option>
+                </select>
+            </div>
+        </div>
+        <div class="toolbar-right">
+            <button type="button" class="btn btn-secondary" id="btn-reset-overrides" disabled>
+                <span class="material-icons" aria-hidden="true">restart_alt</span>
+                {{.TOr "permissions.reset_overrides" "Reset overrides"}}
+            </button>
+        </div>
+    </div>
+
+    <div class="role-info-banner hidden" id="role-info-banner">
+        <div class="role-info-left">
+            <span class="material-icons role-info-icon" id="role-info-icon" aria-hidden="true">shield</span>
+            <div>
+                <div class="role-info-name" id="role-info-name"></div>
+                <div class="role-info-level" id="role-info-level"></div>
+            </div>
+        </div>
+        <div class="role-info-right">
+            <div class="role-info-stat">
+                <span class="stat-num" id="role-perm-count">0</span>
+                <span class="stat-label">{{.TOr "permissions.granted" "Granted"}}</span>
+            </div>
+            <div class="role-info-stat">
+                <span class="stat-num" id="role-override-count">0</span>
+                <span class="stat-label">{{.TOr "permissions.overrides" "Overrides"}}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="permissions-matrix hidden" id="permissions-matrix"></div>
+
+    <div class="permissions-empty" id="permissions-empty">
+        <span class="material-icons" aria-hidden="true">admin_panel_settings</span>
+        <h3>{{.TOr "permissions.empty_title" "Select a role"}}</h3>
+        <p>{{.TOr "permissions.empty_desc" "Choose a role above to inspect and adjust its permissions."}}</p>
+    </div>
+
+    <div class="permissions-locked hidden" id="permissions-locked">
+        <span class="material-icons" aria-hidden="true">lock</span>
+        <h3>{{.TOr "permissions.locked_title" "Managed role"}}</h3>
+        <p>{{.TOr "permissions.locked_desc" "Administrator roles always hold every permission and cannot be customised."}}</p>
+    </div>
+</div>{{end}}

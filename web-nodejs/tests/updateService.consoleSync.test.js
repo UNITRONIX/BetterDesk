@@ -11,6 +11,10 @@ const {
     isRetryableDownloadStatus,
     getDownloadRetryDelayMs,
     ensureGoServerSignalRelayPorts,
+    ensureGoServerEnvironmentFile,
+    stripEmptyGoDbUrlAssignment,
+    unitLoadsConsoleEnvironmentFile,
+    mergeEnvVarsIntoWindowsServiceExtra,
     restoreServerBinaryBackup,
     restoreFromBackup,
     repairMissingConsoleFiles,
@@ -87,6 +91,73 @@ describe('updateService console sync helpers', () => {
         expect(patched.text).toMatch(/^Environment=GO_API_PORT=21114$/m);
 
         const again = ensureGoServerSignalRelayPorts(patched.text);
+        expect(again.changed).toBe(false);
+    });
+
+    test('stripEmptyGoDbUrlAssignment removes only a blank DB_URL (#572)', () => {
+        const unit = [
+            '[Service]',
+            'Environment=DB_URL=',
+            'Environment=DB_URL=/opt/rustdesk/db_v2.sqlite3',
+            'Environment="DB_URL="',
+            'ExecStart=/bin/server',
+            '',
+        ].join('\n');
+        const patched = stripEmptyGoDbUrlAssignment(unit);
+        expect(patched.changed).toBe(true);
+        expect(patched.text).not.toMatch(/^Environment=DB_URL=\s*$/m);
+        expect(patched.text).not.toMatch(/^Environment="DB_URL="\s*$/m);
+        expect(patched.text).toContain('Environment=DB_URL=/opt/rustdesk/db_v2.sqlite3');
+        expect(stripEmptyGoDbUrlAssignment(patched.text).changed).toBe(false);
+    });
+
+    test('ensureGoServerEnvironmentFile adds console .env when missing (#567)', () => {
+        const consoleEnv = '/opt/BetterDesk/web-nodejs/.env';
+        const unit = [
+            '[Service]',
+            'User=root',
+            'Environment=AUTH_DB_PATH=/opt/console/data/auth.db',
+            'ExecStart=/opt/betterdesk/betterdesk-server -mode all',
+        ].join('\n');
+        const patched = ensureGoServerEnvironmentFile(unit, consoleEnv);
+        expect(patched.changed).toBe(true);
+        expect(patched.text).toContain(`EnvironmentFile=-${consoleEnv}`);
+        expect(unitLoadsConsoleEnvironmentFile(patched.text, consoleEnv)).toBe(true);
+
+        const again = ensureGoServerEnvironmentFile(patched.text, consoleEnv);
+        expect(again.changed).toBe(false);
+    });
+
+    test('ensureGoServerEnvironmentFile still adds console .env when another EnvironmentFile exists (#567)', () => {
+        const consoleEnv = '/opt/BetterDesk/web-nodejs/.env';
+        const unit = [
+            '[Service]',
+            'EnvironmentFile=-/etc/default/betterdesk-server',
+            'Environment=AUTH_DB_PATH=/opt/console/data/auth.db',
+            'ExecStart=/opt/betterdesk/betterdesk-server -mode all',
+        ].join('\n');
+        const patched = ensureGoServerEnvironmentFile(unit, consoleEnv);
+        expect(patched.changed).toBe(true);
+        expect(patched.text).toContain('EnvironmentFile=-/etc/default/betterdesk-server');
+        expect(patched.text).toContain(`EnvironmentFile=-${consoleEnv}`);
+        expect(unitLoadsConsoleEnvironmentFile(patched.text, consoleEnv)).toBe(true);
+    });
+
+    test('mergeEnvVarsIntoWindowsServiceExtra merges panel-trust keys without dropping others (#567)', () => {
+        const existing = 'DB_URL=postgres://x\nMESH_ENABLED=Y\n';
+        const patched = mergeEnvVarsIntoWindowsServiceExtra(existing, {
+            PANEL_TRUST_SECRET: 'abc123secretvaluewithenoughlength000',
+            PANEL_TRUST_ALLOWED_HOSTS: '172.18.0.0/16',
+        });
+        expect(patched.changed).toBe(true);
+        expect(patched.text).toContain('DB_URL=postgres://x');
+        expect(patched.text).toContain('MESH_ENABLED=Y');
+        expect(patched.text).toContain('PANEL_TRUST_SECRET=abc123secretvaluewithenoughlength000');
+        expect(patched.text).toContain('PANEL_TRUST_ALLOWED_HOSTS=172.18.0.0/16');
+
+        const again = mergeEnvVarsIntoWindowsServiceExtra(patched.text, {
+            PANEL_TRUST_SECRET: 'abc123secretvaluewithenoughlength000',
+        });
         expect(again.changed).toBe(false);
     });
 

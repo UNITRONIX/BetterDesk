@@ -1,0 +1,56 @@
+{{define "registrations_page"}}<div class="registrations-page" id="registrations-page">
+    <div class="page-header">
+        <div class="page-title">
+            <h1>{{.TOr "registrations.title" "Registrations"}}</h1>
+            <span class="badge badge-info" id="registrations-count">0</span>
+        </div>
+        <p class="page-subtitle">{{.TOr "registrations.subtitle" "Devices waiting for approval before they join the fleet."}}</p>
+    </div>
+
+    <div class="registrations-filters">
+        <div class="filter-group">
+            <div class="search-wrapper">
+                <span class="material-icons" aria-hidden="true">search</span>
+                <input type="text" class="form-input" id="registrations-search" autocomplete="off"
+                       placeholder="{{.TOr "registrations.search_placeholder" "Search registrations"}}">
+            </div>
+            <div class="filter-buttons">
+                <button class="btn filter-btn active" data-status="">{{.TOr "common.all" "All"}}</button>
+                <button class="btn filter-btn" data-status="pending">{{.TOr "registrations.status_pending" "Pending"}}</button>
+                <button class="btn filter-btn" data-status="approved">{{.TOr "registrations.status_approved" "Approved"}}</button>
+                <button class="btn filter-btn" data-status="rejected">{{.TOr "registrations.status_rejected" "Rejected"}}</button>
+            </div>
+        </div>
+        <button class="btn btn-secondary btn-sm" id="registrations-refresh">
+            <span class="material-icons" aria-hidden="true">refresh</span>
+            {{.TOr "actions.refresh" "Refresh"}}
+        </button>
+    </div>
+
+    <div class="registrations-table-wrapper">
+        <table class="registrations-table" id="registrations-table">
+            <thead>
+                <tr>
+                    <th>{{.TOr "registrations.col_device_id" "Device ID"}}</th>
+                    <th>{{.TOr "registrations.col_hostname" "Hostname"}}</th>
+                    <th class="col-platform">{{.TOr "registrations.col_platform" "Platform"}}</th>
+                    <th>{{.TOr "registrations.col_ip" "IP"}}</th>
+                    <th class="col-version">{{.TOr "registrations.col_version" "Version"}}</th>
+                    <th class="col-status">{{.TOr "registrations.col_status" "Status"}}</th>
+                    <th class="col-requested">{{.TOr "registrations.col_requested" "Requested"}}</th>
+                    <th class="col-actions">{{.TOr "registrations.col_actions" "Actions"}}</th>
+                </tr>
+            </thead>
+            <tbody id="registrations-body">
+                <tr class="empty-row">
+                    <td colspan="8">
+                        <div class="empty-state">
+                            <span class="material-icons" aria-hidden="true">how_to_reg</span>
+                            <p>{{.TOr "registrations.no_registrations" "No registrations to review."}}</p>
+                        </div>
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>{{end}}

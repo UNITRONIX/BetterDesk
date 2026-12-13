@@ -11,6 +11,7 @@ const db = require('../services/database');
 const { apiClient } = require('../services/betterdeskApi');
 const { assertSafeApiId } = require('../lib/goApiPath');
 const userSync = require('../services/userSync');
+const panelUsers = require('../services/panelUsers');
 const userScopeService = require('../services/userScopeService');
 const deviceGroupService = require('../services/deviceGroupService');
 const panelAccessPolicyService = require('../services/panelAccessPolicyService');
@@ -130,10 +131,14 @@ function normalizeUserGroupPayload(body) {
     return { name, note, team_id: teamId };
 }
 
-async function serializeUserForList(u) {
+async function serializeUserForList(u, req, goUserId = null) {
     try {
         const folderIds = await userScopeService.getUserFolderIds(db, u.username);
-        const peerGrants = await userScopeService.getUserPeerGrantIds(db, u.id);
+        let scopeUserId = goUserId;
+        if (!scopeUserId && require('../services/panelGrouping').writesGoToGo()) {
+            scopeUserId = await panelUsers.resolveGoUserId(u.username, req);
+        }
+        const peerGrants = await userScopeService.getUserPeerGrantIds(db, scopeUserId || u.id, req);
         let strategyGuid = '';
         if (typeof db.getUserStrategyGuid === 'function') {
             try {
@@ -171,13 +176,17 @@ async function serializeUserForList(u) {
     }
 }
 
-async function applyUserScopeFromBody(userId, username, body) {
+async function applyUserScopeFromBody(userId, username, body, req, goUserId = null) {
     assertUserScopeWritersAvailable(body);
     if (Object.prototype.hasOwnProperty.call(body || {}, 'folderIds')) {
         await userScopeService.syncUserFolderAccess(db, username, body.folderIds);
     }
     if (Object.prototype.hasOwnProperty.call(body || {}, 'peerIds')) {
-        await userScopeService.syncUserPeerGrants(db, userId, body.peerIds);
+        let grantUserId = goUserId;
+        if (!grantUserId && require('../services/panelGrouping').writesGoToGo()) {
+            grantUserId = await panelUsers.resolveGoUserId(username, req);
+        }
+        await userScopeService.syncUserPeerGrants(db, grantUserId || userId, body.peerIds, req);
     }
     if (Object.prototype.hasOwnProperty.call(body || {}, 'strategyGuid')) {
         const strategyGuid = await db.setUserStrategyAssignment(userId, body.strategyGuid || '');
@@ -204,8 +213,10 @@ async function applyUserScopeFromBody(userId, username, body) {
 
 /** Fail before create/update writes when required scope writers are missing (#380). */
 function assertUserScopeWritersAvailable(body) {
+    const panelGrouping = require('../services/panelGrouping');
     if (Object.prototype.hasOwnProperty.call(body || {}, 'peerIds')
-        && typeof db.setUserPeerGrants !== 'function') {
+        && typeof db.setUserPeerGrants !== 'function'
+        && !panelGrouping.writesGoToGo()) {
         const error = new Error(
             'Per-user device grants are unavailable (database.setUserPeerGrants missing). Refusing to silently no-op.'
         );
@@ -333,9 +344,22 @@ router.get('/api/users', requireAuth, requirePermission('user.view'), async (req
     try {
         await userSync.backfillFromGo();
         const users = await db.getAllUsers();
+        const goUserIds = new Map();
+        if (require('../services/panelGrouping').writesGoToGo()) {
+            const goUsers = await panelUsers.listUsersFromGo(req);
+            for (const goUser of goUsers || []) {
+                if (goUser && goUser.username && goUser.id != null) {
+                    goUserIds.set(String(goUser.username).trim().toLowerCase(), goUser.id);
+                }
+            }
+        }
         
         // Remove sensitive data
-        const safeUsers = await Promise.all(users.map(u => serializeUserForList(u)));
+        const safeUsers = await Promise.all(users.map((u) => serializeUserForList(
+            u,
+            req,
+            goUserIds.get(String(u.username || '').trim().toLowerCase()) || u.id
+        )));
         
         res.json({
             success: true,
@@ -473,6 +497,11 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
                 code: 'smtp_not_configured',
             });
         }
+
+        const inviteMailbox = mode === 'invite' ? normalizeUserEmail(email) : '';
+        if (mode === 'invite' && !inviteMailbox) {
+            return res.status(400).json({ success: false, error: req.t('users.email_required') });
+        }
         
         // Validate username format
         if (!USERS_USERNAME_RE.test(username)) {
@@ -513,31 +542,44 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
 
         // Refuse create before write if peer/strategy scope cannot be persisted (#380).
         assertUserScopeWritersAvailable(req.body);
-        
-        // Hash password
-        const passwordHash = await authService.hashPassword(password);
-        
-        // Create user
-        const result = await db.createUser(username, passwordHash, userRole);
+
+        const savedEmail = email !== undefined ? normalizeUserEmail(email) : '';
+        const goUser = panelUsers.writesGoToGo()
+            ? await panelUsers.createUserInGo({ username, password, role: userRole }, req)
+            : null;
+        const goWriteUsed = !!goUser;
+        const sharedUserStore = goWriteUsed
+            && typeof userSync.usesSharedUserStore === 'function'
+            && userSync.usesSharedUserStore();
+
+        // Go hashes the plaintext password itself. On a shared DB that write is
+        // already the panel's auth row; dual-SQLite keeps a matching local hash
+        // so Node session login continues to work.
+        let result;
+        if (sharedUserStore) {
+            result = await db.getUserByUsername(username) || goUser;
+        } else {
+            const passwordHash = await authService.hashPassword(password);
+            result = await db.createUser(username, passwordHash, userRole);
+        }
+        const scopeUserId = require('../services/panelGrouping').writesGoToGo()
+            ? (goUser?.id || result.id)
+            : result.id;
         await db.setUserGroupMemberships(result.id, groupGuids);
 
-        let savedEmail = '';
         if (email !== undefined) {
-            savedEmail = normalizeUserEmail(email);
             await db.updateUserProfile(result.id, { email: savedEmail });
         }
 
-        // Mirror to Go server so the user is linkable to organizations
-        // (Issue #125). Best-effort — does not fail panel-side creation.
-        runBestEffortUserSync(() => userSync.mirrorCreate(username, password, userRole));
+        // Keep the legacy mirror only when the Node writer handled creation.
+        if (!goWriteUsed) {
+            runBestEffortUserSync(() => userSync.mirrorCreate(username, password, userRole));
+        }
 
         // `email: 'invite'` tells the panel to send an invite link instead of
         // handing out a password. Only possible when SMTP is configured.
         if (mode === 'invite') {
-            const mailbox = normalizeUserEmail(email);
-            if (!mailbox) {
-                return res.status(400).json({ success: false, error: req.t('users.email_required') });
-            }
+            const mailbox = inviteMailbox;
             await db.updateUserProfile(result.id, { email: mailbox });
             try {
                 const issued = await emailAuthService.issueToken({
@@ -586,7 +628,7 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
         if (Object.prototype.hasOwnProperty.call(req.body || {}, 'folderIds') ||
             Object.prototype.hasOwnProperty.call(req.body || {}, 'peerIds') ||
             Object.prototype.hasOwnProperty.call(req.body || {}, 'strategyGuid')) {
-            await applyUserScopeFromBody(result.id, username, req.body);
+            await applyUserScopeFromBody(result.id, username, req.body, req, scopeUserId);
         }
 
         // Log action
@@ -601,14 +643,14 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
                 email: savedEmail,
                 user_groups: groupGuids,
                 folder_ids: await userScopeService.getUserFolderIds(db, username),
-                peer_grants: await userScopeService.getUserPeerGrantIds(db, result.id)
+                peer_grants: await userScopeService.getUserPeerGrantIds(db, scopeUserId, req)
             }
         });
     } catch (err) {
         console.error('Create user error:', err);
         // Unique username race / constraint (SQLite UNIQUE, PG 23505 / users_username_key).
         const msg = String(err.message || err.detail || '');
-        if (err.code === '23505' || /unique|users_username_key/i.test(msg)) {
+        if (err.status === 409 || err.code === '23505' || /unique|users_username_key/i.test(msg)) {
             return res.status(400).json({
                 success: false,
                 error: req.t('users.username_exists')
@@ -616,7 +658,9 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
         }
         res.status(err.status || 500).json({
             success: false,
-            error: clientErrorMessage(err, req)
+            error: err.fromGo && [400, 403].includes(err.status)
+                ? err.message
+                : clientErrorMessage(err, req)
         });
     }
 });
@@ -674,8 +718,62 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
                     error: req.t('users.invalid_username')
                 });
             }
-            const rename = await db.renameUser(userId, nextUsername);
-            if (!rename || rename.ok !== true) {
+            const usernameOwner = await db.getUserByUsername(nextUsername);
+            if (usernameOwner && Number(usernameOwner.id) !== userId) {
+                return res.status(409).json({
+                    success: false,
+                    error: req.t('users.username_exists')
+                });
+            }
+        }
+
+        if (role && !VALID_USER_ROLES.has(role)) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.invalid_role')
+            });
+        }
+        if (role && !canAssignUserRole(req.session.user?.role, role)) {
+            return rejectUnauthorizedRoleAssignment(res);
+        }
+        if (userId === req.session.userId && role && isSuperAdminRole(req.session.user.role) && !isSuperAdminRole(role)) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('users.cannot_demote_self')
+            });
+        }
+        if (password) {
+            const passwordCheck = authService.validatePasswordStrength(password);
+            if (passwordCheck.strength === 'weak') {
+                return res.status(400).json({
+                    success: false,
+                    error: req.t('users.weak_password'),
+                    feedback: passwordCheck.feedback
+                });
+            }
+        }
+        const normalizedEmail = email !== undefined ? normalizeUserEmail(email) : undefined;
+        // Validate group identifiers before changing the Go-owned user fields.
+        validateGroupGuidsFromBody(req.body);
+
+        // Validate every Go-owned field before the first write. The Go API
+        // accepts plaintext passwords and hashes them once on its side.
+        assertUserScopeWritersAvailable(req.body);
+        const goUpdates = {};
+        if (nextUsername && nextUsername !== user.username) goUpdates.username = nextUsername;
+        if (role) goUpdates.role = role;
+        if (password) goUpdates.password = password;
+        const goResult = panelUsers.writesGoToGo() && Object.keys(goUpdates).length
+            ? await panelUsers.updateUserInGo(user.username, goUpdates, req)
+            : null;
+        const goWriteUsed = !!goResult;
+        const sharedUserStore = goWriteUsed
+            && typeof userSync.usesSharedUserStore === 'function'
+            && userSync.usesSharedUserStore();
+
+        if (nextUsername && nextUsername !== user.username) {
+            const rename = sharedUserStore ? { ok: true } : await db.renameUser(userId, nextUsername);
+            if (!sharedUserStore && (!rename || rename.ok !== true)) {
                 if (rename && rename.code === 'taken') {
                     return res.status(409).json({
                         success: false,
@@ -694,17 +792,21 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
                 });
             }
 
-            await db.logAction(
-                req.session.userId,
-                'user_renamed',
-                `Renamed user ${user.username} -> ${nextUsername}`,
-                req.ip
-            );
+            if (!sharedUserStore) {
+                await db.logAction(
+                    req.session.userId,
+                    'user_renamed',
+                    `Renamed user ${user.username} -> ${nextUsername}`,
+                    req.ip
+                );
+            }
             // Every credential minted under the old name must stop working.
             try {
                 await authService.revokeUserSessionsAndTokens?.(userId);
             } catch (_) { /* best effort; the Go side is authoritative */ }
-            runBestEffortUserSync(() => userSync.mirrorUpdate(nextUsername, {}));
+            if (!goWriteUsed) {
+                runBestEffortUserSync(() => userSync.mirrorUpdate(nextUsername, {}));
+            }
             user.username = nextUsername;
         }
         
@@ -730,9 +832,13 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
             if (!canAssignUserRole(req.session.user?.role, role)) {
                 return rejectUnauthorizedRoleAssignment(res);
             }
-            await db.updateUserRole(userId, role);
-            // Mirror role change to Go (Issue #125)
-            runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { role }));
+            if (!sharedUserStore) {
+                await db.updateUserRole(userId, role);
+            }
+            // Mirror only when the Node writer handled the Go-owned fields.
+            if (!goWriteUsed) {
+                runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { role }));
+            }
         }
         
         // Update password if provided
@@ -746,17 +852,28 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
                 });
             }
             
-            const passwordHash = await authService.hashPassword(password);
-            await db.updateUserPassword(userId, passwordHash);
-            // Mirror password change to Go (Issue #125)
-            runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { password }));
+            if (!sharedUserStore) {
+                const passwordHash = await authService.hashPassword(password);
+                await db.updateUserPassword(userId, passwordHash);
+            }
+            // Mirror only when the Node writer handled the Go-owned fields.
+            if (!goWriteUsed) {
+                runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { password }));
+            }
         }
 
         await updateUserGroupMembershipsFromBody(userId, req.body);
-        await applyUserScopeFromBody(userId, user.username, req.body);
+        let scopeUserId = require('../services/panelGrouping').writesGoToGo()
+            ? (goResult?.id || null)
+            : null;
+        if (!scopeUserId
+            && Object.prototype.hasOwnProperty.call(req.body || {}, 'peerIds')
+            && require('../services/panelGrouping').writesGoToGo()) {
+            scopeUserId = await panelUsers.resolveGoUserId(user.username, req);
+        }
+        await applyUserScopeFromBody(userId, user.username, req.body, req, scopeUserId);
 
         if (email !== undefined) {
-            const normalizedEmail = normalizeUserEmail(email);
             await db.updateUserProfile(userId, { email: normalizedEmail });
         }
         
@@ -767,13 +884,15 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
         const updated = await db.getUserById(userId);
         res.json({
             success: true,
-            data: await serializeUserForList(updated || user)
+            data: await serializeUserForList(updated || user, req, scopeUserId)
         });
     } catch (err) {
         console.error('Update user error:', err);
         res.status(err.status || 500).json({
             success: false,
-            error: clientErrorMessage(err, req)
+            error: err.fromGo && [400, 403, 409].includes(err.status)
+                ? err.message
+                : clientErrorMessage(err, req)
         });
     }
 });
@@ -808,8 +927,8 @@ router.get('/api/users/:id/effective-scope', requireAuth, requirePermission('use
 /**
  * DELETE /api/users/:id - Delete user (admin only)
  *
- * Issue #315: on dual-SQLite, mirror delete to Go first (or refuse when Go
- * still sees this as the last Super Admin). Never report success then let
+ * Stage P3: Go is the primary writer; Node userSync is used only when the
+ * Node writer is selected or Go is unavailable. Never report success then let
  * backfill resurrect the user. Username `admin` is not specially protected —
  * installer reset-password.js can recreate it.
  */
@@ -845,8 +964,14 @@ router.delete('/api/users/:id', requireAuth, requirePermission('user.delete'), a
             });
         }
 
-        // Dual-SQLite: refuse before any mutation when Go would 409 (desync).
-        if (isSuperAdminRole(user.role)) {
+        const goDeleteResult = panelUsers.writesGoToGo()
+            ? await panelUsers.deleteUserInGo(user.username, req)
+            : null;
+        const goWriteUsed = goDeleteResult === true;
+
+        // BACKEND_PANEL_USERS=node (or an unavailable Go endpoint): retain the
+        // existing guarded mirror path as the rollback/fallback writer.
+        if (!goWriteUsed && isSuperAdminRole(user.role)) {
             const goGate = await userSync.assertGoAllowsSuperAdminDelete(user.username);
             if (!goGate.ok) {
                 const status = goGate.status === 409 ? 409 : 502;
@@ -861,23 +986,30 @@ router.delete('/api/users/:id', requireAuth, requirePermission('user.delete'), a
             }
         }
 
-        // Mirror to Go before local delete so a 409 cannot leave a false success.
-        // Shared PostgreSQL skips HTTP mirror (local delete removes the shared row).
-        const mirrorResult = await userSync.mirrorDelete(user.username);
-        if (!mirrorResult.ok) {
-            const status = mirrorResult.conflict ? 409 : (mirrorResult.status || 502);
-            const errorKey = mirrorResult.conflict
-                ? 'users.last_admin_go'
-                : 'users.delete_mirror_failed';
-            return res.status(status).json({
-                success: false,
-                error: req.t(errorKey),
-                code: mirrorResult.conflict ? 'last_admin_go' : 'delete_mirror_failed',
-            });
+        if (!goWriteUsed) {
+            // Mirror to Go before local delete so a 409 cannot leave a false
+            // success. Shared PostgreSQL skips HTTP mirror in userSync.
+            const mirrorResult = await userSync.mirrorDelete(user.username);
+            if (!mirrorResult.ok) {
+                const status = mirrorResult.conflict ? 409 : (mirrorResult.status || 502);
+                const errorKey = mirrorResult.conflict
+                    ? 'users.last_admin_go'
+                    : 'users.delete_mirror_failed';
+                return res.status(status).json({
+                    success: false,
+                    error: req.t(errorKey),
+                    code: mirrorResult.conflict ? 'last_admin_go' : 'delete_mirror_failed',
+                });
+            }
         }
 
         await panelAccessPolicyService.savePolicy('user', String(userId), {});
-        await db.deleteUser(userId);
+        const sharedUserStore = goWriteUsed
+            && typeof userSync.usesSharedUserStore === 'function'
+            && userSync.usesSharedUserStore();
+        if (!sharedUserStore) {
+            await db.deleteUser(userId);
+        }
 
         // Log action
         await db.logAction(req.session.userId, 'user_deleted', `Deleted user: ${user.username}`, req.ip);
@@ -885,9 +1017,11 @@ router.delete('/api/users/:id', requireAuth, requirePermission('user.delete'), a
         res.json({ success: true });
     } catch (err) {
         console.error('Delete user error:', err);
-        res.status(500).json({
+        res.status(err.status || 500).json({
             success: false,
-            error: req.t('errors.server_error')
+            error: err.fromGo && err.status === 409
+                ? req.t('users.last_admin_go')
+                : (err.fromGo && [400, 403].includes(err.status) ? err.message : req.t('errors.server_error'))
         });
     }
 });
@@ -927,11 +1061,23 @@ router.post('/api/users/:id/reset-password', requireAuth, requirePermission('use
             });
         }
         
-        const passwordHash = await authService.hashPassword(newPassword);
-        await db.updateUserPassword(userId, passwordHash);
+        const goResult = panelUsers.writesGoToGo()
+            ? await panelUsers.updateUserInGo(user.username, { password: newPassword }, req)
+            : null;
+        const goWriteUsed = !!goResult;
+        const sharedUserStore = goWriteUsed
+            && typeof userSync.usesSharedUserStore === 'function'
+            && userSync.usesSharedUserStore();
 
-        // Mirror password reset to Go (Issue #125)
-        runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { password: newPassword }));
+        if (!sharedUserStore) {
+            const passwordHash = await authService.hashPassword(newPassword);
+            await db.updateUserPassword(userId, passwordHash);
+        }
+
+        // Keep the legacy mirror only when Node handled the write.
+        if (!goWriteUsed) {
+            runBestEffortUserSync(() => userSync.mirrorUpdate(user.username, { password: newPassword }));
+        }
 
         // Log action
         await db.logAction(req.session.userId, 'password_reset', `Reset password for user: ${user.username}`, req.ip);
@@ -939,9 +1085,11 @@ router.post('/api/users/:id/reset-password', requireAuth, requirePermission('use
         res.json({ success: true });
     } catch (err) {
         console.error('Reset password error:', err);
-        res.status(500).json({
+        res.status(err.status || 500).json({
             success: false,
-            error: req.t('errors.server_error')
+            error: err.fromGo && [400, 403, 409].includes(err.status)
+                ? err.message
+                : req.t('errors.server_error')
         });
     }
 });

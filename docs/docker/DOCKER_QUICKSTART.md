@@ -45,7 +45,7 @@ Files are stored under `/opt/betterdesk/docker/` (`docker-compose.yml`, `.env`).
 
 ```bash
 # 1. Download docker-compose file
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 
 # 2. Pull pinned image and start (default tag matches VERSION in repo)
 docker compose pull
@@ -62,7 +62,7 @@ If `cat /opt/rustdesk/.admin_credentials` returns **Permission denied**, use `be
 ### Legacy split layout (two images)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 docker compose exec console betterdesk-show-admin-credentials
 ```
@@ -75,7 +75,7 @@ Split layout uses API port **21114**; the official single container uses **21121
 
 | Compose file | Images | How to update |
 |--------------|--------|----------------|
-| `docker-compose.quick.single.yml` / `docker-compose.quick.yml` | `ghcr.io/unitronix/…` | `docker compose pull && docker compose up -d` |
+| `docker/compose/docker-compose.quick.single.yml` / `docker/compose/docker-compose.quick.yml` | `ghcr.io/unitronix/…` | `docker compose pull && docker compose up -d` |
 | `docker-compose.yml` / `docker-compose.single.yml` | `betterdesk-*:local` (`pull_policy: never`) | `git pull` then `docker compose up -d --build` |
 
 `docker compose pull` on a source-build compose **does nothing useful** for BetterDesk — local tags are never pulled from a registry. If you cloned the repo and built locally, always rebuild after `git pull`. Discussion reports of “I pulled but still see an old reject” usually mean this mismatch (see [initiator_token_rejected](DOCKER_TROUBLESHOOTING.md#problem-logged-in-client-fails-with-initiator_token_rejected)).
@@ -322,11 +322,11 @@ docker network create -d macvlan \
 
 export MACVLAN_IPV4=192.168.1.51
 export RELAY_SERVERS=${MACVLAN_IPV4}:21117
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.macvlan.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.macvlan.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 ```
 
-**Legacy split:** `docker-compose.quick.macvlan.yml`
+**Legacy split:** `docker/compose/docker-compose.quick.macvlan.yml`
 
 Web console: `http://MACVLAN_IPV4:5000`
 
@@ -346,7 +346,7 @@ If you customized an older quick-start file before **3.0.0**, apply these change
 
 **Symptom:** server logs look healthy but the console never starts — check `docker compose ps -a` and `docker compose logs console`. The usual cause is `depends_on: service_healthy` while the server healthcheck is disabled.
 
-Optional: copy `docker-compose.quick.macvlan.yml` from this repo as a maintained baseline.
+Optional: copy `docker/compose/docker-compose.quick.macvlan.yml` from this repo as a maintained baseline.
 
 ---
 

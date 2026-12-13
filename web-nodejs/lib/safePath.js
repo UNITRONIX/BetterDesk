@@ -164,6 +164,13 @@ function existsConfinedChild(rootDir, childName) {
     return fs.existsSync(target);
 }
 
+function writeConfinedChild(rootDir, childName, data) {
+    const root = path.resolve(rootDir);
+    const target = resolveChildPath(root, childName);
+    fs.writeFileSync(target, data, 'utf8');
+    return target;
+}
+
 function removeConfinedChild(rootDir, childName, options = { recursive: true, force: true }) {
     const root = path.resolve(rootDir);
     const target = resolveChildPath(root, childName);
@@ -251,6 +258,7 @@ module.exports = {
     readLangFileText,
     langFileExists,
     existsConfinedChild,
+    writeConfinedChild,
     removeConfinedChild,
     readTextConfinedWithinRoot,
     existsConfinedWithinRoot,

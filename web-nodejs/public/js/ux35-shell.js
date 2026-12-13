@@ -597,11 +597,18 @@
             var panel = section.getAttribute('data-panel') || '';
             var toggle = section.querySelector('.ux35-sidebar-heading-toggle');
             if (!toggle) return;
-            if (collapsed[panel]) {
-                section.classList.add('is-collapsed');
-                toggle.setAttribute('aria-expanded', 'false');
-                var chevron = toggle.querySelector('.ux35-section-chevron');
-                if (chevron) chevron.textContent = 'expand_more';
+            var defaultCollapsed = section.getAttribute('data-default-collapsed') === 'true';
+            var hasStored = Object.prototype.hasOwnProperty.call(collapsed, panel);
+            var chevron = toggle.querySelector('.ux35-section-chevron');
+            function setCollapsed(isCollapsed) {
+                section.classList.toggle('is-collapsed', isCollapsed);
+                toggle.setAttribute('aria-expanded', isCollapsed ? 'false' : 'true');
+                if (chevron) chevron.textContent = isCollapsed ? 'expand_more' : 'expand_less';
+            }
+            if (hasStored) {
+                setCollapsed(!!collapsed[panel]);
+            } else if (defaultCollapsed) {
+                setCollapsed(true);
             }
             toggle.addEventListener('click', function () {
                 var open = section.classList.toggle('is-collapsed') === false;
@@ -610,6 +617,7 @@
                 if (icon) icon.textContent = open ? 'expand_less' : 'expand_more';
                 if (panel) {
                     if (!open) collapsed[panel] = true;
+                    else if (defaultCollapsed) collapsed[panel] = false;
                     else delete collapsed[panel];
                     try { sessionStorage.setItem(COLLAPSE_KEY, JSON.stringify(collapsed)); } catch (e) { /* ignore */ }
                 }

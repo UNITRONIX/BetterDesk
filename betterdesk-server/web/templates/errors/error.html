@@ -1,0 +1,23 @@
+{{define "error"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+{{template "head" .}}
+</head>
+<body class="error-page">
+<div class="login-main">
+    <div class="login-container">
+        <div class="login-card">
+            <div class="login-heading">
+                <h1 class="login-title">{{.Status}} — {{.Title}}</h1>
+                <p class="login-subtitle">{{.Message}}</p>
+            </div>
+            <a class="btn btn-primary login-btn" href="/">
+                <span class="material-icons">home</span>
+                {{.T "errors.go_home"}}
+            </a>
+        </div>
+    </div>
+</div>
+</body>
+</html>
+{{end}}

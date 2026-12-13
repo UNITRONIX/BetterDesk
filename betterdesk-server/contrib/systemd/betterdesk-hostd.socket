@@ -1,0 +1,12 @@
+[Unit]
+Description=BetterDesk host daemon socket
+
+[Socket]
+ListenStream=/run/betterdesk/hostd.sock
+SocketMode=0660
+SocketUser=betterdesk
+SocketGroup=betterdesk
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

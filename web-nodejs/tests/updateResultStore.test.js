@@ -66,7 +66,7 @@ describe('updateResultStore', () => {
             sha: 'abc1234567890',
             failed: [
                 { file: 'betterdesk.sh', error: 'EACCES', nonCritical: true },
-                { file: 'Dockerfile', error: 'EACCES' },
+                { file: 'docker/Dockerfile', error: 'EACCES' },
             ],
         });
 

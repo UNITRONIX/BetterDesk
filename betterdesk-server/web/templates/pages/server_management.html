@@ -1,0 +1,104 @@
+{{define "server_management_page"}}<div class="dashboard-shell server-management-page" id="server-management-page"
+     data-node-url="{{.NodeURL}}">
+    <section class="dashboard-hero" aria-labelledby="server-management-title">
+        <div class="dashboard-hero-copy">
+            <span class="dashboard-eyebrow">{{.TOr "nav.system" "System"}}</span>
+            <h1 id="server-management-title">{{.TOr "nav.server_management" "Server management"}}</h1>
+            <p class="welcome-subtitle">{{.TOr "server_management.subtitle" "Runtime state of this instance: listeners, database, backups and update ownership."}}</p>
+        </div>
+    </section>
+
+    <div class="server-status-grid">
+        <article class="server-status-card">
+            <div class="server-status-header">
+                <span class="server-status-title"><span class="material-icons" aria-hidden="true">dns</span>{{.TOr "server_management.listeners" "Listeners"}}</span>
+                <span class="server-status-indicator running"><span class="status-dot"></span><span class="status-text">{{.TOr "status.running" "Running"}}</span></span>
+            </div>
+            <div class="server-status-details">
+                <div class="server-detail-row"><span class="server-detail-label">Signal (TCP/UDP)</span><span class="server-detail-value" id="sm-port-signal">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">Relay (TCP)</span><span class="server-detail-value" id="sm-port-relay">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">REST API (HTTP)</span><span class="server-detail-value" id="sm-port-api">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">Console (HTTP)</span><span class="server-detail-value" id="sm-port-console">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">WS Signal / Relay</span><span class="server-detail-value" id="sm-port-ws">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "dashboard.server_uptime" "Server uptime"}}</span><span class="server-detail-value" id="sm-uptime">-</span></div>
+            </div>
+        </article>
+
+        <article class="server-status-card">
+            <div class="server-status-header">
+                <span class="server-status-title"><span class="material-icons" aria-hidden="true">storage</span>{{.TOr "server_management.database" "Database"}}</span>
+                <span class="server-status-indicator" id="sm-db-indicator"><span class="status-dot"></span><span class="status-text">{{.TOr "status.checking" "Checking"}}</span></span>
+            </div>
+            <div class="server-status-details">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.engine" "Engine"}}</span><span class="server-detail-value" id="sm-db-engine">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.active_devices" "Active devices"}}</span><span class="server-detail-value" id="sm-db-devices">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.device_limit" "Device limit"}}</span><span class="server-detail-value" id="sm-db-limit">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.migration" "PostgreSQL migration"}}</span><span class="server-detail-value" id="sm-db-migration">-</span></div>
+            </div>
+        </article>
+
+        <article class="server-status-card">
+            <div class="server-status-header">
+                <span class="server-status-title"><span class="material-icons" aria-hidden="true">system_update</span>{{.TOr "server_management.updates" "Updates"}}</span>
+                <span class="server-status-indicator" id="sm-update-indicator"><span class="status-dot"></span><span class="status-text">{{.TOr "status.checking" "Checking"}}</span></span>
+            </div>
+            <div class="server-status-details">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.version" "Version"}}</span><span class="server-detail-value" id="sm-version">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.owner" "Install owner"}}</span><span class="server-detail-value" id="sm-update-owner">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.native_install" "Native install"}}</span><span class="server-detail-value" id="sm-update-native">-</span></div>
+            </div>
+        </article>
+    </div>
+
+    <section class="client-config-card" aria-labelledby="backups-title">
+        <div class="client-config-body">
+            <div class="client-config-header">
+                <div>
+                    <h2 class="section-title" id="backups-title"><span class="material-icons" aria-hidden="true">backup</span>{{.TOr "server_management.backups" "Backups"}}</h2>
+                    <p class="client-config-subtitle">{{.TOr "server_management.backups_hint" "Snapshots are written by this server into its data directory."}}</p>
+                </div>
+                {{if .HasPermission "server.config"}}
+                <div class="client-config-actions">
+                    <button type="button" class="btn btn-primary btn-sm" id="sm-backup-create">
+                        <span class="material-icons" aria-hidden="true">add</span>
+                        {{.TOr "server_management.create_backup" "Create backup"}}
+                    </button>
+                </div>
+                {{end}}
+            </div>
+            <div class="table-wrapper">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "server_management.backup_file" "File"}}</th>
+                            <th>{{.TOr "server_management.backup_size" "Size"}}</th>
+                            <th>{{.TOr "server_management.backup_created" "Created"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="sm-backup-rows">
+                        <tr><td colspan="3" style="text-align:center;padding:24px"><span class="skeleton skeleton-text" style="width:180px;display:inline-block"></span></td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    {{if .NodeURL}}
+    <section class="client-config-card">
+        <div class="client-config-body">
+            <div class="client-config-header">
+                <div>
+                    <h2 class="section-title"><span class="material-icons" aria-hidden="true">settings</span>{{.TOr "server_management.advanced_settings" "Advanced settings"}}</h2>
+                    <p class="client-config-subtitle">{{.TOr "server_management.advanced_settings_hint" "Authentication, branding, network and migration settings are still served by the Node console during the transition."}}</p>
+                </div>
+                <div class="client-config-links">
+                    <a class="btn btn-secondary btn-sm" href="{{.NodeURL}}/settings" target="_blank" rel="noopener noreferrer">
+                        <span class="material-icons" aria-hidden="true">open_in_new</span>
+                        {{.TOr "server_management.open_settings" "Open settings"}}
+                    </a>
+                </div>
+            </div>
+        </div>
+    </section>
+    {{end}}
+</div>{{end}}

@@ -60,9 +60,9 @@ Every automated bump updates these together:
 
 **Tier 2 (Docker)**
 
-- `Dockerfile`, `Dockerfile.server`, `Dockerfile.console`
-- `docker-compose.quick.yml`, `docker-compose.quick.macvlan.yml`
-- `docker/entrypoint.sh`, `docker-entrypoint.sh`
+- `docker/Dockerfile`, `docker/Dockerfile.server`, `docker/Dockerfile.console`
+- `docker/compose/docker-compose.quick.yml`, `docker/compose/docker-compose.quick.macvlan.yml`
+- `docker/entrypoint.sh`, `docker/docker-entrypoint.sh`
 
 The web console and Go server should report the **same product semver** after a normal install, panel update, or release build. Settings → Server Information shows both the product version and the live Go server version from `/api/health`.
 

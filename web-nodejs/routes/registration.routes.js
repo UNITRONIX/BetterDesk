@@ -97,9 +97,6 @@ function statusSecretsEqual(provided, storedHash) {
 function extractStatusSecret(req) {
     const header = req.headers['x-registration-secret'];
     if (typeof header === 'string' && header.trim()) return header.trim();
-    if (typeof req.query.status_secret === 'string' && req.query.status_secret.trim()) {
-        return req.query.status_secret.trim();
-    }
     return '';
 }
 
@@ -186,8 +183,8 @@ router.post('/register-request', async (req, res) => {
 });
 
 /**
- * GET /api/bd/register-status?device_id=XXXX&status_secret=...
- * Header alternative: X-Registration-Secret
+ * GET /api/bd/register-status?device_id=XXXX
+ * Secret header: X-Registration-Secret
  *
  * Polled by the desktop client to check if its registration was approved.
  * Without a matching status_secret only the coarse status is returned.

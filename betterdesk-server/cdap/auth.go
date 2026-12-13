@@ -15,6 +15,18 @@ import (
 	"github.com/unitronix/betterdesk-server/db"
 )
 
+// principal is the authenticated identity behind a CDAP session. Registration
+// uses it to authorise the device claim and to decide whether an existing live
+// connection may be replaced (GHSA-cqpx-jpq3-cg4w).
+type principal struct {
+	method     string
+	username   string
+	role       string
+	tokenPeer  string
+	apiKeyID   int64
+	apiKeyPeer string
+}
+
 // handleAuth reads the initial "auth" message from the client, validates
 // credentials, and returns a DeviceConn on success.
 func (g *Gateway) handleAuth(ctx context.Context, conn *websocket.Conn, clientIP string) (*DeviceConn, error) {
@@ -39,47 +51,35 @@ func (g *Gateway) handleAuth(ctx context.Context, conn *websocket.Conn, clientIP
 		return nil, fmt.Errorf("rate limit exceeded")
 	}
 
-	var username, role string
-
+	var princ *principal
 	switch payload.Method {
 	case "user_password":
-		u, r, authErr := g.authUserPassword(payload, clientIP)
-		if authErr != nil {
-			return nil, authErr
-		}
-		username, role = u, r
-
+		princ, err = g.authUserPassword(payload, clientIP)
 	case "api_key":
-		u, r, authErr := g.authAPIKey(payload, clientIP)
-		if authErr != nil {
-			return nil, authErr
-		}
-		username, role = u, r
-
+		princ, err = g.authAPIKey(payload, clientIP)
 	case "device_token":
-		u, r, authErr := g.authDeviceToken(payload, clientIP)
-		if authErr != nil {
-			return nil, authErr
-		}
-		username, role = u, r
-
+		princ, err = g.authDeviceToken(payload, clientIP)
 	default:
 		return nil, fmt.Errorf("unsupported auth method: %s", payload.Method)
+	}
+	if err != nil {
+		return nil, err
 	}
 
 	// Generate session token
 	sessionID, _ := auth.GenerateRandomString(16)
 
 	// Generate JWT for the device
-	token, err := g.jwt.Generate(username, role)
+	token, err := g.jwt.Generate(princ.username, princ.role)
 	if err != nil {
 		return nil, fmt.Errorf("generate token: %w", err)
 	}
 
 	dc := &DeviceConn{
 		ID:                payload.DeviceID,
-		Username:          username,
-		Role:              role,
+		Username:          princ.username,
+		Role:              princ.role,
+		Principal:         princ,
 		ClientIP:          clientIP,
 		conn:              conn,
 		Token:             token,
@@ -94,7 +94,7 @@ func (g *Gateway) handleAuth(ctx context.Context, conn *websocket.Conn, clientIP
 	result := AuthResult{
 		Success:      true,
 		Token:        token,
-		Role:         role,
+		Role:         princ.role,
 		DeviceID:     payload.DeviceID,
 		SessionToken: sessionID,
 	}
@@ -104,21 +104,21 @@ func (g *Gateway) handleAuth(ctx context.Context, conn *websocket.Conn, clientIP
 
 	g.auditAction("cdap_auth_success", clientIP, map[string]string{
 		"device_id": payload.DeviceID,
-		"username":  username,
-		"role":      role,
+		"username":  princ.username,
+		"role":      princ.role,
 		"method":    payload.Method,
 	})
 
 	log.Printf("[cdap] Authenticated %s (user=%s, role=%s, method=%s, ip=%s)",
-		payload.DeviceID, username, role, payload.Method, clientIP)
+		payload.DeviceID, princ.username, princ.role, payload.Method, clientIP)
 
 	return dc, nil
 }
 
 // authUserPassword verifies username/password credentials.
-func (g *Gateway) authUserPassword(p AuthPayload, clientIP string) (string, string, error) {
+func (g *Gateway) authUserPassword(p AuthPayload, clientIP string) (*principal, error) {
 	if p.Username == "" || p.Password == "" {
-		return "", "", fmt.Errorf("username and password required")
+		return nil, fmt.Errorf("username and password required")
 	}
 
 	user, err := g.db.GetUser(p.Username)
@@ -129,7 +129,7 @@ func (g *Gateway) authUserPassword(p AuthPayload, clientIP string) (string, stri
 			"username": p.Username,
 			"reason":   "invalid credentials",
 		})
-		return "", "", fmt.Errorf("invalid credentials")
+		return nil, fmt.Errorf("invalid credentials")
 	}
 
 	if !auth.VerifyPassword(user.PasswordHash, p.Password) {
@@ -137,30 +137,30 @@ func (g *Gateway) authUserPassword(p AuthPayload, clientIP string) (string, stri
 			"username": p.Username,
 			"reason":   "invalid password",
 		})
-		return "", "", fmt.Errorf("invalid credentials")
+		return nil, fmt.Errorf("invalid credentials")
 	}
 
 	// Check 2FA if enabled
 	if user.TOTPEnabled {
 		if p.TOTPCode == "" {
-			return "", "", fmt.Errorf("2fa_required")
+			return nil, fmt.Errorf("2fa_required")
 		}
 		if !auth.ValidateTOTP(user.TOTPSecret, p.TOTPCode) {
 			g.auditAction("cdap_auth_failed", clientIP, map[string]string{
 				"username": p.Username,
 				"reason":   "invalid 2fa code",
 			})
-			return "", "", fmt.Errorf("invalid 2FA code")
+			return nil, fmt.Errorf("invalid 2FA code")
 		}
 	}
 
-	return user.Username, user.Role, nil
+	return &principal{method: "user_password", username: user.Username, role: user.Role}, nil
 }
 
-// authAPIKey verifies an API key.
-func (g *Gateway) authAPIKey(p AuthPayload, clientIP string) (string, string, error) {
+// authAPIKey verifies an API key and carries its peer binding into the session.
+func (g *Gateway) authAPIKey(p AuthPayload, clientIP string) (*principal, error) {
 	if p.Key == "" {
-		return "", "", fmt.Errorf("api key required")
+		return nil, fmt.Errorf("api key required")
 	}
 
 	h := sha256.Sum256([]byte(p.Key))
@@ -171,34 +171,37 @@ func (g *Gateway) authAPIKey(p AuthPayload, clientIP string) (string, string, er
 		g.auditAction("cdap_auth_failed", clientIP, map[string]string{
 			"reason": "invalid api key",
 		})
-		return "", "", fmt.Errorf("invalid API key")
+		return nil, fmt.Errorf("invalid API key")
 	}
 
-	// GHSA-7j6j-h4qf-86mq: the REST path enforced API key expiry but this CDAP
-	// path did not, so an expired key kept authenticating agents forever. Match
-	// the REST behaviour (api/auth_handlers.go) exactly.
-	if apiKey.ExpiresAt != "" {
-		if exp, parseErr := time.Parse("2006-01-02 15:04:05", apiKey.ExpiresAt); parseErr == nil && exp.Before(time.Now()) {
-			g.auditAction("cdap_auth_failed", clientIP, map[string]string{
-				"reason": "api key expired",
-			})
-			return "", "", fmt.Errorf("API key expired")
-		}
+	// GHSA-7j6j-h4qf-86mq: fail-closed expiry shared with the REST path; an
+	// unparseable non-empty timestamp counts as expired.
+	if db.APIKeyExpiryPassed(apiKey.ExpiresAt, time.Now()) {
+		g.auditAction("cdap_auth_failed", clientIP, map[string]string{
+			"reason": "api key expired",
+		})
+		return nil, fmt.Errorf("API key expired")
 	}
 
 	// Touch last_used
 	g.db.TouchAPIKey(apiKey.ID)
 
-	return fmt.Sprintf("apikey:%s", apiKey.Name), apiKey.Role, nil
+	return &principal{
+		method:     "api_key",
+		username:   fmt.Sprintf("apikey:%s", apiKey.Name),
+		role:       apiKey.Role,
+		apiKeyID:   apiKey.ID,
+		apiKeyPeer: apiKey.PeerID,
+	}, nil
 }
 
 // authDeviceToken verifies a device enrollment token.
-func (g *Gateway) authDeviceToken(p AuthPayload, clientIP string) (string, string, error) {
+func (g *Gateway) authDeviceToken(p AuthPayload, clientIP string) (*principal, error) {
 	if p.Token == "" {
-		return "", "", fmt.Errorf("device token required")
+		return nil, fmt.Errorf("device token required")
 	}
 	if p.DeviceID == "" {
-		return "", "", fmt.Errorf("device_id required for device token authentication")
+		return nil, fmt.Errorf("device_id required for device token authentication")
 	}
 
 	h := sha256.Sum256([]byte(p.Token))
@@ -209,7 +212,7 @@ func (g *Gateway) authDeviceToken(p AuthPayload, clientIP string) (string, strin
 		g.auditAction("cdap_auth_failed", clientIP, map[string]string{
 			"reason": "invalid device token",
 		})
-		return "", "", fmt.Errorf("invalid or expired device token")
+		return nil, fmt.Errorf("invalid or expired device token")
 	}
 
 	// A CDAP device token is a device-scoped credential, not a general
@@ -221,7 +224,7 @@ func (g *Gateway) authDeviceToken(p AuthPayload, clientIP string) (string, strin
 			"device_id": p.DeviceID,
 			"reason":    "device token not bound to requested device",
 		})
-		return "", "", fmt.Errorf("device token is not bound to this device")
+		return nil, fmt.Errorf("device token is not bound to this device")
 	}
 	peerInfo, err := g.db.GetPeer(p.DeviceID)
 	if err != nil || peerInfo == nil || peerInfo.Disabled || peerInfo.Banned || peerInfo.SoftDeleted {
@@ -229,15 +232,20 @@ func (g *Gateway) authDeviceToken(p AuthPayload, clientIP string) (string, strin
 			"device_id": p.DeviceID,
 			"reason":    "device not enrolled or unavailable",
 		})
-		return "", "", fmt.Errorf("device is not enrolled or available")
+		return nil, fmt.Errorf("device is not enrolled or available")
 	}
 
 	// Increment usage
 	if err := g.db.IncrementTokenUse(tokenHash); err != nil {
-		return "", "", fmt.Errorf("record device token use: %w", err)
+		return nil, fmt.Errorf("record device token use: %w", err)
 	}
 
-	return "device:" + p.DeviceID, auth.RoleDevice, nil
+	return &principal{
+		method:    "device_token",
+		username:  "device:" + p.DeviceID,
+		role:      auth.RoleDevice,
+		tokenPeer: dt.PeerID,
+	}, nil
 }
 
 // auditAction logs a CDAP action to the audit log.

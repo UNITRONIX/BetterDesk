@@ -32,6 +32,23 @@ type Config struct {
 	// Mode
 	Mode string // "all", "signal", "relay"
 
+	// Console UI rollout: CONSOLE_UI=node (default) leaves the Node panel in
+	// charge; CONSOLE_UI=go serves the Go console on CONSOLE_UI_PORT (5000).
+	// PANEL_UI selects the page layer when the Go console is enabled:
+	// "node" (default) proxies pages to the Node console at PANEL_NODE_URL so
+	// the operator keeps using Node while pages migrate; "go" renders pages in
+	// Go.
+	ConsoleUI     string
+	ConsoleUIPort int
+	PanelUI       string
+	PanelNodeURL  string
+
+	// PprofPort enables the Go profiler listener (CPU, heap, goroutine) on a
+	// loopback-only port. 0 disables it, which is the default: the profiler is
+	// a measurement tool for operators running scripts/perf, not a shipped
+	// surface. PPROF_PORT overrides it.
+	PprofPort int
+
 	// Database
 	DBPath     string // Database DSN: file path for SQLite, postgres:// URI for PostgreSQL
 	AuthDBPath string // Console auth.db (device groups, folders) — AUTH_DB_PATH
@@ -295,6 +312,9 @@ func DefaultConfig() *Config {
 		RelayPort:                 21117,
 		APIPort:                   DefaultAPIPort,
 		Mode:                      "all",
+		ConsoleUI:                 "node",
+		ConsoleUIPort:             5000,
+		PanelUI:                   "node",
 		DBPath:                    "./db_v2.sqlite3",
 		KeyFile:                   "id_ed25519",
 		JWTExpiry:                 24,
@@ -365,6 +385,25 @@ func (c *Config) LoadEnv() {
 	}
 	if v := os.Getenv("MODE"); v != "" {
 		c.Mode = strings.ToLower(v)
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CONSOLE_UI"))); v == "node" || v == "go" {
+		c.ConsoleUI = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CONSOLE_UI_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			c.ConsoleUIPort = n
+		}
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PANEL_UI"))); v == "go" || v == "node" {
+		c.PanelUI = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PANEL_NODE_URL")); v != "" {
+		c.PanelNodeURL = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PPROF_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			c.PprofPort = n
+		}
 	}
 	if v := os.Getenv("DB_URL"); v != "" {
 		c.DBPath = v

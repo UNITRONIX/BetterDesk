@@ -84,6 +84,22 @@ jobs:
             "sha256": "${SHA256}"
           }
           EOF
+          # Stage H1: the privileged host daemon ships beside the server.
+          HOSTD_NAME="betterdesk-hostd-${{ matrix.suffix }}"
+          go build -trimpath -ldflags="-s -w" -o "${HOSTD_NAME}" ./cmd/hostd
+          HOSTD_SHA="$(sha256sum "${HOSTD_NAME}" | awk '{print $1}')"
+          HOSTD_SIZE="$(stat -c '%s' "${HOSTD_NAME}")"
+          cat > "${HOSTD_NAME}.manifest.json" <<EOF
+          {
+            "commit": "${GITHUB_SHA}",
+            "version": "${VERSION}",
+            "goos": "${{ matrix.goos }}",
+            "goarch": "${{ matrix.goarch }}",
+            "asset": "${HOSTD_NAME}",
+            "size": ${HOSTD_SIZE},
+            "sha256": "${HOSTD_SHA}"
+          }
+          EOF
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -92,6 +108,8 @@ jobs:
           path: |
             ${{ env.SERVER_DIR }}/betterdesk-server-${{ matrix.suffix }}
             ${{ env.SERVER_DIR }}/betterdesk-server-${{ matrix.suffix }}.manifest.json
+            ${{ env.SERVER_DIR }}/betterdesk-hostd-${{ matrix.suffix }}
+            ${{ env.SERVER_DIR }}/betterdesk-hostd-${{ matrix.suffix }}.manifest.json
           if-no-files-found: error
 
   # ---------------------------------------------------------------------------
@@ -135,7 +153,7 @@ jobs:
 
       - name: Generate checksums
         run: |
-          find . -type f \( -name "betterdesk-server-*" -o -name "migrate-*" \) | while read -r f; do
+          find . -type f \( -name "betterdesk-server-*" -o -name "betterdesk-hostd-*" -o -name "migrate-*" \) | while read -r f; do
             sha256sum "$f" >> SERVER_CHECKSUMS.sha256
           done
           cat SERVER_CHECKSUMS.sha256
@@ -188,10 +206,16 @@ jobs:
           gh release upload "$TAG_NAME" \
             betterdesk-server-linux-amd64/betterdesk-server-linux-amd64 \
             betterdesk-server-linux-amd64/betterdesk-server-linux-amd64.manifest.json \
+            betterdesk-server-linux-amd64/betterdesk-hostd-linux-amd64 \
+            betterdesk-server-linux-amd64/betterdesk-hostd-linux-amd64.manifest.json \
             betterdesk-server-linux-arm64/betterdesk-server-linux-arm64 \
             betterdesk-server-linux-arm64/betterdesk-server-linux-arm64.manifest.json \
+            betterdesk-server-linux-arm64/betterdesk-hostd-linux-arm64 \
+            betterdesk-server-linux-arm64/betterdesk-hostd-linux-arm64.manifest.json \
             betterdesk-server-windows-amd64.exe/betterdesk-server-windows-amd64.exe \
             betterdesk-server-windows-amd64.exe/betterdesk-server-windows-amd64.exe.manifest.json \
+            betterdesk-server-windows-amd64.exe/betterdesk-hostd-windows-amd64.exe \
+            betterdesk-server-windows-amd64.exe/betterdesk-hostd-windows-amd64.exe.manifest.json \
             migrate-linux-amd64/migrate-linux-amd64 \
             SERVER_CHECKSUMS.sha256 \
             --clobber

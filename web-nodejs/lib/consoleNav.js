@@ -62,8 +62,17 @@ const SECTIONS = [
         label: 'nav.section_support',
         icon: 'support_agent',
         pages: [
-            { page: 'help-requests', section: 'help-requests', href: '/help-requests', label: 'nav.help_requests', icon: 'support_agent', core: true, keywords: 'help support requests assist pomoc' },
-            { page: 'tickets', section: 'tickets', href: '/tickets', label: 'nav.tickets', icon: 'confirmation_number', core: true, keywords: 'tickets issues helpdesk cases zgloszenia zgłoszenia' },
+            {
+                page: 'tickets', section: 'tickets', href: '/tickets', label: 'nav.tickets', icon: 'confirmation_number', core: true,
+                alsoActiveFor: ['help-requests'],
+                altSections: ['help-requests'],
+                keywords: 'tickets issues helpdesk cases zgloszenia zgłoszenia help requests assist prośby pomoc',
+            },
+            {
+                page: 'help-requests', section: 'help-requests', href: '/tickets?tab=help-requests',
+                label: 'nav.help_requests', icon: 'support_agent', navHidden: true,
+                keywords: 'help support requests assist pomoc prośby',
+            },
             { page: 'chat', section: 'chat', href: '/chat', label: 'nav.chat', icon: 'chat', core: true, keywords: 'chat messages conversation czat wiadomosci wiadomości' },
             { page: 'toolkit', section: 'toolkit', href: '/toolkit', label: 'nav.toolkit', icon: 'handyman', keywords: 'toolkit ping dns port ssl diagnostics narzedzia narzędzia' },
         ],
@@ -110,9 +119,9 @@ const SECTIONS = [
             { page: 'keys', section: 'settings', href: '/keys', label: 'nav.keys', icon: 'vpn_key', core: true, group: 'nav.group_clients', keywords: 'keys public key qr client setup rustdesk config klucze' },
             { page: 'tokens', section: 'settings', href: '/tokens', label: 'nav.tokens', icon: 'token', group: 'nav.group_clients', keywords: 'tokens enrollment mode api access tokeny' },
             {
-                page: 'agents', section: 'agents', href: '/agents', label: 'nav.agents', icon: 'support_agent',
-                alsoActiveFor: ['generator'], group: 'nav.group_clients',
-                keywords: 'agents installers downloads builds generator packages agenci instalatory',
+                page: 'quick-support', section: 'agents', href: '/quick-support', label: 'nav.quick_support',
+                icon: 'support_agent', group: 'nav.group_clients',
+                keywords: 'quick support agents quick support agenci wsparcie pomoc builder paczki',
             },
             { page: 'client-branding', section: 'settings', href: '/client-branding', label: 'nav.client_branding', icon: 'branding_watermark', group: 'nav.group_clients', keywords: 'client branding white label branding klienta' },
             { page: 'policies', section: 'settings', href: '/policies', label: 'nav.policies', icon: 'policy', group: 'nav.group_rules', keywords: 'policies rules guardrails polityki' },
@@ -191,6 +200,12 @@ function resolvePage(p, translate, key) {
     };
 }
 
+/** True when the request may open this page (primary or alternate section). */
+function pageAllowed(p, allow) {
+    if (allow(p)) return true;
+    return (p.altSections || []).some((section) => allow({ section }));
+}
+
 /**
  * Build the visible navigation for one request.
  *
@@ -215,7 +230,7 @@ function buildNav({ t, allows, can, role, currentPage, currentTab, activateAgent
 
     const sections = SECTIONS.map((section) => {
         const pages = section.pages
-            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && allow(p))
+            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && pageAllowed(p, allow))
             .map((p) => {
                 const item = resolvePage(p, translate, key);
                 if (item.active) activePage = item;
@@ -251,7 +266,7 @@ function buildSearchPages({ t, allows, can, role }) {
     const out = [];
     SECTIONS.forEach((section) => {
         section.pages
-            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && allow(p))
+            .filter((p) => !p.navHidden && (!p.when || p.when(ctx)) && (!p.perm || canDo(p.perm)) && pageAllowed(p, allow))
             .forEach((p) => {
                 out.push({
                     text: translate(p.label),

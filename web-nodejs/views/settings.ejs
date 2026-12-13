@@ -394,18 +394,6 @@
         <!-- Branding Tab -->
         <div class="settings-tab-content" id="tab-branding" role="tabpanel" aria-labelledby="settings-tab-branding" data-can-branding-edit="${canBrandingEdit ? '1' : '0'}">
         <div class="branding-studio">
-            <section class="branding-panel-hero branding-hero">
-                <div class="branding-hero-copy">
-                    <span class="branding-panel-hero-kicker branding-hero-kicker">${_('settings.tab_branding')}</span>
-                    <h2>${_('settings.tab_branding')}</h2>
-                    <p>${_('branding.colors_desc')}</p>
-                    <div class="branding-panel-hero-steps branding-hero-steps">
-                        <span><span class="material-icons" aria-hidden="true">palette</span>${_('branding.module_colors')}</span>
-                        <span><span class="material-icons" aria-hidden="true">wallpaper</span>${_('branding.module_backgrounds')}</span>
-                        <span><span class="material-icons" aria-hidden="true">connected_tv</span>${_('settings.ui.branding_rdclient')}</span>
-                    </div>
-                </div>
-            </section>
             <div class="branding-studio-toolbar">
                 <div class="branding-save-status" id="branding-save-status" aria-live="polite">
                     <span class="material-icons branding-status-icon" aria-hidden="true">check_circle</span>
@@ -1051,7 +1039,7 @@
                             <p class="form-hint">${_('branding.login_promo_mode_hint')}</p>
                             <div class="logo-type-selector" id="login-promo-mode-selector">
                                 <label class="logo-type-option">
-                                    <input type="radio" name="login-promo-mode" value="classic">
+                                    <input type="radio" name="login-promo-mode" value="classic" checked>
                                     <span class="logo-type-card">
                                         <span class="material-icons" aria-hidden="true">crop_square</span>
                                         <span>${_('branding.login_promo_classic')}</span>
@@ -1065,7 +1053,7 @@
                                     </span>
                                 </label>
                                 <label class="logo-type-option">
-                                    <input type="radio" name="login-promo-mode" value="slides" checked>
+                                    <input type="radio" name="login-promo-mode" value="slides">
                                     <span class="logo-type-card">
                                         <span class="material-icons" aria-hidden="true">view_carousel</span>
                                         <span>${_('branding.login_promo_slides')}</span>
@@ -2293,6 +2281,23 @@
                     </div>
                 </div>
 
+                <!-- Root update broker missing / stale (one-time root ensure) -->
+                <div class="update-stale-warning win11-updates-alert" id="update-broker-maintenance" style="display:none;" role="alert">
+                    <div class="update-stale-icon">
+                        <span class="material-icons" aria-hidden="true">admin_panel_settings</span>
+                    </div>
+                    <div class="update-stale-body">
+                        <strong id="update-broker-maintenance-title">${_('updates.broker_maintenance_title')}</strong>
+                        <p id="update-broker-maintenance-detail">${_('updates.broker_maintenance_missing')}</p>
+                        <p class="text-muted" id="update-broker-maintenance-hint" style="margin-top:8px;">${_('updates.broker_maintenance_command_hint')}</p>
+                        <pre class="update-docker-commands" id="update-broker-maintenance-command" style="margin-top:6px;"></pre>
+                        <button class="btn btn-warning" id="update-broker-recheck-btn" type="button">
+                            <span class="material-icons" aria-hidden="true">verified</span>
+                            ${_('updates.broker_maintenance_recheck')}
+                        </button>
+                    </div>
+                </div>
+
                 <!-- Stale server binary warning -->
                 <div class="update-stale-warning win11-updates-alert" id="update-stale-warning" style="display:none;">
                     <div class="update-stale-icon">
@@ -2304,6 +2309,34 @@
                         <button class="btn btn-warning" id="update-rebuild-server-btn" type="button">
                             <span class="material-icons" aria-hidden="true">build</span>
                             ${_('updates.rebuild_server')}
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Console native addon mismatch (#577) -->
+                <div class="update-stale-warning win11-updates-alert" id="update-console-native-warning" style="display:none;">
+                    <div class="update-stale-icon">
+                        <span class="material-icons" aria-hidden="true">memory</span>
+                    </div>
+                    <div class="update-stale-body">
+                        <strong>${_('updates.console_native_mismatch')}</strong>
+                        <p id="update-console-native-detail">${_('updates.console_native_hint')}</p>
+                    </div>
+                </div>
+
+                <!-- Sticky rebuild failure with copyable root command (#535) -->
+                <div class="update-stale-warning win11-updates-alert" id="update-rebuild-error" style="display:none;" role="alert">
+                    <div class="update-stale-icon">
+                        <span class="material-icons" aria-hidden="true">error_outline</span>
+                    </div>
+                    <div class="update-stale-body">
+                        <strong id="update-rebuild-error-title">${_('updates.rebuild_server_failed')}</strong>
+                        <pre class="update-docker-commands" id="update-rebuild-error-detail" style="margin-top:6px;user-select:all;white-space:pre-wrap;"></pre>
+                        <p class="text-muted" id="update-rebuild-error-hint" style="margin-top:8px;display:none;">${_('updates.server_deploy_manual_hint')}</p>
+                        <pre class="update-docker-commands" id="update-rebuild-error-command" style="margin-top:6px;display:none;user-select:all;white-space:pre-wrap;"></pre>
+                        <button class="btn btn-secondary" id="update-rebuild-error-dismiss" type="button" style="margin-top:8px;">
+                            <span class="material-icons" aria-hidden="true">close</span>
+                            ${_('common.close')}
                         </button>
                     </div>
                 </div>

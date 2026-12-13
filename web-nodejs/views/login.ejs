@@ -22,8 +22,8 @@
     <link rel="stylesheet" href="/css/server-attestation.css?v=<%= cacheVersion %>">
 </head>
 <%
-    var promoMode = (branding && branding.loginPromoMode) || 'slides';
-    if (promoMode !== 'classic' && promoMode !== 'single' && promoMode !== 'slides') promoMode = 'slides';
+    var promoMode = (branding && branding.loginPromoMode) || 'classic';
+    if (promoMode !== 'classic' && promoMode !== 'single' && promoMode !== 'slides') promoMode = 'classic';
     var loginSlides = (branding && Array.isArray(branding.loginSlides) && branding.loginSlides.length)
         ? branding.loginSlides
         : [];
@@ -84,7 +84,7 @@
     <div class="login-main">
         <div class="login-container">
             <div class="login-card">
-                <div class="login-header">
+                <div class="login-brand">
                     <div class="login-logo">
                         <% if (branding.logoType === 'text' && branding.logoText) { %>
                         <span class="brand-text-logo brand-text-logo-lg"><%= branding.logoText %><% if (branding.logoTextAccent) { %><span class="brand-text-accent"><%= branding.logoTextAccent %></span><% } %></span>
@@ -97,6 +97,8 @@
                         <span class="login-logo-text"><%= appName %></span>
                         <% } %>
                     </div>
+                </div>
+                <div class="login-heading">
                     <h1 class="login-title"><%= branding.loginTitle || _('auth.login_title') %></h1>
                     <p class="login-subtitle"><%= branding.loginSubtitle || _('auth.login_subtitle') %></p>
                 </div>
@@ -267,6 +269,7 @@
                         <span class="material-icons totp-icon">security</span>
                         <h2 class="totp-title"><%= _('auth.totp_title') %></h2>
                         <p class="totp-subtitle"><%= _('auth.totp_subtitle') %></p>
+                        <p class="totp-subtitle hidden" id="totp-recommended"><%= _('auth.totp_recommended') %></p>
                     </div>
                     
                     <div class="form-group" id="totp-code-group">
@@ -292,6 +295,11 @@
                         <span class="material-icons">verified_user</span>
                         <%= _('auth.totp_verify') %>
                     </button>
+
+                    <button type="button" class="btn btn-secondary login-btn hidden" id="totp-skip" style="margin-top: 0.75rem;">
+                        <span class="material-icons">skip_next</span>
+                        <%= _('auth.totp_skip') %>
+                    </button>
                     
                     <div class="totp-recovery-link">
                         <a href="#" id="toggle-recovery"><%= _('auth.totp_use_recovery') %></a>
@@ -314,7 +322,7 @@
                         >
                     </div>
                     
-                    <div class="totp-back-link">
+                    <div class="totp-back-link" id="totp-back-container">
                         <a href="#" id="totp-back">
                             <span class="material-icons" style="font-size: 16px;">arrow_back</span>
                             <%= _('auth.totp_back_to_login') %>

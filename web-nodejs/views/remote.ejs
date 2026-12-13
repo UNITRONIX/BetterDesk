@@ -115,81 +115,29 @@
                         <button class="toolbar-btn" id="btn-display" title="${_('remote.display_settings')}">
                             <span class="material-icons">tune</span>
                         </button>
-                        <div class="toolbar-dropdown-menu toolbar-dropdown-wide" id="display-menu">
-                            <div class="display-menu-grid">
-                                <section class="display-menu-section">
-                                    <div class="dropdown-label">${_('remote.image_quality')}</div>
-                                    <button class="dropdown-item quality-item active" data-quality="Best">
-                                        <span class="material-icons">hd</span> ${_('remote.quality_best')}
-                                    </button>
-                                    <button class="dropdown-item quality-item" data-quality="Balanced">
-                                        <span class="material-icons">tune</span> ${_('remote.quality_balanced')}
-                                    </button>
-                                    <button class="dropdown-item quality-item" data-quality="Low">
-                                        <span class="material-icons">speed</span> ${_('remote.quality_low')}
-                                    </button>
-                                </section>
-                                <section class="display-menu-section">
-                                    <div class="dropdown-label">FPS</div>
-                                    <button class="dropdown-item fps-mode-item" data-fps-mode="30">
-                                        <span class="material-icons">speed</span> 30 FPS
-                                    </button>
-                                    <button class="dropdown-item fps-mode-item" data-fps-mode="60">
-                                        <span class="material-icons">speed</span> 60 FPS
-                                    </button>
-                                    <button class="dropdown-item fps-mode-item active" data-fps-mode="adaptive">
-                                        <span class="material-icons">auto_awesome</span> Adaptive
-                                    </button>
-                                </section>
-                                <section class="display-menu-section">
-                                    <div class="dropdown-label">${_('remote.codec')}</div>
-                                    <button class="dropdown-item codec-item active" data-codec="Auto">
-                                        <span class="material-icons">auto_awesome</span> ${_('remote.codec_auto')}
-                                    </button>
-                                    <button class="dropdown-item codec-item" data-codec="VP9">
-                                        <span class="material-icons">memory</span> VP9
-                                    </button>
-                                    <button class="dropdown-item codec-item" data-codec="AV1">
-                                        <span class="material-icons">memory</span> AV1
-                                    </button>
-                                    <button class="dropdown-item codec-item" data-codec="H264">
-                                        <span class="material-icons">memory</span> H264
-                                    </button>
-                                    <button class="dropdown-item codec-item" data-codec="VP8">
-                                        <span class="material-icons">memory</span> VP8
-                                    </button>
-                                    <button class="dropdown-item codec-item" data-codec="H265">
-                                        <span class="material-icons">memory</span> H265
-                                    </button>
-                                </section>
-                                <section class="display-menu-section">
-                                    <div class="dropdown-label">${_('remote.keyboard_mode')}</div>
-                                    <button class="dropdown-item keyboard-mode-item active" data-keyboard-mode="Auto">
-                                        <span class="material-icons">auto_awesome</span> ${_('remote.keyboard_mode_auto')}
-                                    </button>
-                                    <button class="dropdown-item keyboard-mode-item" data-keyboard-mode="Legacy">
-                                        <span class="material-icons">translate</span> ${_('remote.keyboard_mode_legacy')}
-                                    </button>
-                                    <button class="dropdown-item keyboard-mode-item" data-keyboard-mode="Map">
-                                        <span class="material-icons">keyboard</span> ${_('remote.keyboard_mode_map')}
-                                    </button>
-                                </section>
-                                <section class="display-menu-section">
-                                    <div class="dropdown-label">${_('remote.scale_mode')}</div>
-                                    <button class="dropdown-item scale-item active" data-scale="fit">
-                                        <span class="material-icons">fit_screen</span> ${_('remote.scale_fit')}
-                                    </button>
-                                    <button class="dropdown-item scale-item" data-scale="fill">
-                                        <span class="material-icons">crop_free</span> ${_('remote.scale_fill')}
-                                    </button>
-                                    <button class="dropdown-item scale-item" data-scale="1:1">
-                                        <span class="material-icons">filter_1</span> ${_('remote.scale_original')}
-                                    </button>
-                                    <button class="dropdown-item scale-item" data-scale="stretch">
-                                        <span class="material-icons">open_in_full</span> ${_('remote.scale_stretch')}
-                                    </button>
-                                </section>
-                                <section class="display-menu-section display-menu-section--full">
+                        <div class="toolbar-dropdown-menu toolbar-dropdown-wide display-menu-cascade" id="display-menu">
+                            <div class="display-menu-level display-menu-level-root">
+                                <button type="button" class="dropdown-item display-cascade-trigger" data-cascade="quality" aria-expanded="false" aria-controls="display-cascade-quality">
+                                    <span class="material-icons">hd</span>
+                                    <span class="display-cascade-label">${_('remote.image_quality')}</span>
+                                    <span class="material-icons display-cascade-chevron">chevron_right</span>
+                                </button>
+                                <button type="button" class="dropdown-item display-cascade-trigger" data-cascade="codec" aria-expanded="false" aria-controls="display-cascade-codec">
+                                    <span class="material-icons">memory</span>
+                                    <span class="display-cascade-label">${_('remote.codec')}</span>
+                                    <span class="material-icons display-cascade-chevron">chevron_right</span>
+                                </button>
+                                <button type="button" class="dropdown-item display-cascade-trigger" data-cascade="scale" aria-expanded="false" aria-controls="display-cascade-scale">
+                                    <span class="material-icons">fit_screen</span>
+                                    <span class="display-cascade-label">${_('remote.scale_mode')}</span>
+                                    <span class="material-icons display-cascade-chevron">chevron_right</span>
+                                </button>
+                                <button type="button" class="dropdown-item display-cascade-trigger" data-cascade="keyboard" aria-expanded="false" aria-controls="display-cascade-keyboard">
+                                    <span class="material-icons">keyboard</span>
+                                    <span class="display-cascade-label">${_('remote.keyboard_mode')}</span>
+                                    <span class="material-icons display-cascade-chevron">chevron_right</span>
+                                </button>
+                                <section class="display-menu-toggles">
                                     <button class="dropdown-item toggle-item" id="btn-show-cursor" data-active="true">
                                         <span class="material-icons">mouse</span> ${_('remote.show_cursor')}
                                     </button>
@@ -203,6 +151,101 @@
                                         <span class="material-icons">content_paste_off</span> ${_('remote.disable_clipboard')}
                                     </button>
                                 </section>
+                            </div>
+
+                            <div class="display-menu-level display-menu-flyout" id="display-cascade-quality" data-cascade-panel="quality" hidden>
+                                <div class="dropdown-label">${_('remote.image_quality')}</div>
+                                <button class="dropdown-item quality-item active" data-quality="Best">
+                                    <span class="material-icons">hd</span> ${_('remote.quality_best')}
+                                </button>
+                                <button class="dropdown-item quality-item" data-quality="Balanced">
+                                    <span class="material-icons">tune</span> ${_('remote.quality_balanced')}
+                                </button>
+                                <button class="dropdown-item quality-item" data-quality="Low">
+                                    <span class="material-icons">speed</span> ${_('remote.quality_low')}
+                                </button>
+                                <div class="dropdown-label">FPS</div>
+                                <button class="dropdown-item fps-mode-item" data-fps-mode="30">
+                                    <span class="material-icons">speed</span> 30 FPS
+                                </button>
+                                <button class="dropdown-item fps-mode-item" data-fps-mode="60">
+                                    <span class="material-icons">speed</span> 60 FPS
+                                </button>
+                                <button class="dropdown-item fps-mode-item active" data-fps-mode="adaptive">
+                                    <span class="material-icons">auto_awesome</span> Adaptive
+                                </button>
+                            </div>
+
+                            <div class="display-menu-level display-menu-flyout" id="display-cascade-codec" data-cascade-panel="codec" hidden>
+                                <div class="dropdown-label">${_('remote.codec')}</div>
+                                <button class="dropdown-item codec-item active" data-codec="Auto">
+                                    <span class="material-icons">auto_awesome</span> ${_('remote.codec_auto')}
+                                </button>
+                                <button class="dropdown-item codec-item" data-codec="VP9">
+                                    <span class="material-icons">memory</span> VP9
+                                </button>
+                                <button class="dropdown-item codec-item" data-codec="AV1">
+                                    <span class="material-icons">memory</span> AV1
+                                </button>
+                                <button class="dropdown-item codec-item" data-codec="H264">
+                                    <span class="material-icons">memory</span> H264
+                                </button>
+                                <button class="dropdown-item codec-item" data-codec="VP8">
+                                    <span class="material-icons">memory</span> VP8
+                                </button>
+                                <button class="dropdown-item codec-item" data-codec="H265">
+                                    <span class="material-icons">memory</span> H265
+                                </button>
+                            </div>
+
+                            <div class="display-menu-level display-menu-flyout" id="display-cascade-scale" data-cascade-panel="scale" hidden>
+                                <div class="dropdown-label">${_('remote.scale_mode')}</div>
+                                <button class="dropdown-item scale-item active" data-scale="fit">
+                                    <span class="material-icons">fit_screen</span> ${_('remote.scale_fit')}
+                                </button>
+                                <button class="dropdown-item scale-item" data-scale="fill">
+                                    <span class="material-icons">crop_free</span> ${_('remote.scale_fill')}
+                                </button>
+                                <button class="dropdown-item scale-item" data-scale="1:1">
+                                    <span class="material-icons">filter_1</span> ${_('remote.scale_original')}
+                                </button>
+                                <button class="dropdown-item scale-item" data-scale="stretch">
+                                    <span class="material-icons">open_in_full</span> ${_('remote.scale_stretch')}
+                                </button>
+                                <div class="display-menu-nested">
+                                    <button type="button" class="dropdown-item display-cascade-trigger display-cascade-trigger--nested" id="btn-scale-zoom-trigger" data-cascade="zoom" aria-expanded="false" aria-controls="scale-zoom-submenu">
+                                        <span class="material-icons">zoom_in</span>
+                                        <span class="display-cascade-label">${_('remote.scale_zoom_follow')}</span>
+                                        <span class="material-icons display-cascade-chevron">expand_more</span>
+                                    </button>
+                                    <div class="display-menu-zoom-inline" id="scale-zoom-submenu" data-cascade-panel="zoom" hidden>
+                                        <button class="dropdown-item scale-item" data-scale="zoom-100">
+                                            <span class="material-icons">zoom_in</span> ${_('remote.scale_zoom_100')}
+                                        </button>
+                                        <button class="dropdown-item scale-item" data-scale="zoom-125">
+                                            <span class="material-icons">zoom_in</span> ${_('remote.scale_zoom_125')}
+                                        </button>
+                                        <button class="dropdown-item scale-item" data-scale="zoom-150">
+                                            <span class="material-icons">zoom_in</span> ${_('remote.scale_zoom_150')}
+                                        </button>
+                                        <button class="dropdown-item scale-item" data-scale="zoom-200">
+                                            <span class="material-icons">zoom_in</span> ${_('remote.scale_zoom_200')}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="display-menu-level display-menu-flyout" id="display-cascade-keyboard" data-cascade-panel="keyboard" hidden>
+                                <div class="dropdown-label">${_('remote.keyboard_mode')}</div>
+                                <button class="dropdown-item keyboard-mode-item active" data-keyboard-mode="Auto">
+                                    <span class="material-icons">auto_awesome</span> ${_('remote.keyboard_mode_auto')}
+                                </button>
+                                <button class="dropdown-item keyboard-mode-item" data-keyboard-mode="Legacy">
+                                    <span class="material-icons">translate</span> ${_('remote.keyboard_mode_legacy')}
+                                </button>
+                                <button class="dropdown-item keyboard-mode-item" data-keyboard-mode="Map">
+                                    <span class="material-icons">keyboard</span> ${_('remote.keyboard_mode_map')}
+                                </button>
                             </div>
                         </div>
                     </div>

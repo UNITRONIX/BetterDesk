@@ -1,0 +1,71 @@
+{{define "accept_invite_page"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+{{template "head" .}}
+<link rel="stylesheet" href="/css/login.css?v={{.AssetV}}">
+<link rel="stylesheet" href="/css/identity.css?v={{.AssetV}}">
+</head>
+<body class="{{.BodyClass}}" data-identity="{{.Message}}">
+<div class="login-main">
+    <div class="login-container">
+        <div class="login-card identity-card">
+            <div class="login-brand">
+                <div class="login-logo">
+                    <span class="material-icons">dns</span>
+                    <span class="login-logo-text">{{.AppName}}</span>
+                </div>
+            </div>
+            <div class="login-heading">
+                <h1 class="login-title">{{.T "auth.invite_accept"}}</h1>
+                <p class="login-subtitle">{{.T "auth.invite_subtitle"}}</p>
+                <p class="identity-account hidden" id="invite-account"></p>
+            </div>
+
+            <div class="login-error hidden" id="identity-error" role="alert">
+                <span class="material-icons">error</span>
+                <span id="identity-error-text"></span>
+            </div>
+            <div class="identity-success hidden" id="identity-success" role="status">
+                <span class="material-icons">check_circle</span>
+                <span id="identity-success-text"></span>
+            </div>
+
+            <form class="login-form hidden" id="invite-form" novalidate>
+                <div class="form-group">
+                    <label class="form-label" for="new-password">
+                        <span class="material-icons" style="font-size: 16px;">lock</span>
+                        {{.T "auth.new_password"}}
+                    </label>
+                    <input type="password" id="new-password" name="new-password" class="form-input"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="confirm-password">
+                        <span class="material-icons" style="font-size: 16px;">lock_reset</span>
+                        {{.T "auth.confirm_password"}}
+                    </label>
+                    <input type="password" id="confirm-password" name="confirm-password" class="form-input"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="invite-btn">
+                    <span class="material-icons">person_add</span>
+                    {{.T "auth.invite_accept"}}
+                </button>
+            </form>
+
+            <p class="identity-back">
+                <a href="/login">
+                    <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                    {{.T "auth.totp_back_to_login"}}
+                </a>
+            </p>
+        </div>
+    </div>
+</div>
+<script type="application/json" id="identity-i18n">
+{"error":{{.T "common.error"}},"fill":{{.T "auth.fill_all_fields"}},"mismatch":{{.T "auth.passwords_mismatch"}},"invalid":{{.T "auth.reset_invalid"}},"too_short":{{.T "auth.password_too_short"}},"created":{{.T "users.user_created"}}}
+</script>
+<script src="/js/identity.js?v={{.AssetV}}"></script>
+</body>
+</html>
+{{end}}

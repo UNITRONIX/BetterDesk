@@ -147,10 +147,11 @@ type ErrorPayload struct {
 
 // DeviceConn represents an authenticated CDAP device connection.
 type DeviceConn struct {
-	ID       string // Device ID (CDAP-XXXXXXXX or custom)
-	Username string // Authenticated user
-	Role     string // admin, operator, viewer
-	ClientIP string
+	ID        string // Device ID (CDAP-XXXXXXXX or custom)
+	Username  string // Authenticated user
+	Role      string // admin, operator, viewer
+	Principal *principal
+	ClientIP  string
 
 	conn *websocket.Conn
 	mu   sync.Mutex // serialise writes

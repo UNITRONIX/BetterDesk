@@ -1,0 +1,108 @@
+/* BetterDesk Go console — reports screen. */
+
+.reports-form {
+    padding: 16px 20px 20px;
+}
+
+.reports-form-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 14px 18px;
+    align-items: end;
+}
+
+.reports-form-grid .form-group {
+    margin: 0;
+}
+
+.reports-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 18px;
+}
+
+.reports-hint,
+.reports-note {
+    margin: 14px 0 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.reports-note {
+    padding: 0 20px 16px;
+}
+
+.reports-error {
+    margin: 14px 0 0;
+}
+
+.reports-preview-meta {
+    margin-left: auto;
+    font-size: 0.82rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.reports-summary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 12px;
+    padding: 16px 20px 4px;
+}
+
+.reports-summary:empty {
+    display: none;
+}
+
+.reports-summary-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 10px 14px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 10px;
+    background: var(--bg-elevated, rgba(255, 255, 255, 0.02));
+}
+
+.reports-summary-label {
+    font-size: 0.75rem;
+    text-transform: capitalize;
+    letter-spacing: 0.02em;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.reports-summary-value {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--text-primary, #eee);
+    overflow-wrap: anywhere;
+}
+
+.reports-table-wrapper {
+    margin-top: 14px;
+    max-height: 520px;
+    overflow: auto;
+}
+
+.reports-table-wrapper table {
+    width: 100%;
+}
+
+.reports-muted {
+    color: var(--text-secondary, #9aa4b2);
+}
+
+@media (max-width: 720px) {
+    .reports-form {
+        padding: 12px 14px 16px;
+    }
+
+    .reports-summary {
+        padding: 12px 14px 0;
+    }
+
+    .reports-preview-meta {
+        margin-left: 0;
+        flex-basis: 100%;
+    }
+}

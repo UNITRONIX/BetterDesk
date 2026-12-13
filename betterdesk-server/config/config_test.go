@@ -74,6 +74,31 @@ func TestLoadEnv_SignalPortPrecedenceOverPort(t *testing.T) {
 	}
 }
 
+func TestLoadEnv_ConsoleUIOptIn(t *testing.T) {
+	t.Setenv("CONSOLE_UI", "go")
+	t.Setenv("CONSOLE_UI_PORT", "5050")
+
+	cfg := DefaultConfig()
+	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5000 {
+		t.Fatalf("console defaults = %q:%d, want node:5000", cfg.ConsoleUI, cfg.ConsoleUIPort)
+	}
+	cfg.LoadEnv()
+	if cfg.ConsoleUI != "go" || cfg.ConsoleUIPort != 5050 {
+		t.Fatalf("console config = %q:%d, want go:5050", cfg.ConsoleUI, cfg.ConsoleUIPort)
+	}
+}
+
+func TestLoadEnv_InvalidConsoleUIValuesKeepDefaults(t *testing.T) {
+	t.Setenv("CONSOLE_UI", "unknown")
+	t.Setenv("CONSOLE_UI_PORT", "70000")
+
+	cfg := DefaultConfig()
+	cfg.LoadEnv()
+	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5000 {
+		t.Fatalf("invalid env changed console config to %q:%d", cfg.ConsoleUI, cfg.ConsoleUIPort)
+	}
+}
+
 func TestLoadEnv_CDAPTLSRequiredEnablesTLS(t *testing.T) {
 	t.Setenv("CDAP_TLS_REQUIRED", "true")
 

@@ -18,6 +18,10 @@ const ROUTE_RULES = [
     { prefix: '/cross-platform', section: 'cross-platform' },
     { prefix: '/reports', section: 'reports' },
     { prefix: '/agents', section: 'agents' },
+    // Quick Support replaces the retired in-panel generator; it reuses the
+    // "agents" section so no new Go catalog entry is required.
+    { prefix: '/quick-support', section: 'agents' },
+    { prefix: '/api/quick-support', section: 'agents' },
     { prefix: '/toolkit', section: 'toolkit' },
     { prefix: '/keys', section: 'settings' },
     { prefix: '/tokens', section: 'settings' },
@@ -105,7 +109,17 @@ function panelAccessGuard(req, res, next) {
             message: 'Panel access policy unavailable',
         });
     }
-    if (accessAllows(req.panelAccessPolicy, rule.section, getRequiredLevel(req))) return next();
+    const level = getRequiredLevel(req);
+    if (accessAllows(req.panelAccessPolicy, rule.section, level)) return next();
+    // Helpdesk hub: /tickets hosts both Tickets and Help Requests tabs.
+    if (
+        rule.section === 'tickets'
+        && req.path === '/tickets'
+        && accessAllows(req.panelAccessPolicy, 'help-requests', level)
+    ) {
+        req.panelAccessSection = 'help-requests';
+        return next();
+    }
     if (req.path.startsWith('/api/')) {
         return res.status(403).json({
             success: false,

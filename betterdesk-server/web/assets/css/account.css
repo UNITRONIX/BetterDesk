@@ -1,0 +1,82 @@
+/* BetterDesk Go console — account page. */
+
+.account-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+    gap: var(--space-lg, 20px);
+    align-items: start;
+}
+
+.account-totp-card .console-card-header {
+    gap: 10px;
+}
+
+.account-badge {
+    margin-left: auto;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    border: 1px solid var(--border-color, #30363d);
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.account-badge-on {
+    border-color: var(--success-border, rgba(46, 204, 113, 0.45));
+    color: var(--success, #2ecc71);
+    background: var(--success-bg, rgba(46, 204, 113, 0.08));
+}
+
+.account-secret-label {
+    margin: 4px 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.account-secret {
+    display: inline-block;
+    padding: 8px 12px;
+    border-radius: 8px;
+    background: var(--bg-secondary, #161b22);
+    border: 1px solid var(--border-color, #30363d);
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.95rem;
+    letter-spacing: 0.08em;
+    word-break: break-all;
+}
+
+.account-uri {
+    margin: 6px 0 0;
+    font-size: 0.78rem;
+    color: var(--text-secondary, #9aa4b2);
+    word-break: break-all;
+}
+
+.account-code-input {
+    max-width: 140px;
+    letter-spacing: 0.2em;
+    text-align: center;
+}
+
+.account-recovery {
+    margin-top: 8px;
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px dashed var(--warning-border, rgba(255, 193, 7, 0.45));
+    background: var(--warning-bg, rgba(255, 193, 7, 0.06));
+}
+
+.account-recovery-title {
+    margin: 0 0 6px;
+    font-weight: 600;
+}
+
+.account-recovery-list {
+    margin: 10px 0 0;
+    padding-left: 18px;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 4px 18px;
+    font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+    font-size: 0.9rem;
+}

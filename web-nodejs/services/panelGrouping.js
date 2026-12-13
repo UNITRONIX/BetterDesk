@@ -135,6 +135,14 @@ async function getGroupPeersFromGo(guid, req) {
     return null;
 }
 
+/** Read a group's ACL from Go; null when unavailable. */
+async function getGroupAclFromGo(guid, req) {
+    const result = await callGo('getPanelDeviceGroupAcl', guid, panelConfig('GET', '/panel/device-groups/' + guid + '/acl', req));
+    if (!result) return null;
+    if (result.success && result.data) return result.data;
+    return null;
+}
+
 /** Replace a group's ACL through Go. */
 async function setGroupAclInGo(guid, acl, req) {
     const result = await callGo('setPanelDeviceGroupAcl', guid, acl, panelConfig('PUT', '/panel/device-groups/' + guid + '/acl', req));
@@ -234,6 +242,7 @@ module.exports = {
     deleteGroupFromGo,
     setGroupPeersInGo,
     getGroupPeersFromGo,
+    getGroupAclFromGo,
     setGroupAclInGo,
     listFoldersFromGo,
     createFolderInGo,

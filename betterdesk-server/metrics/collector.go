@@ -41,6 +41,18 @@ type Collector struct {
 	Goroutines          atomic.Int64
 	MemAllocBytes       atomic.Int64
 	MemSysBytes         atomic.Int64
+	// Runtime counters used by scripts/perf to explain latency changes: a
+	// higher GC count or pause total at the same load means the hot path is
+	// allocating more, which is exactly what the buffer-pool work targets.
+	HeapInuseBytes atomic.Int64
+	GCCompleted    atomic.Int64
+	GCPauseTotalNs atomic.Int64
+	// AllocObjects counts cumulative heap objects. Divided by the request count
+	// it gives allocations per request, the number A3 and A4 are judged on.
+	AllocObjects atomic.Int64
+	// RequestsServed counts API requests so /metrics can report allocation cost
+	// per request without an external tool.
+	RequestsServed atomic.Int64
 }
 
 // NewCollector creates a new metrics collector.
@@ -58,6 +70,10 @@ func (c *Collector) WritePrometheus(w io.Writer) {
 	c.Goroutines.Store(int64(runtime.NumGoroutine()))
 	c.MemAllocBytes.Store(int64(mem.Alloc))
 	c.MemSysBytes.Store(int64(mem.Sys))
+	c.HeapInuseBytes.Store(int64(mem.HeapInuse))
+	c.GCCompleted.Store(int64(mem.NumGC))
+	c.GCPauseTotalNs.Store(int64(mem.PauseTotalNs))
+	c.AllocObjects.Store(int64(mem.Mallocs))
 
 	// Process info
 	writeGauge(w, "betterdesk_uptime_seconds", "Server uptime in seconds",
@@ -121,6 +137,16 @@ func (c *Collector) WritePrometheus(w io.Writer) {
 		c.MemAllocBytes.Load())
 	writeGaugeInt(w, "betterdesk_memory_sys_bytes", "Memory obtained from OS (bytes)",
 		c.MemSysBytes.Load())
+	writeGaugeInt(w, "betterdesk_memory_heap_inuse_bytes", "Heap in use (bytes)",
+		c.HeapInuseBytes.Load())
+	writeCounter(w, "betterdesk_gc_cycles_total", "Completed GC cycles",
+		c.GCCompleted.Load())
+	writeCounter(w, "betterdesk_gc_pause_ns_total", "Total GC pause time (ns)",
+		c.GCPauseTotalNs.Load())
+	writeCounter(w, "betterdesk_alloc_objects_total", "Cumulative heap objects allocated",
+		c.AllocObjects.Load())
+	writeCounter(w, "betterdesk_api_requests_total", "API requests served",
+		c.RequestsServed.Load())
 }
 
 func writeGauge(w io.Writer, name, help string, value float64) {

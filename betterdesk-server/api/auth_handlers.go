@@ -17,6 +17,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/db"
 )
 
@@ -1048,6 +1049,7 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 		KeyPrefix string `json:"key_prefix"`
 		Name      string `json:"name"`
 		Role      string `json:"role"`
+		PeerID    string `json:"peer_id,omitempty"`
 		CreatedAt string `json:"created_at"`
 		ExpiresAt string `json:"expires_at,omitempty"`
 		LastUsed  string `json:"last_used,omitempty"`
@@ -1057,6 +1059,7 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 	for i, k := range keys {
 		result[i] = keyView{
 			ID: k.ID, KeyPrefix: k.KeyPrefix, Name: k.Name, Role: k.Role,
+			PeerID:    k.PeerID,
 			CreatedAt: k.CreatedAt, ExpiresAt: k.ExpiresAt, LastUsed: k.LastUsed,
 		}
 	}
@@ -1070,6 +1073,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		Role      string `json:"role"`
 		ExpiresIn int    `json:"expires_in_days,omitempty"`
+		DeviceID  string `json:"device_id,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
@@ -1084,6 +1088,11 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.ValidRole(body.Role) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
+		return
+	}
+	deviceID := strings.TrimSpace(body.DeviceID)
+	if msg, status := s.validateKeyDeviceBinding(deviceID); status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 
@@ -1102,6 +1111,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		KeyPrefix: plainKey[:8],
 		Name:      body.Name,
 		Role:      body.Role,
+		PeerID:    deviceID,
 	}
 	if body.ExpiresIn > 0 {
 		exp := time.Now().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour).Format("2006-01-02 15:04:05")
@@ -1109,13 +1119,21 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.db.CreateAPIKey(key); err != nil {
+		if errors.Is(err, db.ErrPeerIDAlreadyBound) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "Device already has an API key bound"})
+			return
+		}
 		log.Printf("api: create api key %q failed: %v", body.Name, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return
 	}
 
 	if s.auditLog != nil {
-		s.auditLog.Log(audit.ActionAPIKeyCreated, s.remoteIP(r), body.Name, map[string]string{"role": body.Role})
+		details := map[string]string{"role": body.Role}
+		if deviceID != "" {
+			details["device_id"] = deviceID
+		}
+		s.auditLog.Log(audit.ActionAPIKeyCreated, s.remoteIP(r), body.Name, details)
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -1124,8 +1142,98 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		"prefix":     key.KeyPrefix,
 		"name":       key.Name,
 		"role":       key.Role,
+		"peer_id":    deviceID,
 		"expires_at": key.ExpiresAt,
 	})
+}
+
+// handleBindAPIKeyPeer binds an API key to a device, or unbinds it when
+// device_id is empty. Optional peer_id is edited only by administrators with
+// the server.keys permission (GHSA-cqpx-jpq3-cg4w).
+// POST /api/keys/{id}/bind
+func (s *Server) handleBindAPIKeyPeer(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid key ID"})
+		return
+	}
+
+	var body struct {
+		DeviceID string `json:"device_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		return
+	}
+	deviceID := strings.TrimSpace(body.DeviceID)
+
+	keys, err := s.db.ListAPIKeys()
+	if err != nil {
+		log.Printf("api: list api keys for bind failed: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	found := false
+	for _, k := range keys {
+		if k.ID == id {
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "API key not found"})
+		return
+	}
+
+	if msg, status := s.validateKeyDeviceBinding(deviceID); status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+
+	if err := s.db.BindAPIKeyPeer(id, deviceID); err != nil {
+		switch {
+		case errors.Is(err, db.ErrPeerIDAlreadyBound):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "API key is already bound to another device"})
+		case errors.Is(err, db.ErrAPIKeyNotFound):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "API key not found"})
+		default:
+			log.Printf("api: bind api key %d failed: %v", id, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		}
+		return
+	}
+
+	status := "bound"
+	if deviceID == "" {
+		status = "unbound"
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionAPIKeyBound, s.remoteIP(r), fmt.Sprintf("key:%d", id), map[string]string{"device_id": deviceID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "id": id, "peer_id": deviceID})
+}
+
+// validateKeyDeviceBinding checks a device ID offered as an API key binding.
+// Existing active peers are accepted as-is (legacy IDs keep working); a new ID
+// must match the CDAP device ID format; soft-deleted devices are refused.
+func (s *Server) validateKeyDeviceBinding(deviceID string) (string, int) {
+	if deviceID == "" {
+		return "", http.StatusOK
+	}
+	state, err := s.db.GetPeerIDState(deviceID)
+	if err != nil {
+		log.Printf("api: device state lookup %q failed: %v", deviceID, err)
+		return "internal error", http.StatusInternalServerError
+	}
+	switch state {
+	case db.PeerIDSoftDeleted:
+		return "Device ID belongs to a deleted device", http.StatusConflict
+	case db.PeerIDMissing:
+		if !cdap.ValidDeviceID(deviceID) {
+			return "Invalid device ID format", http.StatusBadRequest
+		}
+	}
+	return "", http.StatusOK
 }
 
 // handleDeleteAPIKey revokes an API key by ID.
@@ -1213,16 +1321,26 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 	if apiKey != "" {
 		keyHash := hashAPIKey(apiKey)
 		if k, err := s.db.GetAPIKeyByHash(keyHash); err == nil && k != nil {
-			// Check expiry
-			if k.ExpiresAt != "" {
-				if exp, err := time.Parse("2006-01-02 15:04:05", k.ExpiresAt); err == nil && exp.Before(time.Now()) {
-					return "", "", false
-				}
+			// GHSA-7j6j-h4qf-86mq: fail-closed expiry shared with CDAP; an
+			// unparseable non-empty timestamp counts as expired.
+			if db.APIKeyExpiryPassed(k.ExpiresAt, time.Now()) {
+				return "", "", false
 			}
 			// Update last_used in background
 			go func() { _ = s.db.TouchAPIKey(k.ID) }()
 			return "apikey:" + k.Name, k.Role, true
 		}
+	}
+
+	// 3. Browser session cookie for the experimental Go-hosted console.
+	//    API keys and panel-trust keep priority. Mutating requests must
+	//    present the matching CSRF token.
+	if _, session, ok := s.browserSessionFromRequest(r); ok {
+		if !s.browserSessionCSRFValid(r, session) {
+			log.Printf("[browser-session] rejected %s %s: csrf", r.Method, redactPathSegment(r.URL.Path))
+			return "", "", false
+		}
+		return session.Username, session.Role, true
 	}
 
 	return "", "", false
@@ -1295,40 +1413,13 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		// Public endpoints — no auth required.
-		//
-		// SECURITY (audit H1/H5, 2026-11-13):
-		//   - `/metrics` is NOT public. It is served by metricsGuard, which
-		//     enforces METRICS_IP_ALLOWLIST or a valid API key. Listing it here
-		//     bypassed that guard entirely, so anyone on the Internet could read
-		//     fleet size, relay sessions, goroutines and memory.
-		//   - `/api/auth/ldap/verify` is NOT public either: it is a credential
-		//     oracle for the customer's directory. Panel-trust/loopback only.
-		if path == "/api/health" ||
-			path == "/api/auth/login" || path == "/api/auth/login/2fa" ||
-			path == "/api/server/pubkey" ||
-			path == "/api/login" || path == "/api/login-options" || path == "/api/logout" ||
-			path == "/api/oidc/auth" || path == "/api/oidc/auth-query" || path == "/api/oidc/callback" ||
-			path == "/api/heartbeat" || path == "/api/sysinfo" || path == "/api/sysinfo_ver" ||
-			path == "/api/telemetry/key" ||
-			(path == "/api/branding" && r.Method == http.MethodGet) ||
-			path == "/api/server-key" || path == "/api/server-key/fingerprint" ||
-			path == "/api/software" || path == "/api/software/client-download-link" ||
-			path == "/api/audit/conn" && r.Method == http.MethodPost ||
-			path == "/api/audit/file" && r.Method == http.MethodPost ||
-			path == "/api/audit/alarm" && r.Method == http.MethodPost ||
-			path == "/api/org/login" ||
-			path == "/api/auth/oidc/status" || path == "/api/auth/oidc/authorize" || path == "/api/auth/oidc/callback" ||
-			path == "/api/auth/oidc/session" || path == "/api/auth/oidc/exchange" || path == "/api/auth/sso/status" ||
-			strings.HasPrefix(path, "/ws/bd-mgmt/") ||
-			path == "/api/devices/register" || path == "/api/devices/register/status" ||
-			path == "/api/devices/self/access-policy" || path == "/api/devices/self/help-request" ||
-			path == "/api/devices/self/totp" ||
-			// Short-code pairing: client has no credentials yet; codes are one-time + rate-limited.
-			(path == "/api/pairing/redeem" && r.Method == http.MethodPost) ||
-			(path == "/api/pairing/config" && r.Method == http.MethodPost) ||
-			path == "/api/guest/access-links/validate" ||
-			path == "/api/guest/access-links/peers" {
+		// Public endpoints — no auth required. The decision is a table
+		// (auth_public_paths.go) so it can be cross-checked against the route manifest
+		// in both directions: a row that matches no mounted route is a hole left behind
+		// by a removed endpoint, a mounted route with no row is a client that 401s.
+		// /metrics and /api/auth/ldap/verify are deliberately absent from that table —
+		// see the security notes recorded with it (audit H1/H5, 2026-11-13).
+		if isPublicPath(path, r.Method) {
 			next.ServeHTTP(w, r)
 			return
 		}
@@ -1339,6 +1430,46 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "HTTPS required"})
 				return
 			}
+		}
+
+		// Console browser session (CONSOLE_UI=go). Checked before the API-key
+		// path so a browser is never authenticated as the shared console
+		// principal: the session carries the signed-in operator's identity.
+		// Mutating requests must present the CSRF header that matches the
+		// session, otherwise a cross-site form post could act as that operator.
+		if sessionID, session, hasSession := s.browserSessionFromRequest(r); hasSession {
+			// Sign-out is deliberately allowed without a CSRF token: it only
+			// removes the caller's own session, so a cross-site logout is a
+			// nuisance, not a privilege change. Requiring the token here would
+			// leave a session row behind whenever a tab closed mid-request.
+			isLogout := r.Method == http.MethodPost && r.URL.Path == "/api/panel/session/logout"
+			if !isLogout && !s.browserSessionCSRFValid(r, session) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Missing or invalid CSRF token"})
+				return
+			}
+			// The role is re-read from the users table so a demotion applies on
+			// the next request instead of at the next restart.
+			user, err := s.db.GetUser(session.Username)
+			if err != nil || user == nil {
+				s.browserSessions.delete(sessionID)
+				s.clearBrowserSessionCookies(w)
+				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or missing credentials"})
+				return
+			}
+			s.browserSessions.touch(sessionID)
+			if auth.IsDeviceRole(user.Role) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device credentials cannot access this endpoint"})
+				return
+			}
+
+			ctx := context.WithValue(r.Context(), ctxKeyRole, user.Role)
+			ctx = context.WithValue(ctx, ctxKeyUsername, user.Username)
+			if orgID := s.extractOrgIDFromRequest(r); orgID != "" {
+				ctx = context.WithValue(ctx, ctxKeyOrgID, orgID)
+			}
+			ctx = context.WithValue(ctx, ctxKeyUser, user)
+			next.ServeHTTP(w, r.WithContext(ctx))
+			return
 		}
 
 		username, role, ok := s.authenticateRequest(r)

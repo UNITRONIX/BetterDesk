@@ -29,10 +29,10 @@ const POSTGRES_PASSWORD = 'BetterDeskLocalGateOnly2026';
 const COMPOSE_FILES = [
     'docker-compose.yml',
     'docker-compose.single.yml',
-    'docker-compose.quick.yml',
-    'docker-compose.quick.single.yml',
-    'docker-compose.quick.macvlan.yml',
-    'docker-compose.quick.single.macvlan.yml',
+    'docker/compose/docker-compose.quick.yml',
+    'docker/compose/docker-compose.quick.single.yml',
+    'docker/compose/docker-compose.quick.macvlan.yml',
+    'docker/compose/docker-compose.quick.single.macvlan.yml',
 ];
 
 const BASH_INSTALLER_FILES = [

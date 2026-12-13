@@ -1,0 +1,208 @@
+{{define "dataguard_page"}}{{$tab := .ActiveTab}}{{if eq $tab ""}}{{$tab = "policies"}}{{end}}
+{{if and (eq $tab "policies") (not (.HasPermission "device.view"))}}{{$tab = "events"}}{{end}}
+<div class="console-page dataguard-page" id="dataguard-page"
+     data-active-tab="{{$tab}}"
+     data-can-write="{{.HasPermission "server.config"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "dataguard.title" "DataGuard — DLP"}}</h1>
+            <p class="subtitle">{{.TOr "dataguard.subtitle" "Data-loss-prevention policies and the events reported by managed devices."}}</p>
+        </div>
+        {{if and (eq $tab "policies") (.HasPermission "server.config")}}
+        <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="dataguard-add-policy">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "dataguard.add_policy" "Add Policy"}}
+            </button>
+        </div>
+        {{end}}
+    </div>
+
+    {{if .HasPermission "audit.view"}}
+    <div class="dataguard-stats" aria-live="polite">
+        <div class="dataguard-stat">
+            <span class="dataguard-stat-label">{{.TOr "dataguard.total_events" "Total Events"}}</span>
+            <span class="dataguard-stat-value" id="dg-stat-total">-</span>
+        </div>
+        <div class="dataguard-stat">
+            <span class="dataguard-stat-label">{{.TOr "dataguard.blocked_events" "Blocked"}}</span>
+            <span class="dataguard-stat-value" id="dg-stat-blocked">-</span>
+        </div>
+        <div class="dataguard-stat">
+            <span class="dataguard-stat-label">{{.TOr "dataguard.logged_events" "Logged"}}</span>
+            <span class="dataguard-stat-value" id="dg-stat-logged">-</span>
+        </div>
+        <div class="dataguard-stat">
+            <span class="dataguard-stat-label">{{.TOr "dataguard.usb_events" "USB Events"}}</span>
+            <span class="dataguard-stat-value" id="dg-stat-usb">-</span>
+        </div>
+        <div class="dataguard-stat">
+            <span class="dataguard-stat-label">{{.TOr "dataguard.file_events" "File Events"}}</span>
+            <span class="dataguard-stat-value" id="dg-stat-file">-</span>
+        </div>
+    </div>
+    {{end}}
+
+    <nav class="tab-bar" aria-label="{{.TOr "dataguard.title" "DataGuard — DLP"}}">
+        {{if .HasPermission "device.view"}}
+        <a class="tab-btn{{if eq $tab "policies"}} active{{end}}" href="/dataguard">
+            <span class="material-icons" aria-hidden="true">policy</span>
+            {{.TOr "dataguard.tab_policies" "Policies"}}
+        </a>
+        {{end}}
+        {{if .HasPermission "audit.view"}}
+        <a class="tab-btn{{if eq $tab "events"}} active{{end}}" href="/dataguard?tab=events">
+            <span class="material-icons" aria-hidden="true">receipt_long</span>
+            {{.TOr "dataguard.tab_events" "Events"}}
+        </a>
+        {{end}}
+    </nav>
+
+    {{if and (not (.HasPermission "device.view")) (not (.HasPermission "audit.view"))}}
+    <section class="console-card">
+        <div class="modal-body">
+            <p class="dataguard-note">{{.TOr "dataguard.requires_permissions" "DataGuard needs device-view permission for policies or audit-view permission for events."}}</p>
+        </div>
+    </section>
+    {{else if eq $tab "policies"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">policy</span>
+            <span class="console-card-title">{{.TOr "dataguard.policies" "DLP Policies"}}</span>
+            <div class="console-card-action dataguard-filters">
+                <input class="form-input form-input-sm" type="search" id="dataguard-policy-search" maxlength="200"
+                       placeholder="{{.TOr "dataguard.search_policies" "Search policies..."}}"
+                       aria-label="{{.TOr "dataguard.search_policies" "Search policies..."}}">
+                <button type="button" class="btn btn-secondary btn-sm" id="dataguard-policies-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "dataguard.policy_name" "Name"}}</th>
+                        <th>{{.TOr "dataguard.policy_type" "Policy Type"}}</th>
+                        <th>{{.TOr "dataguard.action" "Action"}}</th>
+                        <th>{{.TOr "dataguard.scope" "Scope"}}</th>
+                        <th>{{.TOr "dataguard.status" "Status"}}</th>
+                        <th>{{.TOr "dataguard.updated" "Updated"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="dataguard-policies-body">
+                    <tr><td colspan="7" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{else}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">receipt_long</span>
+            <span class="console-card-title">{{.TOr "dataguard.events" "DLP Events"}}</span>
+            <div class="console-card-action dataguard-filters">
+                <input class="form-input form-input-sm" type="search" id="dataguard-event-device" maxlength="255"
+                       placeholder="{{.TOr "dataguard.device_id" "Device ID"}}"
+                       aria-label="{{.TOr "dataguard.device_id" "Device ID"}}">
+                <select class="form-select form-input-sm" id="dataguard-event-source" aria-label="{{.TOr "dataguard.event_source" "Source"}}">
+                    <option value="">{{.TOr "dataguard.source_all" "All sources"}}</option>
+                    <option value="usb">{{.TOr "dataguard.event_source_usb" "USB"}}</option>
+                    <option value="file">{{.TOr "dataguard.event_source_file" "File"}}</option>
+                </select>
+                <input class="form-input form-input-sm" type="search" id="dataguard-event-type" maxlength="64"
+                       placeholder="{{.TOr "dataguard.event_type" "Event Type"}}"
+                       aria-label="{{.TOr "dataguard.event_type" "Event Type"}}">
+                <input class="form-input form-input-sm" type="date" id="dataguard-event-from" aria-label="{{.TOr "dataguard.from" "From"}}">
+                <input class="form-input form-input-sm" type="date" id="dataguard-event-to" aria-label="{{.TOr "dataguard.to" "To"}}">
+                <button type="button" class="btn btn-secondary btn-sm" id="dataguard-events-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "dataguard.event_time" "Event Time"}}</th>
+                        <th>{{.TOr "dataguard.device" "Device"}}</th>
+                        <th>{{.TOr "dataguard.event_source" "Source"}}</th>
+                        <th>{{.TOr "dataguard.event_type" "Event Type"}}</th>
+                        <th>{{.TOr "dataguard.policy" "Policy"}}</th>
+                        <th>{{.TOr "dataguard.action" "Action"}}</th>
+                        <th>{{.TOr "dataguard.detail" "Detail"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="dataguard-events-body">
+                    <tr><td colspan="7" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+
+    <div class="modal-overlay" id="dataguard-policy-modal" role="dialog" aria-modal="true" aria-labelledby="dataguard-policy-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="dataguard-policy-title">{{.TOr "dataguard.create_policy" "Create Policy"}}</h2>
+                <button type="button" class="btn-icon" id="dataguard-policy-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="dataguard-policy-form">
+                <div class="form-group">
+                    <label class="form-label" for="dataguard-form-name">{{.TOr "dataguard.policy_name" "Name"}}</label>
+                    <input class="form-input" id="dataguard-form-name" maxlength="200" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dataguard-form-description">{{.TOr "dataguard.policy_description" "Description"}}</label>
+                    <textarea class="form-input" id="dataguard-form-description" rows="2" maxlength="500"></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="dataguard-form-type">{{.TOr "dataguard.policy_type" "Policy Type"}}</label>
+                        <select class="form-select" id="dataguard-form-type">
+                            <option value="usb">{{.TOr "dataguard.type_usb" "USB"}}</option>
+                            <option value="file_type">{{.TOr "dataguard.type_file_type" "File Type"}}</option>
+                            <option value="clipboard">{{.TOr "dataguard.type_clipboard" "Clipboard"}}</option>
+                            <option value="screen_share">{{.TOr "dataguard.type_screen_share" "Screen Share"}}</option>
+                            <option value="file_transfer">{{.TOr "dataguard.type_file_transfer" "File Transfer"}}</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="dataguard-form-action">{{.TOr "dataguard.action" "Action"}}</label>
+                        <select class="form-select" id="dataguard-form-action">
+                            <option value="allow">{{.TOr "dataguard.action_allow" "Allow"}}</option>
+                            <option value="log">{{.TOr "dataguard.action_log" "Log Only"}}</option>
+                            <option value="block">{{.TOr "dataguard.action_block" "Block"}}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dataguard-form-scope">{{.TOr "dataguard.scope" "Scope"}}</label>
+                    <input class="form-input" id="dataguard-form-scope" maxlength="200" placeholder="{{.TOr "dataguard.scope_help" "Comma-separated device IDs, or leave empty for all"}}">
+                    <span class="dataguard-hint">{{.TOr "dataguard.scope_help" "Comma-separated device IDs, or leave empty for all"}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="dataguard-form-rules">{{.TOr "dataguard.rules" "Rules"}}</label>
+                    <textarea class="form-input dataguard-rules" id="dataguard-form-rules" rows="4" placeholder='[{"key":"file_ext","value":".exe,.bat"}]'></textarea>
+                    <span class="dataguard-hint">{{.TOr "dataguard.rules_hint" "Rules are stored as a JSON array of key/value pairs."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-check">
+                        <input type="checkbox" id="dataguard-form-enabled" checked>
+                        <span>{{.TOr "dataguard.enabled" "Enabled"}}</span>
+                    </label>
+                </div>
+                <p class="form-error" id="dataguard-form-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="dataguard-policy-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="dataguard-policy-submit" form="dataguard-policy-form">{{.TOr "actions.save" "Save"}}</button>
+            </div>
+        </div>
+    </div>
+</div>{{end}}

@@ -1,0 +1,186 @@
+{{define "network_page"}}<div class="console-page network-page" id="network-page"
+     data-can-write="{{.HasPermission "server.config"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "network.title" "Network Monitoring"}}</h1>
+            <p class="subtitle">{{.TOr "network.subtitle" "Monitor hosts and services and review the check history recorded by agents."}}</p>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="network-add-target">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "network.add_target" "Add Target"}}
+            </button>
+        </div>
+    </div>
+
+    <div class="network-stats" aria-live="polite">
+        <div class="network-stat">
+            <span class="network-stat-label">{{.TOr "network.total_targets" "Total Targets"}}</span>
+            <span class="network-stat-value" id="network-stat-total">-</span>
+        </div>
+        <div class="network-stat">
+            <span class="network-stat-label">{{.TOr "network.targets_up" "Targets Up"}}</span>
+            <span class="network-stat-value" id="network-stat-up">-</span>
+        </div>
+        <div class="network-stat">
+            <span class="network-stat-label">{{.TOr "network.targets_down" "Targets Down"}}</span>
+            <span class="network-stat-value" id="network-stat-down">-</span>
+        </div>
+        <div class="network-stat">
+            <span class="network-stat-label">{{.TOr "network.avg_latency" "Avg Latency"}}</span>
+            <span class="network-stat-value" id="network-stat-avg">-</span>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">lan</span>
+            <span class="console-card-title">{{.TOr "network.targets" "Monitoring Targets"}}</span>
+            <div class="console-card-action network-filters">
+                <input class="form-input form-input-sm" type="search" id="network-search" maxlength="200"
+                       placeholder="{{.TOr "network.search_targets" "Search targets..."}}"
+                       aria-label="{{.TOr "network.search_targets" "Search targets..."}}">
+                <select class="form-select form-input-sm" id="network-filter-type" aria-label="{{.TOr "network.check_type" "Check Type"}}">
+                    <option value="">{{.TOr "network.all_types" "All types"}}</option>
+                    <option value="ping">{{.TOr "network.type_ping" "Ping (ICMP)"}}</option>
+                    <option value="tcp">{{.TOr "network.type_tcp" "TCP Port"}}</option>
+                    <option value="http">{{.TOr "network.type_http" "HTTP"}}</option>
+                    <option value="https">{{.TOr "network.type_https" "HTTPS"}}</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="network-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "network.target_name" "Name"}}</th>
+                        <th>{{.TOr "network.check_type" "Check Type"}}</th>
+                        <th>{{.TOr "network.status" "Status"}}</th>
+                        <th>{{.TOr "network.last_check" "Last Check"}}</th>
+                        <th>{{.TOr "network.last_rtt" "Last RTT"}}</th>
+                        <th>{{.TOr "network.interval" "Interval (ms)"}}</th>
+                        <th>{{.TOr "network.enabled" "Enabled"}}</th>
+                        <th class="col-actions"></th>
+                    </tr>
+                </thead>
+                <tbody id="network-targets-body">
+                    <tr><td colspan="8" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <div class="modal-overlay" id="network-target-modal" role="dialog" aria-modal="true" aria-labelledby="network-target-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="network-target-title">{{.TOr "network.add_target" "Add Target"}}</h2>
+                <button type="button" class="btn-icon" id="network-target-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="network-target-form">
+                <div class="form-group">
+                    <label class="form-label" for="network-form-name">{{.TOr "network.target_name" "Name"}}</label>
+                    <input class="form-input" id="network-form-name" maxlength="200" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="network-form-host">{{.TOr "network.host" "Host"}}</label>
+                        <input class="form-input" id="network-form-host" maxlength="253" placeholder="host or IP">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="network-form-port">{{.TOr "network.port" "Port"}}</label>
+                        <input class="form-input" id="network-form-port" type="number" min="1" max="65535" placeholder="443">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="network-form-url">{{.TOr "network.url" "URL"}}</label>
+                    <input class="form-input" id="network-form-url" maxlength="2048" placeholder="https://example.com/health">
+                    <span class="network-hint">{{.TOr "network.host_or_url_hint" "Host or URL is required; URL is used by HTTP and HTTPS checks."}}</span>
+                </div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label class="form-label" for="network-form-type">{{.TOr "network.check_type" "Check Type"}}</label>
+                        <select class="form-select" id="network-form-type">
+                            <option value="ping">{{.TOr "network.type_ping" "Ping (ICMP)"}}</option>
+                            <option value="tcp">{{.TOr "network.type_tcp" "TCP Port"}}</option>
+                            <option value="http">{{.TOr "network.type_http" "HTTP"}}</option>
+                            <option value="https">{{.TOr "network.type_https" "HTTPS"}}</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="network-form-timeout">{{.TOr "network.timeout" "Timeout (ms)"}}</label>
+                        <input class="form-input" id="network-form-timeout" type="number" min="100" max="120000" value="5000">
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="network-form-interval">{{.TOr "network.interval" "Interval (ms)"}}</label>
+                        <input class="form-input" id="network-form-interval" type="number" min="1000" max="86400000" value="60000">
+                    </div>
+                </div>
+                <p class="network-note">{{.TOr "network.server_check_hint" "Server-side probes cover TCP, HTTP and HTTPS. PING checks are recorded by the monitoring agent."}}</p>
+                <div class="form-group">
+                    <label class="form-check">
+                        <input type="checkbox" id="network-form-enabled" checked>
+                        <span>{{.TOr "network.enabled" "Enabled"}}</span>
+                    </label>
+                </div>
+                <p class="form-error" id="network-form-error" hidden></p>
+            </form>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" id="network-target-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                <button type="submit" class="btn btn-primary" id="network-target-submit" form="network-target-form">{{.TOr "actions.save" "Save"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="network-history-modal" role="dialog" aria-modal="true" aria-labelledby="network-history-title" hidden>
+        <div class="modal network-history-modal">
+            <div class="modal-header">
+                <h2 id="network-history-title">{{.TOr "network.check_history" "Check History"}}</h2>
+                <button type="button" class="btn-icon" id="network-history-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="network-filters">
+                    <label class="network-filter-field">
+                        <span>{{.TOr "network.from" "From"}}</span>
+                        <input class="form-input form-input-sm" type="date" id="network-history-from">
+                    </label>
+                    <label class="network-filter-field">
+                        <span>{{.TOr "network.to" "To"}}</span>
+                        <input class="form-input form-input-sm" type="date" id="network-history-to">
+                    </label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="network-history-refresh">
+                        <span class="material-icons" aria-hidden="true">refresh</span>
+                        {{.TOr "actions.refresh" "Refresh"}}
+                    </button>
+                </div>
+                <p class="network-note">{{.TOr "network.history_note" "Checks are recorded by monitoring agents through the checks API; this console lists the recorded results and does not run probes itself."}}</p>
+                <div class="table-wrapper">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>{{.TOr "network.checked_at" "Checked"}}</th>
+                                <th>{{.TOr "network.status" "Status"}}</th>
+                                <th>{{.TOr "network.rtt_ms" "RTT (ms)"}}</th>
+                                <th>{{.TOr "network.status_code" "HTTP Status Code"}}</th>
+                                <th>{{.TOr "network.error_code" "Error"}}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="network-history-body">
+                            <tr><td colspan="5" style="text-align:center;padding:24px">-</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-primary" id="network-history-done">{{.TOr "actions.close" "Close"}}</button>
+            </div>
+        </div>
+    </div>
+</div>{{end}}

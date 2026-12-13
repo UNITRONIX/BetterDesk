@@ -1,0 +1,121 @@
+/* Styles specific to the Go-hosted console shell. Page styles that already
+   exist under web-nodejs/public/css are reused; this file only covers markup
+   introduced by the SSR shell (login wrapper, dashboard cards, preview note). */
+
+.console-go-note {
+    margin: 1.5rem auto 0;
+    max-width: 42rem;
+    padding: 0.85rem 1rem;
+    border-radius: var(--radius-md, 10px);
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    background: var(--surface-glass-bg-secondary, rgba(15, 23, 42, 0.55));
+    color: var(--text-secondary, #cbd5e1);
+    font-size: 0.875rem;
+    line-height: 1.5;
+}
+
+.console-go-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1.25rem;
+    border-bottom: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    background: var(--surface-glass-bg-secondary, rgba(15, 23, 42, 0.85));
+}
+
+.console-go-topbar .console-go-brand {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-weight: 600;
+    color: var(--text-primary, #f8fafc);
+}
+
+.console-go-topbar .console-go-version {
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.console-go-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+}
+
+.console-go-actions .session-chip {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #cbd5e1);
+    padding: 0.3rem 0.65rem;
+    border-radius: 999px;
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+}
+
+.console-go-main {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 1.75rem 1.25rem 3rem;
+}
+
+.console-go-main .page-heading {
+    margin: 0 0 1.25rem;
+}
+
+.console-go-main .page-heading h1 {
+    margin: 0 0 0.35rem;
+    font-size: 1.6rem;
+}
+
+.console-go-main .page-heading p {
+    margin: 0;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.console-go-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 1rem;
+}
+
+.console-go-card {
+    padding: 1.1rem 1.25rem;
+    border-radius: var(--radius-lg, 14px);
+    border: 1px solid var(--border-color, rgba(148, 163, 184, 0.25));
+    background: var(--surface-glass-bg-secondary, rgba(15, 23, 42, 0.55));
+}
+
+.console-go-card h2 {
+    margin: 0 0 0.65rem;
+    font-size: 0.8rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.console-go-card .card-value {
+    font-size: 1.35rem;
+    font-weight: 600;
+    color: var(--text-primary, #f8fafc);
+    overflow-wrap: anywhere;
+}
+
+.console-go-card .card-detail {
+    margin: 0.35rem 0 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #94a3b8);
+}
+
+.console-go-error {
+    margin-top: 1rem;
+    padding: 0.65rem 0.85rem;
+    border-radius: var(--radius-md, 10px);
+    background: rgba(239, 68, 68, 0.12);
+    border: 1px solid rgba(239, 68, 68, 0.4);
+    color: #fecaca;
+    font-size: 0.875rem;
+}
+
+.console-go-error[hidden] {
+    display: none;
+}

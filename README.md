@@ -9,7 +9,7 @@
 ![License](https://img.shields.io/badge/license-AGPL--3.0-blue.svg)
 ![Go](https://img.shields.io/badge/Go-1.25+-00ADD8.svg)
 ![Node.js](https://img.shields.io/badge/Node.js-22+-339933.svg)
-![Version](https://img.shields.io/badge/version-3.6.20-brightgreen.svg)
+![Version](https://img.shields.io/badge/version-3.6.55-brightgreen.svg)
 ![RustDesk](https://img.shields.io/badge/RustDesk-compatible-a3e635.svg)
 
 [![Sponsor](https://img.shields.io/badge/GitHub-Sponsor-181717?logo=github&logoColor=white&style=flat)](https://github.com/sponsors/UNITRONIX)
@@ -22,12 +22,16 @@
 > [`github.com/UNITRONIX/BetterDesk`](https://github.com/UNITRONIX/BetterDesk).
 > Prefer this repo, its releases, and GHCR images (`ghcr.io/unitronix/betterdesk`).
 > Other similarly named projects are not this product.
+>
+> **Official websites:** [betterdesk.eu](https://betterdesk.eu) · [betterdesk.pl](https://betterdesk.pl) · [betterdesk.com.pl](https://betterdesk.com.pl)
 
 BetterDesk is a **self-hosted RustDesk-compatible server in Go** (one binary instead of `hbbs` + `hbbr`) **plus a Node.js web console** for devices, users, updates, and browser remote.
 
 Your data stays on **your** server — the project does not run vendor analytics ([PRIVACY.md](PRIVACY.md)).
 
-[Wiki](https://github.com/UNITRONIX/BetterDesk/wiki) · [Privacy](PRIVACY.md) · [Sponsors](SPONSORS.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/MPp9hyyG97)
+[Website](https://betterdesk.eu) · [Wiki](https://github.com/UNITRONIX/BetterDesk/wiki) · [Privacy](PRIVACY.md) · [Sponsors](SPONSORS.md) · [Changelog](CHANGELOG.md) · [Discord](https://discord.gg/MPp9hyyG97)
+
+**Jump to:** [Why BetterDesk](#why-betterdesk) · [Quick start](#quick-start) · [Documentation](#documentation) · [Project layout](#project-layout) · [Screenshots](#web-console-preview) · [Contributing](#contributing) · [Support](#support)
 
 ---
 
@@ -87,6 +91,8 @@ More detail: [Web Console](https://github.com/UNITRONIX/BetterDesk/wiki/Web-Cons
 
 ## Quick start
 
+**Requirements:** Linux or Windows. Building from source needs Go 1.25+; the web console needs Node.js 22+. Docker is optional.
+
 ### Linux
 
 ```bash
@@ -102,7 +108,7 @@ Choose **1** for a new install, or `sudo ./betterdesk.sh --auto`.
 One container with everything inside (server + relay + web console) — the recommended setup:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker-compose.quick.single.yml -o docker-compose.yml
+curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/docker/compose/docker-compose.quick.single.yml -o docker-compose.yml
 docker compose pull && docker compose up -d
 docker compose exec betterdesk betterdesk-show-admin-credentials
 ```
@@ -119,9 +125,10 @@ Run `betterdesk.ps1` as Administrator — see the [Installation wiki](https://gi
 
 ## Documentation
 
-| Topic | Wiki |
+| Topic | Link |
 |-------|------|
 | Guides hub | **[GitHub Wiki](https://github.com/UNITRONIX/BetterDesk/wiki)** |
+| Repository map | [Project structure](docs/architecture/PROJECT_STRUCTURE.md) |
 | Install / Docker / clients | [Installation](https://github.com/UNITRONIX/BetterDesk/wiki/Installation) · [Docker](https://github.com/UNITRONIX/BetterDesk/wiki/Docker) · [Client setup](https://github.com/UNITRONIX/BetterDesk/wiki/Client-Setup) |
 | Config, TLS, updates | [Configuration](https://github.com/UNITRONIX/BetterDesk/wiki/Configuration) · [TLS](https://github.com/UNITRONIX/BetterDesk/wiki/TLS-SSL) · [Panel updates](https://github.com/UNITRONIX/BetterDesk/wiki/Panel-Updates) |
 | Console & remote | [Web Console](https://github.com/UNITRONIX/BetterDesk/wiki/Web-Console) · [Web Remote](https://github.com/UNITRONIX/BetterDesk/wiki/Web-Remote) · [UX 3.5](https://github.com/UNITRONIX/BetterDesk/wiki/UX-3.5) |
@@ -131,6 +138,23 @@ Run `betterdesk.ps1` as Administrator — see the [Installation wiki](https://gi
 | Developers | [docs/](docs/) · [API](https://github.com/UNITRONIX/BetterDesk/wiki/API-Reference) · [CDAP](https://github.com/UNITRONIX/BetterDesk/wiki/CDAP) · [Contributing](docs/development/CONTRIBUTING.md) |
 
 Wiki source in-repo: [`docs/wiki/`](docs/wiki/) (sync with `scripts/sync-wiki.ps1` / `.sh`).
+
+---
+
+## Project layout
+
+| Path | Role |
+|------|------|
+| `betterdesk-server/` | Go signal, relay, REST API, CDAP |
+| `web-nodejs/` | Admin console (EJS + vanilla JS, 27 locales) |
+| `sdks/` / `bridges/` | CDAP SDKs and reference Modbus/SNMP/REST bridges |
+| `remote-gateway/` | Guacamole gateway packaging and manifests |
+| `docker/` | Images, entrypoints, and prebuilt Compose profiles |
+| `docs/` | Guides, architecture, security notes, wiki source |
+| `contrib/` | Community packaging (FreeBSD rc.d) |
+| repo root | Installers, source-build Compose, `VERSION` |
+
+Full map: [docs/architecture/PROJECT_STRUCTURE.md](docs/architecture/PROJECT_STRUCTURE.md).
 
 ---
 
