@@ -1,0 +1,220 @@
+# =============================================================================
+# BetterDesk - security scanning
+# =============================================================================
+# One workflow for every security gate:
+#   gitleaks            working-tree secret scan + operator/repo policy checks;
+#                       the `gitleaks` job is a required status check on main.
+#   gitleaks-history    full git-history secret scan, weekly (report-only).
+#   analyze             CodeQL static analysis (push/PR + weekly schedule).
+#   dependency-review   vulnerable dependency changes on pull requests.
+#   container-rescan    weekly Trivy scan of the published GHCR images.
+#
+# GitHub "default setup" for code scanning must stay disabled: it conflicts
+# with this advanced CodeQL workflow and ignores .github/codeql/codeql-config.yml.
+# =============================================================================
+
+name: Security
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+  schedule:
+    - cron: '0 8 * * 1'    # CodeQL analysis
+    - cron: '23 5 * * 1'   # full git-history secret scan
+    - cron: '41 6 * * 4'   # published container image rescan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  # Branch protection requires this check context by name: keep the job id
+  # exactly "gitleaks" (no display name).
+  gitleaks:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: gitleaks-${{ github.ref }}
+      cancel-in-progress: true
+    env:
+      GITLEAKS_VERSION: 8.24.3
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 1
+
+      - name: Install Gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          asset="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "${base}/${asset}" -o "${asset}"
+          curl -sSfL "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o checksums.txt
+          grep " ${asset}\$" checksums.txt | sha256sum -c -
+          tar -xzf "${asset}" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Run Gitleaks directory scan
+        run: gitleaks detect --source . --no-git --redact --config .gitleaks.toml --exit-code 1
+
+      - name: Install ripgrep
+        run: sudo apt-get update && sudo apt-get install -y ripgrep
+
+      - name: Check for operator-specific path fingerprints
+        run: bash scripts/check-no-sensitive-paths.sh
+
+      - name: Check port documentation matches the code
+        run: node scripts/check-port-docs.js
+
+      - name: Check pairing i18n parity across console locales
+        run: node scripts/check-pairing-i18n.js
+
+      - name: Check security regressions from the 2026-11-13 audit
+        run: bash scripts/check-security-regressions.sh
+
+  # Report-only until the historical findings are triaged; switch --exit-code to
+  # 1 once .gitleaks.toml allowlists cover the verified false positives.
+  # Never add this job to the required checks.
+  gitleaks-history:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '23 5 * * 1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GITLEAKS_VERSION: 8.24.3
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      - name: Install Gitleaks (checksum-verified)
+        run: |
+          set -euo pipefail
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          asset="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfL "${base}/${asset}" -o "${asset}"
+          curl -sSfL "${base}/gitleaks_${GITLEAKS_VERSION}_checksums.txt" -o checksums.txt
+          grep " ${asset}\$" checksums.txt | sha256sum -c -
+          tar -xzf "${asset}" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
+          gitleaks version
+
+      - name: Scan full git history
+        run: |
+          set -uo pipefail
+          gitleaks detect --source . --redact --config .gitleaks.toml \
+            --report-format sarif --report-path gitleaks-history.sarif \
+            --exit-code 0
+
+      - name: Upload history scan report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: gitleaks-history-report
+          path: gitleaks-history.sarif
+          if-no-files-found: warn
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - name: Review dependency changes
+        uses: actions/dependency-review-action@2031cfc080254a8a887f58cffee85186f0e49e48 # v4.9.0
+        # Dependabot and fork PRs run with a read-only token; report there
+        # instead of failing on permissions.
+        continue-on-error: ${{ github.actor == 'dependabot[bot]' || github.event.pull_request.head.repo.fork }}
+        with:
+          fail-on-severity: moderate
+          comment-summary-in-pr: never
+
+  # Advanced CodeQL (keeps .github/codeql/codeql-config.yml query filters).
+  # Rust is intentionally absent: only archived *_old trees contain Rust code.
+  analyze:
+    name: Analyze (${{ matrix.language }})
+    if: github.event_name != 'schedule' || github.event.schedule == '0 8 * * 1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+      packages: read
+    concurrency:
+      group: codeql-${{ github.ref }}
+      cancel-in-progress: true
+    strategy:
+      fail-fast: false
+      matrix:
+        language:
+          - javascript-typescript
+          - go
+          - python
+          - actions
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          languages: ${{ matrix.language }}
+          config-file: ./.github/codeql/codeql-config.yml
+
+      - name: Autobuild
+        uses: github/codeql-action/autobuild@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+
+      - name: Perform CodeQL Analysis
+        # Fork/Dependabot PRs cannot upload SARIF with write permissions.
+        continue-on-error: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.fork || github.actor == 'dependabot[bot]') }}
+        uses: github/codeql-action/analyze@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          category: /language:${{ matrix.language }}
+          upload: always
+
+  container-rescan:
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && github.event.schedule == '41 6 * * 4')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: server
+            image: betterdesk-server
+          - name: console
+            image: betterdesk-console
+          - name: aio
+            image: betterdesk
+    steps:
+      - name: Scan published image
+        continue-on-error: true
+        uses: aquasecurity/trivy-action@a9c7b0f06e461e9d4b4d1711f154ee024b8d7ab8 # v0.36.0
+        env:
+          TRIVY_USERNAME: ${{ github.actor }}
+          TRIVY_PASSWORD: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          image-ref: ghcr.io/unitronix/${{ matrix.image }}:latest
+          format: sarif
+          output: trivy-rescan-${{ matrix.name }}.sarif
+          exit-code: 0
+          severity: CRITICAL,HIGH
+
+      - name: Upload Trivy SARIF
+        if: always()
+        continue-on-error: true
+        uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4
+        with:
+          sarif_file: trivy-rescan-${{ matrix.name }}.sarif
+          category: trivy-rescan-${{ matrix.name }}
