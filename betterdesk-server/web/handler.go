@@ -77,6 +77,17 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The console language switcher persists the choice through the same route
+	// the Node console exposed; the cookie is read by ResolveLanguage.
+	if requestPath == "/api/i18n/set" || strings.HasPrefix(requestPath, "/api/i18n/set/") {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h.handleSetLanguage(w, r)
+		return
+	}
+
 	if requestPath == "/api" || strings.HasPrefix(requestPath, "/api/") {
 		if h.api == nil {
 			http.Error(w, "api unavailable", http.StatusBadGateway)
@@ -110,12 +121,34 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// Browser client sign-in. Operators already holding a device.connect grant
 	// bounce straight to their return URL, mirroring the Node guest-only guard.
-	if requestPath == "/remote/login" {
+	if requestPath == "/remote/login" || requestPath == "/remote/login/" {
 		if !isRead {
 			h.methodNotAllowed(w)
 			return
 		}
 		h.handleRemoteLogin(w, r, nonce, viewer, authenticated)
+		return
+	}
+
+	// Browser client dashboard: a standalone full-screen document rather than a
+	// page inside the console shell, because the Node dashboard renders its own
+	// layout and the address book expects the viewport to be its own.
+	if requestPath == "/remote" || requestPath == "/remote/" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		h.handleRemoteDashboard(w, r, nonce, viewer, authenticated)
+		return
+	}
+
+	// Legacy bookmarks from the bottom navigation used this path.
+	if requestPath == "/remote-dashboard" || requestPath == "/remote-dashboard/" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		http.Redirect(w, r, "/remote", http.StatusMovedPermanently)
 		return
 	}
 
@@ -299,6 +332,28 @@ func (h *Handler) renderError(w http.ResponseWriter, r *http.Request, nonce stri
 		data.Message = data.T("errors.not_found_message")
 	}
 	h.renderer.render(w, status, "error", data)
+}
+
+// handleSetLanguage persists the console language cookie. Route:
+// POST /api/i18n/set/{lang}; the Node console exposed the same endpoint.
+func (h *Handler) handleSetLanguage(w http.ResponseWriter, r *http.Request) {
+	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/i18n/set"))
+	code = strings.TrimPrefix(code, "/")
+	if code == "" || !i18n.Has(code) {
+		writeJSONError(w, http.StatusBadRequest, "language not supported")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "betterdesk_lang",
+		Value:    code,
+		Path:     "/",
+		MaxAge:   365 * 24 * 60 * 60,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   isHTTPS(r),
+	})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, `{"success":true}`)
 }
 
 // handleI18nCatalogue serves the merged translation tree for one locale.

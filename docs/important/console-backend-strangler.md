@@ -14,7 +14,7 @@
 | P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |
 | P4 — branding | **done behind flag** (`BACKEND_PANEL_BRANDING=go`) | branding handlers |
 | P5 — support/operations domains | **done behind flags** for tickets, activity, automation, reports, network, DataGuard | `api/panel_ops_handlers.go`, `api/panel_network_handlers.go` |
-| P6 — UI serving model | **in progress** — the Go console serves 21 of 36 pages (login, dashboard, errors, devices incl. groups/folders, client-branding, pairing, organizations, policies, settings incl. console branding); `CONSOLE_UI=go` + `PANEL_UI=go\|node`. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
+| P6 — UI serving model | **in progress** — the Go console serves 22 of 36 pages (login, dashboard, errors, devices incl. groups/folders, client-branding, pairing, organizations, policies, settings incl. console branding, and the browser client dashboard); `CONSOLE_UI=go` + `PANEL_UI=go\|node`. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
 
 ## Why
 
@@ -254,13 +254,16 @@ throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
   (dashboard shell with session/health/catalog islands), and the 404/403/500
   pages. The login form posts to the existing `/api/panel/session` and
   `/api/panel/session/totp` JSON routes, so no second auth path exists.
-- **Progress (2026-12-13, parity pass 1):** 21 of 36 registry pages render in Go.
+- **Progress (2026-12-13, parity pass 1):** 22 of 36 registry pages render in Go.
   Added device groups/folders on `/devices`, `/client-branding`, `/pairing`,
   `/organizations` (members, groups, devices) and `/policies` (five policy
   categories, audit, effective-policy preview), plus the console-branding form
   on `/settings?tab=branding` (logo, four zone colours, micro-texts, live
-  preview) backed by `GET/PUT /api/panel/settings/branding`. The remaining 15
-  pages stay deferred to Node and say so, with a link to `NodeURL`.
+  preview) backed by `GET/PUT /api/panel/settings/branding`. The browser client
+dashboard `/remote` is now a Go-hosted standalone document (`bdclient_dashboard`,
+login at `/remote/login`), reusing the Node address-book islands behind a thin
+`/api/peers` + `/api/panel/*` adapter. The remaining 14 pages stay deferred to
+Node and say so, with a link to `NodeURL`.
 - `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,

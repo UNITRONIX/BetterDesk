@@ -16,7 +16,7 @@ close, and the plan to reduce the endpoint count and the attack surface.
 |---|---|---|
 | `/api/*` HTTP endpoints | **402** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 401 method-qualified patterns (401 OpenAPI operations in `docs/api/openapi.json`) + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
 | `/api/panel/*` family | **94** routes | — (Go panel) |
-| Panel pages (registry `web/pages.go`) | **21 of 36** (58%) | 57 EJS views, including login, remote preview, download portals |
+| Panel pages (registry `web/pages.go`) | **22 of 36** (61%) | 57 EJS views, including login, remote preview, download portals |
 | Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
 | Domains without a Go backend | — | inventory, languages, toolkit, scaling, resource-control, attestation, agent bundles, panel-access policies, update install, restore, PTY |
 | Browser session | `bd_console_session` cookie + CSRF + `go_console_sessions` | own session store + CSRF |
@@ -28,20 +28,27 @@ keeps its own session store, its copy of the permission catalog and the host-lev
 
 ### Panel pages
 
-Served by Go (21):
+Served by Go (22):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
 `/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
-`/organizations`, `/policies`.
+`/organizations`, `/policies`, `/remote` (standalone document with `/remote/login`).
 
-Delegated to Node (15):
-`/agents`, `/remote`, `/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
+Delegated to Node (14):
+`/agents`, `/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
 `/scaling`, `/cdap`, `/fleet`, `/chat`, `/cdap-studio`, `/resource-control`,
 `/commercialization`, `/server-attestation`.
 
 A delegated page does not pretend to be finished: Go renders the header, checks the section
 permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
 `/tickets?tab=help-requests`.
+
+`/remote` and `/remote/login` are the browser client (BDclient). They keep the UX 3.6
+document shell and the `rdclient-*` DOM hooks the reused islands expect, so they are
+rendered as standalone documents instead of inside the console shell. The address book
+island is reused verbatim; a thin adapter (`bdclient_dashboard_api.js`) maps its four
+Node endpoints onto `/api/peers`, `/api/remote-targets`, `/api/panel/folders` and
+`/api/panel/device-groups` (membership and tags included).
 
 ---
 

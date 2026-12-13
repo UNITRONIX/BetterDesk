@@ -71,3 +71,55 @@ func (h *Handler) handleRemoteLogin(w http.ResponseWriter, r *http.Request, nonc
 	data.SessionExpired = expired == "1" || strings.EqualFold(expired, "true")
 	h.renderer.render(w, http.StatusOK, "bdclient_login", data)
 }
+
+// handleRemoteDashboard renders the standalone browser client address book.
+// It mirrors requireRdClientAuth: visitors without a session and "pro" accounts
+// (which only use the desktop client API) go to the client login, and operators
+// without device.connect get the console's 403 page.
+func (h *Handler) handleRemoteDashboard(w http.ResponseWriter, r *http.Request, nonce string, viewer *Viewer, authenticated bool) {
+	if !authenticated || viewer == nil || strings.EqualFold(viewer.Role, "pro") {
+		if viewer != nil && strings.EqualFold(viewer.Role, "pro") {
+			clearConsoleSession(w, r)
+		}
+		http.Redirect(w, r, "/remote/login?return=%2Fremote", http.StatusFound)
+		return
+	}
+	if !viewer.Has("device.connect") {
+		h.renderError(w, r, nonce, http.StatusForbidden)
+		return
+	}
+
+	data := h.newPageData(r, nonce)
+	data.Title = data.TOr("remote_dashboard.title", "Remote Desktop")
+	data.BodyClass = "rd-desk-body"
+	data.Viewer = viewer
+	data.Translations = h.reg.MergedTranslations(data.Lang)
+	data.User = map[string]any{
+		"username": viewer.Username,
+		"role":     viewer.Role,
+	}
+	h.renderer.render(w, http.StatusOK, "bdclient_dashboard", data)
+}
+
+// clearConsoleSession drops the Go panel session cookies, mirroring the Node
+// middleware destroying a session that belongs to a desktop-client account.
+func clearConsoleSession(w http.ResponseWriter, r *http.Request) {
+	secure := isHTTPS(r)
+	http.SetCookie(w, &http.Cookie{
+		Name:     "bd_console_session",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     "bd_console_csrf",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   secure,
+	})
+}

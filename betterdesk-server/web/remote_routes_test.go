@@ -132,3 +132,151 @@ func TestRemoteLoginRejectsWrites(t *testing.T) {
 		t.Fatalf("status = %d, want 405", rec.Code)
 	}
 }
+
+func newRemoteDashboardHandler(t *testing.T, viewer *Viewer) http.Handler {
+	t.Helper()
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		if viewer == nil {
+			return nil, false
+		}
+		return viewer, true
+	}
+	return NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+}
+
+func TestRemoteDashboardRenders(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, &Viewer{
+		Username:    "operator",
+		Role:        "admin",
+		Permissions: map[string]bool{"device.connect": true},
+	})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote?lang=pl", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`class="rd-desk-app remote-dashboard-layout"`,
+		`id="rd-desk-quick-id"`,
+		`id="rd-desk-grid"`,
+		"/css/remote-dashboard.css",
+		"/css/mobile-shell.css",
+		"/js/i18n-client.js",
+		"/js/utils.js",
+		"/js/bdclient_dashboard_api.js",
+		"/js/remote-address-book.js",
+		"/js/remote-dashboard.js",
+		`"username":"operator"`,
+		"window.BetterDesk",
+		"translations:",
+		"availableLanguages:",
+		`lang="pl"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("dashboard is missing %q", want)
+		}
+	}
+}
+
+func TestRemoteDashboardRedirectsAnonymousVisitors(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/remote/login?return=%2Fremote" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestRemoteDashboardRejectsOperatorsWithoutConnect(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, &Viewer{
+		Username:    "viewer",
+		Role:        "viewer",
+		Permissions: map[string]bool{"device.view": true},
+	})
+	for _, path := range []string{"/remote", "/remote/"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusForbidden {
+			t.Fatalf("%s status = %d, want 403", path, rec.Code)
+		}
+	}
+}
+
+func TestRemoteDashboardSignsOutDesktopAccounts(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, &Viewer{
+		Username:    "desktop",
+		Role:        "pro",
+		Permissions: map[string]bool{"device.connect": true},
+	})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/remote/login?return=%2Fremote" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	cookies := rec.Header().Values("Set-Cookie")
+	cleared := 0
+	for _, cookie := range cookies {
+		if strings.HasPrefix(cookie, "bd_console_session=") || strings.HasPrefix(cookie, "bd_console_csrf=") {
+			cleared++
+		}
+	}
+	if cleared != 2 {
+		t.Fatalf("session cookies were not cleared: %v", cookies)
+	}
+}
+
+func TestRemoteDashboardRejectsWrites(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, &Viewer{
+		Username:    "operator",
+		Role:        "admin",
+		Permissions: map[string]bool{"device.connect": true},
+	})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/remote", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}
+
+func TestRemoteDashboardLegacyRedirect(t *testing.T) {
+	handler := newRemoteDashboardHandler(t, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote-dashboard", nil))
+	if rec.Code != http.StatusMovedPermanently || rec.Header().Get("Location") != "/remote" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestSetLanguagePersistsCookie(t *testing.T) {
+	handler := newLoginTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/i18n/set/pl", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	if cookie := rec.Header().Get("Set-Cookie"); !strings.Contains(cookie, "betterdesk_lang=pl") {
+		t.Fatalf("language cookie missing: %q", cookie)
+	}
+
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/i18n/set/xx-unknown", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown language status = %d, want 400", rec.Code)
+	}
+}
+
+func TestScriptJSONCannotCloseScriptBlock(t *testing.T) {
+	data := &PageData{}
+	got := string(data.ScriptJSON(map[string]string{"value": "</script><script>alert(1)</script>&"}))
+	for _, forbidden := range []string{"</script>", "<script>", "&"} {
+		if strings.Contains(got, forbidden) {
+			t.Fatalf("ScriptJSON left %q unescaped: %s", forbidden, got)
+		}
+	}
+}

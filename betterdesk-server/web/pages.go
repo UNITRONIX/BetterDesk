@@ -58,7 +58,10 @@ var consolePages = []pageDef{
 	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",
 		BodyClass: "section-page", Styles: []string{"reports"}, Scripts: []string{"reports"}},
 	{Path: "/agents", Section: "agents", Page: "agents", TitleKey: "nav.agents", Deferred: "node"},
-	{Path: "/remote", Section: "remote", Page: "remote", TitleKey: "nav.remote", Deferred: "node"},
+	// The browser client dashboard is a standalone document: handler.go sends it
+	// to remote_routes.go before the shell dispatch, but the entry stays here so
+	// the page registry keeps one row per console page.
+	{Path: "/remote", Section: "remote", Template: "bdclient_dashboard", Page: "remote", TitleKey: "nav.remote"},
 	{Path: "/tokens", Section: "settings", Template: "tokens_page", Page: "tokens", TitleKey: "nav.tokens",
 		BodyClass: "section-page", Styles: []string{"tokens"}, Scripts: []string{"tokens"}},
 	{Path: "/organizations", Section: "organizations", Template: "organizations_page", Page: "organizations", TitleKey: "nav.organizations",
