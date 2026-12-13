@@ -14,6 +14,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/guestaccess"
 	"github.com/unitronix/betterdesk-server/web"
 )
 
@@ -82,41 +83,144 @@ func (s *Server) remoteTargetView(deviceID string, view *web.RemoteView) (*web.R
 // remotePeerView describes a rendezvous peer and applies the same device-scope
 // ACL as /api/peers listing and the address book.
 func (s *Server) remotePeerView(r *http.Request, user *db.User, username, deviceID string, view *web.RemoteView) (*web.RemoteView, bool) {
+	snap, ok := s.peerSnapshot(r, deviceID)
+	if !ok {
+		return nil, false
+	}
+	if !s.remotePeerInScope(r, user, username, snap.peer.ID) {
+		return nil, false
+	}
+	view.DeviceName = snap.name
+	view.Capabilities = peerViewCapabilities(snap, nil, false, false)
+	return view, true
+}
+
+// GuestRemoteView assembles the viewer state for a Guest Access Link. The
+// grant's peer allowlist replaces the operator device scope, exactly as the
+// Node requireRemoteAccess guest branch does; the token is echoed back so the
+// console can refresh the guest cookie on every render.
+func (s *Server) GuestRemoteView(r *http.Request, deviceID, token string) (*web.RemoteView, bool) {
+	if s == nil || s.db == nil || r == nil || strings.HasPrefix(deviceID, "rt_") {
+		return nil, false
+	}
+	grant, err := s.guestAccessStore().Validate(token, deviceID)
+	if err != nil || grant == nil {
+		return nil, false
+	}
+	snap, ok := s.peerSnapshot(r, deviceID)
+	if !ok {
+		return nil, false
+	}
+	return &web.RemoteView{
+		DeviceID:       deviceID,
+		DeviceName:     snap.name,
+		ServerPubKey:   rendezvousKeyBase64(s),
+		Connection:     s.remoteConnectionSnapshot(),
+		Capabilities:   peerViewCapabilities(snap, grant, false, false),
+		GuestToken:     token,
+		GuestExpiresAt: grant.ExpiresAt,
+	}, true
+}
+
+// GuestPeersPayload validates a guest token without a peer and returns the
+// allowlisted device list the guest dashboard renders. The grant's secrets are
+// never part of the payload.
+func (s *Server) GuestPeersPayload(token string) (map[string]any, bool) {
+	if s == nil || s.db == nil {
+		return nil, false
+	}
+	payload, err := s.guestPeersPayload(token)
+	if err != nil {
+		return nil, false
+	}
+	return payload, true
+}
+
+// MeshShareRemoteView assembles the viewer state for a legacy single-device
+// mesh share. The share grant was validated by the gateway; the viewer only
+// carries its view-only flag into the capabilities block.
+func (s *Server) MeshShareRemoteView(r *http.Request, deviceID, token string) (*web.RemoteView, bool) {
+	if s == nil || s.db == nil || r == nil || s.meshGw == nil || strings.HasPrefix(deviceID, "rt_") {
+		return nil, false
+	}
+	grant, err := s.meshGw.ValidateShareGrant(token, deviceID)
+	if err != nil || grant == nil {
+		return nil, false
+	}
+	snap, ok := s.peerSnapshot(r, deviceID)
+	if !ok {
+		return nil, false
+	}
+	return &web.RemoteView{
+		DeviceID:     deviceID,
+		DeviceName:   snap.name,
+		ServerPubKey: rendezvousKeyBase64(s),
+		Connection:   s.remoteConnectionSnapshot(),
+		Capabilities: peerViewCapabilities(snap, nil, true, grant.ViewOnly),
+	}, true
+}
+
+// peerSnapshot resolves one rendezvous peer and the transport the viewer will
+// negotiate, mirroring the Node route's caps block.
+type peerSnapshot struct {
+	peer          *db.Peer
+	name          string
+	isOSAgent     bool
+	isMeshAgent   bool
+	cdapConnected bool
+	meshConnected bool
+	transport     string
+}
+
+func (s *Server) peerSnapshot(r *http.Request, deviceID string) (*peerSnapshot, bool) {
 	peer, err := s.db.GetPeer(deviceID)
 	if err != nil || peer == nil || peer.SoftDeleted {
 		return nil, false
 	}
-	if !s.remotePeerInScope(r, user, username, peer.ID) {
-		return nil, false
+	snap := &peerSnapshot{
+		peer:          peer,
+		isOSAgent:     strings.EqualFold(peer.DeviceType, "os_agent"),
+		isMeshAgent:   strings.EqualFold(peer.DeviceType, "mesh_agent"),
+		cdapConnected: s.cdapGw != nil && s.cdapGw.IsConnected(peer.ID),
+		meshConnected: s.meshGw != nil && s.meshGw.IsConnected(peer.ID),
 	}
-
-	isOSAgent := strings.EqualFold(peer.DeviceType, "os_agent")
-	isMeshAgent := strings.EqualFold(peer.DeviceType, "mesh_agent")
-	cdapConnected := s.cdapGw != nil && s.cdapGw.IsConnected(peer.ID)
-	meshConnected := s.meshGw != nil && s.meshGw.IsConnected(peer.ID)
-
-	transport := resolvePeerTransport(r.URL.Query().Get("transport"), isOSAgent, isMeshAgent, cdapConnected, meshConnected)
-
-	view.DeviceName = peer.DisplayName
-	if view.DeviceName == "" {
-		view.DeviceName = peer.Hostname
+	snap.name = peer.DisplayName
+	if snap.name == "" {
+		snap.name = peer.Hostname
 	}
-	view.Capabilities = map[string]any{
-		"transport":            transport,
-		"os_agent":             isOSAgent,
-		"cdap_connected":       cdapConnected,
-		"mesh_connected":       meshConnected,
-		"device_type":          peer.DeviceType,
-		"mesh_share":           false,
-		"mesh_view_only":       false,
+	snap.transport = resolvePeerTransport(r.URL.Query().Get("transport"),
+		snap.isOSAgent, snap.isMeshAgent, snap.cdapConnected, snap.meshConnected)
+	return snap, true
+}
+
+// peerViewCapabilities is the capabilities block the viewer script reads. A
+// guest grant flips the guest flags; a mesh share flips the mesh flags and
+// carries its view-only decision.
+func peerViewCapabilities(snap *peerSnapshot, guest *guestaccess.Grant, meshShare, meshViewOnly bool) map[string]any {
+	guestPeerIDs := []string{}
+	guestAccess := guest != nil
+	guestViewOnly := false
+	if guest != nil {
+		if guest.PeerIDs != nil {
+			guestPeerIDs = guest.PeerIDs
+		}
+		guestViewOnly = guest.ViewOnly
+	}
+	return map[string]any{
+		"transport":            snap.transport,
+		"os_agent":             snap.isOSAgent,
+		"cdap_connected":       snap.cdapConnected,
+		"mesh_connected":       snap.meshConnected,
+		"device_type":          snap.peer.DeviceType,
+		"mesh_share":           meshShare,
+		"mesh_view_only":       meshShare && meshViewOnly,
 		"remote_target":        false,
 		"remote_protocol":      "",
 		"remote_target_config": nil,
-		"guest_access":         false,
-		"guest_view_only":      false,
-		"guest_peer_ids":       []string{},
+		"guest_access":         guestAccess,
+		"guest_view_only":      guestViewOnly,
+		"guest_peer_ids":       guestPeerIDs,
 	}
-	return view, true
 }
 
 // remotePeerInScope applies the panel device-scope ACL. Administrators see

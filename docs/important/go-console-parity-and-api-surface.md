@@ -57,7 +57,14 @@ console aliases back the islands the viewer reuses: `GET /api/devices/{id}/conne
 (org-vault auto-fill) and the billing report trio `GET /api/panel/billing/check`,
 `GET /api/panel/billing/sessions/pending`, `POST /api/panel/billing/sessions/{id}/report`
 (same handlers and guards as the `/api/billing/*` originals). The session picker also loads
-`bdclient_dashboard_api.js`, so the address book reads `/api/peers` and `/api/panel/*`. The WebSocket session bridge is stage A6 and does not exist yet.
+`bdclient_dashboard_api.js`, so the address book reads `/api/peers` and `/api/panel/*`. The
+Guest Access Link dashboard `/remote/guest` is a Go document too, fed by `GuestPeersPayload`;
+`/remote/{deviceId}` honours guest grants (`GuestRemoteView`) and legacy `?mesh_share=`
+tokens (`MeshShareRemoteView`), and `/remote-cdap/{id}` + `/remote-desktop/{id}` redirect into
+it behind the same operator guard. Every browser client page shares the Node-equivalent
+120/min/IP limiter (`RDCLIENT_PAGE_RATE_LIMIT_MAX`, `TRUST_PROXY`). User-visible copy in the
+27 Go locale files says BetterDesk Client; the frozen `rdclient_*` keys and `rdclient-*` DOM
+hooks are unchanged. The WebSocket session bridge is stage A6 and does not exist yet.
 
 ---
 
@@ -84,6 +91,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
 | Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
 | Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel still needs the A6 session bridge |
+| Guest access links | G (5 routes + `/remote/guest` page) | duplicate | guest dashboard and viewer render in Go; the WS bridge is stage A6 |
 | CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |

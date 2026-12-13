@@ -208,10 +208,21 @@ func (s *Server) handleGuestAccessPeers(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "token required"})
 		return
 	}
-	grant, err := s.guestAccessStore().Validate(token, "")
+	payload, err := s.guestPeersPayload(token)
 	if err != nil {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})
 		return
+	}
+	writeJSON(w, http.StatusOK, payload)
+}
+
+// guestPeersPayload validates a grant without a peer scope and reports the
+// allowlisted devices. It backs both the public API route and the Go console's
+// /remote/guest page, so the two can never disagree about a link.
+func (s *Server) guestPeersPayload(token string) (map[string]any, error) {
+	grant, err := s.guestAccessStore().Validate(token, "")
+	if err != nil {
+		return nil, err
 	}
 	onlineTimeout := 90 * time.Second
 	devices := make([]map[string]interface{}, 0, len(grant.PeerIDs))
@@ -233,11 +244,11 @@ func (s *Server) handleGuestAccessPeers(w http.ResponseWriter, r *http.Request) 
 		}
 		devices = append(devices, item)
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{
+	return map[string]interface{}{
 		"valid":      true,
 		"view_only":  grant.ViewOnly,
 		"expires_at": grant.ExpiresAt.Format(time.RFC3339),
 		"label":      grant.Label,
 		"devices":    devices,
-	})
+	}, nil
 }

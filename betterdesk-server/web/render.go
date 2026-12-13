@@ -96,6 +96,9 @@ type PageData struct {
 	Connection   map[string]any
 	GuestToken   string
 
+	// Guest Access Link dashboard state (/remote/guest).
+	GuestAccess map[string]any
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection

@@ -1,6 +1,11 @@
 package api
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/guestaccess"
+)
 
 func TestResolvePeerTransport(t *testing.T) {
 	cases := []struct {
@@ -47,5 +52,39 @@ func TestRemoteConnectionSnapshotDefaults(t *testing.T) {
 		if got[key] != want {
 			t.Fatalf("snapshot[%q] = %#v, want %#v", key, got[key], want)
 		}
+	}
+}
+
+func TestPeerViewCapabilitiesGuestAndMesh(t *testing.T) {
+	snap := &peerSnapshot{
+		peer:          &db.Peer{DeviceType: "os_agent"},
+		transport:     "cdap",
+		isOSAgent:     true,
+		cdapConnected: true,
+	}
+
+	plain := peerViewCapabilities(snap, nil, false, false)
+	if plain["guest_access"] != false || plain["mesh_share"] != false || plain["transport"] != "cdap" {
+		t.Fatalf("operator caps wrong: %v", plain)
+	}
+	if ids, ok := plain["guest_peer_ids"].([]string); !ok || len(ids) != 0 {
+		t.Fatalf("operator guest_peer_ids = %v, want an empty slice", plain["guest_peer_ids"])
+	}
+
+	grant := &guestaccess.Grant{PeerIDs: []string{"peer-a", "peer-b"}, ViewOnly: true}
+	guest := peerViewCapabilities(snap, grant, false, false)
+	if guest["guest_access"] != true || guest["guest_view_only"] != true || guest["mesh_share"] != false {
+		t.Fatalf("guest caps wrong: %v", guest)
+	}
+	if ids, _ := guest["guest_peer_ids"].([]string); len(ids) != 2 || ids[0] != "peer-a" {
+		t.Fatalf("guest_peer_ids = %v", guest["guest_peer_ids"])
+	}
+
+	mesh := peerViewCapabilities(snap, nil, true, true)
+	if mesh["mesh_share"] != true || mesh["mesh_view_only"] != true || mesh["guest_access"] != false {
+		t.Fatalf("mesh caps wrong: %v", mesh)
+	}
+	if ids, _ := mesh["guest_peer_ids"].([]string); len(ids) != 0 {
+		t.Fatalf("mesh guest_peer_ids = %v, want empty", mesh["guest_peer_ids"])
 	}
 }

@@ -9,8 +9,10 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"os"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/unitronix/betterdesk-server/web/i18n"
 )
@@ -20,26 +22,34 @@ import (
 // every non-API request is proxied to the Node console instead, giving the
 // operator a single URL during the migration.
 type Handler struct {
-	api        http.Handler
-	node       http.Handler
-	renderer   *Renderer
-	assets     fs.FS
-	reg        *i18n.Registry
-	identity   IdentityFunc
-	branding   BrandingFunc
-	remoteView RemoteViewFunc
-	nodeURL    string
+	api           http.Handler
+	node          http.Handler
+	renderer      *Renderer
+	assets        fs.FS
+	reg           *i18n.Registry
+	identity      IdentityFunc
+	branding      BrandingFunc
+	remoteView    RemoteViewFunc
+	guestPeers    GuestPeersFunc
+	guestView     GuestViewFunc
+	meshShare     MeshShareViewFunc
+	nodeURL       string
+	rdLimiter     *rdPageLimiter
+	secureCookies bool
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
 // renderer: session resolution, console branding, the browser viewer state
-// provider, and the address of the Node console used by the migration
-// placeholder.
+// provider, the guest and mesh-share grants, and the address of the Node
+// console used by the migration placeholder.
 type HandlerOptions struct {
 	Identity   IdentityFunc
 	NodeURL    string
 	Branding   BrandingFunc
 	RemoteView RemoteViewFunc
+	GuestPeers GuestPeersFunc
+	GuestView  GuestViewFunc
+	MeshShare  MeshShareViewFunc
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -57,7 +67,14 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		identity:   opts.Identity,
 		branding:   opts.Branding,
 		remoteView: opts.RemoteView,
+		guestPeers: opts.GuestPeers,
+		guestView:  opts.GuestView,
+		meshShare:  opts.MeshShare,
 		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
+		rdLimiter:  newRDClientPageLimiter(),
+		// Node names the guest cookie differently for TLS deployments and
+		// decides it at boot from HTTPS_ENABLED, not per request.
+		secureCookies: strings.EqualFold(strings.TrimSpace(os.Getenv("HTTPS_ENABLED")), "true"),
 	}
 }
 
@@ -109,6 +126,19 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 	viewer, authenticated := h.viewer(r)
 
+	// Browser client pages share one per-IP budget, like the Node
+	// rdClientPageLimiter mounted on every /remote route.
+	if remotePagePath(requestPath) {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		if h.rdLimiter != nil && !h.rdLimiter.allow(clientIP(r), time.Now()) {
+			writeRateLimited(w)
+			return
+		}
+	}
+
 	// Login is the only public page; the shell handles its locale and nonce.
 	if requestPath == "/login" {
 		if !isRead {
@@ -154,6 +184,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/remote", http.StatusMovedPermanently)
 		return
+	}
+
+	// Guest Access Link entry: a public mini dashboard limited to the grant's
+	// allowlist, rendered before /remote/{deviceId} can claim the segment.
+	if requestPath == "/remote/guest" || requestPath == "/remote/guest/" {
+		h.handleRemoteGuest(w, r, nonce)
+		return
+	}
+
+	// Legacy viewer aliases redirect into the unified entry. Node kept them
+	// behind the operator device.connect guard, so they are authenticated
+	// before the redirect.
+	for _, legacy := range []struct {
+		prefix    string
+		transport string
+	}{
+		{prefix: "/remote-cdap/", transport: "cdap"},
+		{prefix: "/remote-desktop/", transport: ""},
+	} {
+		if strings.HasPrefix(requestPath, legacy.prefix) {
+			deviceID := strings.TrimSuffix(strings.TrimPrefix(requestPath, legacy.prefix), "/")
+			if deviceID == "" || strings.Contains(deviceID, "/") {
+				break
+			}
+			h.handleLegacyRemoteAlias(w, r, nonce, viewer, authenticated, deviceID, legacy.transport)
+			return
+		}
 	}
 
 	// Unified remote desktop viewer: /remote/{deviceId}. The reserved console

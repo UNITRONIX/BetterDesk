@@ -271,9 +271,16 @@ connection policy. The islands' Node-style calls are backed by three Go console
 aliases with the original handlers and guards: org-vault auto-fill
 `GET /api/devices/{id}/connect-password` and the billing report trio
 `GET /api/panel/billing/check`, `GET /api/panel/billing/sessions/pending`,
-`POST /api/panel/billing/sessions/{id}/report`. The WebSocket session bridge is
-stage A6. The remaining 14 pages stay deferred to Node and say so, with a link
-to `NodeURL`.
+`POST /api/panel/billing/sessions/{id}/report`. Guest Access Links also run in
+Go: `/remote/guest` renders the allowlist dashboard from `GuestPeersPayload`,
+guest grants and legacy `?mesh_share=` tokens render the viewer through
+`GuestRemoteView` / `MeshShareRemoteView` with the same view-only lockdown the
+client applies, `/remote-cdap/{id}` and `/remote-desktop/{id}` redirect into the
+unified entry, and every browser client page shares the Node-equivalent
+120/min/IP limiter (`RDCLIENT_PAGE_RATE_LIMIT_MAX`). User-visible copy in the 27
+Go locale files now says BetterDesk Client; the `rdclient_*` keys stay frozen.
+The WebSocket session bridge is stage A6. The remaining 14 pages stay deferred
+to Node and say so, with a link to `NodeURL`.
 - `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,

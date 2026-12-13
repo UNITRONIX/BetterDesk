@@ -657,7 +657,12 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.PanelRemoteView)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, web.RemoteProviders{
+			Viewer:     apiSrv.PanelRemoteView,
+			GuestPeers: apiSrv.GuestPeersPayload,
+			GuestView:  apiSrv.GuestRemoteView,
+			MeshShare:  apiSrv.MeshShareRemoteView,
+		})
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -726,7 +731,12 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.PanelRemoteView)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, web.RemoteProviders{
+			Viewer:     apiSrv.PanelRemoteView,
+			GuestPeers: apiSrv.GuestPeersPayload,
+			GuestView:  apiSrv.GuestRemoteView,
+			MeshShare:  apiSrv.MeshShareRemoteView,
+		})
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -771,7 +781,7 @@ func main() {
 // listener. PANEL_UI=node proxies page requests to the Node console at
 // PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
 // (the default) serves the Go pages.
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, remoteView web.RemoteViewFunc) (func(), error) {
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, remote web.RemoteProviders) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -827,7 +837,10 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			Identity:   identity,
 			NodeURL:    cfg.PanelNodeURL,
 			Branding:   branding,
-			RemoteView: remoteView,
+			RemoteView: remote.Viewer,
+			GuestPeers: remote.GuestPeers,
+			GuestView:  remote.GuestView,
+			MeshShare:  remote.MeshShare,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,

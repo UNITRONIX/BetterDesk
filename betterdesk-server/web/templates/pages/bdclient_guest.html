@@ -1,0 +1,82 @@
+{{define "bdclient_guest"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}" data-ui-shell="ux36">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{.Title}} - {{.AppName}}</title>
+    <link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+    <link rel="preload" href="/fonts/IBMPlexSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/material-icons-local.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/theme.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/palette.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/tokens.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/base.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/components.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/legacy-bridge.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/mobile-shell.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/remote-dashboard.css?v={{.AssetV}}">
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
+</head>
+<body class="rd-desk-body">
+<div class="rd-desk-app remote-dashboard-layout" id="rd-guest-app">
+    <header class="rd-desk-header">
+        <div class="rd-desk-brand">
+            <div class="rd-desk-logo" id="rd-desk-logo"></div>
+            <div class="rd-desk-brand-text">
+                <h1 class="rd-desk-title">{{.T "guest_access.title"}}</h1>
+                <p class="rd-desk-subtitle" id="rd-guest-subtitle">{{.T "guest_access.subtitle"}}</p>
+            </div>
+        </div>
+        <div class="rd-desk-header-actions">
+            <span class="rd-desk-user" id="rd-guest-expiry"></span>
+        </div>
+    </header>
+
+    <section class="rd-desk-quick-connect" id="rd-guest-banner" style="display:none;">
+        <div class="rd-desk-quick-connect-inner">
+            <span class="material-icons rd-desk-quick-icon">link</span>
+            <span id="rd-guest-label"></span>
+        </div>
+    </section>
+
+    <div class="rd-desk-workspace" style="grid-template-columns: 1fr;">
+        <main class="rd-desk-main" style="width:100%;">
+            <div id="rd-guest-loading" class="rd-desk-loading">{{.T "remote_dashboard.loading"}}</div>
+            <div id="rd-guest-error" class="rd-desk-error" hidden></div>
+            <div id="rd-guest-empty" class="rd-desk-empty" hidden>{{.T "guest_access.empty"}}</div>
+            <div id="rd-guest-grid" class="rd-desk-device-grid" hidden></div>
+        </main>
+    </div>
+</div>
+
+<script nonce="{{.Nonce}}">
+    window.__guestAccess = {{.ScriptJSON .GuestAccess}};
+    window.__guestToken = {{.ScriptJSON .GuestToken}};
+    window.BetterDesk = {
+        lang: {{.Lang}},
+        translations: {{.ScriptJSON .Translations}},
+        cacheVersion: {{.AssetV}},
+        csrfToken: {{.CSRF}},
+        user: {{.ScriptJSON .User}},
+        branding: {
+            appName: {{.AppName}},
+            logoType: {{if .Branding.HasLogo}}"image"{{else}}"icon"{{end}},
+            logoUrl: {{if .Branding.HasLogo}}"/branding/console-logo?v={{.Branding.Revision}}"{{else}}""{{end}},
+            logoText: "",
+            logoTextAccent: "",
+            logoIcon: "dns"
+        },
+        appName: {{.AppName}},
+        availableLanguages: {{.ScriptJSON .Langs}}
+    };
+</script>
+<script src="/js/i18n-client.js?v={{.AssetV}}"></script>
+<script src="/js/device-capabilities.js?v={{.AssetV}}"></script>
+<script src="/js/rdclient-mobile-shell.js?v={{.AssetV}}"></script>
+<script src="/js/utils.js?v={{.AssetV}}"></script>
+<script src="/js/remote-address-book.js?v={{.AssetV}}"></script>
+<script src="/js/remote-guest.js?v={{.AssetV}}"></script>
+</body>
+</html>
+{{end}}
