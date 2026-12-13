@@ -250,14 +250,138 @@
     </section>
     {{end}}
 
-    {{if or (eq $tab "branding") (eq $tab "updates") (eq $tab "advanced")}}
+    {{if eq $tab "branding"}}
+    <div class="settings-grid settings-grid-branding">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">palette</span>
+                <span class="console-card-title">{{.TOr "console_branding.title" "Console branding"}}</span>
+                <span class="settings-hint" id="branding-revision"></span>
+            </div>
+            <div class="settings-form" id="branding-form">
+                <p class="settings-hint">{{.TOr "console_branding.intro" "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page."}}</p>
+
+                <div class="form-group">
+                    <span class="form-label">{{.TOr "console_branding.logo" "Logo"}}</span>
+                    <div class="branding-logo-row">
+                        <span class="branding-logo-thumb" id="branding-logo-thumb">
+                            <img id="branding-logo-img" alt="" hidden>
+                            <span class="material-icons" id="branding-logo-fallback" aria-hidden="true">business</span>
+                        </span>
+                        <div class="branding-logo-actions">
+                            <label class="btn btn-secondary btn-sm branding-file-label" for="branding-logo-file">
+                                <span class="material-icons" aria-hidden="true">upload</span>
+                                {{.TOr "console_branding.logo_upload" "Upload logo"}}
+                                <input type="file" id="branding-logo-file" accept="image/png,image/jpeg,image/webp" hidden>
+                            </label>
+                            <button type="button" id="branding-logo-clear" class="btn btn-secondary btn-sm">
+                                <span class="material-icons" aria-hidden="true">delete</span>
+                                {{.TOr "console_branding.logo_clear" "Remove logo"}}
+                            </button>
+                        </div>
+                    </div>
+                    <p class="settings-hint">{{.TOr "console_branding.logo_hint" "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page."}}</p>
+                </div>
+
+                <div class="form-group">
+                    <span class="form-label">{{.TOr "console_branding.colors" "Zone colours"}}</span>
+                    <div class="branding-color-grid">
+                        <div class="branding-color-row">
+                            <label class="form-label" for="branding-color-accent">{{.TOr "console_branding.color_accent" "Accent"}}</label>
+                            <input type="text" class="form-input" id="branding-color-accent" maxlength="7" placeholder="#4f6ef7" autocomplete="off">
+                            <input type="color" class="branding-color-pick" id="branding-color-accent-pick" value="#4f6ef7" aria-label="{{.TOr "console_branding.color_accent" "Accent"}}">
+                        </div>
+                        <div class="branding-color-row">
+                            <label class="form-label" for="branding-color-sidebar">{{.TOr "console_branding.color_sidebar" "Sidebar"}}</label>
+                            <input type="text" class="form-input" id="branding-color-sidebar" maxlength="7" placeholder="#161b22" autocomplete="off">
+                            <input type="color" class="branding-color-pick" id="branding-color-sidebar-pick" value="#161b22" aria-label="{{.TOr "console_branding.color_sidebar" "Sidebar"}}">
+                        </div>
+                        <div class="branding-color-row">
+                            <label class="form-label" for="branding-color-topbar">{{.TOr "console_branding.color_topbar" "Top bar"}}</label>
+                            <input type="text" class="form-input" id="branding-color-topbar" maxlength="7" placeholder="#161b22" autocomplete="off">
+                            <input type="color" class="branding-color-pick" id="branding-color-topbar-pick" value="#161b22" aria-label="{{.TOr "console_branding.color_topbar" "Top bar"}}">
+                        </div>
+                        <div class="branding-color-row">
+                            <label class="form-label" for="branding-color-background">{{.TOr "console_branding.color_background" "Background"}}</label>
+                            <input type="text" class="form-input" id="branding-color-background" maxlength="7" placeholder="#0d1117" autocomplete="off">
+                            <input type="color" class="branding-color-pick" id="branding-color-background-pick" value="#0d1117" aria-label="{{.TOr "console_branding.color_background" "Background"}}">
+                        </div>
+                    </div>
+                    <p class="settings-hint">{{.TOr "console_branding.color_empty_hint" "Leave a colour empty to keep the shipped theme for that zone."}}</p>
+                </div>
+
+                <div class="form-group">
+                    <span class="form-label">{{.TOr "console_branding.texts" "Micro-texts"}}</span>
+                    <label class="form-label" for="branding-text-powered">{{.TOr "console_branding.powered_by" "Sidebar attribution"}}</label>
+                    <input type="text" class="form-input" id="branding-text-powered" maxlength="200" placeholder="{{.TOr "console_branding.powered_by_placeholder" "Powered by BetterDesk"}}" autocomplete="off">
+                    <label class="form-label" for="branding-text-tagline">{{.TOr "console_branding.login_tagline" "Login tagline"}}</label>
+                    <input type="text" class="form-input" id="branding-text-tagline" maxlength="200" autocomplete="off">
+                    <label class="form-label" for="branding-text-footer">{{.TOr "console_branding.login_footer" "Login footer"}}</label>
+                    <input type="text" class="form-input" id="branding-text-footer" maxlength="200" autocomplete="off">
+                    <p class="settings-hint">{{.TOr "console_branding.texts_hint" "Up to 200 characters each. Angle brackets are removed on save."}}</p>
+                </div>
+
+                <div class="settings-form-actions">
+                    <button type="button" id="branding-save" class="btn btn-primary">
+                        <span class="material-icons" aria-hidden="true">save</span>
+                        {{.TOr "console_branding.save" "Save branding"}}
+                    </button>
+                    <button type="button" id="branding-reset" class="btn btn-secondary">
+                        <span class="material-icons" aria-hidden="true">restart_alt</span>
+                        {{.TOr "console_branding.reset" "Restore shipped look"}}
+                    </button>
+                </div>
+                <p class="form-error" id="branding-error" hidden></p>
+            </div>
+        </section>
+
+        <section class="console-card branding-preview-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">visibility</span>
+                <span class="console-card-title">{{.TOr "console_branding.preview" "Preview"}}</span>
+            </div>
+            <div class="branding-preview-wrap">
+                <div class="branding-preview" id="branding-preview">
+                    <div class="branding-preview-topbar">
+                        <span class="branding-preview-logo">
+                            <img id="branding-preview-logo" alt="" hidden>
+                            <span class="material-icons branding-preview-logo-icon" id="branding-preview-logo-icon" aria-hidden="true">business</span>
+                        </span>
+                        <span class="branding-preview-user">admin</span>
+                    </div>
+                    <div class="branding-preview-main">
+                        <div class="branding-preview-sidebar">
+                            <span class="branding-preview-nav active">Dashboard</span>
+                            <span class="branding-preview-nav">Devices</span>
+                            <span class="branding-preview-nav">Settings</span>
+                            <span class="branding-preview-powered" id="branding-preview-powered">{{.TOr "console_branding.powered_by_placeholder" "Powered by BetterDesk"}}</span>
+                        </div>
+                        <div class="branding-preview-content">
+                            <h4>BetterDesk</h4>
+                            <p class="branding-preview-tagline" id="branding-preview-tagline" hidden></p>
+                            <button type="button" class="btn btn-primary btn-sm" tabindex="-1">Action</button>
+                            <p class="branding-preview-footer" id="branding-preview-footer" hidden></p>
+                        </div>
+                    </div>
+                </div>
+                <p class="settings-hint" id="branding-status">{{.TOr "console_branding.empty" "No custom branding — the shipped theme is active."}}</p>
+            </div>
+        </section>
+    </div>
+
+    <script type="application/json" id="settings-branding-i18n">
+{"saved":{{.TOr "console_branding.saved" "Console branding saved"}},"logoInvalid":{{.TOr "console_branding.logo_invalid" "Choose a PNG, JPEG or WebP image up to 256 KB."}},"colorInvalid":{{.TOr "console_branding.color_invalid" "Use a hex colour such as #123456."}},"resetConfirm":{{.TOr "console_branding.reset_confirm" "Remove the logo, colours and micro-texts and restore the shipped theme?"}},"empty":{{.TOr "console_branding.empty" "No custom branding — the shipped theme is active."}},"revision":{{.TOr "console_branding.revision" "Revision"}},"saveFailed":{{.TOr "console_branding.save_failed" "Could not save the console branding"}},"poweredDefault":{{.TOr "console_branding.powered_by_placeholder" "Powered by BetterDesk"}}}
+    </script>
+    {{end}}
+
+    {{if or (eq $tab "updates") (eq $tab "advanced")}}
     <section class="console-card settings-deferred">
         <div class="console-card-header">
             <span class="material-icons" aria-hidden="true">construction</span>
-            <span class="console-card-title">{{if eq $tab "branding"}}{{.TOr "settings.branding" "Branding"}}{{else if eq $tab "updates"}}{{.TOr "settings.updates" "Updates"}}{{else}}{{.TOr "settings.advanced" "Advanced"}}{{end}}</span>
+            <span class="console-card-title">{{if eq $tab "updates"}}{{.TOr "settings.updates" "Updates"}}{{else}}{{.TOr "settings.advanced" "Advanced"}}{{end}}</span>
         </div>
         <div class="settings-form">
-            <p>{{if eq $tab "branding"}}{{.TOr "settings.branding_notice" "Logo, colours, themes and fonts are still served by the Node console. The Go console applies the active branding but does not edit it yet."}}{{else if eq $tab "updates"}}{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}{{else}}{{.TOr "settings.advanced_notice" "Raw configuration files and process restarts are still managed by the Node console."}}{{end}}</p>
+            <p>{{if eq $tab "updates"}}{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}{{else}}{{.TOr "settings.advanced_notice" "Raw configuration files and process restarts are still managed by the Node console."}}{{end}}</p>
             {{if .NodeURL}}
             <div class="settings-form-actions">
                 <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab={{$tab}}" target="_blank" rel="noopener noreferrer">

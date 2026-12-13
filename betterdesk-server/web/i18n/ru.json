@@ -5389,6 +5389,7 @@
     "preview": "Preview",
     "save": "Save branding",
     "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
     "reset": "Restore shipped look",
     "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
     "empty": "No custom branding — the shipped theme is active.",

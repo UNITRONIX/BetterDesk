@@ -5382,6 +5382,7 @@
     "preview": "Podgląd",
     "save": "Zapisz branding",
     "saved": "Branding konsoli zapisany",
+    "save_failed": "Could not save the console branding",
     "reset": "Przywróć fabryczny wygląd",
     "reset_confirm": "Usunąć logo, kolory i mikroteksty i przywrócić fabryczny motyw?",
     "empty": "Brak własnego brandingu — aktywny jest fabryczny motyw.",
