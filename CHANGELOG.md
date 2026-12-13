@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.55] — 2026-12-13
+
 ### Security
 - OIDC logins bind to the IdP identity `(issuer, subject)`; local accounts are never adopted by username. Legacy OIDC accounts link once with a verified e-mail, and local accounts can no longer be linked through OIDC. Accounts with TOTP get a "2FA recommended" step they may skip (GHSA-c72v-gcpw-jq86).
 - CDAP registration enforces API key → device binding: unbound keys are bound on first use of a new device, a device owned by another key is refused with `key_not_bound`, and live connections can only be replaced by the same principal or after staleness (close code 4409). `user_password` claims must match the device owner (GHSA-cqpx-jpq3-cg4w).
@@ -6612,3 +6619,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.52]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.51...v3.6.52
 [3.6.53]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.52...v3.6.53
 [3.6.54]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.53...v3.6.54
+[3.6.55]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.54...v3.6.55
