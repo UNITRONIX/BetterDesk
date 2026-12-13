@@ -389,7 +389,7 @@ func main() {
 		adminPasswordGenerated := false
 		adminPasswordFromFile := false
 		if adminPass == "" {
-			dbDir := filepath.Dir(cfg.DBPath)
+			dbDir := bootstrapDataDir(cfg)
 			if existingPass := readBootstrapAdminPassword(dbDir); existingPass != "" {
 				adminPass = existingPass
 				adminPasswordFromFile = true
@@ -414,7 +414,7 @@ func main() {
 		log.Printf("  INITIAL ADMIN CREDENTIALS")
 		log.Printf("  Username: %s", adminUser)
 		if adminPasswordGenerated {
-			dbDir := filepath.Dir(cfg.DBPath)
+			dbDir := bootstrapDataDir(cfg)
 			credsFile, err := writeBootstrapAdminCredentials(dbDir, adminUser, adminPass)
 			if err != nil {
 				log.Fatalf("Failed to write credentials file: %v", err)
@@ -961,6 +961,23 @@ func min(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// bootstrapDataDir resolves the directory for bootstrap credential files.
+// A PostgreSQL DSN is not a filesystem path, so it falls back to the key file
+// directory (where .api_key lives) instead of deriving an invalid path.
+func bootstrapDataDir(cfg *config.Config) string {
+	lower := strings.ToLower(cfg.DBPath)
+	if strings.HasPrefix(lower, "postgres://") || strings.HasPrefix(lower, "postgresql://") {
+		if dir := filepath.Dir(cfg.KeyFile); dir != "" {
+			return dir
+		}
+		return "."
+	}
+	if dir := filepath.Dir(cfg.DBPath); dir != "" {
+		return dir
+	}
+	return "."
 }
 
 func writeBootstrapAdminCredentials(dbDir, adminUser, adminPass string) (string, error) {

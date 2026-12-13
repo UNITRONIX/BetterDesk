@@ -12,6 +12,9 @@
 ### Added
 - `POST /api/keys` accepts an optional `device_id` to bind a key at creation, and `POST /api/keys/{id}/bind` binds or unbinds (`device_id: ""`) an existing key; key listings expose `peer_id` and the audit trail records `apikey_bound`.
 
+### Fixed
+- Fresh PostgreSQL deployments no longer abort on first start when the admin password is generated: the bootstrap `.admin_credentials` file is written beside the key file instead of a directory derived from the DSN.
+
 ---
 
 ## [3.6.54] — 2026-12-12

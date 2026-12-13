@@ -128,3 +128,25 @@ func TestApplyEnrollmentModeRestoresDatabaseWithoutOverride(t *testing.T) {
 		t.Fatalf("applyEnrollmentMode() source=%q mode=%q", source, cfg.EnrollmentMode)
 	}
 }
+
+func TestBootstrapDataDir(t *testing.T) {
+	tests := []struct {
+		name    string
+		dbPath  string
+		keyFile string
+		want    string
+	}{
+		{"sqlite in cwd", "./db_v2.sqlite3", "./id_ed25519", "."},
+		{"sqlite nested", filepath.Join("data", "db_v2.sqlite3"), filepath.Join("keys", "id_ed25519"), "data"},
+		{"postgres uri uses key dir", "postgres://u:p@h:5432/bd?sslmode=disable", filepath.Join("keys", "id_ed25519"), "keys"},
+		{"postgresql uri in cwd", "postgresql://u@h/db", "id_ed25519", "."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg := &config.Config{DBPath: tt.dbPath, KeyFile: tt.keyFile}
+			if got := bootstrapDataDir(cfg); got != tt.want {
+				t.Fatalf("bootstrapDataDir(%q, %q) = %q, want %q", tt.dbPath, tt.keyFile, got, tt.want)
+			}
+		})
+	}
+}
