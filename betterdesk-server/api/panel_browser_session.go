@@ -23,6 +23,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
 )
@@ -61,6 +62,11 @@ type browserSessionStore struct {
 
 type browserTOTPPending struct {
 	Username  string
+	ReturnURL string
+	// AllowSkip marks pendings created from an OIDC login: the "2FA
+	// recommended" step offers "continue without 2FA". Password logins never
+	// set it — skipping there would bypass the code entirely.
+	AllowSkip bool
 	ExpiresAt time.Time
 }
 
@@ -153,18 +159,31 @@ func (s *browserSessionStore) putPendingTOTP(token, username string) {
 	s.pendingTOTP[token] = browserTOTPPending{Username: username, ExpiresAt: time.Now().Add(browserTOTPPendingTTL)}
 }
 
-func (s *browserSessionStore) takePendingTOTP(token string) (string, bool) {
+// putPendingOIDCTOTP parks an SSO-verified login that may confirm or skip the
+// second factor.
+func (s *browserSessionStore) putPendingOIDCTOTP(token, username, returnURL string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.pendingTOTP[token] = browserTOTPPending{
+		Username:  username,
+		ReturnURL: returnURL,
+		AllowSkip: true,
+		ExpiresAt: time.Now().Add(browserTOTPPendingTTL),
+	}
+}
+
+func (s *browserSessionStore) takePendingTOTP(token string) (browserTOTPPending, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pending, ok := s.pendingTOTP[token]
 	if !ok {
-		return "", false
+		return browserTOTPPending{}, false
 	}
 	delete(s.pendingTOTP, token)
 	if !pending.ExpiresAt.After(time.Now()) {
-		return "", false
+		return browserTOTPPending{}, false
 	}
-	return pending.Username, true
+	return pending, true
 }
 
 func (s *Server) consoleUIIsGo() bool {
@@ -360,11 +379,12 @@ func (s *Server) handlePanelBrowserSessionTOTP(w http.ResponseWriter, r *http.Re
 		return
 	}
 
-	username, ok := s.browserSessions.takePendingTOTP(strings.TrimSpace(body.PendingToken))
+	pending, ok := s.browserSessions.takePendingTOTP(strings.TrimSpace(body.PendingToken))
 	if !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Login expired, sign in again"})
 		return
 	}
+	username := pending.Username
 	user, err := s.db.GetUser(username)
 	if err != nil || user == nil || !user.TOTPEnabled {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid credentials"})
@@ -397,15 +417,71 @@ func (s *Server) handlePanelBrowserSessionTOTP(w http.ResponseWriter, r *http.Re
 		return
 	}
 	_ = s.db.UpdateUserLogin(user.ID)
+	resp := map[string]any{"username": user.Username, "role": user.Role, "csrf": csrf}
+	if pending.ReturnURL != "" {
+		resp["return_url"] = pending.ReturnURL
+	}
 	if usedRecovery {
-		writeJSON(w, http.StatusOK, map[string]any{
-			"username": user.Username, "role": user.Role, "csrf": csrf, "used_recovery_code": true,
-		})
+		resp["used_recovery_code"] = true
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// handlePanelBrowserSessionTOTPSkip completes an OIDC login without the
+// optional second-factor code. Only pendings created by the OIDC session flow
+// may be skipped; password logins never set AllowSkip, so this endpoint can
+// not bypass TOTP for them.
+// POST /api/panel/session/totp/skip
+func (s *Server) handlePanelBrowserSessionTOTPSkip(w http.ResponseWriter, r *http.Request) {
+	if !s.consoleUIIsGo() {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "browser session is only available when CONSOLE_UI=go"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"username": user.Username, "role": user.Role, "csrf": csrf,
-	})
+	if s.loginLimiter != nil && !s.loginLimiter.Allow(s.remoteIP(r)) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many login attempts"})
+		return
+	}
+	defer r.Body.Close()
+	var body struct {
+		PendingToken string `json:"pending_token"`
+	}
+	raw, err := io.ReadAll(io.LimitReader(r.Body, 1<<16))
+	if err != nil || json.Unmarshal(raw, &body) != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON body"})
+		return
+	}
+
+	pending, ok := s.browserSessions.takePendingTOTP(strings.TrimSpace(body.PendingToken))
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Login expired, sign in again"})
+		return
+	}
+	if !pending.AllowSkip {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "This sign-in can not skip the second factor"})
+		return
+	}
+	user, err := s.db.GetUser(pending.Username)
+	if err != nil || user == nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid credentials"})
+		return
+	}
+
+	csrf, ok := s.issueBrowserSession(w, r, user)
+	if !ok {
+		return
+	}
+	_ = s.db.UpdateUserLogin(user.ID)
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionAuthLogin, s.remoteIP(r), user.Username, map[string]string{
+			"method": "oidc",
+			"2fa":    "skipped",
+		})
+	}
+	resp := map[string]any{"username": user.Username, "role": user.Role, "csrf": csrf, "skipped_2fa": true}
+	if pending.ReturnURL != "" {
+		resp["return_url"] = pending.ReturnURL
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // handleWSPublish and publishablePanelEvent live in ws_live.go, beside the

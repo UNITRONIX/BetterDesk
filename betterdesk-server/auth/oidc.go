@@ -72,6 +72,12 @@ type OIDCResult struct {
 	RoleFromGroup bool
 	Groups        []string
 	IDToken       string // raw ID token for audit
+	// Issuer and Subject form the stable IdP identity a local account is
+	// bound to (GHSA-c72v-gcpw-jq86). Both are required for a login.
+	Issuer        string
+	Subject       string
+	Nonce         string // expected nonce from the OAuth state
+	EmailVerified bool   // email_verified claim (bool or "true"/"false")
 	ReturnURL     string // post-login relative path from OAuth state
 	Flow          string // OIDCFlowPanel or OIDCFlowClient
 	ClientID      string
@@ -120,11 +126,12 @@ type ClientOIDCPending struct {
 // passing the JWT through the browser URL bar (which would leak it via
 // browser history, Referer headers, and access logs).
 type oidcAuthCode struct {
-	Token     string
-	Username  string
-	Role      string
-	ReturnURL string // already validated as a relative path
-	CreatedAt time.Time
+	Token       string
+	Username    string
+	Role        string
+	ReturnURL   string // already validated as a relative path
+	Requires2FA bool   // Token is a __2fa_pending__ partial token
+	CreatedAt   time.Time
 }
 
 // oidcDiscoveryRetryIntervalNs is how often discovery is retried while it has
@@ -562,13 +569,30 @@ func (p *OIDCProvider) ExchangeCode(ctx context.Context, code, state string) (*O
 		return nil, fmt.Errorf("no access_token in token response")
 	}
 
-	// Extract claims from ID token (JWT payload, no signature verification —
-	// we trust the TLS connection to the IdP's token endpoint)
-	claims := make(map[string]interface{})
+	// Parse the ID token first: nonce and subject come from the token the IdP
+	// signed, and UserInfo must not be able to contradict them. Claims are
+	// accepted without signature verification because the token was fetched
+	// from the IdP's token endpoint over TLS.
+	idClaims := make(map[string]interface{})
 	if tokenResp.IDToken != "" {
-		if parsed, err := parseJWTPayload(tokenResp.IDToken); err == nil {
-			claims = parsed
+		parsed, err := parseJWTPayload(tokenResp.IDToken)
+		if err != nil {
+			return nil, fmt.Errorf("parse id_token: %w", err)
 		}
+		idClaims = parsed
+	}
+
+	// Nonce check: we always send one in the authorization request. When the
+	// IdP echoes it, it must match the value stored with the state.
+	if echoed, ok := idClaims["nonce"].(string); ok && echoed != "" {
+		if stateEntry.Nonce == "" || echoed != stateEntry.Nonce {
+			return nil, fmt.Errorf("id_token nonce mismatch")
+		}
+	}
+
+	claims := make(map[string]interface{}, len(idClaims))
+	for k, v := range idClaims {
+		claims[k] = v
 	}
 
 	// Fetch userinfo for additional claims
@@ -582,10 +606,35 @@ func (p *OIDCProvider) ExchangeCode(ctx context.Context, code, state string) (*O
 		}
 	}
 
+	// The subject identifies the account. A UserInfo response may not replace
+	// the subject of the ID token — that would let a second source of claims
+	// point at a different account (GHSA-c72v-gcpw-jq86).
+	idSubject := getStringClaim(idClaims, "sub")
+	if mergedSubject := getStringClaim(claims, "sub"); idSubject != "" && mergedSubject != "" && idSubject != mergedSubject {
+		return nil, fmt.Errorf("subject mismatch between id_token and UserInfo")
+	}
+
 	// Map claims to result
 	result := &OIDCResult{
 		Authenticated: true,
 		IDToken:       tokenResp.IDToken,
+		Issuer:        getStringClaim(claims, "iss"),
+		Subject:       getStringClaim(claims, "sub"),
+		Nonce:         stateEntry.Nonce,
+		EmailVerified: getBoolClaim(claims, "email_verified"),
+	}
+	if result.Issuer == "" {
+		p.mu.RLock()
+		if p.discovery != nil {
+			result.Issuer = p.discovery.Issuer
+		}
+		p.mu.RUnlock()
+	}
+	if result.Subject == "" {
+		return nil, fmt.Errorf("no subject claim in OIDC response")
+	}
+	if result.Issuer == "" {
+		return nil, fmt.Errorf("no issuer available for OIDC login")
 	}
 
 	claimUsername := cfg.ClaimUsername
@@ -932,6 +981,27 @@ func (p *OIDCProvider) StoreAuthCode(token, username, role, returnURL string) (s
 	return code, nil
 }
 
+// StorePartialAuthCode is StoreAuthCode for a login that still has to pass the
+// optional second-factor step: token is a short-lived __2fa_pending__ partial
+// token, not an access token.
+func (p *OIDCProvider) StorePartialAuthCode(partialToken, username, role, returnURL string) (string, error) {
+	code, err := generateRandomString(32)
+	if err != nil {
+		return "", err
+	}
+	p.mu.Lock()
+	p.codes[code] = &oidcAuthCode{
+		Token:       partialToken,
+		Username:    username,
+		Role:        role,
+		ReturnURL:   returnURL,
+		Requires2FA: true,
+		CreatedAt:   time.Now(),
+	}
+	p.mu.Unlock()
+	return code, nil
+}
+
 // ConsumeAuthCode atomically retrieves and deletes a one-time auth code.
 // Returns the stored entry or nil if the code is unknown, already used, or
 // older than 60 seconds.
@@ -1016,6 +1086,19 @@ func getStringClaim(claims map[string]interface{}, key string) string {
 		return s
 	}
 	return fmt.Sprintf("%v", v)
+}
+
+// getBoolClaim extracts a boolean claim. IdPs return email_verified either as
+// a JSON boolean or as the strings "true"/"false".
+func getBoolClaim(claims map[string]interface{}, key string) bool {
+	switch v := claims[key].(type) {
+	case bool:
+		return v
+	case string:
+		return strings.EqualFold(strings.TrimSpace(v), "true")
+	default:
+		return false
+	}
 }
 
 // getStringSliceClaim extracts a string slice from a claims map.

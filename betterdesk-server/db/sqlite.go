@@ -136,6 +136,8 @@ func (s *SQLiteDB) Migrate() error {
 			password_hash TEXT NOT NULL,
 			role TEXT NOT NULL DEFAULT 'viewer',
 			auth_provider TEXT NOT NULL DEFAULT 'local',
+			oidc_issuer TEXT DEFAULT '',
+			oidc_subject TEXT DEFAULT '',
 			totp_secret TEXT DEFAULT '',
 			totp_enabled INTEGER DEFAULT 0,
 			totp_recovery_codes TEXT DEFAULT NULL,
@@ -157,6 +159,7 @@ func (s *SQLiteDB) Migrate() error {
 			key_prefix TEXT NOT NULL DEFAULT '',
 			name TEXT NOT NULL DEFAULT '',
 			role TEXT NOT NULL DEFAULT 'viewer',
+			peer_id TEXT DEFAULT '',
 			created_at TEXT DEFAULT (datetime('now')),
 			expires_at TEXT DEFAULT '',
 			last_used TEXT DEFAULT ''
@@ -754,6 +757,11 @@ func (s *SQLiteDB) Migrate() error {
 		// users: is_server_admin flag (RBAC Phase 52)
 		{"users", "is_server_admin", `ALTER TABLE users ADD COLUMN is_server_admin INTEGER DEFAULT 0`},
 		{"users", "auth_provider", `ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local'`},
+		// users: OIDC identity binding (GHSA-c72v-gcpw-jq86)
+		{"users", "oidc_issuer", `ALTER TABLE users ADD COLUMN oidc_issuer TEXT DEFAULT ''`},
+		{"users", "oidc_subject", `ALTER TABLE users ADD COLUMN oidc_subject TEXT DEFAULT ''`},
+		// api_keys: per-device binding (GHSA-cqpx-jpq3-cg4w)
+		{"api_keys", "peer_id", `ALTER TABLE api_keys ADD COLUMN peer_id TEXT DEFAULT ''`},
 		// org_users: server_user_id for linking existing users (Issue #106)
 		{"org_users", "server_user_id", `ALTER TABLE org_users ADD COLUMN server_user_id INTEGER DEFAULT 0`},
 		// peers/users: Pro strategy assignment GUIDs
@@ -782,6 +790,8 @@ func (s *SQLiteDB) Migrate() error {
 		`CREATE INDEX IF NOT EXISTS idx_peers_soft_deleted ON peers(soft_deleted)`,
 		`CREATE INDEX IF NOT EXISTS idx_peers_linked_peer ON peers(linked_peer_id)`,
 		`CREATE INDEX IF NOT EXISTS idx_peer_metrics_peer_created ON peer_metrics(peer_id, created_at DESC)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc ON users(oidc_issuer, oidc_subject) WHERE oidc_subject != ''`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_peer ON api_keys(peer_id) WHERE peer_id != ''`,
 	}
 	for _, idx := range deferredIndexes {
 		if _, err := s.db.Exec(idx); err != nil {
@@ -882,6 +892,8 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		password_hash TEXT NOT NULL,
 		role TEXT NOT NULL DEFAULT 'viewer',
 		auth_provider TEXT NOT NULL DEFAULT 'local',
+		oidc_issuer TEXT DEFAULT '',
+		oidc_subject TEXT DEFAULT '',
 		totp_secret TEXT DEFAULT '',
 		totp_enabled INTEGER DEFAULT 0,
 		totp_recovery_codes TEXT DEFAULT NULL,
@@ -897,10 +909,12 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		return fmt.Errorf("db: create users_new: %w", err)
 	}
 
-	insertCols := `id, username, password_hash, role, auth_provider, totp_secret, totp_enabled,
+	insertCols := `id, username, password_hash, role, auth_provider, oidc_issuer, oidc_subject, totp_secret, totp_enabled,
 		totp_recovery_codes, is_server_admin, guid, created_at, last_login`
 	selectCols := `id, username, password_hash, role,
 		COALESCE(auth_provider, 'local'),
+		COALESCE(oidc_issuer, ''),
+		COALESCE(oidc_subject, ''),
 		COALESCE(totp_secret, ''),
 		COALESCE(totp_enabled, 0),
 		totp_recovery_codes,
@@ -2216,7 +2230,8 @@ func formatTime(t time.Time) string {
 // userSelectCols is the shared SELECT list for GetUser/GetUserByID/ListUsers.
 // COALESCE guards against NULL text columns that Scan into string (Issue #292).
 const userSelectCols = `id, username, password_hash, role, COALESCE(is_server_admin, 0),
-		COALESCE(auth_provider, 'local'), COALESCE(totp_secret, ''), totp_enabled, COALESCE(totp_recovery_codes, ''),
+		COALESCE(auth_provider, 'local'), COALESCE(oidc_issuer, ''), COALESCE(oidc_subject, ''),
+		COALESCE(totp_secret, ''), totp_enabled, COALESCE(totp_recovery_codes, ''),
 		COALESCE(created_at, datetime('now')), COALESCE(last_login, '')`
 
 // CreateUser inserts a new user.
@@ -2226,9 +2241,9 @@ func (s *SQLiteDB) CreateUser(u *User) error {
 	if u.AuthProvider == "" {
 		u.AuthProvider = AuthProviderLocal
 	}
-	res, err := s.db.Exec(`INSERT INTO users (username, password_hash, role, auth_provider, totp_secret, totp_enabled, last_login)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		u.Username, u.PasswordHash, u.Role, u.AuthProvider, u.TOTPSecret, u.TOTPEnabled, "")
+	res, err := s.db.Exec(`INSERT INTO users (username, password_hash, role, auth_provider, oidc_issuer, oidc_subject, totp_secret, totp_enabled, last_login)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		u.Username, u.PasswordHash, u.Role, u.AuthProvider, u.OIDCIssuer, u.OIDCSubject, u.TOTPSecret, u.TOTPEnabled, "")
 	if err != nil {
 		return fmt.Errorf("db: CreateUser: %w", err)
 	}
@@ -2243,7 +2258,7 @@ func (s *SQLiteDB) GetUser(username string) (*User, error) {
 	u := &User{}
 	err := s.db.QueryRow(`SELECT `+userSelectCols+` FROM users WHERE username = ?`, username).Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsServerAdmin,
-		&u.AuthProvider, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin)
+		&u.AuthProvider, &u.OIDCIssuer, &u.OIDCSubject, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -2257,11 +2272,44 @@ func (s *SQLiteDB) GetUserByID(id int64) (*User, error) {
 	u := &User{}
 	err := s.db.QueryRow(`SELECT `+userSelectCols+` FROM users WHERE id = ?`, id).Scan(
 		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsServerAdmin,
-		&u.AuthProvider, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin)
+		&u.AuthProvider, &u.OIDCIssuer, &u.OIDCSubject, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
 	return u, err
+}
+
+// GetUserByOIDCSubject returns the user bound to an IdP identity, or nil.
+func (s *SQLiteDB) GetUserByOIDCSubject(issuer, subject string) (*User, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if subject == "" {
+		return nil, nil
+	}
+	u := &User{}
+	err := s.db.QueryRow(`SELECT `+userSelectCols+` FROM users WHERE oidc_issuer = ? AND oidc_subject = ?`, issuer, subject).Scan(
+		&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsServerAdmin,
+		&u.AuthProvider, &u.OIDCIssuer, &u.OIDCSubject, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return u, err
+}
+
+// BindUserOIDC stores the IdP identity on a user. The partial unique index
+// makes the bind atomic; violations surface as ErrUsernameTaken.
+func (s *SQLiteDB) BindUserOIDC(id int64, issuer, subject string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`UPDATE users SET oidc_issuer = ?, oidc_subject = ?, auth_provider = ? WHERE id = ?`,
+		issuer, subject, AuthProviderOIDC, id)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ErrUsernameTaken
+		}
+		return fmt.Errorf("db: BindUserOIDC: %w", err)
+	}
+	return nil
 }
 
 // ListUsers returns all users.
@@ -2277,7 +2325,7 @@ func (s *SQLiteDB) ListUsers() ([]*User, error) {
 	for rows.Next() {
 		u := &User{}
 		if err := rows.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role, &u.IsServerAdmin,
-			&u.AuthProvider, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin); err != nil {
+			&u.AuthProvider, &u.OIDCIssuer, &u.OIDCSubject, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPRecoveryCodes, &u.CreatedAt, &u.LastLogin); err != nil {
 			return nil, err
 		}
 		users = append(users, u)
@@ -2454,10 +2502,13 @@ func (s *SQLiteDB) UserCount() (int, error) {
 func (s *SQLiteDB) CreateAPIKey(k *APIKey) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	res, err := s.db.Exec(`INSERT INTO api_keys (key_hash, key_prefix, name, role, expires_at)
-		VALUES (?, ?, ?, ?, ?)`,
-		k.KeyHash, k.KeyPrefix, k.Name, k.Role, k.ExpiresAt)
+	res, err := s.db.Exec(`INSERT INTO api_keys (key_hash, key_prefix, name, role, peer_id, expires_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		k.KeyHash, k.KeyPrefix, k.Name, k.Role, k.PeerID, k.ExpiresAt)
 	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") && strings.Contains(err.Error(), "peer_id") {
+			return ErrPeerIDAlreadyBound
+		}
 		return fmt.Errorf("db: CreateAPIKey: %w", err)
 	}
 	k.ID, _ = res.LastInsertId()
@@ -2469,9 +2520,9 @@ func (s *SQLiteDB) GetAPIKeyByHash(keyHash string) (*APIKey, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	k := &APIKey{}
-	err := s.db.QueryRow(`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used
+	err := s.db.QueryRow(`SELECT id, key_hash, key_prefix, name, role, COALESCE(peer_id, ''), created_at, expires_at, last_used
 		FROM api_keys WHERE key_hash = ?`, keyHash).Scan(
-		&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role,
+		&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role, &k.PeerID,
 		&k.CreatedAt, &k.ExpiresAt, &k.LastUsed)
 	if err == sql.ErrNoRows {
 		return nil, nil
@@ -2479,11 +2530,59 @@ func (s *SQLiteDB) GetAPIKeyByHash(keyHash string) (*APIKey, error) {
 	return k, err
 }
 
+// GetAPIKeyByPeerID returns the key bound to a peer, or nil if none.
+func (s *SQLiteDB) GetAPIKeyByPeerID(peerID string) (*APIKey, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if peerID == "" {
+		return nil, nil
+	}
+	k := &APIKey{}
+	err := s.db.QueryRow(`SELECT id, key_hash, key_prefix, name, role, COALESCE(peer_id, ''), created_at, expires_at, last_used
+		FROM api_keys WHERE peer_id = ?`, peerID).Scan(
+		&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role, &k.PeerID,
+		&k.CreatedAt, &k.ExpiresAt, &k.LastUsed)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	return k, err
+}
+
+// BindAPIKeyPeer binds a key to a peer. An empty peerID unbinds the key.
+// Rebinding to the same peer is a no-op; binding a key that already belongs
+// to another peer fails.
+func (s *SQLiteDB) BindAPIKeyPeer(id int64, peerID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if peerID == "" {
+		res, err := s.db.Exec(`UPDATE api_keys SET peer_id = '' WHERE id = ?`, id)
+		if err != nil {
+			return fmt.Errorf("db: BindAPIKeyPeer: %w", err)
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return ErrAPIKeyNotFound
+		}
+		return nil
+	}
+	res, err := s.db.Exec(`UPDATE api_keys SET peer_id = ? WHERE id = ? AND (peer_id = '' OR peer_id = ?)`,
+		peerID, id, peerID)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ErrPeerIDAlreadyBound
+		}
+		return fmt.Errorf("db: BindAPIKeyPeer: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrPeerIDAlreadyBound
+	}
+	return nil
+}
+
 // ListAPIKeys returns all API keys.
 func (s *SQLiteDB) ListAPIKeys() ([]*APIKey, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	rows, err := s.db.Query(`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used
+	rows, err := s.db.Query(`SELECT id, key_hash, key_prefix, name, role, COALESCE(peer_id, ''), created_at, expires_at, last_used
 		FROM api_keys ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("db: ListAPIKeys: %w", err)
@@ -2492,7 +2591,7 @@ func (s *SQLiteDB) ListAPIKeys() ([]*APIKey, error) {
 	var keys []*APIKey
 	for rows.Next() {
 		k := &APIKey{}
-		if err := rows.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role,
+		if err := rows.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role, &k.PeerID,
 			&k.CreatedAt, &k.ExpiresAt, &k.LastUsed); err != nil {
 			return nil, err
 		}

@@ -1,4 +1,4 @@
-﻿package auth
+package auth
 
 import (
 	"context"
@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"sync/atomic"
@@ -516,6 +517,8 @@ func TestBuildOIDCSessionURL(t *testing.T) {
 func TestExchangeCodePreservesReturnURL(t *testing.T) {
 	payload := map[string]interface{}{
 		"preferred_username": "sso-user",
+		"sub":                "sso-user-sub",
+		"iss":                "https://idp.example.com",
 	}
 	payloadJSON, _ := json.Marshal(payload)
 	payloadB64 := base64.RawURLEncoding.EncodeToString(payloadJSON)
@@ -635,9 +638,169 @@ func TestClientPendingRejectsMismatchDevice(t *testing.T) {
 	}
 }
 
+// fakeJWT builds an unsigned JWT whose payload parses as claims.
+func fakeJWT(t *testing.T, claims map[string]interface{}) string {
+	t.Helper()
+	payloadJSON, err := json.Marshal(claims)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "eyJhbGciOiJSUzI1NiJ9." + base64.RawURLEncoding.EncodeToString(payloadJSON) + ".fakesignature"
+}
+
+func TestExchangeCodeEnforcesNonce(t *testing.T) {
+	var echoedNonce atomic.Value
+	idToken := func() string {
+		n, _ := echoedNonce.Load().(string)
+		claims := map[string]interface{}{
+			"sub": "user-1", "iss": "https://idp.example.com", "preferred_username": "sso-user",
+		}
+		if n != "" {
+			claims["nonce"] = n
+		}
+		payloadJSON, _ := json.Marshal(claims)
+		return "eyJhbGciOiJSUzI1NiJ9." + base64.RawURLEncoding.EncodeToString(payloadJSON) + ".fakesignature"
+	}
+
+	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"access_token": "access-token",
+			"id_token":     idToken(),
+		})
+	}))
+	defer tokenSrv.Close()
+
+	p := newTestOIDCProvider(t, &OIDCConfig{
+		Enabled: true, ClientID: "client",
+		RedirectURL:      "http://localhost/callback",
+		AuthorizationURL: "https://idp.example.com/authorize",
+		TokenURL:         tokenSrv.URL + "/token",
+		ClaimUsername:    "preferred_username",
+	})
+
+	// A mismatching nonce must abort the exchange.
+	authURL, state, err := p.BuildAuthURL("/dashboard")
+	if err != nil {
+		t.Fatalf("BuildAuthURL: %v", err)
+	}
+	parsed, err := url.Parse(authURL)
+	if err != nil {
+		t.Fatalf("parse auth URL: %v", err)
+	}
+	if parsed.Query().Get("nonce") == "" {
+		t.Fatal("expected nonce in authorization URL")
+	}
+	echoedNonce.Store("some-other-nonce")
+	if _, err := p.ExchangeCode(context.Background(), "code1", state); err == nil || !strings.Contains(err.Error(), "nonce mismatch") {
+		t.Fatalf("ExchangeCode error = %v, want nonce mismatch", err)
+	}
+
+	// The matching nonce echoed back is accepted.
+	authURL2, state2, err := p.BuildAuthURL("/dashboard")
+	if err != nil {
+		t.Fatalf("BuildAuthURL: %v", err)
+	}
+	parsed2, _ := url.Parse(authURL2)
+	nonce := parsed2.Query().Get("nonce")
+	echoedNonce.Store(nonce)
+	result, err := p.ExchangeCode(context.Background(), "code2", state2)
+	if err != nil {
+		t.Fatalf("ExchangeCode with matching nonce: %v", err)
+	}
+	if result.Nonce != nonce {
+		t.Fatalf("result nonce = %q, want %q", result.Nonce, nonce)
+	}
+}
+
+func TestExchangeCodeRejectsUserInfoSubjectMismatch(t *testing.T) {
+	idToken := fakeJWT(t, map[string]interface{}{
+		"sub": "idp-sub", "iss": "https://idp.example.com", "preferred_username": "alice",
+	})
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/token":
+			_ = json.NewEncoder(w).Encode(map[string]string{
+				"access_token": "access-token",
+				"id_token":     idToken,
+			})
+		case "/userinfo":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"sub": "other-sub", "preferred_username": "mallory",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	p := newTestOIDCProvider(t, &OIDCConfig{
+		Enabled: true, ClientID: "client",
+		RedirectURL:      "http://localhost/callback",
+		AuthorizationURL: "https://idp.example.com/authorize",
+		TokenURL:         srv.URL + "/token",
+		UserinfoURL:      srv.URL + "/userinfo",
+		ClaimUsername:    "preferred_username",
+	})
+	_, state, err := p.BuildAuthURL("/dashboard")
+	if err != nil {
+		t.Fatalf("BuildAuthURL: %v", err)
+	}
+	if _, err := p.ExchangeCode(context.Background(), "code", state); err == nil || !strings.Contains(err.Error(), "subject mismatch") {
+		t.Fatalf("ExchangeCode error = %v, want subject mismatch", err)
+	}
+}
+
+func TestExchangeCodeRequiresSubject(t *testing.T) {
+	idToken := fakeJWT(t, map[string]interface{}{
+		"iss": "https://idp.example.com", "preferred_username": "alice",
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]string{
+			"access_token": "access-token",
+			"id_token":     idToken,
+		})
+	}))
+	defer srv.Close()
+
+	p := newTestOIDCProvider(t, &OIDCConfig{
+		Enabled: true, ClientID: "client",
+		RedirectURL:      "http://localhost/callback",
+		AuthorizationURL: "https://idp.example.com/authorize",
+		TokenURL:         srv.URL + "/token",
+		ClaimUsername:    "preferred_username",
+	})
+	_, state, err := p.BuildAuthURL("/dashboard")
+	if err != nil {
+		t.Fatalf("BuildAuthURL: %v", err)
+	}
+	if _, err := p.ExchangeCode(context.Background(), "code", state); err == nil || !strings.Contains(err.Error(), "subject") {
+		t.Fatalf("ExchangeCode error = %v, want missing subject", err)
+	}
+}
+
+func TestGetBoolClaim(t *testing.T) {
+	claims := map[string]interface{}{
+		"a": true,
+		"b": "true",
+		"c": "false",
+		"d": false,
+		"e": "TRUE",
+		"f": 1,
+	}
+	cases := map[string]bool{"a": true, "b": true, "c": false, "d": false, "e": true, "f": false, "missing": false}
+	for claim, want := range cases {
+		if got := getBoolClaim(claims, claim); got != want {
+			t.Errorf("getBoolClaim(%q) = %v, want %v", claim, got, want)
+		}
+	}
+}
+
 func TestExchangeCodePreservesClientFlow(t *testing.T) {
 	payload := map[string]interface{}{
 		"preferred_username": "cli-user",
+		"sub":                "cli-user-sub",
+		"iss":                "https://idp.example.com",
 	}
 	payloadJSON, _ := json.Marshal(payload)
 	payloadB64 := base64.RawURLEncoding.EncodeToString(payloadJSON)
@@ -682,4 +845,3 @@ func TestExchangeCodePreservesClientFlow(t *testing.T) {
 		t.Fatalf("Username = %q", result.Username)
 	}
 }
-

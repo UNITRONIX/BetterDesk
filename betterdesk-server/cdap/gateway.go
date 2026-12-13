@@ -8,6 +8,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net"
@@ -325,6 +326,9 @@ func (g *Gateway) runConnection(baseCtx context.Context, conn *websocket.Conn, c
 	regCancel()
 	if regErr != nil {
 		sendError(ctx, conn, 2001, regErr.Error())
+		if errors.Is(regErr, errPeerBusy) {
+			conn.Close(websocket.StatusCode(4409), "peer busy")
+		}
 		return
 	}
 
@@ -492,7 +496,12 @@ func (g *Gateway) removeDevice(dc *DeviceConn) {
 	if dc == nil || dc.ID == "" {
 		return
 	}
-	g.devices.Delete(dc.ID)
+	// Only the current registry entry may clean up device-level state. A
+	// replaced connection (or one whose registration was refused) must not
+	// delete the manifest or mark OFFLINE the session that took over.
+	if !g.devices.CompareAndDelete(dc.ID, dc) {
+		return
+	}
 
 	// Clear any firing alerts for this device
 	if g.alertEngine != nil {

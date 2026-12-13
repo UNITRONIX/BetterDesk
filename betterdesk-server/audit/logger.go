@@ -58,6 +58,7 @@ const (
 	ActionPasswordReset          Action = "password_reset"
 	ActionAPIKeyCreated          Action = "apikey_created"
 	ActionAPIKeyRevoked          Action = "apikey_revoked"
+	ActionAPIKeyBound            Action = "apikey_bound"
 	ActionSysinfoUpdated         Action = "sysinfo_updated"
 	ActionSysinfoError           Action = "sysinfo_error"
 	ActionTelemetrySnapshotError Action = "telemetry_snapshot_error"

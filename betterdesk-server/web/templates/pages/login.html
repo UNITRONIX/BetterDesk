@@ -80,6 +80,7 @@
                     <span class="material-icons totp-icon">verified_user</span>
                     <h2 class="totp-title">{{.T "auth.totp_title"}}</h2>
                     <p class="totp-subtitle">{{.T "auth.totp_subtitle"}}</p>
+                    <p class="totp-subtitle hidden" id="totp-recommended">{{.T "auth.totp_recommended"}}</p>
                 </div>
                 <div class="form-group">
                     <label class="form-label" for="totp-code">
@@ -94,7 +95,11 @@
                     <span class="material-icons">verified_user</span>
                     {{.T "auth.totp_verify"}}
                 </button>
-                <div class="totp-back-link">
+                <button type="button" class="btn btn-secondary login-btn hidden" id="totp-skip" style="margin-top: 0.75rem;">
+                    <span class="material-icons">skip_next</span>
+                    {{.T "auth.totp_skip"}}
+                </button>
+                <div class="totp-back-link" id="totp-back-link">
                     <a href="#" id="totp-back">
                         <span class="material-icons" style="font-size: 16px;">arrow_back</span>
                         {{.T "auth.totp_back_to_login"}}
@@ -121,6 +126,8 @@
         oidcDenied: {{.T "auth.oidc_denied"}},
         oidcInvalid: {{.T "auth.oidc_invalid"}},
         oidcNoAccount: {{.T "auth.oidc_no_account"}},
+        oidcCollision: {{.T "auth.oidc_collision"}},
+        oidcUnverifiedEmail: {{.T "auth.oidc_unverified_email"}},
         oidcFailed: {{.T "auth.oidc_error"}}
     };
 
@@ -130,7 +137,12 @@
     const errorText = document.getElementById("error-message");
     const loginBtn = document.getElementById("login-btn");
     const totpBtn = document.getElementById("totp-btn");
+    const totpSkipBtn = document.getElementById("totp-skip");
+    const totpRecommended = document.getElementById("totp-recommended");
+    const totpBackLink = document.getElementById("totp-back-link");
     let pendingToken = "";
+    let returnURL = "";
+    let oidcTotpPending = false;
 
     function showError(text) {
         errorText.textContent = text;
@@ -142,6 +154,22 @@
     }
     function setBusy(button, busy) {
         button.disabled = busy;
+    }
+
+    function redirectAfterLogin(body) {
+        window.location.replace((body && body.return_url) || returnURL || "/");
+    }
+
+    function showTotpPrompt(recommended) {
+        // The "recommended" variant is the OIDC login: the code can be confirmed
+        // or skipped. The password-login variant keeps the hard requirement and
+        // offers only "back to sign-in".
+        totpRecommended.classList.toggle("hidden", !recommended);
+        totpSkipBtn.classList.toggle("hidden", !recommended);
+        totpBackLink.classList.toggle("hidden", recommended);
+        hideError();
+        totpForm.classList.remove("hidden");
+        document.getElementById("totp-code").focus();
     }
 
     async function postJSON(url, payload) {
@@ -173,11 +201,10 @@
                 if (body.requires_2fa) {
                     pendingToken = body.pending_token || "";
                     loginForm.classList.add("hidden");
-                    totpForm.classList.remove("hidden");
-                    document.getElementById("totp-code").focus();
+                    showTotpPrompt(false);
                     return;
                 }
-                window.location.replace("/");
+                redirectAfterLogin(body);
                 return;
             }
             if (response.status === 401) showError(messages.invalid);
@@ -201,7 +228,7 @@
                 code: code
             });
             if (response.ok) {
-                window.location.replace("/");
+                redirectAfterLogin(body);
                 return;
             }
             if (response.status === 401) {
@@ -216,6 +243,31 @@
             showError(messages.network);
         } finally {
             setBusy(totpBtn, false);
+        }
+    });
+
+    totpSkipBtn.addEventListener("click", async () => {
+        hideError();
+        setBusy(totpSkipBtn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/session/totp/skip", {
+                pending_token: pendingToken
+            });
+            if (response.ok) {
+                redirectAfterLogin(body);
+                return;
+            }
+            if (response.status === 429) {
+                showError(messages.tooMany);
+            } else if (response.status === 401) {
+                showError(messages.totpExpired);
+            } else {
+                showError(body.error || messages.failed);
+            }
+        } catch (_) {
+            showError(messages.network);
+        } finally {
+            setBusy(totpSkipBtn, false);
         }
     });
 
@@ -240,21 +292,37 @@
         window.location.assign("/login?lang=" + encodeURIComponent(event.target.value));
     });
 
-    const oidcError = new URLSearchParams(window.location.search).get("error");
+    const params = new URLSearchParams(window.location.search);
+    const oidcError = params.get("error");
     if (oidcError) {
         const known = {
             oidc_denied: messages.oidcDenied,
             oidc_invalid: messages.oidcInvalid,
             oidc_no_account: messages.oidcNoAccount,
+            oidc_collision: messages.oidcCollision,
+            oidc_unverified_email: messages.oidcUnverifiedEmail,
             oidc_error: messages.oidcFailed
         };
         showError(known[oidcError] || messages.oidcFailed);
     }
 
+    // An SSO sign-in that passed the IdP but still has a second factor to
+    // confirm lands here. The code is optional: skipping is offered.
+    if (params.get("oidc_2fa") === "1") {
+        const pending = params.get("pending") || "";
+        if (pending) {
+            pendingToken = pending;
+            returnURL = params.get("return_url") || "";
+            oidcTotpPending = true;
+            loginForm.classList.add("hidden");
+            showTotpPrompt(true);
+        }
+    }
+
     fetch("/api/auth/oidc/status", { headers: { "Accept": "application/json" } })
         .then((response) => response.ok ? response.json() : null)
         .then((status) => {
-            if (!status || !status.enabled) return;
+            if (!status || !status.enabled || oidcTotpPending) return;
             const sso = document.getElementById("login-sso");
             const label = document.getElementById("login-sso-label");
             if (label && status.display_name) {

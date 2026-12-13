@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -363,7 +364,7 @@ func TestMeshDesktopTunnelViewOnly(t *testing.T) {
 	gw, srv := newTestGateway(t)
 	ag := dialMeshAgent(t, gw, srv, "viewonly-host")
 
-	relayID, _, err := gw.CreateDesktopTunnel(context.Background(), ag.peerID, "guest-1", "/", false, true)
+	relayID, browserURL, err := gw.CreateDesktopTunnel(context.Background(), ag.peerID, "guest-1", "/", false, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -378,5 +379,21 @@ func TestMeshDesktopTunnelViewOnly(t *testing.T) {
 	}
 	if !meta.ViewOnly || meta.Record {
 		t.Errorf("view-only relay has view_only=%v record=%v, want true/false", meta.ViewOnly, meta.Record)
+	}
+
+	// The browser auth cookie grants the relay minimal rights: 0x2 (view only).
+	values, err := url.ParseQuery(queryOf(t, browserURL))
+	if err != nil {
+		t.Fatalf("parse browser URL: %v", err)
+	}
+	cookie, err := gw.cookies.Decode(values.Get("auth"), 240)
+	if err != nil {
+		t.Fatalf("decode relay auth cookie: %v", err)
+	}
+	if cookie.Rights != 0x00000002 {
+		t.Errorf("view-only relay rights = %#x, want 0x2", cookie.Rights)
+	}
+	if !meta.ViewOnly {
+		t.Error("cookie rights check ran on a non-view-only relay")
 	}
 }

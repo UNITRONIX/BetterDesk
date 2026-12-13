@@ -3,8 +3,10 @@ package cdap
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
+	"regexp"
 	"strings"
 	"time"
 
@@ -13,9 +15,21 @@ import (
 	"github.com/unitronix/betterdesk-server/events"
 )
 
+// deviceIDPattern validates device IDs for new registrations. Existing rows
+// keep working with legacy IDs; only new claims must match this format.
+var deviceIDPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{2,63}$`)
+
+// ValidDeviceID reports whether id is acceptable for a new device registration.
+func ValidDeviceID(id string) bool { return deviceIDPattern.MatchString(id) }
+
+// errPeerBusy marks a registration refused because another live connection
+// from a different principal holds the device ID.
+var errPeerBusy = errors.New("peer busy: a live connection from another principal is active")
+
 // handleRegister processes the "register" message after authentication.
-// It parses the manifest, creates/updates the peer in the database, and
-// registers the device connection in the gateway's in-memory map.
+// It parses the manifest, authorises the device claim, creates/updates the
+// peer in the database, and registers the device connection in the gateway's
+// in-memory map.
 func (g *Gateway) handleRegister(ctx context.Context, dc *DeviceConn) error {
 	msg, err := dc.ReadMessage(ctx)
 	if err != nil {
@@ -46,10 +60,49 @@ func (g *Gateway) handleRegister(ctx context.Context, dc *DeviceConn) error {
 		return fmt.Errorf("device_id is required (set in auth payload)")
 	}
 
-	// Check if device is banned
-	banned, _ := g.db.IsPeerBanned(dc.ID)
-	if banned {
-		return fmt.Errorf("device is banned")
+	// GHSA-cqpx-jpq3-cg4w: authorise the device claim before any peer write.
+	// Existing rows are not re-validated so legacy IDs keep working.
+	existing, err := g.db.GetPeer(dc.ID)
+	if err != nil {
+		return fmt.Errorf("look up device: %w", err)
+	}
+	if existing == nil {
+		state, stateErr := g.db.GetPeerIDState(dc.ID)
+		if stateErr != nil {
+			return fmt.Errorf("look up device state: %w", stateErr)
+		}
+		if state == db.PeerIDSoftDeleted {
+			return g.denyRegister(dc, "device ID belongs to a deleted device")
+		}
+		if !ValidDeviceID(dc.ID) {
+			return g.denyRegister(dc, "invalid device_id format")
+		}
+	} else if existing.Disabled || existing.Banned || existing.SoftDeleted {
+		return g.denyRegister(dc, "device is disabled or banned")
+	}
+	if err := g.authorizeDeviceClaim(dc, existing); err != nil {
+		return err
+	}
+
+	// Replacement gate: take the current connection out of the map first so
+	// only one registration can act on it. A second principal may only replace
+	// the session when the existing connection is stale (>3 heartbeat
+	// intervals); otherwise the claim is refused and the live session kept.
+	var oldDC *DeviceConn
+	if old, loaded := g.devices.LoadAndDelete(dc.ID); loaded {
+		if c, ok := old.(*DeviceConn); ok {
+			oldDC = c
+		}
+	}
+	if oldDC != nil && !samePrincipal(oldDC.Principal, dc.Principal) && !connectionStale(oldDC, time.Now()) {
+		g.devices.LoadOrStore(dc.ID, oldDC)
+		g.auditAction("cdap_register_denied", dc.ID, map[string]string{
+			"username": dc.Username,
+			"method":   dc.Principal.method,
+			"reason":   "peer busy: live connection held by another principal",
+			"ip":       dc.ClientIP,
+		})
+		return errPeerBusy
 	}
 
 	// Upsert the peer in the database
@@ -68,6 +121,9 @@ func (g *Gateway) handleRegister(ctx context.Context, dc *DeviceConn) error {
 		Version:      rp.Manifest.Bridge.Version,
 	}
 	if err := g.db.UpsertPeer(peer); err != nil {
+		if oldDC != nil {
+			g.devices.LoadOrStore(dc.ID, oldDC)
+		}
 		return fmt.Errorf("save peer: %w", err)
 	}
 
@@ -75,12 +131,9 @@ func (g *Gateway) handleRegister(ctx context.Context, dc *DeviceConn) error {
 	manifestJSON, _ := json.Marshal(rp.Manifest)
 	g.db.SetConfig(fmt.Sprintf("cdap_manifest_%s", dc.ID), string(manifestJSON))
 
-	// Check for existing connection with same ID (force disconnect old)
-	if old, loaded := g.devices.LoadAndDelete(dc.ID); loaded {
-		if oldDC, ok := old.(*DeviceConn); ok {
-			log.Printf("[cdap] %s: replacing existing connection from %s", dc.ID, oldDC.ClientIP)
-			oldDC.Close(4001, "replaced by new connection")
-		}
+	if oldDC != nil {
+		log.Printf("[cdap] %s: replacing existing connection from %s", dc.ID, oldDC.ClientIP)
+		oldDC.Close(4001, "replaced by new connection")
 	}
 
 	// Register in gateway's device map
@@ -123,6 +176,86 @@ func (g *Gateway) handleRegister(ctx context.Context, dc *DeviceConn) error {
 		len(rp.Manifest.Widgets), rp.Manifest.HeartbeatInterval)
 
 	return nil
+}
+
+// denyRegister audits and returns a registration denial.
+func (g *Gateway) denyRegister(dc *DeviceConn, reason string) error {
+	method := ""
+	if dc.Principal != nil {
+		method = dc.Principal.method
+	}
+	g.auditAction("cdap_register_denied", dc.ID, map[string]string{
+		"username": dc.Username,
+		"method":   method,
+		"reason":   reason,
+		"ip":       dc.ClientIP,
+	})
+	log.Printf("[cdap] %s: registration denied (%s)", dc.ID, reason)
+	return fmt.Errorf("registration denied: %s", reason)
+}
+
+// authorizeDeviceClaim checks that the authenticated principal may register
+// (or keep) the device ID it claims (GHSA-cqpx-jpq3-cg4w). For an unbound API
+// key the first device is trusted on first use and becomes the permanent
+// binding, so the same key can never later claim a different peer.
+func (g *Gateway) authorizeDeviceClaim(dc *DeviceConn, existing *db.Peer) error {
+	princ := dc.Principal
+	if princ == nil {
+		return g.denyRegister(dc, "missing session principal")
+	}
+	switch princ.method {
+	case "user_password":
+		if existing != nil && existing.User != princ.username {
+			return g.denyRegister(dc, "device is owned by another account")
+		}
+	case "api_key":
+		if princ.apiKeyPeer != "" {
+			if princ.apiKeyPeer != dc.ID {
+				return g.denyRegister(dc, "API key is bound to another device")
+			}
+			return nil
+		}
+		if existing != nil {
+			return g.denyRegister(dc, "API key is not bound to this device; ask an administrator to bind it")
+		}
+		if err := g.db.BindAPIKeyPeer(princ.apiKeyID, dc.ID); err != nil {
+			if errors.Is(err, db.ErrPeerIDAlreadyBound) {
+				return g.denyRegister(dc, "API key was just bound to another device")
+			}
+			return fmt.Errorf("bind API key: %w", err)
+		}
+		princ.apiKeyPeer = dc.ID
+	case "device_token":
+		if princ.tokenPeer != dc.ID {
+			return g.denyRegister(dc, "device token does not match device")
+		}
+	}
+	return nil
+}
+
+// samePrincipal reports whether two sessions authenticated the same identity.
+func samePrincipal(a, b *principal) bool {
+	if a == nil || b == nil || a.method != b.method {
+		return false
+	}
+	switch a.method {
+	case "api_key":
+		return a.apiKeyID != 0 && a.apiKeyID == b.apiKeyID
+	case "device_token":
+		return a.tokenPeer != "" && a.tokenPeer == b.tokenPeer
+	default:
+		return a.username != "" && a.username == b.username
+	}
+}
+
+// connectionStale reports whether a connection missed heartbeats for more than
+// three heartbeat intervals and may therefore be replaced.
+func connectionStale(dc *DeviceConn, now time.Time) bool {
+	interval := dc.HeartbeatInterval
+	if interval <= 0 {
+		interval = 15
+	}
+	return now.Sub(dc.LastHeartbeat) > 3*time.Duration(interval)*time.Second
 }
 
 // handleHeartbeat processes periodic heartbeat messages.

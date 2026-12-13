@@ -51,6 +51,17 @@ type desktopWSMessage struct {
 	Raw         json.RawMessage `json:"-"`
 }
 
+// notifyDesktopViewOnly tells a view-only viewer that its mutation was
+// refused without tearing the session down.
+func notifyDesktopViewOnly(ctx context.Context, conn *websocket.Conn) {
+	msg, _ := json.Marshal(map[string]string{
+		"type":  "error",
+		"code":  "view_only",
+		"error": "This desktop session is view-only",
+	})
+	_ = conn.Write(ctx, websocket.MessageText, msg)
+}
+
 func buildDesktopInputPayload(msg *desktopWSMessage) *cdap.DesktopInputPayload {
 	inputType := strings.ToLower(strings.TrimSpace(msg.InputType))
 	switch inputType {
@@ -709,7 +720,13 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	session, err := s.cdapGw.StartDesktopSession(ctx, wsConn, id, username, role, initMsg.Width, initMsg.Height, initMsg.Quality, initMsg.FPS, initMsg.FpsMode, initMsg.Codecs, initMsg.VideoCodec)
+	// View-only is requested by the client and can only narrow its own
+	// privileges; the session then rejects input, control and clipboard
+	// writes server-side (GHSA-452p-g8mh-rmvm adjacent hardening).
+	viewOnlyParam := r.URL.Query().Get("view_only")
+	viewOnly := viewOnlyParam == "1" || strings.EqualFold(viewOnlyParam, "true")
+
+	session, err := s.cdapGw.StartDesktopSession(ctx, wsConn, id, username, role, viewOnly, initMsg.Width, initMsg.Height, initMsg.Quality, initMsg.FPS, initMsg.FpsMode, initMsg.Codecs, initMsg.VideoCodec)
 	if err != nil {
 		errMsg, _ := json.Marshal(map[string]string{"type": "error", "error": fmt.Sprintf("Failed to start desktop: %v", err)})
 		wsConn.Write(ctx, websocket.MessageText, errMsg)
@@ -759,6 +776,10 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if err := s.cdapGw.RelayDesktopInput(ctx, session.ID, input); err != nil {
+				if errors.Is(err, cdap.ErrViewOnly) {
+					notifyDesktopViewOnly(ctx, wsConn)
+					continue
+				}
 				s.cdapGw.EndDesktopSession(ctx, session.ID, "relay input failed")
 				return
 			}
@@ -768,7 +789,9 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 			}
 		case "clipboard_set":
 			if msg.Format != "" && msg.Data != "" {
-				s.cdapGw.RelayClipboard(ctx, id, session.ID, msg.Format, msg.Data)
+				if err := s.cdapGw.RelayClipboard(ctx, id, session.ID, msg.Format, msg.Data); err != nil && errors.Is(err, cdap.ErrViewOnly) {
+					notifyDesktopViewOnly(ctx, wsConn)
+				}
 			}
 		case "quality_report":
 			s.cdapGw.HandleQualityReport(ctx, session.ID, msg.Raw)
@@ -790,7 +813,11 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 				enabled = *msg.Enabled
 			}
 			if err := s.cdapGw.RelayDesktopControl(ctx, session.ID, msg.Type, enabled, msg.Raw); err != nil {
-				log.Printf("[cdap] desktop control %s relay failed: %v", msg.Type, err)
+				if errors.Is(err, cdap.ErrViewOnly) {
+					notifyDesktopViewOnly(ctx, wsConn)
+				} else {
+					log.Printf("[cdap] desktop control %s relay failed: %v", msg.Type, err)
+				}
 			}
 		case "close":
 			s.cdapGw.EndDesktopSession(ctx, session.ID, "user closed desktop")

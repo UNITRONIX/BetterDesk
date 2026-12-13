@@ -280,6 +280,7 @@ POST /api/heartbeat
 POST /api/help/requests/{id}/acknowledge
 POST /api/help/requests/{id}/resolve
 POST /api/keys
+POST /api/keys/{id}/bind
 POST /api/login
 POST /api/logout
 POST /api/mesh/devices/{id}/desktop
@@ -324,6 +325,7 @@ POST /api/panel/reports/saved
 POST /api/panel/session
 POST /api/panel/session/logout
 POST /api/panel/session/totp
+POST /api/panel/session/totp/skip
 POST /api/panel/settings/mail/test
 POST /api/panel/tickets
 POST /api/panel/tickets/{id}/attachments

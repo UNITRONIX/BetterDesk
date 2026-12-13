@@ -17,6 +17,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/db"
 )
 
@@ -1048,6 +1049,7 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 		KeyPrefix string `json:"key_prefix"`
 		Name      string `json:"name"`
 		Role      string `json:"role"`
+		PeerID    string `json:"peer_id,omitempty"`
 		CreatedAt string `json:"created_at"`
 		ExpiresAt string `json:"expires_at,omitempty"`
 		LastUsed  string `json:"last_used,omitempty"`
@@ -1057,6 +1059,7 @@ func (s *Server) handleListAPIKeys(w http.ResponseWriter, r *http.Request) {
 	for i, k := range keys {
 		result[i] = keyView{
 			ID: k.ID, KeyPrefix: k.KeyPrefix, Name: k.Name, Role: k.Role,
+			PeerID:    k.PeerID,
 			CreatedAt: k.CreatedAt, ExpiresAt: k.ExpiresAt, LastUsed: k.LastUsed,
 		}
 	}
@@ -1070,6 +1073,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		Name      string `json:"name"`
 		Role      string `json:"role"`
 		ExpiresIn int    `json:"expires_in_days,omitempty"`
+		DeviceID  string `json:"device_id,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
@@ -1084,6 +1088,11 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 	if !auth.ValidRole(body.Role) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
+		return
+	}
+	deviceID := strings.TrimSpace(body.DeviceID)
+	if msg, status := s.validateKeyDeviceBinding(deviceID); status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": msg})
 		return
 	}
 
@@ -1102,6 +1111,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		KeyPrefix: plainKey[:8],
 		Name:      body.Name,
 		Role:      body.Role,
+		PeerID:    deviceID,
 	}
 	if body.ExpiresIn > 0 {
 		exp := time.Now().Add(time.Duration(body.ExpiresIn) * 24 * time.Hour).Format("2006-01-02 15:04:05")
@@ -1109,13 +1119,21 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := s.db.CreateAPIKey(key); err != nil {
+		if errors.Is(err, db.ErrPeerIDAlreadyBound) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "Device already has an API key bound"})
+			return
+		}
 		log.Printf("api: create api key %q failed: %v", body.Name, err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
 		return
 	}
 
 	if s.auditLog != nil {
-		s.auditLog.Log(audit.ActionAPIKeyCreated, s.remoteIP(r), body.Name, map[string]string{"role": body.Role})
+		details := map[string]string{"role": body.Role}
+		if deviceID != "" {
+			details["device_id"] = deviceID
+		}
+		s.auditLog.Log(audit.ActionAPIKeyCreated, s.remoteIP(r), body.Name, details)
 	}
 
 	writeJSON(w, http.StatusCreated, map[string]any{
@@ -1124,8 +1142,98 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 		"prefix":     key.KeyPrefix,
 		"name":       key.Name,
 		"role":       key.Role,
+		"peer_id":    deviceID,
 		"expires_at": key.ExpiresAt,
 	})
+}
+
+// handleBindAPIKeyPeer binds an API key to a device, or unbinds it when
+// device_id is empty. Optional peer_id is edited only by administrators with
+// the server.keys permission (GHSA-cqpx-jpq3-cg4w).
+// POST /api/keys/{id}/bind
+func (s *Server) handleBindAPIKeyPeer(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid key ID"})
+		return
+	}
+
+	var body struct {
+		DeviceID string `json:"device_id"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		return
+	}
+	deviceID := strings.TrimSpace(body.DeviceID)
+
+	keys, err := s.db.ListAPIKeys()
+	if err != nil {
+		log.Printf("api: list api keys for bind failed: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		return
+	}
+	found := false
+	for _, k := range keys {
+		if k.ID == id {
+			found = true
+			break
+		}
+	}
+	if !found {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "API key not found"})
+		return
+	}
+
+	if msg, status := s.validateKeyDeviceBinding(deviceID); status != http.StatusOK {
+		writeJSON(w, status, map[string]string{"error": msg})
+		return
+	}
+
+	if err := s.db.BindAPIKeyPeer(id, deviceID); err != nil {
+		switch {
+		case errors.Is(err, db.ErrPeerIDAlreadyBound):
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "API key is already bound to another device"})
+		case errors.Is(err, db.ErrAPIKeyNotFound):
+			writeJSON(w, http.StatusNotFound, map[string]string{"error": "API key not found"})
+		default:
+			log.Printf("api: bind api key %d failed: %v", id, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "internal error"})
+		}
+		return
+	}
+
+	status := "bound"
+	if deviceID == "" {
+		status = "unbound"
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionAPIKeyBound, s.remoteIP(r), fmt.Sprintf("key:%d", id), map[string]string{"device_id": deviceID})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"status": status, "id": id, "peer_id": deviceID})
+}
+
+// validateKeyDeviceBinding checks a device ID offered as an API key binding.
+// Existing active peers are accepted as-is (legacy IDs keep working); a new ID
+// must match the CDAP device ID format; soft-deleted devices are refused.
+func (s *Server) validateKeyDeviceBinding(deviceID string) (string, int) {
+	if deviceID == "" {
+		return "", http.StatusOK
+	}
+	state, err := s.db.GetPeerIDState(deviceID)
+	if err != nil {
+		log.Printf("api: device state lookup %q failed: %v", deviceID, err)
+		return "internal error", http.StatusInternalServerError
+	}
+	switch state {
+	case db.PeerIDSoftDeleted:
+		return "Device ID belongs to a deleted device", http.StatusConflict
+	case db.PeerIDMissing:
+		if !cdap.ValidDeviceID(deviceID) {
+			return "Invalid device ID format", http.StatusBadRequest
+		}
+	}
+	return "", http.StatusOK
 }
 
 // handleDeleteAPIKey revokes an API key by ID.
@@ -1213,11 +1321,10 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 	if apiKey != "" {
 		keyHash := hashAPIKey(apiKey)
 		if k, err := s.db.GetAPIKeyByHash(keyHash); err == nil && k != nil {
-			// Check expiry
-			if k.ExpiresAt != "" {
-				if exp, err := time.Parse("2006-01-02 15:04:05", k.ExpiresAt); err == nil && exp.Before(time.Now()) {
-					return "", "", false
-				}
+			// GHSA-7j6j-h4qf-86mq: fail-closed expiry shared with CDAP; an
+			// unparseable non-empty timestamp counts as expired.
+			if db.APIKeyExpiryPassed(k.ExpiresAt, time.Now()) {
+				return "", "", false
 			}
 			// Update last_used in background
 			go func() { _ = s.db.TouchAPIKey(k.ID) }()

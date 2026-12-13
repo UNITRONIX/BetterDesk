@@ -159,6 +159,8 @@ func (pg *PostgresDB) Migrate() error {
 			password_hash        TEXT NOT NULL,
 			role                 TEXT NOT NULL DEFAULT 'viewer',
 			auth_provider        TEXT NOT NULL DEFAULT 'local',
+			oidc_issuer          TEXT NOT NULL DEFAULT '',
+			oidc_subject         TEXT NOT NULL DEFAULT '',
 			totp_secret          TEXT NOT NULL DEFAULT '',
 			totp_enabled         BOOLEAN NOT NULL DEFAULT FALSE,
 			totp_recovery_codes  TEXT DEFAULT NULL,
@@ -178,6 +180,7 @@ func (pg *PostgresDB) Migrate() error {
 			key_prefix TEXT NOT NULL DEFAULT '',
 			name       TEXT NOT NULL DEFAULT '',
 			role       TEXT NOT NULL DEFAULT 'viewer',
+			peer_id    TEXT NOT NULL DEFAULT '',
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			expires_at TIMESTAMPTZ,
 			last_used  TIMESTAMPTZ
@@ -774,6 +777,9 @@ func (pg *PostgresDB) Migrate() error {
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS phone TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS role_display TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS oidc_issuer TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE users ADD COLUMN IF NOT EXISTS oidc_subject TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE api_keys ADD COLUMN IF NOT EXISTS peer_id TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE billing_packages ADD COLUMN IF NOT EXISTS rounding_minutes INTEGER NOT NULL DEFAULT 10`,
 		`ALTER TABLE billing_contracts ADD COLUMN IF NOT EXISTS current_period_ym TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE billing_period_totals ADD COLUMN IF NOT EXISTS included_limit_snapshot INTEGER NOT NULL DEFAULT 0`,
@@ -804,6 +810,9 @@ func (pg *PostgresDB) Migrate() error {
 			-- Column doesn't exist yet, skip index creation silently
 			NULL;
 		END $$`,
+		// OIDC identity and API-key-to-peer bindings are unique per identity.
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_users_oidc ON users(oidc_issuer, oidc_subject) WHERE oidc_subject != ''`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS idx_api_keys_peer ON api_keys(peer_id) WHERE peer_id != ''`,
 	}
 	for _, idx := range deferredIndexes {
 		if _, err := pg.pool.Exec(pg.ctx, idx); err != nil {
@@ -1770,9 +1779,9 @@ func (pg *PostgresDB) CreateUser(u *User) error {
 		u.AuthProvider = AuthProviderLocal
 	}
 	err := pg.pool.QueryRow(pg.ctx,
-		`INSERT INTO users (username, password_hash, role, auth_provider, totp_secret, totp_enabled)
-		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
-		u.Username, u.PasswordHash, u.Role, u.AuthProvider, u.TOTPSecret, u.TOTPEnabled,
+		`INSERT INTO users (username, password_hash, role, auth_provider, oidc_issuer, oidc_subject, totp_secret, totp_enabled)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
+		u.Username, u.PasswordHash, u.Role, u.AuthProvider, u.OIDCIssuer, u.OIDCSubject, u.TOTPSecret, u.TOTPEnabled,
 	).Scan(&u.ID)
 	if err != nil {
 		return fmt.Errorf("db: CreateUser: %w", err)
@@ -1791,7 +1800,8 @@ func scanUser(row pgx.Row) (*User, error) {
 	var authProvider *string
 
 	err := row.Scan(&u.ID, &u.Username, &u.PasswordHash, &u.Role,
-		&u.TOTPSecret, &u.TOTPEnabled, &createdAt, &lastLogin, &u.IsServerAdmin, &recoveryCodes, &authProvider)
+		&u.TOTPSecret, &u.TOTPEnabled, &createdAt, &lastLogin, &u.IsServerAdmin, &recoveryCodes, &authProvider,
+		&u.OIDCIssuer, &u.OIDCSubject)
 	if err != nil {
 		return nil, err
 	}
@@ -1819,7 +1829,8 @@ func scanUser(row pgx.Row) (*User, error) {
 // often leave totp_secret NULL; scanning NULL into Go string fails and breaks
 // GET /api/users, which in turn triggered mirrorCreate retry loops.
 const userSelectColsPG = `id, username, password_hash, role, COALESCE(totp_secret, ''), totp_enabled,
-		        created_at, last_login, COALESCE(is_server_admin, FALSE), totp_recovery_codes, COALESCE(auth_provider, 'local')`
+		        created_at, last_login, COALESCE(is_server_admin, FALSE), totp_recovery_codes, COALESCE(auth_provider, 'local'),
+		        COALESCE(oidc_issuer, ''), COALESCE(oidc_subject, '')`
 
 // GetUser returns a user by username, or nil if not found.
 func (pg *PostgresDB) GetUser(username string) (*User, error) {
@@ -1841,6 +1852,35 @@ func (pg *PostgresDB) GetUserByID(id int64) (*User, error) {
 		return nil, nil
 	}
 	return u, err
+}
+
+// GetUserByOIDCSubject returns the user bound to an IdP identity, or nil.
+func (pg *PostgresDB) GetUserByOIDCSubject(issuer, subject string) (*User, error) {
+	if subject == "" {
+		return nil, nil
+	}
+	row := pg.pool.QueryRow(pg.ctx,
+		`SELECT `+userSelectColsPG+` FROM users WHERE oidc_issuer = $1 AND oidc_subject = $2`, issuer, subject)
+	u, err := scanUser(row)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return u, err
+}
+
+// BindUserOIDC stores the IdP identity on a user. The partial unique index
+// makes the bind atomic; violations surface as ErrUsernameTaken.
+func (pg *PostgresDB) BindUserOIDC(id int64, issuer, subject string) error {
+	_, err := pg.pool.Exec(pg.ctx,
+		`UPDATE users SET oidc_issuer = $1, oidc_subject = $2, auth_provider = $3 WHERE id = $4`,
+		issuer, subject, AuthProviderOIDC, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrUsernameTaken
+		}
+		return fmt.Errorf("db: BindUserOIDC: %w", err)
+	}
+	return nil
 }
 
 // ListUsers returns all users.
@@ -2015,11 +2055,14 @@ func (pg *PostgresDB) CreateAPIKey(k *APIKey) error {
 	}
 
 	err := pg.pool.QueryRow(pg.ctx,
-		`INSERT INTO api_keys (key_hash, key_prefix, name, role, expires_at)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		k.KeyHash, k.KeyPrefix, k.Name, k.Role, expiresAt,
+		`INSERT INTO api_keys (key_hash, key_prefix, name, role, peer_id, expires_at)
+		 VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		k.KeyHash, k.KeyPrefix, k.Name, k.Role, k.PeerID, expiresAt,
 	).Scan(&k.ID)
 	if err != nil {
+		if isUniqueViolation(err) && k.PeerID != "" {
+			return ErrPeerIDAlreadyBound
+		}
 		return fmt.Errorf("db: CreateAPIKey: %w", err)
 	}
 	return nil
@@ -2033,7 +2076,7 @@ func scanAPIKey(row pgx.Row) (*APIKey, error) {
 	var lastUsed *time.Time
 
 	err := row.Scan(&k.ID, &k.KeyHash, &k.KeyPrefix, &k.Name, &k.Role,
-		&createdAt, &expiresAt, &lastUsed)
+		&createdAt, &expiresAt, &lastUsed, &k.PeerID)
 	if err != nil {
 		return nil, err
 	}
@@ -2054,7 +2097,7 @@ func scanAPIKey(row pgx.Row) (*APIKey, error) {
 // GetAPIKeyByHash returns an API key by its SHA-256 hash, or nil if not found.
 func (pg *PostgresDB) GetAPIKeyByHash(keyHash string) (*APIKey, error) {
 	row := pg.pool.QueryRow(pg.ctx,
-		`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used
+		`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used, COALESCE(peer_id, '')
 		 FROM api_keys WHERE key_hash = $1`, keyHash)
 	k, err := scanAPIKey(row)
 	if err == pgx.ErrNoRows {
@@ -2063,10 +2106,54 @@ func (pg *PostgresDB) GetAPIKeyByHash(keyHash string) (*APIKey, error) {
 	return k, err
 }
 
+// GetAPIKeyByPeerID returns the key bound to a peer, or nil if none.
+func (pg *PostgresDB) GetAPIKeyByPeerID(peerID string) (*APIKey, error) {
+	if peerID == "" {
+		return nil, nil
+	}
+	row := pg.pool.QueryRow(pg.ctx,
+		`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used, COALESCE(peer_id, '')
+		 FROM api_keys WHERE peer_id = $1`, peerID)
+	k, err := scanAPIKey(row)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	return k, err
+}
+
+// BindAPIKeyPeer binds a key to a peer. An empty peerID unbinds the key.
+// Rebinding to the same peer is a no-op; binding a key that already belongs
+// to another peer fails.
+func (pg *PostgresDB) BindAPIKeyPeer(id int64, peerID string) error {
+	if peerID == "" {
+		tag, err := pg.pool.Exec(pg.ctx, `UPDATE api_keys SET peer_id = '' WHERE id = $1`, id)
+		if err != nil {
+			return fmt.Errorf("db: BindAPIKeyPeer: %w", err)
+		}
+		if tag.RowsAffected() == 0 {
+			return ErrAPIKeyNotFound
+		}
+		return nil
+	}
+	tag, err := pg.pool.Exec(pg.ctx,
+		`UPDATE api_keys SET peer_id = $1 WHERE id = $2 AND (peer_id = '' OR peer_id = $1)`,
+		peerID, id)
+	if err != nil {
+		if isUniqueViolation(err) {
+			return ErrPeerIDAlreadyBound
+		}
+		return fmt.Errorf("db: BindAPIKeyPeer: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrPeerIDAlreadyBound
+	}
+	return nil
+}
+
 // ListAPIKeys returns all API keys.
 func (pg *PostgresDB) ListAPIKeys() ([]*APIKey, error) {
 	rows, err := pg.pool.Query(pg.ctx,
-		`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used
+		`SELECT id, key_hash, key_prefix, name, role, created_at, expires_at, last_used, COALESCE(peer_id, '')
 		 FROM api_keys ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("db: ListAPIKeys: %w", err)

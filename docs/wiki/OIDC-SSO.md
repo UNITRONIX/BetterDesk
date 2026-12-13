@@ -105,7 +105,21 @@ See [REVERSE_PROXY.md](../setup/REVERSE_PROXY.md).
 
 ## User mapping
 
-- First SSO login may create a user (if auto-provisioning enabled)
+Accounts are bound to the IdP identity `(issuer, subject)` — never to the
+username. This closes GHSA-c72v-gcpw-jq86: an SSO login can no longer adopt a
+local or LDAP account that happens to share the IdP username.
+
+- An existing binding is matched by `iss` + `sub` on every login; the local
+  username is not consulted (an IdP-side rename keeps the same account).
+- A username already held by a **local or LDAP** account is refused with
+  `oidc_collision`. Rename or remove the conflicting account, or pick a
+  different IdP username mapping.
+- Accounts created before subject storage existed are bound **once** on their
+  next SSO login. The one-time bind requires `email_verified` from the IdP and,
+  when the account has a stored e-mail, an exact address match.
+- First SSO login may create a user (if auto-provisioning enabled). When the
+  IdP sends an `email` claim, the account is only created if
+  `email_verified` is true; subject-based IdPs that send no e-mail are allowed.
 - If auto-provisioning is **disabled**, users must exist in BetterDesk first — otherwise login fails with `oidc_no_account`
 - New users receive the configured default role (Viewer by default), or the
   role from a matching group map.
@@ -113,6 +127,17 @@ See [REVERSE_PROXY.md](../setup/REVERSE_PROXY.md).
   group mapping matches on a later login, the manually selected role is
   preserved. A matching group mapping remains authoritative and updates the
   role.
+
+### Two-factor authentication
+
+When an OIDC account has an authenticator app enabled, the panel shows a
+**"2FA recommended"** step after the IdP redirect. The operator can enter the
+code or choose **Skip for now** — after SSO the second factor is recommended,
+not enforced. Skipping is audited (`2fa: skipped`). Codes are verified by the
+Go API, so recovery codes and rate limits behave like a password login.
+
+The native RustDesk client SSO flow is unchanged: it receives an access token
+after the IdP login (no extra 2FA step in the client).
 
 ---
 
@@ -152,6 +177,8 @@ Accounts bound to OIDC still cannot use a local password in the desktop client (
 | `oidc_denied` | User cancelled or IdP denied | IdP policy / consent |
 | `oidc_failed` | Token exchange failed | Verify client secret, redirect URL |
 | `oidc_no_account` | User not in BetterDesk | Create user or enable auto-provisioning |
+| `oidc_collision` | The IdP username is held by a local/LDAP account | Rename the conflicting local account or change the IdP username claim |
+| `oidc_unverified_email` | The IdP did not confirm the e-mail address | Configure the IdP to send `email_verified: true`, or send no e-mail claim |
 
 See [[Troubleshooting]] and [[FAQ]].
 

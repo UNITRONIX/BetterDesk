@@ -4,6 +4,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -88,8 +89,12 @@ type User struct {
 	TOTPSecret        string `json:"-"`
 	TOTPEnabled       bool   `json:"totp_enabled"`
 	TOTPRecoveryCodes string `json:"-"` // JSON array of bcrypt-hashed recovery codes (H4)
-	CreatedAt         string `json:"created_at"`
-	LastLogin         string `json:"last_login,omitempty"`
+	// OIDCIssuer/OIDCSubject bind an SSO account to its IdP identity
+	// (GHSA-c72v-gcpw-jq86). Empty for non-OIDC accounts.
+	OIDCIssuer  string `json:"-"`
+	OIDCSubject string `json:"-"`
+	CreatedAt   string `json:"created_at"`
+	LastLogin   string `json:"last_login,omitempty"`
 }
 
 // RolePermission represents a custom permission override for a role.
@@ -123,6 +128,9 @@ type APIKey struct {
 	KeyPrefix string `json:"key_prefix"` // First 8 chars for identification
 	Name      string `json:"name"`
 	Role      string `json:"role"`
+	// PeerID optionally binds the key to one device (GHSA-cqpx-jpq3-cg4w).
+	// Empty means the key is unbound and may only register new device IDs.
+	PeerID    string `json:"peer_id,omitempty"`
 	CreatedAt string `json:"created_at"`
 	ExpiresAt string `json:"expires_at,omitempty"`
 	LastUsed  string `json:"last_used,omitempty"`
@@ -155,7 +163,29 @@ var (
 	// ErrInvalidUsername is returned by RenameUser for a name that fails the
 	// account-name format check.
 	ErrInvalidUsername = errors.New("db: invalid username")
+	// ErrPeerIDAlreadyBound is returned when an API key is already bound to a
+	// different peer, or a peer ID is already claimed by another API key.
+	ErrPeerIDAlreadyBound = errors.New("db: API key already bound to another peer")
+	// ErrAPIKeyNotFound is returned when an API key row does not exist.
+	ErrAPIKeyNotFound = errors.New("db: API key not found")
 )
+
+// APIKeyExpiryPassed reports whether an API key expiry timestamp has passed.
+// Expiry strings are stored in either SQLite's "2006-01-02 15:04:05" format or
+// RFC 3339. An unparseable non-empty value counts as expired so a malformed
+// row can never outlive its intended lifetime (fail-closed).
+func APIKeyExpiryPassed(expiresAt string, now time.Time) bool {
+	expiresAt = strings.TrimSpace(expiresAt)
+	if expiresAt == "" {
+		return false
+	}
+	for _, layout := range []string{"2006-01-02 15:04:05", time.RFC3339} {
+		if exp, err := time.Parse(layout, expiresAt); err == nil {
+			return exp.Before(now)
+		}
+	}
+	return true
+}
 
 // PeerMetric represents a single heartbeat metric data point.
 type PeerMetric struct {
@@ -617,6 +647,11 @@ type Database interface {
 	CreateUser(u *User) error
 	GetUser(username string) (*User, error)
 	GetUserByID(id int64) (*User, error)
+	// GetUserByOIDCSubject returns the user bound to an IdP identity, or nil.
+	GetUserByOIDCSubject(issuer, subject string) (*User, error)
+	// BindUserOIDC atomically binds a user to an IdP identity. It fails with
+	// ErrUsernameTaken when another user already holds the same identity.
+	BindUserOIDC(id int64, issuer, subject string) error
 	ListUsers() ([]*User, error)
 	UpdateUser(u *User) error
 	// RenameUser changes a username and cascades to every table that keys on it
@@ -636,6 +671,12 @@ type Database interface {
 	// API Keys
 	CreateAPIKey(k *APIKey) error
 	GetAPIKeyByHash(keyHash string) (*APIKey, error)
+	// GetAPIKeyByPeerID returns the key currently bound to a peer, or nil.
+	GetAPIKeyByPeerID(peerID string) (*APIKey, error)
+	// BindAPIKeyPeer binds a key to a peer. An empty peerID unbinds the key.
+	// Fails with ErrPeerIDAlreadyBound when the key is already bound
+	// elsewhere, and ErrAPIKeyNotFound when the key does not exist.
+	BindAPIKeyPeer(id int64, peerID string) error
 	ListAPIKeys() ([]*APIKey, error)
 	DeleteAPIKey(id int64) error
 	TouchAPIKey(id int64) error

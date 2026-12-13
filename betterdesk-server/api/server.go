@@ -656,6 +656,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/keys", "perm:server.keys", s.requirePermission(auth.PermServerKeys, s.handleListAPIKeys))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/keys", "perm:server.keys", s.requirePermission(auth.PermServerKeys, s.handleCreateAPIKey))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/keys/{id}", "perm:server.keys", s.requirePermission(auth.PermServerKeys, s.handleDeleteAPIKey))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/keys/{id}/bind", "perm:server.keys", s.requirePermission(auth.PermServerKeys, s.handleBindAPIKeyPeer))
 
 	// Device token management (Dual Key System - admin only)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "GET /api/tokens", "role:admin", s.requireRole(auth.RoleAdmin, s.handleListDeviceTokens))
@@ -711,6 +712,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/keys/qr.png", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handlePanelKeysQR))
 	// Console browser session: sign-in, second factor, session probe, sign-out.
 	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/session/totp", "none", s.handlePanelBrowserSessionTOTP)
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/panel/session/totp/skip", "none", s.handlePanelBrowserSessionTOTPSkip)
 	// One-time ticket for the live channels below. Requires an authenticated
 	// principal (console session or panel-trust bridge), which the global auth
 	// middleware already enforces for this path.
