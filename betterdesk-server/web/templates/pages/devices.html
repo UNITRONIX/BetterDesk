@@ -2,11 +2,54 @@
      data-can-ban="{{.HasPermission "device.ban"}}"
      data-can-delete="{{.HasPermission "device.delete"}}"
      data-can-wol="{{.HasPermission "device.connect"}}"
-     data-node-url="{{.NodeURL}}">
+     data-can-edit="{{.HasPermission "device.edit"}}">
     <div class="devices-header">
         <div class="devices-title">
             <h1>{{.TOr "devices.title" "Devices"}}</h1>
             <span class="devices-count" id="devices-count">0</span>
+        </div>
+    </div>
+
+    <div class="devices-tile-bars">
+        <div class="devices-chip-bars">
+            <div class="folders-bar" id="folders-bar">
+                <div class="folders-chips mobile-tabs-scroll" id="folders-chips">
+                    <button type="button" class="folder-chip active" data-folder="all">
+                        <span class="material-icons chip-icon" aria-hidden="true">devices</span>
+                        <span class="chip-label">{{.TOr "folders.all_devices" "All devices"}}</span>
+                        <span class="chip-count" id="folder-count-all">0</span>
+                    </button>
+                    <button type="button" class="folder-chip" data-folder="unassigned">
+                        <span class="material-icons chip-icon" aria-hidden="true">folder_off</span>
+                        <span class="chip-label">{{.TOr "folders.unassigned" "Unassigned"}}</span>
+                        <span class="chip-count" id="folder-count-unassigned">0</span>
+                    </button>
+                    <span id="custom-folders"></span>
+                    {{if .HasPermission "device.edit"}}
+                    <button type="button" class="folder-chip chip-add" id="add-folder-btn" title="{{.TOr "folders.create" "Create folder"}}">
+                        <span class="material-icons chip-icon" aria-hidden="true">create_new_folder</span>
+                        <span class="chip-label">{{.TOr "folders.create" "Create folder"}}</span>
+                    </button>
+                    {{end}}
+                </div>
+            </div>
+
+            <div class="groups-bar" id="groups-bar">
+                <div class="groups-chips" id="groups-chips">
+                    <button type="button" class="group-chip active" data-group="all">
+                        <span class="material-icons chip-icon" aria-hidden="true">hub</span>
+                        <span class="chip-label">{{.TOr "devices.all_groups" "All groups"}}</span>
+                        <span class="chip-count" id="group-count-all">0</span>
+                    </button>
+                    <span id="custom-device-groups"></span>
+                    {{if .HasPermission "device.edit"}}
+                    <button type="button" class="group-chip chip-add" id="add-group-btn" title="{{.TOr "devices.create_group" "Create group"}}">
+                        <span class="material-icons chip-icon" aria-hidden="true">group_add</span>
+                        <span class="chip-label">{{.TOr "devices.create_group" "Create group"}}</span>
+                    </button>
+                    {{end}}
+                </div>
+            </div>
         </div>
     </div>
 
@@ -30,6 +73,17 @@
                 <input type="checkbox" id="device-show-deleted">
                 <span>{{.TOr "devices.show_deleted" "Show deleted"}}</span>
             </label>
+            <div class="toolbar-selection" id="device-selection-bar" hidden>
+                <span class="toolbar-selection-count" id="device-selection-count"></span>
+                <button type="button" class="btn btn-secondary btn-sm" id="selection-move-btn">
+                    <span class="material-icons" aria-hidden="true">drive_file_move</span>
+                    {{.TOr "folders.move_to" "Move to"}}
+                </button>
+                <button type="button" class="btn-icon toolbar-icon" id="selection-clear-btn"
+                        title="{{.TOr "actions.clear" "Clear"}}" aria-label="{{.TOr "actions.clear" "Clear"}}">
+                    <span class="material-icons" aria-hidden="true">deselect</span>
+                </button>
+            </div>
             <button class="btn-icon toolbar-icon" id="device-refresh-btn" title="{{.TOr "actions.refresh" "Refresh"}}" aria-label="{{.TOr "actions.refresh" "Refresh"}}">
                 <span class="material-icons" aria-hidden="true">refresh</span>
             </button>
@@ -40,6 +94,12 @@
                 <table class="devices-table" id="devices-table">
                     <thead>
                         <tr>
+                            {{if .HasPermission "device.edit"}}
+                            <th class="col-select">
+                                <input type="checkbox" id="device-select-all"
+                                       aria-label="{{.TOr "devices.select_all" "Select all"}}">
+                            </th>
+                            {{end}}
                             <th data-column="id">{{.TOr "devices.id" "ID"}}</th>
                             <th data-column="hostname">{{.TOr "devices.hostname" "Hostname"}}</th>
                             <th data-column="platform">{{.TOr "devices.platform" "Platform"}}</th>
@@ -50,7 +110,7 @@
                     </thead>
                     <tbody id="devices-tbody">
                         <tr class="loading-row">
-                            <td colspan="6" style="text-align:center;padding:40px">
+                            <td colspan="7" style="text-align:center;padding:40px">
                                 <span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span>
                             </td>
                         </tr>
@@ -70,4 +130,154 @@
             <p class="devices-empty-text">{{.TOr "devices.empty_text" "Devices appear here after they connect to the server or are approved from Registrations."}}</p>
         </div>
     </div>
-</div>{{end}}
+
+    <div class="modal-overlay" id="folder-modal" role="dialog" aria-modal="true" aria-labelledby="folder-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="folder-modal-title">{{.TOr "folders.create" "Create folder"}}</h2>
+                <button type="button" class="btn-icon" id="folder-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body folder-form" id="folder-form">
+                <input type="hidden" id="folder-id">
+                <div class="form-group">
+                    <label class="form-label" for="folder-name">{{.TOr "folders.name" "Folder name"}}</label>
+                    <input class="form-input" id="folder-name" name="name" maxlength="50" required
+                           placeholder="{{.TOr "folders.name_placeholder" "Enter folder name"}}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "folders.icon" "Icon"}}</label>
+                    <div class="icon-picker" id="folder-icon-picker">
+                        <button type="button" class="icon-option active" data-icon="folder" title="folder"><span class="material-icons" aria-hidden="true">folder</span></button>
+                        <button type="button" class="icon-option" data-icon="work" title="work"><span class="material-icons" aria-hidden="true">work</span></button>
+                        <button type="button" class="icon-option" data-icon="home" title="home"><span class="material-icons" aria-hidden="true">home</span></button>
+                        <button type="button" class="icon-option" data-icon="business" title="business"><span class="material-icons" aria-hidden="true">business</span></button>
+                        <button type="button" class="icon-option" data-icon="devices" title="devices"><span class="material-icons" aria-hidden="true">devices</span></button>
+                        <button type="button" class="icon-option" data-icon="star" title="star"><span class="material-icons" aria-hidden="true">star</span></button>
+                        <button type="button" class="icon-option" data-icon="security" title="security"><span class="material-icons" aria-hidden="true">security</span></button>
+                        <button type="button" class="icon-option" data-icon="school" title="school"><span class="material-icons" aria-hidden="true">school</span></button>
+                        <button type="button" class="icon-option" data-icon="build" title="build"><span class="material-icons" aria-hidden="true">build</span></button>
+                        <button type="button" class="icon-option" data-icon="videogame_asset" title="videogame_asset"><span class="material-icons" aria-hidden="true">videogame_asset</span></button>
+                    </div>
+                    <input type="hidden" id="folder-icon" value="folder">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "folders.color" "Color"}}</label>
+                    <div class="color-picker" id="folder-color-picker">
+                        <button type="button" class="color-option active" data-color="#6366f1" style="background:#6366f1" aria-label="#6366f1"></button>
+                        <button type="button" class="color-option" data-color="#22c55e" style="background:#22c55e" aria-label="#22c55e"></button>
+                        <button type="button" class="color-option" data-color="#f59e0b" style="background:#f59e0b" aria-label="#f59e0b"></button>
+                        <button type="button" class="color-option" data-color="#ef4444" style="background:#ef4444" aria-label="#ef4444"></button>
+                        <button type="button" class="color-option" data-color="#8b5cf6" style="background:#8b5cf6" aria-label="#8b5cf6"></button>
+                        <button type="button" class="color-option" data-color="#06b6d4" style="background:#06b6d4" aria-label="#06b6d4"></button>
+                        <button type="button" class="color-option" data-color="#ec4899" style="background:#ec4899" aria-label="#ec4899"></button>
+                        <button type="button" class="color-option" data-color="#64748b" style="background:#64748b" aria-label="#64748b"></button>
+                    </div>
+                    <input type="hidden" id="folder-color" value="#6366f1">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="folder-allowed-users">{{.TOr "devices.group_allowed_users" "Allowed users"}}</label>
+                    <input class="form-input" id="folder-allowed-users" list="acl-users-datalist" autocomplete="off"
+                           placeholder="operator1, operator2">
+                    <span class="form-hint">{{.TOr "devices.group_allowed_users_hint" "Leave empty to keep the folder visible to everyone with device permissions."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.group_allowed_user_groups" "Allowed user groups"}}</label>
+                    <div class="group-membership-list compact" id="folder-user-groups-list"></div>
+                    <span class="form-hint">{{.TOr "devices.group_allowed_user_groups_hint" "Users in selected user groups can access this folder."}}</span>
+                </div>
+                <p class="form-error" id="folder-form-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="folder-form-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="folder-form-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="group-modal" role="dialog" aria-modal="true" aria-labelledby="group-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="group-modal-title">{{.TOr "devices.create_group" "Create group"}}</h2>
+                <button type="button" class="btn-icon" id="group-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body device-group-form" id="group-form">
+                <input type="hidden" id="group-guid">
+                <div class="form-group">
+                    <label class="form-label" for="group-name">{{.TOr "devices.group_name" "Group name"}}</label>
+                    <input class="form-input" id="group-name" name="name" maxlength="80" required
+                           placeholder="{{.TOr "devices.group_name_placeholder" "e.g. Media PCs"}}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="group-note">{{.TOr "devices.group_note" "Note"}}</label>
+                    <input class="form-input" id="group-note" name="note" maxlength="512">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.group_type" "Group type"}}</label>
+                    <label class="group-membership-option">
+                        <input type="radio" name="group-type" value="manual" checked>
+                        <span>{{.TOr "devices.group_type_manual" "Manual"}}</span>
+                    </label>
+                    <label class="group-membership-option">
+                        <input type="radio" name="group-type" value="tag">
+                        <span>{{.TOr "devices.group_type_tag" "Tag-based"}}</span>
+                    </label>
+                </div>
+                <div class="form-group" id="group-tag-section" hidden>
+                    <label class="form-label" for="group-tag-filter">{{.TOr "devices.tag_filter" "Tag filter"}}</label>
+                    <input class="form-input" id="group-tag-filter" maxlength="50">
+                    <span class="form-hint">{{.TOr "devices.dynamic_group_hint" "Devices with this tag join automatically."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="group-allowed-users">{{.TOr "devices.group_allowed_users" "Allowed users"}}</label>
+                    <input class="form-input" id="group-allowed-users" list="acl-users-datalist" autocomplete="off"
+                           placeholder="operator1, operator2">
+                    <span class="form-hint">{{.TOr "devices.group_allowed_users_hint" "Leave empty to keep the group visible to everyone with device permissions."}}</span>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.group_allowed_user_groups" "Allowed user groups"}}</label>
+                    <div class="group-membership-list compact" id="group-user-groups-list"></div>
+                    <span class="form-hint">{{.TOr "devices.group_allowed_user_groups_hint" "Users in selected user groups can access this device group."}}</span>
+                </div>
+                <div class="form-group" id="group-members-section" hidden>
+                    <label class="form-label">{{.TOr "devices.group_members" "Devices in group"}}</label>
+                    <div class="group-membership-list" id="group-members-list"></div>
+                    <span class="form-hint">{{.TOr "devices.group_one_only" "A device can belong to only one group"}}</span>
+                </div>
+                <p class="form-error" id="group-form-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="group-form-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="group-form-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="move-modal" role="dialog" aria-modal="true" aria-labelledby="move-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="move-modal-title">{{.TOr "folders.move_to" "Move to"}}</h2>
+                <button type="button" class="btn-icon" id="move-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="move-form">
+                <p class="form-hint" id="move-summary"></p>
+                <div class="folder-picker" id="move-folder-list"></div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="move-form-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="move-form-submit">{{.TOr "folders.move" "Move"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <datalist id="acl-users-datalist"></datalist>
+</div>
+<script type="application/json" id="devices-i18n">
+{"copied":{{.TOr "common.copied" "Copied to clipboard"}},"actions":{{.TOr "devices.actions" "Actions"}},"copyId":{{.TOr "actions.copy" "Copy"}},"edit":{{.TOr "actions.edit" "Edit"}},"delete":{{.TOr "actions.delete" "Delete"}},"create":{{.TOr "folders.create" "Create folder"}},"createGroup":{{.TOr "devices.create_group" "Create group"}},"moveTo":{{.TOr "folders.move_to" "Move to"}},"moved":{{.TOr "folders.devices_moved" "Devices moved successfully"}},"selected":{{.TOr "devices.selected" "selected"}},"unassigned":{{.TOr "folders.unassigned" "Unassigned"}},"selectAll":{{.TOr "devices.select_all" "Select all"}},"selectDevice":{{.TOr "devices.select_device" "Select device"}},"folderCreated":{{.TOr "folders.created" "Folder created successfully"}},"folderUpdated":{{.TOr "folders.updated" "Folder updated successfully"}},"folderDeleted":{{.TOr "folders.delete_success" "Folder deleted successfully"}},"folderNameRequired":{{.TOr "folders.name_required" "Folder name is required"}},"deleteConfirm":{{.TOr "folders.delete_confirm" "Are you sure you want to delete this folder? Devices will be unassigned."}},"groupSaved":{{.TOr "devices.group_saved" "Device group saved"}},"groupDeleted":{{.TOr "devices.group_deleted" "Device group deleted"}},"groupTagRequired":{{.TOr "devices.group_tag_required" "Tag filter is required for dynamic groups"}},"groupNameRequired":{{.TOr "common.name_required" "Name is required"}},"deleteGroupConfirm":{{.TOr "devices.delete_group_confirm" "Delete device group {name}?"}},"banSuccess":{{.TOr "devices.ban_success" "Device banned successfully"}},"unbanSuccess":{{.TOr "devices.unban_success" "Device unbanned successfully"}},"deleteSuccess":{{.TOr "devices.delete_success" "Device deleted successfully"}},"restoreSuccess":{{.TOr "devices.restore_success" "Device restored successfully"}},"wolSent":{{.TOr "toolkit.wol_sent" "Magic packet sent"}},"noUserGroups":{{.TOr "devices.no_user_groups" "No user groups"}},"requestFailed":{{.TOr "common.error" "Error"}}}
+</script>
+{{end}}

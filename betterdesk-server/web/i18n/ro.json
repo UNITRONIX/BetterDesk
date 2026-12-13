@@ -574,7 +574,14 @@
     "remote_test": "Testează conexiunea",
     "remote_test_success": "Testul conexiunii a reușit",
     "remote_test_failed": "Testul conexiunii a eșuat",
-    "remote_saved": "Țintă la distanță salvată"
+    "remote_saved": "Țintă la distanță salvată",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Cheile serverului",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Înregistrare",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "Clienți RustDesk",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Reporniți serviciile?",
     "device_scope_restart_message": "Vizibilitatea implicită este salvată. Reporniți acum serviciile BetterDesk pentru ca toate componentele să o reîncarce, sau continuați mai târziu fără repornire.",
     "device_scope_restart_later": "Mai târziu",
-    "public_endpoints_relay_hint": "Doar hostname, sau host:port. Un hostname fără port este anunțat ca host:21117 pe Dashboard și în șirurile de deploy (necesar pentru RustDesk 1.4.8/1.4.9). Portul explicit este păstrat."
+    "public_endpoints_relay_hint": "Doar hostname, sau host:port. Un hostname fără port este anunțat ca host:21117 pe Dashboard și în șirurile de deploy (necesar pentru RustDesk 1.4.8/1.4.9). Portul explicit este păstrat.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Primește asistență",
     "preview_receive_hint": "Solicită ajutor sau discută cu suportul. Poți partaja și ID-ul și parola mai jos.",
     "preview_or_share": "Sau partajează ID-ul",
-    "rdclient_tab": "RdClient desktop",
-    "rdclient_new_bundle": "Pachet RdClient nou",
-    "rdclient_subtitle": "Construiește instalatoare RdClient cu URL panou integrat",
+    "rdclient_tab": "BetterDesk Client desktop",
+    "rdclient_new_bundle": "Pachet BetterDesk Client nou",
+    "rdclient_subtitle": "Construiește instalatoare BetterDesk Client cu URL panou integrat",
     "rdclient_server_url_hint": "URL public al consolei BetterDesk (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Support Agent nou",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Reîncearcă",
     "retry_queued": "Build platformă în coadă",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Toate Dispozitivele",
     "drag_hint": "Trageți dispozitivele în dosare pentru a le organiza",
     "move_to": "Mutați la",
-    "toggle_sidebar": "Comutați bara laterală"
+    "toggle_sidebar": "Comutați bara laterală",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Acces refuzat",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Desktopul remote necesită un ecran mai mare",
     "phone_unsupported_body": "Folosiți tabletă, foldable desfăcut sau desktop. Gestionarea dispozitivelor rămâne în consolă.",
     "phone_unsupported_back_devices": "Înapoi la dispozitive",
-    "phone_unsupported_get_desktop": "Obține RdClient desktop",
+    "phone_unsupported_get_desktop": "Obține BetterDesk Client desktop",
     "file_local": "Calculator local",
     "file_remote": "Calculator la distanță",
     "file_side_local": "Calculator local",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Folder încărcat",
     "file_status_folder_downloaded": "Folder descărcat",
     "file_status_current_file": "Curent: {name}",
-    "file_folder_download_desktop_only": "Descărcarea folderelor necesită RdClient desktop. Descărcați fișierele individual sau folosiți RdClient desktop.",
+    "file_folder_download_desktop_only": "Descărcarea folderelor necesită BetterDesk Client desktop. Descărcați fișierele individual sau folosiți BetterDesk Client desktop.",
     "clipboard_paste_hint": "Doar sincronizare clipboard — nu funcționează pe ecranul de autentificare Windows. Folosiți Introduceți text pentru parole.",
     "type_text": "Introduceți text",
     "type_text_placeholder": "Lipiți sau introduceți text (ex. o parolă). Este tastat pe remote ca de pe tastatură.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Nu există linii de jurnal disponibile"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Politicile organizației",
     "subtitle": "Gestionați politicile de securitate, conexiune și caracteristici pentru organizațiile dvs",
     "select_org": "Organizare",
@@ -4593,7 +4616,7 @@
     "powered_by": "Alimentat de",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Atestare server",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Cod invalid"
   },
   "rdclient_settings": {
-    "title": "Setări RdClient",
+    "title": "Setări BetterDesk Client",
     "open": "Setări",
     "server_url": "URL panou",
     "tls_strict": "TLS strict",
@@ -5014,7 +5037,7 @@
     "subtitle": "Acces temporar — doar dispozitivele partajate",
     "menu": "Link acces oaspete",
     "create_title": "Creează link acces oaspete",
-    "create_hint": "Link RdClient cu durată limitată. Destinatarul se poate conecta doar la dispozitivele selectate — fără login Console și fără lista completă.",
+    "create_hint": "Link BetterDesk Client cu durată limitată. Destinatarul se poate conecta doar la dispozitivele selectate — fără login Console și fără lista completă.",
     "devices": "Dispozitive",
     "ttl": "Valabil (minute)",
     "label": "Etichetă (opțional)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Întrebați administratorul",
     "unavailable": "Niciun cod disponibil",
     "actor_console": "Consolă",
-    "actor_api_key": "Cheie API: {{name}}"
+    "actor_api_key": "Cheie API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Parole salvate",
-    "intro": "Parolele salvate aici sunt cifrate în baza de date a serverului și aparțin doar acestui cont. RdClient le completează la sesiunea următoare. Un client desktop RustDesk autentificat le citește din agenda Saved passwords.",
+    "intro": "Parolele salvate aici sunt cifrate în baza de date a serverului și aparțin doar acestui cont. BetterDesk Client le completează la sesiunea următoare. Un client desktop RustDesk autentificat le citește din agenda Saved passwords.",
     "device_id": "ID dispozitiv",
     "password": "Parolă",
     "set": "Salvează parola",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

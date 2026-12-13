@@ -4,7 +4,7 @@
     </button>
 
     <a href="/" class="ux35-topbar-logo" title="{{.AppName}}">
-        <span class="material-icons" aria-hidden="true">dns</span>
+        {{if .Branding.HasLogo}}<img class="ux35-topbar-logo-img" src="/branding/console-logo?v={{.Branding.Revision}}" alt="{{.AppName}}">{{else}}<span class="material-icons" aria-hidden="true">dns</span>{{end}}
         <span>{{.AppName}}</span>
     </a>
     <nav class="ux35-topbar-breadcrumb" aria-label="Breadcrumb">

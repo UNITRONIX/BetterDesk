@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"log"
@@ -78,21 +79,65 @@ type PageData struct {
 	// DeferredOwner is "node" or "hostd" on migration pages; empty elsewhere.
 	DeferredOwner string
 
+	// Browser client login state (/remote/login).
+	ReturnURL      string
+	SessionExpired bool
+
+	// Browser client dashboard state (/remote). The embedded islands read the
+	// same window.BetterDesk shape the Node console produces.
+	Translations map[string]any
+	User         map[string]any
+
+	// Browser client viewer state (/remote/{deviceId}).
+	DeviceID     string
+	DeviceName   string
+	ServerPubKey string
+	Capabilities map[string]any
+	Connection   map[string]any
+	GuestToken   string
+
+	// Guest Access Link dashboard state (/remote/guest).
+	GuestAccess map[string]any
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection
 	ActivePage string
 	ActiveTab  string
+	ActiveOrg  string
 	NodeURL    string
 	Styles     []string
 	Scripts    []string
 	Content    template.HTML
+	Branding   ConsoleBranding
 
 	reg *i18n.Registry
 }
 
 // HasPermission exposes the viewer's effective permission set to templates.
 func (d *PageData) HasPermission(perm string) bool { return d.Viewer.Has(perm) }
+
+// ScriptJSON marshals data for an inline script block. html/template already
+// escapes JS string literals, but maps and slices must be emitted as raw JSON,
+// so this helper keeps the "<" escaping the Node safeJsonScript helper uses.
+func (d *PageData) ScriptJSON(v any) template.JS {
+	if v == nil {
+		return "null"
+	}
+	raw, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("[console-web] script json: %v", err)
+		return "null"
+	}
+	escaped := strings.NewReplacer(
+		"<", `\u003c`,
+		">", `\u003e`,
+		"&", `\u0026`,
+		"\u2028", `\u2028`,
+		"\u2029", `\u2029`,
+	).Replace(string(raw))
+	return template.JS(escaped)
+}
 
 // T resolves a translation key for the page locale.
 func (d *PageData) T(key string) string {

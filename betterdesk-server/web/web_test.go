@@ -148,6 +148,10 @@ func TestSectionPagesRender(t *testing.T) {
 		"/dataguard":         "dataguard-page",
 		"/permissions":       "permissions-page",
 		"/account":           "account-page",
+		"/client-branding":   "client-branding-page",
+		"/pairing":           "pairing-page",
+		"/organizations":     "organizations-page",
+		"/policies":          "policies-page",
 	}
 	for path, marker := range cases {
 		rec := httptest.NewRecorder()
@@ -206,7 +210,7 @@ func TestSectionPermissionDenied(t *testing.T) {
 func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organizations", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fleet", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)

@@ -265,6 +265,115 @@ func TestPanelUserGrants(t *testing.T) {
 	}
 }
 
+// TestPanelFolderMirrorGroup proves a folder and its folder_<id> ACL scope are
+// created, renamed and deleted together, and that an explicit save upserts the
+// reserved GUID instead of failing with 404.
+func TestPanelFolderMirrorGroup(t *testing.T) {
+	srv, base := panelGroupTestServer(t, 19901)
+
+	resp, body := doPanelJSON(t, http.MethodPost, base+"/api/panel/folders", map[string]any{
+		"name": "Warehouse",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("create folder status %d (%v)", resp.StatusCode, body)
+	}
+	id := int64(body["id"].(float64))
+	guid := fmt.Sprintf("folder_%d", id)
+
+	mirror, err := srv.db.GetDeviceGroup(guid)
+	if err != nil || mirror == nil {
+		t.Fatalf("mirror group %s missing after folder create (err=%v)", guid, err)
+	}
+	if mirror.Name != "Warehouse" {
+		t.Errorf("mirror name = %q, want Warehouse", mirror.Name)
+	}
+
+	// The console saves the ACL scope with an explicit GUID; the group already
+	// exists, so the save updates it and reports created=false.
+	resp, body = doPanelJSON(t, http.MethodPost, base+"/api/panel/device-groups", map[string]any{
+		"guid":          guid,
+		"name":          "Warehouse",
+		"source_type":   "manual",
+		"allowed_users": []string{"operator-grp"},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("save mirror status %d (%v)", resp.StatusCode, body)
+	}
+	if created, _ := body["created"].(bool); created {
+		t.Error("save mirror reported created=true for an existing group")
+	}
+
+	// ACL writes land on the mirror group.
+	resp, body = doPanelJSON(t, http.MethodPut, base+"/api/panel/device-groups/"+guid+"/acl", map[string]any{
+		"allowed_users":       []string{"operator-grp"},
+		"allowed_user_groups": []string{},
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("put mirror acl status %d (%v)", resp.StatusCode, body)
+	}
+	resp, body = doPanelJSON(t, http.MethodGet, base+"/api/panel/device-groups/"+guid+"/acl", nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("get mirror acl status %d", resp.StatusCode)
+	}
+	if users, _ := body["allowed_users"].([]any); len(users) != 1 {
+		t.Errorf("mirror acl users = %v, want one", body["allowed_users"])
+	}
+
+	// Renaming the folder renames the mirror.
+	resp, body = doPanelJSON(t, http.MethodPut, fmt.Sprintf("%s/api/panel/folders/%d", base, id), map[string]any{
+		"name": "Warehouse 2",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("rename folder status %d (%v)", resp.StatusCode, body)
+	}
+	if mirror, err = srv.db.GetDeviceGroup(guid); err != nil || mirror == nil || mirror.Name != "Warehouse 2" {
+		t.Fatalf("mirror after rename = %+v (err=%v)", mirror, err)
+	}
+
+	// Deleting the folder removes the mirror group with it.
+	resp, _ = doPanelJSON(t, http.MethodDelete, fmt.Sprintf("%s/api/panel/folders/%d", base, id), nil)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("delete folder status %d", resp.StatusCode)
+	}
+	if mirror, err = srv.db.GetDeviceGroup(guid); err != nil || mirror != nil {
+		t.Fatalf("mirror after folder delete = %+v (err=%v), want nil", mirror, err)
+	}
+}
+
+// TestPanelGroupSaveExplicitGUID pins the upsert boundary: only the reserved
+// folder_<id> shape may be created on demand, any other unknown GUID stays a
+// 404 so a typo cannot silently spawn groups.
+func TestPanelGroupSaveExplicitGUID(t *testing.T) {
+	_, base := panelGroupTestServer(t, 19902)
+
+	resp, body := doPanelJSON(t, http.MethodPost, base+"/api/panel/device-groups", map[string]any{
+		"guid": "made-up-guid",
+		"name": "Nope",
+	})
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("unknown guid status %d (%v), want 404", resp.StatusCode, body)
+	}
+
+	resp, body = doPanelJSON(t, http.MethodPost, base+"/api/panel/device-groups", map[string]any{
+		"guid": "folder_77",
+		"name": "Early ACL",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("folder guid create status %d (%v), want 201", resp.StatusCode, body)
+	}
+	if created, _ := body["created"].(bool); !created {
+		t.Error("folder guid create reported created=false")
+	}
+
+	resp, body = doPanelJSON(t, http.MethodPost, base+"/api/panel/device-groups", map[string]any{
+		"guid": "folder_77",
+		"name": "Early ACL",
+	})
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("folder guid resave status %d (%v), want 200", resp.StatusCode, body)
+	}
+}
+
 // TestPanelGroupRoutesRequirePermission proves the endpoints are not open to a
 // session without device.edit, so the new writes cannot become a privilege
 // escalation path.

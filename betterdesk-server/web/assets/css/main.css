@@ -6,6 +6,12 @@
 @import url('./variables.css');
 @import url('./material-icons-local.css');
 
+/* The hidden attribute must beat component display rules (settings forms,
+   banners and any other flex/grid blocks toggled from JavaScript). */
+[hidden] {
+    display: none !important;
+}
+
 /* ═══════════════════════════════════════════════════════════════════════════
    GLASS SURFACES — frosted panels (tokens from variables.css / branding.css)
    ═══════════════════════════════════════════════════════════════════════════ */

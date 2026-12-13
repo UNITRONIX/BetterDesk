@@ -583,7 +583,14 @@
     "remote_test": "Проверить соединение",
     "remote_test_success": "Проверка соединения успешна",
     "remote_test_failed": "Проверка соединения не удалась",
-    "remote_saved": "Удалённая цель сохранена"
+    "remote_saved": "Удалённая цель сохранена",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Ключи сервера",
@@ -920,7 +927,7 @@
       "auth_sub_client_sessions": "клиенты RustDesk",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Сначала попробуйте прямое подключение к пиру; при сбое P2P-соединения переключитесь на ретранслятор.",
       "connection_relay_hint": "Направляйте весь клиентский трафик через ретрансляционный сервер.",
       "search_topic": "{topic} is a separate topic"
@@ -1017,7 +1024,14 @@
     "device_scope_restart_title": "Перезапустить службы?",
     "device_scope_restart_message": "Настройки видимости по умолчанию сохранены. Перезапустите службы BetterDesk сейчас, чтобы перезагрузить все компоненты, или продолжите позже без перезапуска.",
     "device_scope_restart_later": "Позже",
-    "public_endpoints_relay_hint": "Только имя хоста или хост:порт. Простое имя хоста отображается как host:21117 на панели управления и в строках развертывания (необходимо для RustDesk 1.4.8/1.4.9). Указанный порт сохраняется в том виде, в котором он был введен."
+    "public_endpoints_relay_hint": "Только имя хоста или хост:порт. Простое имя хоста отображается как host:21117 на панели управления и в строках развертывания (необходимо для RustDesk 1.4.8/1.4.9). Указанный порт сохраняется в том виде, в котором он был введен.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Время",
@@ -1258,9 +1272,9 @@
     "generated": "Сгенерированная конфигурация",
     "server_required": "Требуется указать адрес сервера.",
     "nothing_to_copy": "Сначала сгенерируйте конфигурацию.",
-    "rdclient_tab": "RdClient рабочий стол",
-    "rdclient_new_bundle": "Новый пакет RdClient",
-    "rdclient_subtitle": "Создавайте фирменные установщики RdClient для настольных компьютеров со встроенным URL-адресом панели.",
+    "rdclient_tab": "BetterDesk Client рабочий стол",
+    "rdclient_new_bundle": "Новый пакет BetterDesk Client",
+    "rdclient_subtitle": "Создавайте фирменные установщики BetterDesk Client для настольных компьютеров со встроенным URL-адресом панели.",
     "rdclient_server_url_hint": "Общедоступный URL-адрес, по которому операторы получают доступ к консоли BetterDesk (/remote dashboard).",
     "agent_client_tab": "Агент Клиент",
     "agent_client_new_bundle": "Новый пакет клиентских приложений для агентов",
@@ -1268,7 +1282,7 @@
     "support_agent_new_bundle": "Новый агент поддержки",
     "product_agent_client": "Агент Клиент",
     "product_support_agent": "Поддерживать",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "legacy_upgrade_hint": "«Более старая версия» обозначает устаревший формат пакета. Для обновления создайте или пересоберите новый пакет поддержки, указанный выше — ALPHA означает уровень зрелости модуля Generator, а не ваших клиентских агентов.",
     "generic_agents_importing": "Импорт и проверка последней подписанной версии…",
     "generic_agents_imported": "Импортировано {{tag}}.",
@@ -1286,7 +1300,7 @@
     "powered_by": "Питаться от",
     "product_agent_client": "BetterDesk Agent Client — полностью управляемый агент для конечных точек.",
     "product_support_agent": "BetterDesk Support Agent — облегченный пользовательский клиент",
-    "product_rdclient": "BetterDesk RdClient — клиент удаленного рабочего стола для оператора"
+    "product_rdclient": "BetterDesk Client — клиент удаленного рабочего стола для оператора"
   },
   "server": {
     "port": "Порт",
@@ -1563,7 +1577,8 @@
     "all_devices": "Все устройства",
     "drag_hint": "Перетаскивайте устройства в папки для их организации.",
     "move_to": "Переместиться в",
-    "toggle_sidebar": "Переключить боковую панель"
+    "toggle_sidebar": "Переключить боковую панель",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Доступ запрещен",
@@ -1737,7 +1752,7 @@
     "phone_unsupported_title": "Для удаленного доступа к рабочему столу требуется экран большего размера.",
     "phone_unsupported_body": "Для удалённого управления устройствами используйте планшет, раскладной компьютер или настольный компьютер. Вы по-прежнему можете управлять устройствами с консоли.",
     "phone_unsupported_back_devices": "Вернуться к устройствам",
-    "phone_unsupported_get_desktop": "Скачать RdClient для настольных компьютеров",
+    "phone_unsupported_get_desktop": "Скачать BetterDesk Client для настольных компьютеров",
     "file_local": "Локальный компьютер",
     "file_remote": "Удаленный компьютер",
     "file_side_local": "Локальный компьютер",
@@ -1790,7 +1805,7 @@
     "file_status_folder_uploaded": "Папка загружена",
     "file_status_folder_downloaded": "Папка загружена",
     "file_status_current_file": "Current: {name}",
-    "file_folder_download_desktop_only": "Для загрузки папок требуется RdClient Desktop. Загружайте файлы по отдельности или используйте RdClient Desktop.",
+    "file_folder_download_desktop_only": "Для загрузки папок требуется BetterDesk Client Desktop. Загружайте файлы по отдельности или используйте BetterDesk Client Desktop.",
     "tab_quality": "Качество",
     "tab_codec": "Кодек",
     "tab_scale": "Масштаб",
@@ -3603,6 +3618,14 @@
     "no_logs": "Строки лога отсутствуют."
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Политика организации",
     "subtitle": "Управляйте политиками безопасности, подключения и функционалом для вашей организации.",
     "select_org": "Организация",
@@ -4930,7 +4953,7 @@
     "invalid_code": "Неверный код"
   },
   "rdclient_settings": {
-    "title": "Настройки RdClient",
+    "title": "Настройки BetterDesk Client",
     "open": "Настройки",
     "server_url": "URL панели",
     "tls_strict": "Строгий TLS",
@@ -5026,7 +5049,7 @@
     "subtitle": "Временный доступ — только к тем устройствам, которыми вы поделились.",
     "menu": "Ссылка для гостевого доступа",
     "create_title": "Создать ссылку для гостевого доступа",
-    "create_hint": "Ссылка RdClient ограничена по времени. Получатели могут подключаться только к выбранным устройствам — вход в консоль невозможен, полный список устройств недоступен.",
+    "create_hint": "Ссылка BetterDesk Client ограничена по времени. Получатели могут подключаться только к выбранным устройствам — вход в консоль невозможен, полный список устройств недоступен.",
     "devices": "Устройства",
     "ttl": "Действительно в течение (минут)",
     "label": "Этикетка (необязательно)",
@@ -5080,7 +5103,8 @@
     "save_failed": "Не удалось сохранить фирменный стиль.",
     "load_failed": "Не удалось загрузить фирменную символику.",
     "logo_too_large": "Размер логотипа не должен превышать 512 КиБ.",
-    "logo_invalid": "Неверный формат логотипа"
+    "logo_invalid": "Неверный формат логотипа",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5171,7 +5195,8 @@
     "host_unknown": "Обратитесь к своему администратору.",
     "unavailable": "Код недоступен",
     "actor_console": "Консоль",
-    "actor_api_key": "Ключ API: {{name}}"
+    "actor_api_key": "Ключ API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "БЕТА",
@@ -5201,7 +5226,7 @@
   },
   "passwords": {
     "title": "Сохранённые пароли",
-    "intro": "Пароли, сохранённые здесь, шифруются в базе сервера и принадлежат только этой учётной записи. RdClient подставляет их в следующем сеансе. Вошедший клиент RustDesk для компьютера читает их из адресной книги Saved passwords.",
+    "intro": "Пароли, сохранённые здесь, шифруются в базе сервера и принадлежат только этой учётной записи. BetterDesk Client подставляет их в следующем сеансе. Вошедший клиент RustDesk для компьютера читает их из адресной книги Saved passwords.",
     "device_id": "ID устройства",
     "password": "Пароль",
     "set": "Сохранить пароль",
@@ -5334,5 +5359,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

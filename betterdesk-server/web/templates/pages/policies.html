@@ -1,0 +1,252 @@
+{{define "policies_page"}}<div class="console-page policies-page" id="policies-page"
+     data-can-edit="{{.HasPermission "org.edit"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "policies.title" "Organization Policies"}}</h1>
+            <p class="subtitle">{{.TOr "policies.subtitle" "Manage security, connection, and feature policies for your organizations"}}</p>
+        </div>
+    </div>
+
+    <div class="policy-org-selector">
+        <label class="form-label" for="policies-org-select">{{.TOr "policies.select_org" "Organization"}}</label>
+        <select id="policies-org-select" class="form-input">
+            <option value="">{{.TOr "policies.select_org_placeholder" "Select an organization..."}}</option>
+        </select>
+    </div>
+
+    <div id="policies-sections" class="policy-sections" hidden>
+        <section class="policy-card" data-section="connection">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">settings_remote</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.connection_title" "Connection Policy"}}</h3>
+                    <p>{{.TOr "policies.connection_desc" "Control how remote sessions are established"}}</p>
+                </div>
+                <span class="policy-status-badge" id="conn-status">—</span>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-field">
+                    <label class="form-label" for="pol-connection-mode">{{.TOr "policies.connection_mode" "Connection Mode"}}</label>
+                    <select id="pol-connection-mode" class="form-input">
+                        <option value="attended">{{.TOr "policies.mode_attended" "Attended (requires user approval)"}}</option>
+                        <option value="unattended">{{.TOr "policies.mode_unattended" "Unattended (always allow)"}}</option>
+                        <option value="ask_always">{{.TOr "policies.mode_ask" "Always Ask"}}</option>
+                    </select>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-max-session">{{.TOr "policies.max_session" "Max Session Duration (minutes)"}}</label>
+                    <input type="number" id="pol-max-session" class="form-input" min="0" max="1440" value="480">
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-idle-lock">{{.TOr "policies.idle_lock" "Idle Lock Timeout (minutes)"}}</label>
+                    <input type="number" id="pol-idle-lock" class="form-input" min="0" max="120" value="15">
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-wallpaper">{{.TOr "policies.wallpaper_policy" "Wallpaper During Session"}}</label>
+                    <select id="pol-wallpaper" class="form-input">
+                        <option value="show">{{.TOr "policies.wallpaper_show" "Show"}}</option>
+                        <option value="hide_during_session">{{.TOr "policies.wallpaper_hide_session" "Hide during session"}}</option>
+                        <option value="hide_always">{{.TOr "policies.wallpaper_hide_always" "Always hide"}}</option>
+                    </select>
+                </div>
+                {{if .HasPermission "org.edit"}}
+                <button type="button" class="btn btn-primary btn-sm policy-save" data-section="connection">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    {{.TOr "actions.save" "Save"}}
+                </button>
+                {{end}}
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="features">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">extension</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.features_title" "Feature Policy"}}</h3>
+                    <p>{{.TOr "policies.features_desc" "Enable or disable specific features for devices"}}</p>
+                </div>
+                <span class="policy-status-badge" id="feat-status">—</span>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-toggle-group">
+                    <div class="policy-toggle">
+                        <label for="pol-file-transfer">{{.TOr "policies.allow_file_transfer" "Allow File Transfer"}}</label>
+                        <input type="checkbox" id="pol-file-transfer" class="toggle-switch" checked>
+                    </div>
+                    <div class="policy-toggle">
+                        <label for="pol-clipboard">{{.TOr "policies.allow_clipboard" "Allow Clipboard Sync"}}</label>
+                        <input type="checkbox" id="pol-clipboard" class="toggle-switch" checked>
+                    </div>
+                    <div class="policy-toggle">
+                        <label for="pol-audio">{{.TOr "policies.allow_audio" "Allow Audio Streaming"}}</label>
+                        <input type="checkbox" id="pol-audio" class="toggle-switch">
+                    </div>
+                    <div class="policy-toggle">
+                        <label for="pol-recording">{{.TOr "policies.allow_recording" "Allow Session Recording"}}</label>
+                        <input type="checkbox" id="pol-recording" class="toggle-switch" checked>
+                    </div>
+                </div>
+                {{if .HasPermission "org.edit"}}
+                <button type="button" class="btn btn-primary btn-sm policy-save" data-section="features">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    {{.TOr "actions.save" "Save"}}
+                </button>
+                {{end}}
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="security">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">shield</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.security_title" "Security Policy"}}</h3>
+                    <p>{{.TOr "policies.security_desc" "Enforce security requirements for organization devices"}}</p>
+                </div>
+                <span class="policy-status-badge" id="sec-status">—</span>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-toggle-group">
+                    <div class="policy-toggle">
+                        <label for="pol-require-2fa">{{.TOr "policies.require_2fa" "Require 2FA for Unattended Access"}}</label>
+                        <input type="checkbox" id="pol-require-2fa" class="toggle-switch" checked>
+                    </div>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-pass-min">{{.TOr "policies.password_min_length" "Minimum Password Length"}}</label>
+                    <input type="number" id="pol-pass-min" class="form-input" min="6" max="128" value="12">
+                </div>
+                <div class="policy-toggle-group">
+                    <div class="policy-toggle">
+                        <label for="pol-pass-special">{{.TOr "policies.password_require_special" "Require Special Characters"}}</label>
+                        <input type="checkbox" id="pol-pass-special" class="toggle-switch" checked>
+                    </div>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-pass-age">{{.TOr "policies.password_max_age" "Password Max Age (days, 0=never)"}}</label>
+                    <input type="number" id="pol-pass-age" class="form-input" min="0" max="365" value="90">
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-allowed-ops">{{.TOr "policies.allowed_operators" "Allowed Operator Roles (comma-separated)"}}</label>
+                    <input type="text" id="pol-allowed-ops" class="form-input" placeholder="admin, helpdesk">
+                </div>
+                {{if .HasPermission "org.edit"}}
+                <button type="button" class="btn btn-primary btn-sm policy-save" data-section="security">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    {{.TOr "actions.save" "Save"}}
+                </button>
+                {{end}}
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="network">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">lan</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.network_title" "Network Policy"}}</h3>
+                    <p>{{.TOr "policies.network_desc" "Control relay servers and direct connections"}}</p>
+                </div>
+                <span class="policy-status-badge" id="net-status">—</span>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-toggle-group">
+                    <div class="policy-toggle">
+                        <label for="pol-block-p2p">{{.TOr "policies.block_direct_p2p" "Block Direct P2P (force relay)"}}</label>
+                        <input type="checkbox" id="pol-block-p2p" class="toggle-switch">
+                    </div>
+                    <p class="settings-row-hint">{{.TOr "policies.block_direct_p2p_hint" "Applies to devices in this organization. Global default is configured under Settings → Connection strategy."}}</p>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-relay-servers">{{.TOr "policies.allowed_relays" "Allowed Relay Servers (one per line)"}}</label>
+                    <textarea id="pol-relay-servers" class="form-input" rows="3" placeholder="relay1.example.com:21117"></textarea>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-ip-allowlist">{{.TOr "policies.ip_allowlist" "IP Allowlist (CIDR, one per line)"}}</label>
+                    <textarea id="pol-ip-allowlist" class="form-input" rows="3" placeholder="192.168.1.0/24"></textarea>
+                </div>
+                {{if .HasPermission "org.edit"}}
+                <button type="button" class="btn btn-primary btn-sm policy-save" data-section="network">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    {{.TOr "actions.save" "Save"}}
+                </button>
+                {{end}}
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="update">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">system_update</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.update_title" "Update Policy"}}</h3>
+                    <p>{{.TOr "policies.update_desc" "Control automatic updates and update channels"}}</p>
+                </div>
+                <span class="policy-status-badge" id="upd-status">—</span>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-toggle-group">
+                    <div class="policy-toggle">
+                        <label for="pol-auto-update">{{.TOr "policies.auto_update" "Enable Auto-Update"}}</label>
+                        <input type="checkbox" id="pol-auto-update" class="toggle-switch" checked>
+                    </div>
+                </div>
+                <div class="policy-field">
+                    <label class="form-label" for="pol-update-channel">{{.TOr "policies.update_channel" "Update Channel"}}</label>
+                    <select id="pol-update-channel" class="form-input">
+                        <option value="stable">Stable</option>
+                        <option value="beta">Beta</option>
+                        <option value="dev">Dev</option>
+                    </select>
+                </div>
+                {{if .HasPermission "org.edit"}}
+                <button type="button" class="btn btn-primary btn-sm policy-save" data-section="update">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    {{.TOr "actions.save" "Save"}}
+                </button>
+                {{end}}
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="effective">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">visibility</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.effective_title" "Effective Policy Preview"}}</h3>
+                    <p>{{.TOr "policies.effective_desc" "Preview the policy the server applies to one organization device."}}</p>
+                </div>
+            </div>
+            <div class="policy-card-body">
+                <div class="policy-field">
+                    <label class="form-label" for="policies-device-select">{{.TOr "policies.effective_device" "Device"}}</label>
+                    <select id="policies-device-select" class="form-input">
+                        <option value="">—</option>
+                    </select>
+                </div>
+                <button type="button" id="policies-effective-load" class="btn btn-secondary btn-sm">
+                    <span class="material-icons" aria-hidden="true">visibility</span>
+                    {{.TOr "policies.effective_load" "Preview"}}
+                </button>
+                <p class="settings-row-hint">{{.TOr "policies.effective_hint" "Organization policies apply to the device without per-device overrides."}}</p>
+                <p id="policies-effective-status" class="policy-muted"></p>
+                <pre id="policies-effective-output" class="policy-effective-output" hidden></pre>
+            </div>
+        </section>
+
+        <section class="policy-card" data-section="audit">
+            <div class="policy-card-header">
+                <div class="policy-card-icon"><span class="material-icons" aria-hidden="true">history</span></div>
+                <div class="policy-card-info">
+                    <h3>{{.TOr "policies.audit_title" "Policy Changes"}}</h3>
+                    <p>{{.TOr "policies.audit_desc" "Recent policy change history"}}</p>
+                </div>
+            </div>
+            <div class="policy-card-body">
+                <div id="policies-audit-list" class="policy-audit-list">
+                    <p class="policy-muted">{{.TOr "policies.select_org_first" "Select an organization to view policy audit log."}}</p>
+                </div>
+            </div>
+        </section>
+    </div>
+
+    <script type="application/json" id="policies-i18n">
+{"saveSuccess":{{.TOr "policies.save_success" "Policy saved successfully"}},"saveFailed":{{.TOr "policies.save_failed" "Failed to save policy"}},"loadFailed":{{.TOr "policies.load_failed" "Failed to load policies"}},"configured":{{.TOr "policies.configured" "Configured"}},"noAudit":{{.TOr "policies.no_audit" "No policy changes recorded."}},"selectOrgFirst":{{.TOr "policies.select_org_first" "Select an organization to view policy audit log."}},"effectiveLoading":{{.TOr "policies.effective_loading" "Loading…"}},"effectiveFailed":{{.TOr "policies.effective_failed" "Failed to load the effective policy"}},"effectiveNone":{{.TOr "policies.effective_none" "No devices are assigned to this organization."}}}
+    </script>
+</div>{{end}}

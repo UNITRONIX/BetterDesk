@@ -568,7 +568,14 @@
     "remote_test": "接続をテスト",
     "remote_test_success": "接続テストに成功しました",
     "remote_test_failed": "接続テストに失敗しました",
-    "remote_saved": "リモートターゲットを保存しました"
+    "remote_saved": "リモートターゲットを保存しました",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "サーバーキー",
@@ -873,7 +880,7 @@
       "auth_sub_enrollment": "登録",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk クライアント",
@@ -1002,7 +1009,14 @@
     "device_scope_restart_title": "サービスを再起動しますか？",
     "device_scope_restart_message": "デフォルト表示は保存済みです。すべてのコンポーネントが再読み込みするよう BetterDesk サービスを今すぐ再起動するか、再起動せずに後で続行できます。",
     "device_scope_restart_later": "後で",
-    "public_endpoints_relay_hint": "ホスト名のみ、または host:port。ポートなしのホスト名は Dashboard / デプロイ文字列で host:21117 として通知されます（RustDesk 1.4.8/1.4.9 で必要）。明示的なポートはそのまま保持されます。"
+    "public_endpoints_relay_hint": "ホスト名のみ、または host:port。ポートなしのホスト名は Dashboard / デプロイ文字列で host:21117 として通知されます（RustDesk 1.4.8/1.4.9 で必要）。明示的なポートはそのまま保持されます。",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1221,9 +1235,9 @@
     "preview_receive_support": "サポートを受ける",
     "preview_receive_hint": "ヘルプを依頼するかサポートとチャットできます。下のIDとパスワードを共有することもできます。",
     "preview_or_share": "またはIDを共有",
-    "rdclient_tab": "RdClient デスクトップ",
-    "rdclient_new_bundle": "新規 RdClient バンドル",
-    "rdclient_subtitle": "パネル URL を埋め込んだ RdClient インストーラーをビルド",
+    "rdclient_tab": "BetterDesk Client デスクトップ",
+    "rdclient_new_bundle": "新規 BetterDesk Client バンドル",
+    "rdclient_subtitle": "パネル URL を埋め込んだ BetterDesk Client インストーラーをビルド",
     "rdclient_server_url_hint": "BetterDesk コンソールの公開 URL (/remote)。",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1231,7 +1245,7 @@
     "support_agent_new_bundle": "新しい Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "再試行",
     "retry_queued": "プラットフォームビルドをキューに追加しました",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1535,7 +1549,8 @@
     "all_devices": "すべてのデバイス",
     "drag_hint": "デバイスをフォルダにドラッグして整理します",
     "move_to": "に移動します",
-    "toggle_sidebar": "サイドバーの切り替え"
+    "toggle_sidebar": "サイドバーの切り替え",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "アクセスが拒否されました",
@@ -1702,7 +1717,7 @@
     "phone_unsupported_title": "リモートデスクトップには大きな画面が必要です",
     "phone_unsupported_body": "タブレット、開いた折りたたみ端末、またはデスクトップをご利用ください。デバイス管理はコンソールで利用できます。",
     "phone_unsupported_back_devices": "デバイスに戻る",
-    "phone_unsupported_get_desktop": "RdClient desktop を取得",
+    "phone_unsupported_get_desktop": "BetterDesk Client desktop を取得",
     "file_local": "ローカル PC",
     "file_remote": "リモート PC",
     "file_side_local": "ローカル PC",
@@ -1755,7 +1770,7 @@
     "file_status_folder_uploaded": "フォルダーをアップロードしました",
     "file_status_folder_downloaded": "フォルダーをダウンロードしました",
     "file_status_current_file": "現在: {name}",
-    "file_folder_download_desktop_only": "フォルダーのダウンロードには RdClient デスクトップが必要です。ファイルを個別にダウンロードするか、RdClient デスクトップを使用してください。",
+    "file_folder_download_desktop_only": "フォルダーのダウンロードには BetterDesk Client デスクトップが必要です。ファイルを個別にダウンロードするか、BetterDesk Client デスクトップを使用してください。",
     "clipboard_paste_hint": "クリップボード同期のみ — Windows ログイン画面では使えません。パスワードには「テキスト入力」を使ってください。",
     "type_text": "テキスト入力",
     "type_text_placeholder": "テキストを貼り付けまたは入力（例: パスワード）。リモートでキーボードのように入力されます。",
@@ -3453,6 +3468,14 @@
     "no_logs": "利用可能なログ行がありません"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "組織ポリシー",
     "subtitle": "組織のセキュリティ、接続、機能ポリシーを管理",
     "select_org": "組織",
@@ -4587,7 +4610,7 @@
     "powered_by": "提供元",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "サーバー性能認定",
@@ -4904,7 +4927,7 @@
     "invalid_code": "無効なコード"
   },
   "rdclient_settings": {
-    "title": "RdClient 設定",
+    "title": "BetterDesk Client 設定",
     "open": "設定",
     "server_url": "パネル URL",
     "tls_strict": "厳格 TLS",
@@ -5008,7 +5031,7 @@
     "subtitle": "一時アクセス — 共有された端末のみ",
     "menu": "ゲストアクセスリンク",
     "create_title": "ゲストアクセスリンクを作成",
-    "create_hint": "有効期限付きの RdClient リンク。受信者は選択した端末にのみ接続できます（Console ログインや全端末一覧はありません）。",
+    "create_hint": "有効期限付きの BetterDesk Client リンク。受信者は選択した端末にのみ接続できます（Console ログインや全端末一覧はありません）。",
     "devices": "端末",
     "ttl": "有効時間（分）",
     "label": "ラベル（任意）",
@@ -5073,7 +5096,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5164,7 +5188,8 @@
     "host_unknown": "管理者に確認してください",
     "unavailable": "利用できるコードがありません",
     "actor_console": "コンソール",
-    "actor_api_key": "APIキー: {{name}}"
+    "actor_api_key": "APIキー: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5194,7 +5219,7 @@
   },
   "passwords": {
     "title": "保存したパスワード",
-    "intro": "ここで保存したパスワードはサーバーのデータベースに暗号化され、このアカウントだけのものになります。RdClient は次のセッションで入力します。サインインしたデスクトップ版 RustDesk はアドレス帳 Saved passwords から読み取ります。",
+    "intro": "ここで保存したパスワードはサーバーのデータベースに暗号化され、このアカウントだけのものになります。BetterDesk Client は次のセッションで入力します。サインインしたデスクトップ版 RustDesk はアドレス帳 Saved passwords から読み取ります。",
     "device_id": "デバイス ID",
     "password": "パスワード",
     "set": "パスワードを保存",
@@ -5327,5 +5352,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

@@ -45,22 +45,29 @@ var consolePages = []pageDef{
 		BodyClass: "section-page", Styles: []string{"console-pages"}, Scripts: []string{"activity_console"}},
 	{Path: "/security-audit", Section: "security-audit", Template: "security_audit_page", Page: "security-audit", TitleKey: "nav.security_audit",
 		BodyClass: "section-page", Styles: []string{"console-pages", "security-audit"}, Scripts: []string{"security_audit"}},
+	{Path: "/client-branding", Section: "settings", Template: "client_branding_page", Page: "client-branding", TitleKey: "nav.client_branding",
+		BodyClass: "section-page", Styles: []string{"console-pages", "client-branding"}, Scripts: []string{"client_branding"}},
+	{Path: "/pairing", Section: "registrations", Template: "pairing_page", Page: "pairing", TitleKey: "nav.pair_agent",
+		BodyClass: "section-page", Styles: []string{"console-pages", "pairing"}, Scripts: []string{"pairing"}},
 
 	// Pages still served by the Node console. The Go shell, session and
 	// navigation stay in charge; the body names the owner instead of pretending
 	// the page is finished.
-	{Path: "/pairing", Section: "registrations", Page: "pairing", TitleKey: "nav.pair_agent", Deferred: "node"},
-	{Path: "/client-branding", Section: "settings", Page: "client-branding", TitleKey: "nav.client_branding", Deferred: "node"},
 	{Path: "/tickets", Section: "tickets", Template: "tickets_page", Page: "tickets", TitleKey: "nav.tickets",
 		BodyClass: "section-page", Styles: []string{"tickets"}, Scripts: []string{"tickets"}},
 	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",
 		BodyClass: "section-page", Styles: []string{"reports"}, Scripts: []string{"reports"}},
 	{Path: "/agents", Section: "agents", Page: "agents", TitleKey: "nav.agents", Deferred: "node"},
-	{Path: "/remote", Section: "remote", Page: "remote", TitleKey: "nav.remote", Deferred: "node"},
+	// The browser client dashboard is a standalone document: handler.go sends it
+	// to remote_routes.go before the shell dispatch, but the entry stays here so
+	// the page registry keeps one row per console page.
+	{Path: "/remote", Section: "remote", Template: "bdclient_dashboard", Page: "remote", TitleKey: "nav.remote"},
 	{Path: "/tokens", Section: "settings", Template: "tokens_page", Page: "tokens", TitleKey: "nav.tokens",
 		BodyClass: "section-page", Styles: []string{"tokens"}, Scripts: []string{"tokens"}},
-	{Path: "/organizations", Section: "organizations", Page: "organizations", TitleKey: "nav.organizations", Deferred: "node"},
-	{Path: "/policies", Section: "settings", Page: "policies", TitleKey: "nav.policies", Deferred: "node"},
+	{Path: "/organizations", Section: "organizations", Template: "organizations_page", Page: "organizations", TitleKey: "nav.organizations",
+		BodyClass: "section-page", Styles: []string{"console-pages", "organizations"}, Scripts: []string{"organizations"}},
+	{Path: "/policies", Section: "settings", Template: "policies_page", Page: "policies", TitleKey: "nav.policies",
+		BodyClass: "section-page", Styles: []string{"console-pages", "policies"}, Scripts: []string{"policies"}},
 	{Path: "/strategies", Section: "strategies", Page: "strategies", TitleKey: "devices.strategies_title", Deferred: "node"},
 	{Path: "/attestation", Section: "server-attestation", Page: "attestation", TitleKey: "nav.attestation", Deferred: "node"},
 	{Path: "/permissions", Section: "permissions", Template: "permissions_page", Page: "permissions", TitleKey: "nav.permissions",

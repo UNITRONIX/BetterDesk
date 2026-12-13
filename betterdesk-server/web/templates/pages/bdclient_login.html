@@ -1,0 +1,160 @@
+{{define "bdclient_login"}}<!doctype html>
+<html lang="{{.Lang}}" dir="{{.Dir}}" data-ui-shell="ux36">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{.T "rdclient_login.title"}} - {{.AppName}}</title>
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v={{.AssetV}}">
+    <link rel="preload" href="/fonts/IBMPlexSans-latin.woff2" as="font" type="font/woff2" crossorigin>
+    <link rel="stylesheet" href="/css/material-icons-local.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/theme.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/palette.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/tokens.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/base.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/components.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ux36/legacy-bridge.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/bdclient-login.css?v={{.AssetV}}">
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
+</head>
+<body class="rdclient-login-page">
+    <div class="rdclient-login-wallpaper" id="rdclient-wallpaper" aria-hidden="true"></div>
+
+    <div class="rdclient-login-shell">
+        <div class="rdclient-login-lang lang-selector">
+            <button type="button" class="icon-btn" id="rdclient-lang-btn"
+                    title="{{.T "settings.language"}}"
+                    aria-label="{{.T "settings.language"}}"
+                    aria-haspopup="true" aria-expanded="false"
+                    aria-controls="rdclient-lang-dropdown">
+                <span class="material-icons" aria-hidden="true">language</span>
+            </button>
+            <div class="lang-dropdown menu" id="rdclient-lang-dropdown" hidden>
+                {{range .Langs}}<div class="lang-option menu-item{{if eq .Code $.Lang}} active{{end}}"
+                     data-lang="{{.Code}}" role="button" tabindex="0">
+                    <span class="lang-flag" aria-hidden="true">{{.Flag}}</span>
+                    <span class="lang-label">{{.Native}}</span>
+                    {{if eq .Code $.Lang}}<span class="material-icons lang-check" aria-hidden="true">check</span>{{end}}
+                </div>
+                {{end}}
+            </div>
+        </div>
+
+        <div class="rdclient-login-brand" id="rdclient-login-brand">
+            {{if .Branding.HasLogo}}
+            <img src="/branding/console-logo?v={{.Branding.Revision}}" alt="{{.AppName}}" class="rdclient-login-logo-img">
+            {{else}}
+            <span class="material-icons" aria-hidden="true">connected_tv</span>
+            <span class="rdclient-login-brand-name">{{.AppName}}</span>
+            {{end}}
+        </div>
+
+        <div class="rdclient-login-card-wrap">
+            <div class="rdclient-login-card" id="rdclient-login-card">
+                <div class="rdclient-login-heading">
+                    <h1>{{.T "rdclient_login.title"}}</h1>
+                    <p>{{.T "rdclient_login.subtitle"}}</p>
+                </div>
+
+                <div class="rdclient-login-avatar" id="rdclient-avatar">
+                    <span class="material-icons" aria-hidden="true">person</span>
+                </div>
+
+                <form class="rdclient-login-form" id="rdclient-login-form">
+                    <div class="form-group">
+                        <input type="text" id="rdclient-username" class="form-input"
+                            placeholder="{{.T "rdclient_login.username_placeholder"}}"
+                            autocomplete="username" required autofocus>
+                    </div>
+                    <div class="form-group">
+                        <div class="rdclient-password-wrapper">
+                            <input type="password" id="rdclient-password" class="form-input"
+                                placeholder="{{.T "rdclient_login.password_placeholder"}}"
+                                autocomplete="current-password" required>
+                            <button type="button" class="icon-btn rdclient-password-toggle" id="rdclient-password-toggle"
+                                    aria-label="{{.T "rdclient_login.password_placeholder"}}">
+                                <span class="material-icons" aria-hidden="true">visibility</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <label class="rdclient-remember checkbox-row">
+                        <input type="checkbox" id="rdclient-remember" checked>
+                        <span>{{.T "rdclient_login.remember_me"}}</span>
+                    </label>
+
+                    <div class="rdclient-login-error hidden" id="rdclient-error">
+                        <span class="material-icons" aria-hidden="true">error</span>
+                        <span id="rdclient-error-text"></span>
+                    </div>
+
+                    <button type="submit" class="btn btn-primary btn-block" id="rdclient-submit-btn">
+                        <span class="rdclient-submit-text">{{.T "rdclient_login.sign_in"}}</span>
+                        <span class="material-icons" aria-hidden="true">arrow_forward</span>
+                    </button>
+
+                    <a href="/login" class="rdclient-login-console-link">{{.T "rdclient_login.open_console_login"}}</a>
+                </form>
+
+                <form class="rdclient-login-form hidden" id="rdclient-totp-form">
+                    <div class="rdclient-totp-header">
+                        <span class="material-icons rdclient-totp-icon" aria-hidden="true">security</span>
+                        <div class="rdclient-totp-title">{{.T "rdclient_login.totp_title"}}</div>
+                        <div class="rdclient-totp-subtitle">{{.T "rdclient_login.totp_subtitle"}}</div>
+                    </div>
+                    <div class="rdclient-totp-inputs" id="rdclient-totp-inputs">
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="0" aria-label="1">
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="1" aria-label="2">
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="2" aria-label="3">
+                        <span class="rdclient-totp-separator" aria-hidden="true">–</span>
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="3" aria-label="4">
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="4" aria-label="5">
+                        <input type="text" class="rdclient-totp-digit form-input" maxlength="1" inputmode="numeric" pattern="[0-9]" data-idx="5" aria-label="6">
+                    </div>
+                    <div class="rdclient-login-error hidden" id="rdclient-totp-error">
+                        <span class="material-icons" aria-hidden="true">error</span>
+                        <span id="rdclient-totp-error-text"></span>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" id="rdclient-totp-submit">
+                        <span class="rdclient-submit-text">{{.T "rdclient_login.verify"}}</span>
+                        <span class="material-icons" aria-hidden="true">verified_user</span>
+                    </button>
+                    <div class="rdclient-totp-back">
+                        <a href="#" id="rdclient-totp-back-link" class="btn-link">
+                            <span class="material-icons" aria-hidden="true">arrow_back</span>
+                            {{.T "rdclient_login.back_to_login"}}
+                        </a>
+                    </div>
+                </form>
+            </div>
+        </div>
+
+        <div class="rdclient-login-footer">
+            <span>{{.AppName}}{{if .Version}} v{{.Version}}{{end}}</span>
+        </div>
+    </div>
+
+    <script nonce="{{.Nonce}}">
+        window.BetterDesk = {
+            csrfToken: {{.CSRF}},
+            lang: {{.Lang}},
+            returnUrl: {{.ReturnURL}},
+            sessionExpired: {{.SessionExpired}},
+            messages: {
+                sessionExpired: {{.T "rdclient_login.session_expired"}},
+                fillAllFields: {{.T "rdclient_login.fill_all_fields"}},
+                invalid: {{.T "rdclient_login.invalid_credentials"}},
+                network: {{.T "rdclient_login.network_error"}},
+                enter6: {{.T "rdclient_login.enter_6_digits"}},
+                invalidCode: {{.T "rdclient_login.invalid_code"}},
+                tooMany: {{.T "auth.too_many_attempts"}},
+                totpExpired: {{.T "auth.totp_session_expired"}}
+            }
+        };
+    </script>
+    <script src="/js/rdclientSecureStore.js?v={{.AssetV}}"></script>
+    <script src="/js/bdclient_login.js?v={{.AssetV}}"></script>
+</body>
+</html>
+{{end}}

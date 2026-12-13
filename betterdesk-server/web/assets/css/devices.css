@@ -2451,3 +2451,93 @@ td.column-hidden {
 .mesh-groups-list { margin-top: 8px; }
 .mesh-group-row { padding: 4px 0; }
 .mesh-recordings-table { margin-top: 8px; }
+
+/* ==================== Selection, icon picker and move dialog ============ */
+
+.toolbar-selection {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.toolbar-selection[hidden] {
+    display: none;
+}
+
+.toolbar-selection-count {
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    white-space: nowrap;
+}
+
+.devices-table .col-select {
+    width: 36px;
+    text-align: center;
+}
+
+.devices-table .col-select input[type="checkbox"] {
+    accent-color: var(--accent-blue, #58a6ff);
+}
+
+.icon-picker {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+
+.icon-option {
+    width: 32px;
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-sm);
+    background: var(--bg-secondary);
+    color: var(--text-secondary);
+    cursor: pointer;
+    padding: 0;
+}
+
+.icon-option:hover {
+    color: var(--text-primary);
+    border-color: var(--border-hover, #484f58);
+}
+
+.icon-option.active {
+    border-color: var(--accent-blue, #58a6ff);
+    color: var(--accent-blue, #58a6ff);
+    background: var(--accent-blue-muted, rgba(88, 166, 255, 0.12));
+}
+
+.folder-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 300px;
+    overflow-y: auto;
+}
+
+.folder-pick {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px;
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    cursor: pointer;
+    color: var(--text-secondary);
+}
+
+.folder-pick:hover {
+    background: var(--bg-hover);
+    color: var(--text-primary);
+}
+
+.folder-pick input {
+    accent-color: var(--accent-blue, #58a6ff);
+}
+
+.folder-pick .material-icons {
+    font-size: 18px;
+}

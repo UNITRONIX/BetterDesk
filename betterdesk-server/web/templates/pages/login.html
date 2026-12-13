@@ -3,6 +3,7 @@
 <head>
 {{template "head" .}}
 <link rel="stylesheet" href="/css/login.css?v={{.AssetV}}">
+{{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
 </head>
 <body class="login-page">
 <div class="login-main">
@@ -10,9 +11,10 @@
         <div class="login-card">
             <div class="login-brand">
                 <div class="login-logo">
-                    <span class="material-icons">dns</span>
+                    {{if .Branding.HasLogo}}<img class="login-logo-img" src="/branding/console-logo?v={{.Branding.Revision}}" alt="{{.AppName}}">{{else}}<span class="material-icons">dns</span>{{end}}
                     <span class="login-logo-text">{{.AppName}}</span>
                 </div>
+                {{if .Branding.LoginTagline}}<p class="login-brand-tagline">{{.Branding.LoginTagline}}</p>{{end}}
             </div>
             <div class="login-heading">
                 <h1 class="login-title">{{.T "auth.login_title"}}</h1>
@@ -108,6 +110,7 @@
             </form>
 
             <p class="console-go-note">{{.T "dashboard.subtitle"}}</p>
+            {{if .Branding.LoginFooter}}<p class="login-footer-text">{{.Branding.LoginFooter}}</p>{{end}}
         </div>
     </div>
 </div>

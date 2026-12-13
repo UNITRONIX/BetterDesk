@@ -89,12 +89,12 @@ func BuildNav(v *Viewer) []NavSection {
 			},
 		},
 		{
-			section: NavSection{Key: "tools", LabelKey: "nav.tools", Icon: "construction"},
+			section: NavSection{Key: "tools", LabelKey: "nav.tools", Icon: "widgets"},
 			items: []navItemSpec{
 				{NavItem{Href: "/reports", LabelKey: "nav.reports", Icon: "assessment", Page: "reports"}, func(v *Viewer) bool { return v.HasSection("reports") }},
 				{NavItem{Href: "/keys", LabelKey: "nav.keys", Icon: "vpn_key", Page: "keys"}, func(v *Viewer) bool { return v.Has("server.config") }},
 				{NavItem{Href: "/agents", LabelKey: "nav.agents", Icon: "support_agent", Page: "agents"}, func(v *Viewer) bool { return v.Has("server.config") }},
-				{NavItem{Href: "/remote", LabelKey: "nav.remote", Fallback: "Remote Desktop", Icon: "connected_tv", Page: "remote", External: true}, func(v *Viewer) bool { return v.HasSection("remote") }},
+				{NavItem{Href: "/remote", LabelKey: "nav.remote", Fallback: "Remote Desktop", Icon: "connected_tv", Page: "remote"}, func(v *Viewer) bool { return v.HasSection("remote") }},
 			},
 		},
 		{

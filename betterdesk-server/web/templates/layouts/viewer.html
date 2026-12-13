@@ -1,0 +1,92 @@
+{{/* Standalone viewer document: the browser client renders its own full-screen
+     layout, so this shell carries only the head, the embedded config and the
+     script order the Node viewer layout used. */}}
+{{define "viewer_layout"}}<!doctype html>
+<html lang="{{.Lang}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <meta name="description" content="{{.AppName}} - Remote Desktop Viewer">
+    <meta name="robots" content="noindex, nofollow">
+    <title>{{.Title}} - {{.AppName}}</title>
+    <link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+    <link rel="stylesheet" href="/css/material-icons-local.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/variables.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/theme.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/mobile-shell.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/remote.css?v={{.AssetV}}">
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
+</head>
+<body class="viewer-body">
+<script nonce="{{.Nonce}}">
+    window.BetterDesk = {
+        lang: {{.Lang}},
+        translations: {{.ScriptJSON .Translations}},
+        csrfToken: {{.CSRF}},
+        user: {{.ScriptJSON .User}},
+        serverPubKey: {{.ServerPubKey}},
+        connection: {{.ScriptJSON .Connection}},
+        branding: {
+            appName: {{.AppName}},
+            logoType: {{if .Branding.HasLogo}}"image"{{else}}"icon"{{end}},
+            logoUrl: {{if .Branding.HasLogo}}"/branding/console-logo?v={{.Branding.Revision}}"{{else}}""{{end}},
+            logoText: "",
+            logoTextAccent: "",
+            logoIcon: "dns"
+        },
+        availableLanguages: {{.ScriptJSON .Langs}}
+    };
+</script>
+
+{{template "viewer_body" .}}
+
+<script src="/js/i18n-client.js?v={{.AssetV}}"></script>
+<script src="/js/device-capabilities.js?v={{.AssetV}}"></script>
+<script src="/js/utils.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient_dashboard_api.js?v={{.AssetV}}"></script>
+<script src="/js/remote-address-book.js?v={{.AssetV}}"></script>
+<script src="/js/rdclientSecureStore.js?v={{.AssetV}}"></script>
+
+<script src="/js/vendor/protobuf.min.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/generated/protos-static.js?v={{.AssetV}}"></script>
+<script src="/js/vendor/nacl.min.js?v={{.AssetV}}"></script>
+<script src="/js/vendor/nacl-util.min.js?v={{.AssetV}}"></script>
+<script src="/js/vendor/jmuxer.min.js?v={{.AssetV}}"></script>
+
+<script src="/js/bdclient/connection.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/connection-params.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/punchhole-response.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/crypto.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/protocol.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/video.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/audio.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/renderer.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/keyboard-scancode.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/keyboard-encoder.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/input.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/touch.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/file-connection.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/local-files.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/desktop-dnd.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/compress.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/clipboard.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/clipboard-hub.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/cliprdr.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/filetransfer.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/file-modal.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/client.js?v={{.AssetV}}"></script>
+<script src="/js/cdap-audio.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/cdap-filetransfer.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/cdap-adapter.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/betterviewer.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/mesh-files.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/mesh-adapter.js?v={{.AssetV}}"></script>
+<script src="/js/bdclient/remote-target.js?v={{.AssetV}}"></script>
+<script src="/js/lib/sessionMediaSync.js?v={{.AssetV}}"></script>
+<script src="/js/remoteViewerPrefs.js?v={{.AssetV}}"></script>
+<script src="/js/rdclient-mobile-shell.js?v={{.AssetV}}"></script>
+
+<script src="/js/billing-report.js?v={{.AssetV}}"></script>
+<script src="/js/remote.js?v={{.AssetV}}"></script>
+</body>
+</html>{{end}}

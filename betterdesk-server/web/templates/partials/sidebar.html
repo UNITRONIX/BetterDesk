@@ -42,7 +42,7 @@
             </div>
         </div>
         <div class="ux35-sidebar-attribution">
-            <span>{{.T "branding.powered_by"}} {{.AppName}}</span>
+            <span>{{if .Branding.PoweredBy}}{{.Branding.PoweredBy}}{{else}}{{.T "branding.powered_by"}} {{.AppName}}{{end}}</span>
         </div>
     </div>
 </aside>

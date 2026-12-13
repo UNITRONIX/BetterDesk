@@ -574,7 +574,14 @@
     "remote_test": "Test tilkobling",
     "remote_test_success": "Tilkoblingstest lyktes",
     "remote_test_failed": "Tilkoblingstest mislyktes",
-    "remote_saved": "Fjernmål lagret"
+    "remote_saved": "Fjernmål lagret",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Servernøkler",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Registrering",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk-klienter",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Starte tjenester på nytt?",
     "device_scope_restart_message": "Standardsynligheten er lagret. Start BetterDesk-tjenestene på nytt nå slik at alle komponenter laster den inn, eller fortsett senere uten omstart.",
     "device_scope_restart_later": "Senere",
-    "public_endpoints_relay_hint": "Kun vertsnavn, eller host:port. Et bart vertsnavn annonseres som host:21117 på Dashboard og i deploy-strenger (nødvendig for RustDesk 1.4.8/1.4.9). En eksplisitt port beholdes."
+    "public_endpoints_relay_hint": "Kun vertsnavn, eller host:port. Et bart vertsnavn annonseres som host:21117 på Dashboard og i deploy-strenger (nødvendig for RustDesk 1.4.8/1.4.9). En eksplisitt port beholdes.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Få støtte",
     "preview_receive_hint": "Be om hjelp eller chat med support. Du kan også dele ID og passord nedenfor.",
     "preview_or_share": "Eller del ID-en din",
-    "rdclient_tab": "RdClient desktop",
-    "rdclient_new_bundle": "Nytt RdClient-pakke",
-    "rdclient_subtitle": "Bygg RdClient-installere med innebygd panel-URL",
+    "rdclient_tab": "BetterDesk Client desktop",
+    "rdclient_new_bundle": "Nytt BetterDesk Client-pakke",
+    "rdclient_subtitle": "Bygg BetterDesk Client-installere med innebygd panel-URL",
     "rdclient_server_url_hint": "Offentlig URL til BetterDesk-konsollen (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Ny Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Prøv igjen",
     "retry_queued": "Plattformbygg i kø",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Alle enheter",
     "drag_hint": "Dra enheter til mapper for å organisere dem",
     "move_to": "Flytt til",
-    "toggle_sidebar": "Bytt sidefelt"
+    "toggle_sidebar": "Bytt sidefelt",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Tilgang nektet",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Fjernskrivebord krever større skjerm",
     "phone_unsupported_body": "Bruk nettbrett, utfoldet foldbar eller desktop. Enhetsstyring er fortsatt i konsollen.",
     "phone_unsupported_back_devices": "Tilbake til enheter",
-    "phone_unsupported_get_desktop": "Last ned RdClient desktop",
+    "phone_unsupported_get_desktop": "Last ned BetterDesk Client desktop",
     "file_local": "Lokal datamaskin",
     "file_remote": "Ekstern datamaskin",
     "file_side_local": "Lokal datamaskin",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Mappe lastet opp",
     "file_status_folder_downloaded": "Mappe lastet ned",
     "file_status_current_file": "Gjeldende: {name}",
-    "file_folder_download_desktop_only": "Mappedownload krever RdClient desktop. Last ned filer enkeltvis, eller bruk RdClient desktop.",
+    "file_folder_download_desktop_only": "Mappedownload krever BetterDesk Client desktop. Last ned filer enkeltvis, eller bruk BetterDesk Client desktop.",
     "clipboard_paste_hint": "Synkroniserer bare utklippstavlen — fungerer ikke på Windows-pålogging. Bruk Skriv tekst for passord.",
     "type_text": "Skriv tekst",
     "type_text_placeholder": "Lim inn eller skriv tekst (f.eks. et passord). Skrives på remote som et tastatur.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Ingen logglinjer tilgjengelig"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Organisasjonspolitikk",
     "subtitle": "Administrer sikkerhets-, tilkoblings- og funksjonspolicyer for organisasjonene dine",
     "select_org": "Organisasjon",
@@ -4593,7 +4616,7 @@
     "powered_by": "Drevet av",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Serverattest",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Ugyldig kode"
   },
   "rdclient_settings": {
-    "title": "RdClient-innstillinger",
+    "title": "BetterDesk Client-innstillinger",
     "open": "Innstillinger",
     "server_url": "Panel-URL",
     "tls_strict": "Streng TLS",
@@ -5014,7 +5037,7 @@
     "subtitle": "Midlertidig tilgang — kun delte enheter",
     "menu": "Gjestetilgangslenke",
     "create_title": "Opprett gjestetilgangslenke",
-    "create_hint": "Tidsbegrenset RdClient-lenke. Mottakeren kan bare koble til valgte enheter — ingen Console-pålogging og ingen full liste.",
+    "create_hint": "Tidsbegrenset BetterDesk Client-lenke. Mottakeren kan bare koble til valgte enheter — ingen Console-pålogging og ingen full liste.",
     "devices": "Enheter",
     "ttl": "Gyldig i (minutter)",
     "label": "Etikett (valgfritt)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Spør administratoren din",
     "unavailable": "Ingen kode tilgjengelig",
     "actor_console": "Konsoll",
-    "actor_api_key": "API-nøkkel: {{name}}"
+    "actor_api_key": "API-nøkkel: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Lagrede passord",
-    "intro": "Passord som lagres her, krypteres i serverdatabasen og tilhører bare denne kontoen. RdClient fyller dem inn i neste økt. En innlogget RustDesk-skrivebordsklient leser dem fra adresseboken Saved passwords.",
+    "intro": "Passord som lagres her, krypteres i serverdatabasen og tilhører bare denne kontoen. BetterDesk Client fyller dem inn i neste økt. En innlogget RustDesk-skrivebordsklient leser dem fra adresseboken Saved passwords.",
     "device_id": "Enhets-ID",
     "password": "Passord",
     "set": "Lagre passord",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

@@ -90,6 +90,7 @@ GET /api/device-group
 GET /api/device-group/accessible
 GET /api/devices
 GET /api/devices/register/status
+GET /api/devices/{id}/connect-password
 GET /api/enrollment/history
 GET /api/enrollment/mode
 GET /api/enrollment/pending
@@ -139,6 +140,9 @@ GET /api/panel/automation/commands
 GET /api/panel/automation/commands/{id}
 GET /api/panel/automation/rules
 GET /api/panel/automation/rules/{id}
+GET /api/panel/billing/check
+GET /api/panel/billing/sessions/pending
+GET /api/panel/branding
 GET /api/panel/catalog
 GET /api/panel/dashboard
 GET /api/panel/dataguard/events
@@ -164,6 +168,7 @@ GET /api/panel/security-audit/overview
 GET /api/panel/security-audit/vulnerabilities
 GET /api/panel/session
 GET /api/panel/settings
+GET /api/panel/settings/branding
 GET /api/panel/settings/mail
 GET /api/panel/settings/security
 GET /api/panel/ticket-attachments/{id}
@@ -313,6 +318,8 @@ POST /api/panel/auth/forgot
 POST /api/panel/auth/reset
 POST /api/panel/automation/alerts/{id}/ack
 POST /api/panel/automation/rules
+POST /api/panel/billing/sessions/{id}/report
+POST /api/panel/branding
 POST /api/panel/dataguard/events
 POST /api/panel/dataguard/policies
 POST /api/panel/device-groups
@@ -391,6 +398,7 @@ PUT /api/panel/device-groups/{guid}/acl
 PUT /api/panel/device-groups/{guid}/peers
 PUT /api/panel/devices/{id}/folder
 PUT /api/panel/folders/{id}
+PUT /api/panel/settings/branding
 PUT /api/panel/settings/mail
 PUT /api/panel/settings/security
 PUT /api/panel/users/{id}/grants

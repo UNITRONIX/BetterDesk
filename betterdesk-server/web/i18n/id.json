@@ -574,7 +574,14 @@
     "remote_test": "Uji koneksi",
     "remote_test_success": "Uji koneksi berhasil",
     "remote_test_failed": "Uji koneksi gagal",
-    "remote_saved": "Target jarak jauh disimpan"
+    "remote_saved": "Target jarak jauh disimpan",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Kunci Server",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Pendaftaran",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "Klien RustDesk",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Mulai ulang layanan?",
     "device_scope_restart_message": "Visibilitas default telah disimpan. Mulai ulang layanan BetterDesk sekarang agar semua komponen memuatnya ulang, atau lanjutkan nanti tanpa mulai ulang.",
     "device_scope_restart_later": "Nanti",
-    "public_endpoints_relay_hint": "Hanya hostname, atau host:port. Hostname tanpa port diiklankan sebagai host:21117 di Dashboard dan string deploy (diperlukan untuk RustDesk 1.4.8/1.4.9). Port eksplisit dipertahankan."
+    "public_endpoints_relay_hint": "Hanya hostname, atau host:port. Hostname tanpa port diiklankan sebagai host:21117 di Dashboard dan string deploy (diperlukan untuk RustDesk 1.4.8/1.4.9). Port eksplisit dipertahankan.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Dapatkan dukungan",
     "preview_receive_hint": "Minta bantuan atau mengobrol dengan dukungan. Anda juga dapat membagikan ID dan kata sandi di bawah.",
     "preview_or_share": "Atau bagikan ID Anda",
-    "rdclient_tab": "RdClient desktop",
-    "rdclient_new_bundle": "Paket RdClient baru",
-    "rdclient_subtitle": "Buat installer RdClient dengan URL panel tertanam",
+    "rdclient_tab": "BetterDesk Client desktop",
+    "rdclient_new_bundle": "Paket BetterDesk Client baru",
+    "rdclient_subtitle": "Buat installer BetterDesk Client dengan URL panel tertanam",
     "rdclient_server_url_hint": "URL publik konsol BetterDesk (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Support Agent baru",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Coba lagi",
     "retry_queued": "Build platform diantrekan",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Semua Perangkat",
     "drag_hint": "Seret perangkat ke folder untuk mengaturnya",
     "move_to": "Pindah ke",
-    "toggle_sidebar": "Alihkan bilah sisi"
+    "toggle_sidebar": "Alihkan bilah sisi",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Akses Ditolak",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Desktop jarak jauh memerlukan layar lebih besar",
     "phone_unsupported_body": "Gunakan tablet, foldable terbuka, atau desktop. Kelola perangkat tetap di konsol.",
     "phone_unsupported_back_devices": "Kembali ke perangkat",
-    "phone_unsupported_get_desktop": "Dapatkan RdClient desktop",
+    "phone_unsupported_get_desktop": "Dapatkan BetterDesk Client desktop",
     "file_local": "Komputer lokal",
     "file_remote": "Komputer jarak jauh",
     "file_side_local": "Komputer lokal",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Folder diunggah",
     "file_status_folder_downloaded": "Folder diunduh",
     "file_status_current_file": "Saat ini: {name}",
-    "file_folder_download_desktop_only": "Unduhan folder memerlukan RdClient desktop. Unduh file satu per satu, atau gunakan RdClient desktop.",
+    "file_folder_download_desktop_only": "Unduhan folder memerlukan BetterDesk Client desktop. Unduh file satu per satu, atau gunakan BetterDesk Client desktop.",
     "clipboard_paste_hint": "Hanya sinkron clipboard — tidak berfungsi di login Windows. Gunakan Ketik teks untuk kata sandi.",
     "type_text": "Ketik teks",
     "type_text_placeholder": "Tempel atau ketik teks (mis. kata sandi). Diketik di remote seperti keyboard.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Tidak ada baris log yang tersedia"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Kebijakan Organisasi",
     "subtitle": "Kelola kebijakan keamanan, koneksi, dan fitur untuk organisasi Anda",
     "select_org": "Organisasi",
@@ -4593,7 +4616,7 @@
     "powered_by": "Didukung oleh",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Sertifikasi Kinerja Server",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Kode tidak valid"
   },
   "rdclient_settings": {
-    "title": "Pengaturan RdClient",
+    "title": "Pengaturan BetterDesk Client",
     "open": "Pengaturan",
     "server_url": "URL panel",
     "tls_strict": "TLS ketat",
@@ -5014,7 +5037,7 @@
     "subtitle": "Akses sementara — hanya perangkat yang dibagikan",
     "menu": "Tautan akses tamu",
     "create_title": "Buat tautan akses tamu",
-    "create_hint": "Tautan RdClient berbatas waktu. Penerima hanya dapat terhubung ke perangkat yang dipilih — tanpa login Console atau daftar lengkap.",
+    "create_hint": "Tautan BetterDesk Client berbatas waktu. Penerima hanya dapat terhubung ke perangkat yang dipilih — tanpa login Console atau daftar lengkap.",
     "devices": "Perangkat",
     "ttl": "Berlaku (menit)",
     "label": "Label (opsional)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Tanyakan administrator",
     "unavailable": "Tidak ada kode tersedia",
     "actor_console": "Konsol",
-    "actor_api_key": "Kunci API: {{name}}"
+    "actor_api_key": "Kunci API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Kata sandi tersimpan",
-    "intro": "Kata sandi yang disimpan di sini dienkripsi di basis data server dan hanya milik akun ini. RdClient mengisinya pada sesi berikutnya. Klien desktop RustDesk yang masuk membacanya dari buku alamat Saved passwords.",
+    "intro": "Kata sandi yang disimpan di sini dienkripsi di basis data server dan hanya milik akun ini. BetterDesk Client mengisinya pada sesi berikutnya. Klien desktop RustDesk yang masuk membacanya dari buku alamat Saved passwords.",
     "device_id": "ID perangkat",
     "password": "Kata sandi",
     "set": "Simpan kata sandi",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }
