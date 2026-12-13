@@ -90,6 +90,7 @@ GET /api/device-group
 GET /api/device-group/accessible
 GET /api/devices
 GET /api/devices/register/status
+GET /api/devices/{id}/connect-password
 GET /api/enrollment/history
 GET /api/enrollment/mode
 GET /api/enrollment/pending
@@ -139,6 +140,8 @@ GET /api/panel/automation/commands
 GET /api/panel/automation/commands/{id}
 GET /api/panel/automation/rules
 GET /api/panel/automation/rules/{id}
+GET /api/panel/billing/check
+GET /api/panel/billing/sessions/pending
 GET /api/panel/branding
 GET /api/panel/catalog
 GET /api/panel/dashboard
@@ -315,6 +318,7 @@ POST /api/panel/auth/forgot
 POST /api/panel/auth/reset
 POST /api/panel/automation/alerts/{id}/ack
 POST /api/panel/automation/rules
+POST /api/panel/billing/sessions/{id}/report
 POST /api/panel/branding
 POST /api/panel/dataguard/events
 POST /api/panel/dataguard/policies

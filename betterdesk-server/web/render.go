@@ -88,6 +88,14 @@ type PageData struct {
 	Translations map[string]any
 	User         map[string]any
 
+	// Browser client viewer state (/remote/{deviceId}).
+	DeviceID     string
+	DeviceName   string
+	ServerPubKey string
+	Capabilities map[string]any
+	Connection   map[string]any
+	GuestToken   string
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection

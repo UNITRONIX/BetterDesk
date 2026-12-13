@@ -280,3 +280,160 @@ func TestScriptJSONCannotCloseScriptBlock(t *testing.T) {
 		}
 	}
 }
+
+func newRemoteViewerHandler(t *testing.T, viewer *Viewer, view *RemoteView) http.Handler {
+	t.Helper()
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		if viewer == nil {
+			return nil, false
+		}
+		return viewer, true
+	}
+	remoteView := func(*http.Request, string) (*RemoteView, bool) {
+		if view == nil {
+			return nil, false
+		}
+		return view, true
+	}
+	return NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity, RemoteView: remoteView})
+}
+
+func TestRemoteViewerRenders(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"device.connect": true}},
+		&RemoteView{
+			DeviceID:     "abc123",
+			DeviceName:   `Desk </script><img src=x onerror=alert(1)>`,
+			ServerPubKey: "TESTPUBKEY==",
+			Capabilities: map[string]any{"transport": "cdap", "os_agent": true},
+			Connection:   map[string]any{"p2p_first": true},
+		})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/abc123?lang=pl", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	body := rec.Body.String()
+	for _, want := range []string{
+		`class="viewer-body"`,
+		`id="rd-viewer-shell"`,
+		`id="session-panel-template"`,
+		`id="rd-mobile-toolbar"`,
+		"/css/remote.css",
+		"/js/bdclient/client.js",
+		"/js/bdclient/remote-target.js",
+		"/js/bdclient/mesh-adapter.js",
+		"/js/remote.js",
+		"window.BetterDesk",
+		"window.__initialDeviceId",
+		`"transport":"cdap"`,
+		"TESTPUBKEY==",
+		`lang="pl"`,
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("viewer is missing %q", want)
+		}
+	}
+	// The device name reaches the inline script; ScriptJSON must keep it from
+	// closing the block or introducing markup.
+	if strings.Contains(body, "<img src=x onerror") {
+		t.Fatal("device name escaped its script context")
+	}
+	if !strings.Contains(body, `\u003c/script\u003e`) {
+		t.Fatal("device name was not JSON-escaped into the initial session block")
+	}
+}
+
+func TestRemoteViewerRedirectsAnonymousVisitors(t *testing.T) {
+	handler := newRemoteViewerHandler(t, nil, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/abc123", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/remote/login?return=%2Fremote%2Fabc123" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestRemoteViewerSignsOutDesktopAccounts(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "desktop", Role: "pro", Permissions: map[string]bool{"device.connect": true}}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/abc123", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/remote/login?return=%2Fremote%2Fabc123" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+	cookies := rec.Header().Values("Set-Cookie")
+	cleared := 0
+	for _, cookie := range cookies {
+		if strings.HasPrefix(cookie, "bd_console_session=") || strings.HasPrefix(cookie, "bd_console_csrf=") {
+			cleared++
+		}
+	}
+	if cleared != 2 {
+		t.Fatalf("session cookies were not cleared: %v", cookies)
+	}
+}
+
+func TestRemoteViewerRequiresConnectPermission(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "viewer", Role: "viewer", Permissions: map[string]bool{"device.view": true}}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/abc123", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+func TestRemoteViewerTargetsNeedTargetPermission(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"device.connect": true}},
+		&RemoteView{DeviceID: "rt_1", DeviceName: "RDP host", Capabilities: map[string]any{"transport": "rdp"}})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/rt_1", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403 without remote_target.connect", rec.Code)
+	}
+
+	handler = newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"remote_target.connect": true}},
+		&RemoteView{DeviceID: "rt_1", DeviceName: "RDP host", Capabilities: map[string]any{"transport": "rdp"}})
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/rt_1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200 with remote_target.connect", rec.Code)
+	}
+}
+
+func TestRemoteViewerMissingDeviceIs404(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"device.connect": true}}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/abc123", nil))
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404", rec.Code)
+	}
+}
+
+func TestRemoteViewerInvalidDeviceIDRedirectsToDevices(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"device.connect": true}}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/remote/ab", nil))
+	if rec.Code != http.StatusFound || rec.Header().Get("Location") != "/devices" {
+		t.Fatalf("status = %d, location = %q", rec.Code, rec.Header().Get("Location"))
+	}
+}
+
+func TestRemoteViewerRejectsWrites(t *testing.T) {
+	handler := newRemoteViewerHandler(t,
+		&Viewer{Username: "operator", Role: "admin", Permissions: map[string]bool{"device.connect": true}}, nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/remote/abc123", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", rec.Code)
+	}
+}

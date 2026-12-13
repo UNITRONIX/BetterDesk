@@ -20,23 +20,26 @@ import (
 // every non-API request is proxied to the Node console instead, giving the
 // operator a single URL during the migration.
 type Handler struct {
-	api      http.Handler
-	node     http.Handler
-	renderer *Renderer
-	assets   fs.FS
-	reg      *i18n.Registry
-	identity IdentityFunc
-	branding BrandingFunc
-	nodeURL  string
+	api        http.Handler
+	node       http.Handler
+	renderer   *Renderer
+	assets     fs.FS
+	reg        *i18n.Registry
+	identity   IdentityFunc
+	branding   BrandingFunc
+	remoteView RemoteViewFunc
+	nodeURL    string
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
-// renderer: session resolution, console branding, and the address of the Node
-// console used by the migration placeholder.
+// renderer: session resolution, console branding, the browser viewer state
+// provider, and the address of the Node console used by the migration
+// placeholder.
 type HandlerOptions struct {
-	Identity IdentityFunc
-	NodeURL  string
-	Branding BrandingFunc
+	Identity   IdentityFunc
+	NodeURL    string
+	Branding   BrandingFunc
+	RemoteView RemoteViewFunc
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -46,14 +49,15 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		panic("web: NewHandler requires a renderer")
 	}
 	return &Handler{
-		api:      api,
-		node:     node,
-		renderer: renderer,
-		assets:   Assets(),
-		reg:      renderer.reg,
-		identity: opts.Identity,
-		branding: opts.Branding,
-		nodeURL:  strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
+		api:        api,
+		node:       node,
+		renderer:   renderer,
+		assets:     Assets(),
+		reg:        renderer.reg,
+		identity:   opts.Identity,
+		branding:   opts.Branding,
+		remoteView: opts.RemoteView,
+		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 	}
 }
 
@@ -150,6 +154,20 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		http.Redirect(w, r, "/remote", http.StatusMovedPermanently)
 		return
+	}
+
+	// Unified remote desktop viewer: /remote/{deviceId}. The reserved console
+	// routes above win; any other single segment is a device id.
+	if strings.HasPrefix(requestPath, "/remote/") {
+		deviceID := strings.TrimSuffix(strings.TrimPrefix(requestPath, "/remote/"), "/")
+		if deviceID != "" && !strings.Contains(deviceID, "/") {
+			if !isRead {
+				h.methodNotAllowed(w)
+				return
+			}
+			h.handleRemoteViewer(w, r, nonce, viewer, authenticated, deviceID)
+			return
+		}
 	}
 
 	// Public identity pages: a visitor following an email link has no session

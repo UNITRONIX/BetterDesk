@@ -524,6 +524,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleSetOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleClearOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/peers/{id}/connect-password", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetPeerConnectPassword))
+	// Browser client alias (#367): the Web Remote viewer fetches the devices
+	// path for org-vault auto-fill, exactly like the Node console route.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/devices/{id}/connect-password", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetDeviceConnectPassword))
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/org/login", "none", s.handleOrgLogin) // public — no auth required
 
 	// User-Org Linking (Issue #106)
@@ -751,6 +754,12 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/reports", "perm:billing.view", s.requirePermission(auth.PermBillingView, s.handleListBillingReports))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/reports/export", "perm:billing.export", s.requirePermission(auth.PermBillingExport, s.handleExportBillingReports))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/billing/sessions/{id}/report", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleSubmitBillingReport))
+	// Browser client aliases: the Web Remote document (billing-report.js) calls
+	// the panel paths the Node console exposed, so the post-session work report
+	// keeps working under the Go console. Same handlers, same guards.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/billing/check", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBillingConnectionCheck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/billing/sessions/pending", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleGetPendingBillingSession))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/billing/sessions/{id}/report", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleSubmitBillingReport))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/currencies", "perm:billing.view", s.requirePermission(auth.PermBillingView, s.handleListBillingCurrencies))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/billing/currencies/{code}", "perm:billing.manage", s.requirePermission(auth.PermBillingManage, s.handleUpsertBillingCurrency))
 

@@ -14,7 +14,7 @@ close, and the plan to reduce the endpoint count and the attack surface.
 
 | Layer | Go (server + panel) | Node (`web-nodejs/`) |
 |---|---|---|
-| `/api/*` HTTP endpoints | **402** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 401 method-qualified patterns (401 OpenAPI operations in `docs/api/openapi.json`) + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
+| `/api/*` HTTP endpoints | **406** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 405 method-qualified patterns (405 OpenAPI operations in `docs/api/openapi.json`) + the method-agnostic catch-all + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
 | `/api/panel/*` family | **94** routes | — (Go panel) |
 | Panel pages (registry `web/pages.go`) | **22 of 36** (61%) | 57 EJS views, including login, remote preview, download portals |
 | Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
@@ -32,7 +32,8 @@ Served by Go (22):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
 `/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
-`/organizations`, `/policies`, `/remote` (standalone document with `/remote/login`).
+`/organizations`, `/policies`, `/remote` (standalone document with `/remote/login` and
+`/remote/{deviceId}`).
 
 Delegated to Node (14):
 `/agents`, `/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
@@ -43,12 +44,20 @@ A delegated page does not pretend to be finished: Go renders the header, checks 
 permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
 `/tickets?tab=help-requests`.
 
-`/remote` and `/remote/login` are the browser client (BDclient). They keep the UX 3.6
-document shell and the `rdclient-*` DOM hooks the reused islands expect, so they are
+`/remote`, `/remote/login` and `/remote/{deviceId}` are the browser client (BDclient). They keep
+the UX 3.6 document shell and the `rdclient-*` DOM hooks the reused islands expect, so they are
 rendered as standalone documents instead of inside the console shell. The address book
 island is reused verbatim; a thin adapter (`bdclient_dashboard_api.js`) maps its four
 Node endpoints onto `/api/peers`, `/api/remote-targets`, `/api/panel/folders` and
-`/api/panel/device-groups` (membership and tags included).
+`/api/panel/device-groups` (membership and tags included). The viewer reuses the ~30
+`bdclient/*` modules byte-identically from the Node tree (copied under `assets/js/bdclient/`
+and embedded in the binary); the server state it needs (device, negotiated transport, scope
+ACL, rendezvous key, connection policy) arrives from `PanelRemoteView`. Three more Node
+console aliases back the islands the viewer reuses: `GET /api/devices/{id}/connect-password`
+(org-vault auto-fill) and the billing report trio `GET /api/panel/billing/check`,
+`GET /api/panel/billing/sessions/pending`, `POST /api/panel/billing/sessions/{id}/report`
+(same handlers and guards as the `/api/billing/*` originals). The session picker also loads
+`bdclient_dashboard_api.js`, so the address book reads `/api/peers` and `/api/panel/*`. The WebSocket session bridge is stage A6 and does not exist yet.
 
 ---
 
@@ -74,7 +83,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
 | Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
-| Remote targets (RDP/VNC) | B (11 routes) | N (UI + preview) | interactive viewer lives in Node |
+| Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel still needs the A6 session bridge |
 | CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
@@ -82,7 +91,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Agents (bundles/builds), generator | — | N | host work |
 | Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
-| Remote preview/terminal/file transfer (live sessions) | partially | N | target API in Go, session layer in Node |
+| Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents; the WS bridge that carries a live session is stage A6 |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
 for **host operations** (updates, restore, restarts, PTY), for **languages, agents and the
@@ -173,18 +182,18 @@ Pure UI move + contract tests, no new tables:
 These numbers come from the manifest (`routereg`), not from an estimate:
 `go test ./api -run TestPublicRouteCounts -v` inside `betterdesk-server/` prints the class and
 audience histograms, and the CI gates stop them from drifting away from the code. State after
-the console parity pass (402 registrations):
+the console parity pass (406 registrations):
 
 | Auth class | Routes | Audience | Routes |
 |---|---|---|---|
-| `panel` | 297 | `operator` | 330 |
+| `panel` | 301 | `operator` | 334 |
 | `public` | 47 | `rustdesk-client` | 57 |
 | `admin` | 29 | `betterdesk-client` | 9 |
 | `client` | 25 | `anonymous` | 4 |
 | `internal` | 4 | `betterdesk-agent` | 2 |
 
-- **402 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels;
-  `route_patterns.golden.txt` freezes 401 method-qualified patterns.
+- **406 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels;
+  `route_patterns.golden.txt` freezes 405 method-qualified patterns.
 - **47 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
   **4 are reachable with no credential at all** (`audience: anonymous`); the agent gateway adds
   4 more public routes gated by `mesh-binary-auth`. The anonymous ceiling is 4 and it is a gate.

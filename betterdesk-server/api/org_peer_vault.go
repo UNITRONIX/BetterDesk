@@ -118,27 +118,51 @@ func (s *Server) handleClearOrgPeerCredential(w http.ResponseWriter, r *http.Req
 
 // GET /api/peers/{id}/connect-password — decrypt once for authorized Web Remote operators.
 func (s *Server) handleGetPeerConnectPassword(w http.ResponseWriter, r *http.Request) {
+	body, status := s.resolvePeerConnectPassword(r)
+	writeJSON(w, status, body)
+}
+
+// GET /api/devices/{id}/connect-password — browser client alias the Node
+// console exposed for org-vault auto-fill (#367). Out-of-scope devices and
+// missing passwords answer 200 with password_set=false, matching the Node
+// route so the viewer's password overlay stays quiet.
+func (s *Server) handleGetDeviceConnectPassword(w http.ResponseWriter, r *http.Request) {
+	peerID := strings.TrimSpace(r.PathValue("id"))
+	if peerIDRegexp.MatchString(peerID) {
+		username := getUsernameFromCtx(r)
+		if user, err := s.db.GetUser(username); err == nil && user != nil &&
+			!s.remotePeerInScope(r, user, username, peerID) {
+			writeJSON(w, http.StatusOK, map[string]any{"password_set": false})
+			return
+		}
+	}
+	body, status := s.resolvePeerConnectPassword(r)
+	if status == http.StatusNotFound {
+		status = http.StatusOK
+	}
+	writeJSON(w, status, body)
+}
+
+// resolvePeerConnectPassword performs the vault lookup and returns the JSON
+// body plus status code shared by the peer and devices routes.
+func (s *Server) resolvePeerConnectPassword(r *http.Request) (map[string]any, int) {
 	peerID := strings.TrimSpace(r.PathValue("id"))
 	username := getUsernameFromCtx(r)
 	role := getRoleFromCtx(r)
 	if !peerIDRegexp.MatchString(peerID) {
-		http.Error(w, `{"error":"invalid peer id"}`, http.StatusBadRequest)
-		return
+		return map[string]any{"error": "invalid peer id"}, http.StatusBadRequest
 	}
 	if s.peerVault == nil {
-		http.Error(w, `{"error":"peer credential vault not configured"}`, http.StatusServiceUnavailable)
-		return
+		return map[string]any{"error": "peer credential vault not configured"}, http.StatusServiceUnavailable
 	}
 
 	orgID, err := s.db.GetDeviceOrgID(peerID)
 	if err != nil {
 		log.Printf("[org] GetDeviceOrgID error: %v", err)
-		http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
-		return
+		return map[string]any{"error": "internal"}, http.StatusInternalServerError
 	}
 	if orgID == "" {
-		writeJSON(w, http.StatusNotFound, map[string]any{"password_set": false})
-		return
+		return map[string]any{"password_set": false}, http.StatusNotFound
 	}
 
 	// Membership: user must belong to the device's org (or be server admin).
@@ -151,26 +175,22 @@ func (s *Server) handleGetPeerConnectPassword(w http.ResponseWriter, r *http.Req
 			}
 		}
 		if !allowed {
-			http.Error(w, `{"error":"forbidden"}`, http.StatusForbidden)
-			return
+			return map[string]any{"error": "forbidden"}, http.StatusForbidden
 		}
 	}
 
 	row, err := s.db.GetOrgPeerCredential(orgID, peerID)
 	if err != nil {
 		log.Printf("[org] GetOrgPeerCredential error: %v", err)
-		http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
-		return
+		return map[string]any{"error": "internal"}, http.StatusInternalServerError
 	}
 	if row == nil || row.Ciphertext == "" {
-		writeJSON(w, http.StatusNotFound, map[string]any{"password_set": false})
-		return
+		return map[string]any{"password_set": false}, http.StatusNotFound
 	}
 	plain, err := s.peerVault.Open(row.Nonce, row.Ciphertext, row.KeyID)
 	if err != nil {
 		log.Printf("[org] peer vault open error: %v", err)
-		http.Error(w, `{"error":"failed to decrypt credential"}`, http.StatusInternalServerError)
-		return
+		return map[string]any{"error": "failed to decrypt credential"}, http.StatusInternalServerError
 	}
 	if s.auditLog != nil {
 		s.auditLog.Log(audit.ActionOrgPeerCredentialFetch, s.remoteIP(r), peerID, map[string]string{
@@ -179,11 +199,11 @@ func (s *Server) handleGetPeerConnectPassword(w http.ResponseWriter, r *http.Req
 			"action": "fetch",
 		})
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
+	return map[string]any{
 		"password_set": true,
 		"password":     plain,
 		"org_id":       orgID,
-	})
+	}, http.StatusOK
 }
 
 func authIsServerAdmin(role string) bool {

@@ -262,8 +262,18 @@ throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
   preview) backed by `GET/PUT /api/panel/settings/branding`. The browser client
 dashboard `/remote` is now a Go-hosted standalone document (`bdclient_dashboard`,
 login at `/remote/login`), reusing the Node address-book islands behind a thin
-`/api/peers` + `/api/panel/*` adapter. The remaining 14 pages stay deferred to
-Node and say so, with a link to `NodeURL`.
+`/api/peers` + `/api/panel/*` adapter. The unified viewer `/remote/{deviceId}` is
+also a Go document (`viewer_layout` + `bdclient_viewer`): the ~30 `bdclient/*`
+modules and vendor libraries are copied byte-identically under `assets/js/` and
+embedded, the page body is a mechanical port of `views/remote.ejs`, and
+`PanelRemoteView` supplies the device, transport, scope ACL, rendezvous key and
+connection policy. The islands' Node-style calls are backed by three Go console
+aliases with the original handlers and guards: org-vault auto-fill
+`GET /api/devices/{id}/connect-password` and the billing report trio
+`GET /api/panel/billing/check`, `GET /api/panel/billing/sessions/pending`,
+`POST /api/panel/billing/sessions/{id}/report`. The WebSocket session bridge is
+stage A6. The remaining 14 pages stay deferred to Node and say so, with a link
+to `NodeURL`.
 - `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
