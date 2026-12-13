@@ -5095,7 +5095,8 @@
     "save_failed": "Не удалось сохранить фирменный стиль.",
     "load_failed": "Не удалось загрузить фирменную символику.",
     "logo_too_large": "Размер логотипа не должен превышать 512 КиБ.",
-    "logo_invalid": "Неверный формат логотипа"
+    "logo_invalid": "Неверный формат логотипа",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {

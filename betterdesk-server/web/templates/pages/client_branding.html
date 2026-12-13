@@ -1,0 +1,104 @@
+{{define "client_branding_page"}}<div class="console-page client-branding-page" id="client-branding-page"
+     data-can-edit="{{.HasPermission "branding.edit"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "nav.client_branding" "Client Branding"}}</h1>
+            <p class="subtitle">{{.TOr "client_branding.subtitle" "White-label for BetterDesk desktop clients and a compatible subset for RustDesk."}}</p>
+        </div>
+    </div>
+
+    {{if .HasPermission "branding.edit"}}
+    <div class="client-branding-layout">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">branding_watermark</span>
+                <span class="console-card-title">{{.TOr "client_branding.form_title" "Client Branding profile"}}</span>
+                <div class="console-card-action client-branding-actions">
+                    <span class="client-branding-revision" id="cb-revision"></span>
+                    <button type="button" class="btn btn-secondary btn-sm" id="cb-clear-logo">
+                        <span class="material-icons" aria-hidden="true">hide_image</span>
+                        {{.TOr "client_branding.clear_logo" "Clear logo"}}
+                    </button>
+                    <button type="button" class="btn btn-primary btn-sm" id="cb-save">
+                        <span class="material-icons" aria-hidden="true">save</span>
+                        {{.TOr "common.save" "Save"}}
+                    </button>
+                </div>
+            </div>
+            <div class="client-branding-body">
+                <p class="settings-row-hint">{{.TOr "client_branding.hint" "Saved to the BetterDesk (Go) server. BetterDesk clients fetch full branding automatically; stock RustDesk receives only a safe subset via heartbeat."}}</p>
+                <form id="cb-form" class="client-branding-form" autocomplete="off">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="cb-company">{{.TOr "client_branding.company_name" "Company name"}}</label>
+                            <input class="form-input" type="text" id="cb-company" maxlength="256">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="cb-support">{{.TOr "client_branding.support_contact" "Support contact"}}</label>
+                            <input class="form-input" type="text" id="cb-support" maxlength="256">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="cb-phone">{{.TOr "client_branding.phone" "Phone"}}</label>
+                            <input class="form-input" type="text" id="cb-phone" maxlength="256">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="cb-email">{{.TOr "client_branding.email" "Email"}}</label>
+                            <input class="form-input" type="email" id="cb-email" maxlength="256">
+                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="cb-website">{{.TOr "client_branding.website" "Website"}}</label>
+                        <input class="form-input" type="url" id="cb-website" maxlength="512" placeholder="https://">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label" for="cb-accent">{{.TOr "client_branding.accent_color" "Accent color"}}</label>
+                            <div class="cb-color-row">
+                                <input type="color" id="cb-accent-picker" value="#4f6ef7" aria-label="{{.TOr "client_branding.accent_color" "Accent color"}}">
+                                <input class="form-input" type="text" id="cb-accent" maxlength="7" value="#4f6ef7"
+                                       pattern="^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="cb-logo-file">{{.TOr "client_branding.logo" "Logo"}}</label>
+                            <input class="form-input" type="file" id="cb-logo-file"
+                                   accept="image/png,image/jpeg,image/webp,.png,.jpg,.jpeg,.webp">
+                            <span class="form-hint">{{.TOr "client_branding.logo_hint" "PNG, JPEG, or WebP, max 512 KiB."}}</span>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </section>
+
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">visibility</span>
+                <span class="console-card-title">{{.TOr "client_branding.preview_betterdesk" "BetterDesk preview"}}</span>
+            </div>
+            <div class="client-branding-body">
+                <div class="cb-preview" id="cb-preview-bd">
+                    <img class="cb-preview-logo" id="cb-preview-logo" alt="" hidden>
+                    <span class="material-icons cb-preview-logo-fallback" id="cb-preview-logo-fallback" aria-hidden="true">branding_watermark</span>
+                    <div class="cb-preview-company" id="cb-preview-company">BetterDesk</div>
+                    <div class="cb-preview-contact" id="cb-preview-contact"></div>
+                </div>
+                <h3 class="cb-preview-subtitle">{{.TOr "client_branding.preview_rustdesk" "RustDesk subset (heartbeat)"}}</h3>
+                <pre class="cb-preview-code" id="cb-preview-rd">{}</pre>
+                <p class="form-hint">{{.TOr "client_branding.preview_rustdesk_hint" "Stock RustDesk does not call /api/branding — these options go in strategy.config_options."}}</p>
+            </div>
+        </section>
+    </div>
+    {{else}}
+    <section class="console-card">
+        <div class="client-branding-body">
+            <p class="settings-row-hint">{{.TOr "client_branding.no_permission" "You need the branding.edit permission to view or change client branding."}}</p>
+        </div>
+    </section>
+    {{end}}
+
+    <script type="application/json" id="client-branding-i18n">
+{"saved":{{.TOr "client_branding.saved" "Client branding saved"}},"saveFailed":{{.TOr "client_branding.save_failed" "Failed to save branding"}},"loadFailed":{{.TOr "client_branding.load_failed" "Failed to load branding"}},"logoTooLarge":{{.TOr "client_branding.logo_too_large" "Logo must be at most 512 KiB"}},"logoInvalid":{{.TOr "client_branding.logo_invalid" "Invalid logo format"}},"revision":{{.TOr "client_branding.revision" "Revision"}}}
+    </script>
+</div>{{end}}

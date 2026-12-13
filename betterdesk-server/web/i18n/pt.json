@@ -5088,7 +5088,8 @@
     "save_failed": "Falha ao guardar a marca",
     "load_failed": "Falha ao carregar a marca",
     "logo_too_large": "O logótipo deve ter no máximo 512 KiB",
-    "logo_invalid": "Formato de logótipo inválido"
+    "logo_invalid": "Formato de logótipo inválido",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {

@@ -5088,7 +5088,8 @@
     "save_failed": "Nie udało się zapisać brandingu",
     "load_failed": "Nie udało się wczytać brandingu",
     "logo_too_large": "Logo może mieć co najwyżej 512 KiB",
-    "logo_invalid": "Nieprawidłowy format logo"
+    "logo_invalid": "Nieprawidłowy format logo",
+    "no_permission": "Do wyświetlania i zmiany brandingu klienta potrzebne jest uprawnienie branding.edit."
   },
   "login_promo": {
     "slides": {
