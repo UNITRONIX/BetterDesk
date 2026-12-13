@@ -89,7 +89,7 @@ func BuildNav(v *Viewer) []NavSection {
 			},
 		},
 		{
-			section: NavSection{Key: "tools", LabelKey: "nav.tools", Icon: "construction"},
+			section: NavSection{Key: "tools", LabelKey: "nav.tools", Icon: "widgets"},
 			items: []navItemSpec{
 				{NavItem{Href: "/reports", LabelKey: "nav.reports", Icon: "assessment", Page: "reports"}, func(v *Viewer) bool { return v.HasSection("reports") }},
 				{NavItem{Href: "/keys", LabelKey: "nav.keys", Icon: "vpn_key", Page: "keys"}, func(v *Viewer) bool { return v.Has("server.config") }},

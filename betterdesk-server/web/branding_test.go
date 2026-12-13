@@ -137,9 +137,9 @@ func TestConsoleBrandingUnsetRendersShippedTheme(t *testing.T) {
 // database content even though writes validate colours.
 func TestBrandingStyleRejectsNonHex(t *testing.T) {
 	page := &PageData{Branding: ConsoleBranding{
-		Accent:   "red;}</style><script>alert(1)</script>",
-		Topbar:   "#abc",
-		Sidebar:  "#12345",
+		Accent:  "red;}</style><script>alert(1)</script>",
+		Topbar:  "#abc",
+		Sidebar: "#12345",
 	}}
 	css := string(page.BrandingStyle())
 	if strings.Contains(css, "script") || strings.Contains(css, "red") {

@@ -1,7 +1,7 @@
 # Go panel vs Node — parity, integrity and API-surface compression
 
-**Status:** current analysis (2026-12-12, branch `dev`, version 3.7.0) — **stage E0 closed**
-(route manifest + CI gates + OpenAPI seed, with no change in API behaviour; see §4.3 and §4.5)
+**Status:** current analysis (2026-12-13, branch `feat/go-console-parity-p1`, version 3.7.0) —
+**stage E0 closed**, Go console parity pass 1 landed (see §1 panel pages and §2)
 **Scope:** server-management features (not appearance), Node ↔ Go differences, the gaps left to
 close, and the plan to reduce the endpoint count and the attack surface.
 **Related:** [console-backend-strangler.md](./console-backend-strangler.md),
@@ -14,9 +14,9 @@ close, and the plan to reduce the endpoint count and the attack surface.
 
 | Layer | Go (server + panel) | Node (`web-nodejs/`) |
 |---|---|---|
-| `/api/*` HTTP endpoints | **395** registrations in the manifest (`route_patterns.golden.txt`): 390 on the API listener + 5 owned by the MeshCentral gateway; 389 method-qualified OpenAPI operations + 3 WS channels + `/metrics` | 692 handlers in 50 route files (P0 inventory, 2026-11) |
+| `/api/*` HTTP endpoints | **402** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 401 method-qualified patterns (401 OpenAPI operations in `docs/api/openapi.json`) + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
 | `/api/panel/*` family | **94** routes | — (Go panel) |
-| Panel pages (registry `web/pages.go`) | **17 of 36** (47%) | 57 EJS views, including login, remote preview, download portals |
+| Panel pages (registry `web/pages.go`) | **21 of 36** (58%) | 57 EJS views, including login, remote preview, download portals |
 | Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
 | Domains without a Go backend | — | inventory, languages, toolkit, scaling, resource-control, attestation, agent bundles, panel-access policies, update install, restore, PTY |
 | Browser session | `bd_console_session` cookie + CSRF + `go_console_sessions` | own session store + CSRF |
@@ -28,16 +28,16 @@ keeps its own session store, its copy of the permission catalog and the host-lev
 
 ### Panel pages
 
-Served by Go (17):
+Served by Go (21):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
-`/permissions`, `/network`, `/dataguard`, `/settings`.
+`/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
+`/organizations`, `/policies`.
 
-Delegated to Node (19):
-`/pairing`, `/client-branding`, `/agents`, `/remote`, `/organizations`, `/policies`,
-`/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`, `/scaling`,
-`/cdap`, `/fleet`, `/chat`, `/cdap-studio`, `/resource-control`, `/commercialization`,
-`/server-attestation`.
+Delegated to Node (15):
+`/agents`, `/remote`, `/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
+`/scaling`, `/cdap`, `/fleet`, `/chat`, `/cdap-studio`, `/resource-control`,
+`/commercialization`, `/server-attestation`.
 
 A delegated page does not pretend to be finished: Go renders the header, checks the section
 permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
@@ -59,14 +59,14 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Tickets / help requests | G | proxy | two models: `/api/help/*` and `/api/panel/tickets/*` |
 | Reports, CSV/JSON exports | G | proxy | `internal/report` |
 | Network (targets, tests, history), DataGuard | G | proxy | — |
-| Settings: SMTP, 2FA policy, time, backup create/list | G | duplicate | backup **restore** is Node only |
+| Settings: SMTP, 2FA policy, time, backup create/list, console branding (logo, zone colours, micro-texts) | G | duplicate | backup **restore** is Node only |
 | SQLite→PostgreSQL migration inside the binary | G | — | Node has a separate migration route to retire |
 | Identity: password reset, invitations, 2FA self-service, OIDC→Go session | G | duplicate | — |
-| Organizations and memberships | B (29 routes) | N (UI) | no Go screen |
+| Organizations, memberships and org policies | G (29 routes) | duplicate | Go screen for members, groups, devices and policies |
 | Chat | B (9 routes) | N (UI) | no Go screen |
 | Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
-| Pairing, strategies, client-branding | B (5 + 6 + 2 routes) | N (UI) | no Go screens |
+| Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
 | Remote targets (RDP/VNC) | B (11 routes) | N (UI + preview) | interactive viewer lives in Node |
 | CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
@@ -78,9 +78,9 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Remote preview/terminal/file transfer (live sessions) | partially | N | target API in Go, session layer in Node |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
-for **host operations** (updates, restore, restarts, PTY), for **branding / languages / agents**,
-and for the **screens of domains whose Go backend already exists**
-(org, chat, fleet, billing, pairing, strategies, CDAP).
+for **host operations** (updates, restore, restarts, PTY), for **languages, agents and the
+deferred settings tabs**, and for the **screens of domains whose Go backend already exists**
+(chat, fleet, billing, strategies, CDAP).
 
 ---
 
@@ -165,19 +165,20 @@ Pure UI move + contract tests, no new tables:
 
 These numbers come from the manifest (`routereg`), not from an estimate:
 `go test ./api -run TestPublicRouteCounts -v` inside `betterdesk-server/` prints the class and
-audience histograms, and the CI gates stop them from drifting away from the code. State after E0
-(390 registrations on the API listener):
+audience histograms, and the CI gates stop them from drifting away from the code. State after
+the console parity pass (402 registrations):
 
 | Auth class | Routes | Audience | Routes |
 |---|---|---|---|
-| `panel` | 286 | `operator` | 318 |
-| `public` | 46 | `rustdesk-client` | 57 |
+| `panel` | 297 | `operator` | 330 |
+| `public` | 47 | `rustdesk-client` | 57 |
 | `admin` | 29 | `betterdesk-client` | 9 |
 | `client` | 25 | `anonymous` | 4 |
 | `internal` | 4 | `betterdesk-agent` | 2 |
 
-- **390 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels + `/metrics`.
-- **46 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
+- **402 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels;
+  `route_patterns.golden.txt` freezes 401 method-qualified patterns.
+- **47 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
   **4 are reachable with no credential at all** (`audience: anonymous`); the agent gateway adds
   4 more public routes gated by `mesh-binary-auth`. The anonymous ceiling is 4 and it is a gate.
 - **23 `panel` routes with no guard of their own** (a session is enough) — the `bareAuthRoutes`
