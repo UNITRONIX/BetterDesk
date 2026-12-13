@@ -221,6 +221,22 @@ describe('i18n System', () => {
             expect(result.success).toBe(false);
         });
 
+        it('rejects traversal, absolute and NUL codes for save and delete', () => {
+            const payload = { meta: { lang: 'x' }, common: { loading: 'x' } };
+            const codes = ['../evil', '..\\evil', '/etc/passwd', 'C:\\evil', 'eo\0x', 'eo/../en'];
+            for (const code of codes) {
+                expect(i18nService.manager.saveLanguage(code, payload).success).toBe(false);
+                expect(i18nService.manager.deleteLanguage(code).success).toBe(false);
+            }
+        });
+
+        it('leaves no file behind for rejected codes', () => {
+            i18nService.manager.saveLanguage('../escaped', { meta: { lang: 'x' } });
+            i18nService.manager.deleteLanguage('../escaped');
+            expect(fs.readdirSync(tmpDir)).toEqual([]);
+            expect(fs.existsSync(path.join(tmpDir, '..', 'escaped.json'))).toBe(false);
+        });
+
         it('refuses to overwrite core languages', () => {
             const result = i18nService.manager.saveLanguage('en', {
                 meta: { lang: 'en', name: 'Hacked' },

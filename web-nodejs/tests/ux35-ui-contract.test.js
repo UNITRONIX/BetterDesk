@@ -221,7 +221,7 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
 
     it('keeps OIDC password recovery explicit on the login page', () => {
         assert.match(loginJs, /params\.get\('autoLaunch'\) === '0'/);
-        assert.match(loginJs, /data\.prefer_sso && !passwordBypass && !data\.local_bypass && !hasOidcError/);
+        assert.match(loginJs, /data\.prefer_sso && !passwordBypass && !oidc2fa && !data\.local_bypass && !hasOidcError/);
         assert.match(loginJs, /window\.location\.replace\('\/api\/auth\/oidc\/authorize'\)/);
     });
 

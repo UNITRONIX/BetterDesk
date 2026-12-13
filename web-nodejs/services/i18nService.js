@@ -10,7 +10,13 @@
 const fs = require('fs');
 const path = require('path');
 const config = require('../config/config');
-const { resolveLangFilePath, readLangFileText, langFileExists } = require('../lib/safePath');
+const {
+    readLangFileText,
+    langFileExists,
+    existsConfinedChild,
+    writeConfinedChild,
+    removeConfinedChild,
+} = require('../lib/safePath');
 
 // Shipped languages metadata (official package allowlist for discovery)
 const LANGUAGE_META = {
@@ -399,16 +405,9 @@ class TranslationManager {
             return { success: false, error: 'Invalid translation payload' };
         }
 
-        let filePath;
         try {
             const dir = ensureCustomLangDir();
-            filePath = resolveLangFilePath(dir, code);
-        } catch (err) {
-            return { success: false, error: err.message };
-        }
-
-        try {
-            fs.writeFileSync(filePath, JSON.stringify(sanitized, null, 2), 'utf8');
+            writeConfinedChild(dir, `${code}.json`, JSON.stringify(sanitized, null, 2));
             this.loadLanguage(code, { fromDir: getCustomLangDir(), isCustom: true, preferCustom: true });
             return { success: true, code, is_custom: true };
         } catch (err) {
@@ -429,21 +428,18 @@ class TranslationManager {
             return { success: false, error: 'Cannot delete core language' };
         }
 
-        if (!customLangFileExists(code)) {
+        let overlayExists = false;
+        try {
+            overlayExists = existsConfinedChild(getCustomLangDir(), `${code}.json`);
+        } catch (_err) {
+            overlayExists = false;
+        }
+        if (!overlayExists) {
             return { success: false, error: 'No custom language overlay to delete' };
         }
 
-        let filePath;
         try {
-            filePath = resolveLangFilePath(getCustomLangDir(), code);
-        } catch (err) {
-            return { success: false, error: err.message };
-        }
-
-        try {
-            if (fs.existsSync(filePath)) {
-                fs.unlinkSync(filePath);
-            }
+            removeConfinedChild(getCustomLangDir(), `${code}.json`);
 
             this.customLanguageCodes.delete(code);
             delete this.translations[code];

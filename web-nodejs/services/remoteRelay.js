@@ -241,7 +241,7 @@ async function authorizeViewerDevice(user, deviceId) {
     return { allowed: true };
 }
 
-function handleViewerConnection(ws, deviceId, operatorName) {
+function handleViewerConnection(ws, deviceId, operatorName, viewOnly = false) {
     const session = getSession(deviceId);
 
     if (session.viewers.size >= MAX_VIEWERS) {
@@ -250,7 +250,7 @@ function handleViewerConnection(ws, deviceId, operatorName) {
     }
 
     session.viewers.add(ws);
-    log.info(`Viewer ${operatorName} joined session ${deviceId} (${session.viewers.size} total)`);
+    log.info(`Viewer ${operatorName} joined session ${deviceId} (${session.viewers.size} total${viewOnly ? ', view-only' : ''})`);
 
     // Notify viewer of current state
     const agentReady = !!session.agentWs && session.agentWs.readyState === WebSocket.OPEN;
@@ -262,6 +262,10 @@ function handleViewerConnection(ws, deviceId, operatorName) {
     }
 
     setupPing(ws);
+
+    // View-only sessions never reach the agent with input events; the guard is
+    // server-side so a modified client cannot bypass a UI restriction.
+    let viewOnlyNoticeSent = false;
 
     ws.on('message', (data, isBinary) => {
         if (isBinary) return; // Viewers only send JSON
@@ -275,6 +279,13 @@ function handleViewerConnection(ws, deviceId, operatorName) {
                 break;
 
             case 'input':
+                if (viewOnly) {
+                    if (!viewOnlyNoticeSent) {
+                        viewOnlyNoticeSent = true;
+                        sendJson(ws, { type: 'error', code: 'view_only', error: 'This session is view-only' });
+                    }
+                    break;
+                }
                 // Transform viewer event into agent InputEvent format.
                 // Viewer sends { type: 'input', event_type: 'mouse_move', x, y, ... }
                 // Agent expects { type: 'mouse_move', x, y, ... } (Rust InputEvent struct)
@@ -397,7 +408,11 @@ function initRemoteRelay(server, sessionMiddleware) {
                     }
                     wss.handleUpgrade(req, socket, head, (ws) => {
                         const opName = req.session.username || 'operator';
-                        handleViewerConnection(ws, deviceId, opName);
+                        // A session policy flag (e.g. a future share/guest
+                        // viewer) can make this connection read-only; pass it
+                        // so input relay is blocked server-side.
+                        const viewOnly = req.session.viewOnly === true;
+                        handleViewerConnection(ws, deviceId, opName, viewOnly);
                     });
                 });
             }

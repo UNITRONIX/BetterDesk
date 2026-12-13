@@ -73,7 +73,8 @@
     "protobufjs": "^7.6.6",
     "qs": "^6.16.1",
     "browserslist": "^4.28.7",
-    "cross-spawn": "^7.1.2"
+    "cross-spawn": "^7.1.2",
+    "glob": "^14.0.6"
   },
   "devDependencies": {
     "jest": "^29.7.0",

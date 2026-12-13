@@ -1,7 +1,16 @@
 ## [Unreleased]
 
-### Changed
-- _(none yet)_
+### Security
+- OIDC logins bind to the IdP identity `(issuer, subject)`; local accounts are never adopted by username. Legacy OIDC accounts link once with a verified e-mail, and local accounts can no longer be linked through OIDC. Accounts with TOTP get a "2FA recommended" step they may skip (GHSA-c72v-gcpw-jq86).
+- CDAP registration enforces API key → device binding: unbound keys are bound on first use of a new device, a device owned by another key is refused with `key_not_bound`, and live connections can only be replaced by the same principal or after staleness (close code 4409). `user_password` claims must match the device owner (GHSA-cqpx-jpq3-cg4w).
+- API key expiry is enforced fail-closed in the CDAP gateway and the REST authenticator; an unparseable non-empty expiry counts as expired (GHSA-7j6j-h4qf-86mq).
+- View-only desktop sessions are enforced server-side: CDAP rejects input, control, and clipboard writes with `ErrViewOnly`, mesh guests keep rights `0x2`, and the Node viewer relay drops input frames. Clipboard and screenshot device endpoints require `device.edit` and `device.connect` respectively (GHSA-452p-g8mh-rmvm).
+- The chat relay applies the operator's device scope after `chat.access` (404 on scope miss, standalone panel exempt) and the shared WebSocket upgrade router answers 500 instead of letting a throwing handler crash the process.
+- Language overlay save/delete use confined path helpers (`writeConfinedChild`, `existsConfinedChild`, `removeConfinedChild`), closing the CodeQL path-injection alerts (#381/#382).
+- `glob` is forced to ≥14.0.6 through an npm override (Dependabot #129, dev-only).
+
+### Added
+- `POST /api/keys` accepts an optional `device_id` to bind a key at creation, and `POST /api/keys/{id}/bind` binds or unbinds (`device_id: ""`) an existing key; key listings expose `peer_id` and the audit trail records `apikey_bound`.
 
 ---
 

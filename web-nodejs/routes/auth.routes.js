@@ -636,6 +636,46 @@ router.get('/api/auth/oidc/callback', handlePanelOIDCCallback);
 router.get('/api/oidc/callback', handlePanelOIDCCallback);
 
 /**
+ * Resolve the local auth.db mirror of an OIDC account.
+ *
+ * Returns { user } on success, { collision: true } when the username belongs to
+ * a non-OIDC account, or { user: null } when the mirror could not be created.
+ * GHSA-c72v-gcpw-jq86: an SSO login must never adopt a local or LDAP account
+ * that happens to share the IdP username.
+ */
+async function resolveOIDCLocalUser(username, role) {
+    let user = await db.getUserByUsername(username);
+    if (user) {
+        const provider = authService.normalizeAuthProvider(user.auth_provider);
+        if (provider !== 'oidc') {
+            console.warn(`[OIDC] refusing to link account '${username}' (provider=${provider})`);
+            return { collision: true };
+        }
+        try {
+            await db.syncUserFromGo(user.id, {
+                role: role || user.role,
+                authProvider: 'oidc',
+            });
+            user = await db.getUserByUsername(username);
+        } catch (err) {
+            console.warn('[OIDC] Failed to sync local user from Go', username, err.message);
+        }
+        return { user };
+    }
+
+    // Mirror Go-side auto-provisioning into auth.db so sessions persist and
+    // middleware/RBAC can resolve the user ID locally.
+    const randomPass = crypto.randomBytes(32).toString('hex');
+    const hash = await bcrypt.hash(randomPass, 12);
+    try {
+        await db.createUser(username, hash, role || 'viewer', 'oidc');
+    } catch (err) {
+        console.error('[OIDC] Failed to auto-provision local user', username, err.message);
+    }
+    return { user: await db.getUserByUsername(username) };
+}
+
+/**
  * GET /api/auth/oidc/session - Session creation after OIDC callback.
  *
  * Security model: Go server NEVER passes the JWT or user identity through
@@ -658,44 +698,58 @@ router.get('/api/auth/oidc/session', async (req, res) => {
 
     try {
         // Server-to-server exchange. Go returns { token, username, role, return_url }
-        // only for a valid, unconsumed, unexpired code.
+        // for a completed login, or { requires_2fa, partial_token, ... } when the
+        // account has an authenticator app (optional second factor).
         const exchange = await betterdeskApi.exchangeOIDCCode(code);
-        if (!exchange || !exchange.success || !exchange.data || !exchange.data.token || !exchange.data.username) {
+        if (!exchange || !exchange.success || !exchange.data || !exchange.data.username) {
             console.warn('[OIDC] Exchange rejected by Go server');
             return res.redirect('/login?error=oidc_invalid');
         }
 
-        const { token, username, role, return_url } = exchange.data;
+        const { token, username, role, return_url, requires_2fa, partial_token } = exchange.data;
 
         // Defense in depth: re-validate the return URL Go provided.
         const safeReturnUrl = isSafeReturnUrl(return_url) ? return_url : '/';
 
-        // Look up the local user (may have been auto-provisioned by Go).
-        let user = await db.getUserByUsername(username);
-
-        if (!user) {
-            // Mirror Go-side auto-provisioning into auth.db so sessions persist
-            // and middleware/RBAC can resolve the user ID locally.
-            const randomPass = crypto.randomBytes(32).toString('hex');
-            const hash = await bcrypt.hash(randomPass, 12);
-            try {
-                await db.createUser(username, hash, role || 'viewer', 'oidc');
-            } catch (err) {
-                console.error('[OIDC] Failed to auto-provision local user', username, err.message);
+        if (requires_2fa) {
+            if (!partial_token) {
+                console.warn('[OIDC] Exchange requested 2FA without a partial token');
+                return res.redirect('/login?error=oidc_error');
             }
-            user = await db.getUserByUsername(username);
-        } else {
-            try {
-                await db.syncUserFromGo(user.id, {
-                    role: role || user.role,
-                    authProvider: 'oidc',
+            // Park the IdP-verified login until the optional code step is done.
+            return req.session.regenerate((err) => {
+                if (err) {
+                    console.error('OIDC session regenerate error:', err);
+                    return res.redirect('/login?error=oidc_error');
+                }
+                req.session.oidcTotpPending = {
+                    username,
+                    role: role || '',
+                    partialToken: partial_token,
+                    returnUrl: safeReturnUrl,
+                    createdAt: Date.now(),
+                };
+                req.session.save((saveErr) => {
+                    if (saveErr) {
+                        console.error('OIDC session save error:', saveErr);
+                        return res.redirect('/login?error=oidc_error');
+                    }
+                    res.redirect('/login?oidc_2fa=1');
                 });
-                user = await db.getUserByUsername(username);
-            } catch (err) {
-                console.warn('[OIDC] Failed to sync local user from Go', username, err.message);
-            }
+            });
         }
 
+        if (!token) {
+            console.warn('[OIDC] Exchange returned neither a token nor a 2FA challenge');
+            return res.redirect('/login?error=oidc_invalid');
+        }
+
+        // Look up the local user (may have been auto-provisioned by Go).
+        const resolved = await resolveOIDCLocalUser(username, role);
+        if (resolved.collision) {
+            return res.redirect('/login?error=oidc_collision');
+        }
+        const user = resolved.user;
         if (!user) {
             return res.redirect('/login?error=oidc_error');
         }
@@ -768,6 +822,122 @@ router.get('/api/auth/oidc/session', async (req, res) => {
         console.error('OIDC session creation error:', err);
         res.redirect('/login?error=oidc_error');
     }
+});
+
+/**
+ * POST /api/auth/oidc/2fa - Complete an OIDC login that offered the optional
+ * second factor.
+ *
+ * Body: { code } to confirm the authenticator code, or { skip: true } to
+ * continue without it. The code is verified by Go (/api/auth/login/2fa), so
+ * recovery codes and rate limits follow the same path as a password login.
+ * Skipping is by design: 2FA after SSO is recommended, not enforced.
+ */
+router.post('/api/auth/oidc/2fa', loginLimiter, async (req, res) => {
+    const pending = req.session.oidcTotpPending;
+    if (!pending || !pending.username || !pending.partialToken) {
+        return res.status(401).json({
+            success: false,
+            error: req.t('auth.totp_session_expired')
+        });
+    }
+
+    const skip = req.body && req.body.skip === true;
+    let goToken = null;
+
+    if (!skip) {
+        const code = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+        if (!code) {
+            return res.status(400).json({
+                success: false,
+                error: req.t('auth.totp_enter_code') || 'Enter the code'
+            });
+        }
+        const goResult = await authService.verifyTotpViaGo(pending.partialToken, code);
+        if (!goResult) {
+            // SECURITY (audit M1): fail closed — never fall back to local
+            // verification while Go is unreachable.
+            console.error('[AUTH] Go server unreachable during OIDC 2FA — refusing local fallback');
+            return res.status(503).json({
+                success: false,
+                error: req.t('auth.totp_temporarily_unavailable')
+                    || 'Two-factor verification is temporarily unavailable. Please try again shortly.',
+                code: 'totp_backend_unavailable',
+            });
+        }
+        if (goResult.rejected) {
+            if (goResult.rateLimited) {
+                return res.status(429).json({
+                    success: false,
+                    error: req.t('auth.totp_rate_limited') || 'Too many attempts. Please try again later.'
+                });
+            }
+            return res.status(401).json({
+                success: false,
+                error: req.t('auth.totp_invalid_code')
+            });
+        }
+        goToken = goResult.token || null;
+    }
+
+    const resolved = await resolveOIDCLocalUser(pending.username, pending.role);
+    if (resolved.collision) {
+        return res.status(409).json({
+            success: false,
+            error: req.t('auth.oidc_collision') || 'A different account already uses this username.',
+            redirect: '/login?error=oidc_collision'
+        });
+    }
+    const user = resolved.user;
+    if (!user) {
+        return res.status(500).json({ success: false, error: 'Server error' });
+    }
+
+    const target = isSafeReturnUrl(pending.returnUrl) ? pending.returnUrl : '/';
+    const effectiveRole = pending.role || user.role || 'viewer';
+    req.session.regenerate(async (err) => {
+        if (err) {
+            console.error('OIDC 2FA session regenerate error:', err);
+            return res.status(500).json({ success: false, error: 'Server error' });
+        }
+        const clientMeta = panelSessionService.clientMetaFromRequest(req);
+        try {
+            const { replaced } = await panelSessionService.establishAuthenticatedSession(req, {
+                id: user.id,
+                username: user.username,
+                role: effectiveRole,
+                preferred_language: user.preferred_language || null
+            }, {
+                meta: clientMeta,
+                extra: {
+                    username: user.username,
+                    role: effectiveRole,
+                    goToken,
+                    authMethod: 'oidc'
+                }
+            });
+            clearGuestCookie(res);
+            await db.updateLastLogin(user.id).catch(() => {});
+            await db.logAction(
+                user.id,
+                'login',
+                `User logged in via OIDC (2FA ${skip ? 'skipped' : 'verified'}); ip=${clientMeta.ip}`,
+                req.ip
+            ).catch(() => {});
+            if (replaced.length) {
+                await db.logAction(
+                    user.id,
+                    'session_replaced',
+                    `OIDC 2FA login replaced ${replaced.length} prior session(s); newIp=${clientMeta.ip}`,
+                    req.ip
+                ).catch(() => {});
+            }
+            res.json({ success: true, redirect: target });
+        } catch (sessionErr) {
+            console.error('OIDC 2FA session establish error:', sessionErr);
+            res.status(500).json({ success: false, error: 'Server error' });
+        }
+    });
 });
 
 // ==================== TOTP (2FA) Routes ====================

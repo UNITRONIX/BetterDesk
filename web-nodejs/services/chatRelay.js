@@ -32,6 +32,7 @@
 
 const WebSocket = require('ws');
 const db = require('./database');
+const deviceGroupService = require('./deviceGroupService');
 const { verifyDeviceWsAuth } = require('../lib/deviceTokenAuth');
 const { roleHasEffectivePermission } = require('../middleware/auth');
 
@@ -727,6 +728,32 @@ function initChatRelay(server, sessionMiddleware, betterdeskApi) {
                         socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
                         socket.destroy();
                         return;
+                    }
+                    // chat.access proves the user may chat with *some* device.
+                    // Without a scope check, an operator whose device scope
+                    // excludes this device could read its conversation by
+                    // naming it in the URL. Mirror remoteRelay: a scope miss
+                    // answers 404 so it is indistinguishable from an unknown
+                    // device. The standalone panel is a directory of all
+                    // permitted conversations, not a device, so it is exempt.
+                    if (opMatch[1] !== 'panel') {
+                        try {
+                            const scope = await deviceGroupService.authorizeUserDeviceAccess(
+                                db,
+                                req.session.user,
+                                opMatch[1]
+                            );
+                            if (!scope.allowed) {
+                                socket.write('HTTP/1.1 404 Not Found\r\n\r\n');
+                                socket.destroy();
+                                return;
+                            }
+                        } catch (err) {
+                            log.warn(`chat-operator scope check failed for ${opMatch[1]}: ${err.message}`);
+                            socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+                            socket.destroy();
+                            return;
+                        }
                     }
                     wss.handleUpgrade(req, socket, head, (ws) => {
                         wss.emit('connection', ws, req, 'operator', opMatch[1]);

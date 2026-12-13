@@ -1789,8 +1789,10 @@ router.post('/api/devices/:id/files/mkdir', requireAuth, requirePermission('devi
 /**
  * GET /api/devices/:id/clipboard   (Phase 64)
  * Reads the device's text clipboard.
+ * GHSA-452p-g8mh-rmvm: reading clipboard contents is a capture action, not
+ * passive viewing — viewers must not receive device data.
  */
-router.get('/api/devices/:id/clipboard', requireAuth, requirePermission('device.view'), (req, res) => {
+router.get('/api/devices/:id/clipboard', requireAuth, requirePermission('device.edit'), (req, res) => {
     proxyAgentRequest(req, res, 'clipboard.get', null, 5000);
 });
 
@@ -1813,8 +1815,10 @@ router.post('/api/devices/:id/clipboard', requireAuth, requirePermission('device
 /**
  * POST /api/devices/:id/screenshot
  * Captures a JPEG snapshot from the agent. Returns base64 image.
+ * GHSA-452p-g8mh-rmvm: capturing the screen requires the same remote-control
+ * grant as connecting, not read-only device listing.
  */
-router.post('/api/devices/:id/screenshot', requireAuth, requirePermission('device.view'), (req, res) => {
+router.post('/api/devices/:id/screenshot', requireAuth, requirePermission('device.connect'), (req, res) => {
     proxyAgentRequest(req, res, 'screenshot.capture', null, 20000);
 });
 

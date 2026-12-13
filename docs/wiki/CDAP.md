@@ -70,6 +70,27 @@ curl -X POST http://your-server:21114/api/keys \
   -d '{"name": "cdap-agent", "role": "operator"}'
 ```
 
+### API key binding
+
+An API key may be bound to one device. The gateway then only accepts
+registrations for that device ID, so a leaked key cannot claim another peer.
+
+- Bind at creation with `"device_id": "AGENT001"` in the `POST /api/keys` body.
+- Bind or rebind later (an empty `device_id` unbinds):
+
+  ```bash
+  curl -X POST http://your-server:21114/api/keys/7/bind \
+    -H "X-API-Key: your-admin-api-key" \
+    -H "Content-Type: application/json" \
+    -d '{"device_id": "AGENT001"}'
+  ```
+
+On first registration an unbound key is bound automatically (trust on first
+use). Registering an **existing** device with an unbound key is refused with
+`key_not_bound` until an administrator binds the key; a device owned by
+another key is refused as well. Bindings appear as `peer_id` in the key list
+and in the `apikey_bound` audit event.
+
 ---
 
 ## Protocol Messages

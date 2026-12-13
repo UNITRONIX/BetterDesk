@@ -40,6 +40,10 @@
         const errorMessage = document.getElementById('error-message');
         const toggleRecovery = document.getElementById('toggle-recovery');
         const totpBack = document.getElementById('totp-back');
+        const totpBackContainer = document.getElementById('totp-back-container');
+        const totpSkip = document.getElementById('totp-skip');
+        const totpRecommended = document.getElementById('totp-recommended');
+        let oidc2faPending = false;
 
         // E-mail based steps
         const emailCodeForm = document.getElementById('email-code-form');
@@ -173,11 +177,17 @@
             totpBtn.disabled = true;
             
             try {
-                const body = useRecovery 
-                    ? { recoveryCode, clientFingerprint } 
-                    : { code: totpCode, clientFingerprint };
+                // OIDC sign-in: the code is optional and finished by a separate
+                // endpoint (skip is offered). Password sign-in keeps the hard
+                // /api/auth/totp/verify requirement.
+                const endpoint = oidc2faPending ? '/api/auth/oidc/2fa' : '/api/auth/totp/verify';
+                const body = oidc2faPending
+                    ? { code: useRecovery ? recoveryCode : totpCode, clientFingerprint }
+                    : (useRecovery
+                        ? { recoveryCode, clientFingerprint }
+                        : { code: totpCode, clientFingerprint });
                 
-                const response = await fetch('/api/auth/totp/verify', {
+                const response = await fetch(endpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken },
                     credentials: 'same-origin',
@@ -239,6 +249,38 @@
         document.getElementById('totp-code')?.addEventListener('input', (e) => {
             e.target.value = e.target.value.replace(/[^0-9]/g, '');
         });
+
+        // OIDC optional second factor: continue without the code.
+        totpSkip?.addEventListener('click', async () => {
+            errorContainer.classList.add('hidden');
+            totpSkip.classList.add('loading');
+            totpSkip.disabled = true;
+            try {
+                const data = await postJson('/api/auth/oidc/2fa', { skip: true, clientFingerprint });
+                window.location.href = data.redirect || '/';
+            } catch (err) {
+                showError(err.message);
+                if (/expired|sign in again/i.test(String(err.message || ''))) {
+                    setTimeout(() => { window.location.href = '/login'; }, 1400);
+                }
+            } finally {
+                totpSkip.classList.remove('loading');
+                totpSkip.disabled = false;
+            }
+        });
+
+        // An SSO sign-in with an optional second factor lands here.
+        const loginParams = new URLSearchParams(window.location.search || '');
+        if (loginParams.get('oidc_2fa') === '1') {
+            showTotpForm({ recommended: true });
+            loginParams.delete('oidc_2fa');
+            const cleanQuery = loginParams.toString();
+            window.history.replaceState(
+                {},
+                document.title,
+                window.location.pathname + (cleanQuery ? `?${cleanQuery}` : '')
+            );
+        }
 
         // ---------------------------------------------------------------
         // E-mail sign-in code
@@ -401,16 +443,26 @@
             } catch (_) { /* the link stays hidden */ }
         }
         
-        function showTotpForm() {
+        function showTotpForm(options) {
+            const recommended = !!(options && options.recommended);
+            oidc2faPending = recommended;
             loginForm.classList.add('hidden');
+            document.getElementById('sso-section')?.classList.add('hidden');
             totpForm.classList.remove('hidden');
+            totpRecommended?.classList.toggle('hidden', !recommended);
+            totpSkip?.classList.toggle('hidden', !recommended);
+            totpBackContainer?.classList.toggle('hidden', recommended);
             errorContainer.classList.add('hidden');
             document.getElementById('totp-code').focus();
         }
         
         function hideTotpForm() {
+            oidc2faPending = false;
             totpForm.classList.add('hidden');
             loginForm.classList.remove('hidden');
+            totpRecommended?.classList.add('hidden');
+            totpSkip?.classList.add('hidden');
+            totpBackContainer?.classList.remove('hidden');
             errorContainer.classList.add('hidden');
             document.getElementById('totp-code').value = '';
             const recoveryInput = document.getElementById('recovery-code');
@@ -544,7 +596,9 @@
             if (data.enabled) {
                 const ssoSection = document.getElementById('sso-section');
                 const ssoBtnText = document.getElementById('sso-btn-text');
-                if (ssoSection) {
+                const totpStepOpen = new URLSearchParams(window.location.search).get('oidc_2fa') === '1'
+                    || !document.getElementById('totp-form')?.classList.contains('hidden');
+                if (ssoSection && !totpStepOpen) {
                     ssoSection.classList.remove('hidden');
                 }
                 if (ssoBtnText && data.display_name) {
@@ -554,7 +608,8 @@
                 const params = new URLSearchParams(window.location.search);
                 const passwordBypass = params.get('autoLaunch') === '0';
                 const hasOidcError = params.get('error')?.startsWith('oidc_');
-                if (data.prefer_sso && !passwordBypass && !data.local_bypass && !hasOidcError) {
+                const oidc2fa = params.get('oidc_2fa') === '1';
+                if (data.prefer_sso && !passwordBypass && !oidc2fa && !data.local_bypass && !hasOidcError) {
                     const loginForm = document.getElementById('login-form');
                     if (loginForm) loginForm.classList.add('hidden');
                     window.location.replace('/api/auth/oidc/authorize');
