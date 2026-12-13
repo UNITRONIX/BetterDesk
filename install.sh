@@ -711,7 +711,8 @@ install_native_mode() {
     if [ -n "$ADMIN_PASSWORD" ]; then
         export ADMIN_PASSWORD
     fi
-    (cd "$repo_dir" && ./betterdesk.sh --auto --relay-servers "$relay")
+    (cd "$repo_dir" && BETTERDESK_UPDATE_BRANCH="$BETTERDESK_BRANCH" \
+        ./betterdesk.sh --auto --relay-servers "$relay")
 
     ok "Native installation finished. See ${repo_dir} for logs and credentials."
 }

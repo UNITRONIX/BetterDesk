@@ -29,7 +29,24 @@ set -e
 
 # Version
 VERSION="3.6.55"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+_resolve_script_source() {
+    local src="$1" dir
+    while [ -L "$src" ]; do
+        dir=$(cd -P "$(dirname "$src")" && pwd)
+        src=$(readlink "$src")
+        case "$src" in
+            /*) ;;
+            *) src="$dir/$src" ;;
+        esac
+    done
+    printf '%s\n' "$src"
+}
+SCRIPT_DIR="$(cd -P "$(dirname "$(_resolve_script_source "${BASH_SOURCE[0]}")")" && pwd)"
+INSTALLER_LIB="$SCRIPT_DIR/scripts/installer-lib.sh"
+if [ -f "$INSTALLER_LIB" ]; then
+    # shellcheck disable=SC1090
+    . "$INSTALLER_LIB"
+fi
 
 # Installer scripts run as root. A git blob of mode 100644 is checked out as
 # 0666 when umask is 000 or core.sharedRepository forces world write, and
@@ -195,6 +212,9 @@ CLI_ACTION=""
 NONINTERACTIVE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
+SELF_UPDATE_MODE=false
+UPDATE_MODE=false
+REQUESTED_BRANCH=""
 MANAGED_CONFIG_CHANGES=()
 
 #===============================================================================
@@ -273,6 +293,9 @@ Non-interactive rescue options:
   --rescue              Safe repair: permissions, restart containers, health checks
   --diagnose            Read-only diagnostics without interactive prompts
   --repair-permissions  Only repair Docker bind/volume permissions and SELinux context
+  --branch main|dev     Persist the update channel (stable or development)
+  --update              Update the Docker deployment without the menu
+  --self-update         Update only this manager script (betterdesk-docker.sh)
   --help                Show this help
 EOF
 }
@@ -307,6 +330,26 @@ parse_cli_args() {
                 fi
                 MANAGED_CONFIG_CHANGES+=("$2")
                 shift 2
+                ;;
+            --branch)
+                if [ $# -lt 2 ] || [[ "$2" != "main" && "$2" != "dev" ]]; then
+                    print_error "--branch requires 'main' (stable) or 'dev'"
+                    exit 1
+                fi
+                REQUESTED_BRANCH="$2"
+                UPDATE_GITHUB_BRANCH="$2"
+                export UPDATE_GITHUB_BRANCH
+                shift 2
+                ;;
+            --update)
+                UPDATE_MODE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --self-update)
+                SELF_UPDATE_MODE=true
+                NONINTERACTIVE=true
+                shift
                 ;;
             -h|--help)
                 if [ "$EUID" -eq 0 ]; then
@@ -1622,7 +1665,8 @@ do_install() {
     fi
     
     detect_installation
-    
+    choose_install_channel_docker
+
     if [ "$INSTALL_STATUS" = "complete" ]; then
         print_warning "BetterDesk Docker is already installed!"
         if ! confirm "Do you want to reinstall?"; then
@@ -1785,6 +1829,25 @@ write_update_github_branch_to_env() {
     UPDATE_GITHUB_BRANCH="$branch"
     export UPDATE_GITHUB_BRANCH
     print_success "Update channel saved (GitHub branch: $branch)"
+}
+
+choose_install_channel_docker() {
+    if [ "$NONINTERACTIVE" = true ] || [ -n "$REQUESTED_BRANCH" ]; then
+        return 0
+    fi
+    read_update_github_branch_from_env
+    print_info "Update channel: $UPDATE_GITHUB_BRANCH (main = stable, dev = development)"
+    local answer
+    read -rp "Keep this channel? [1=main stable, 2=dev, Enter=keep] " answer
+    case "$answer" in
+        1) REQUESTED_BRANCH="main" ;;
+        2)
+            print_warning "Development channel may include unstable changes"
+            REQUESTED_BRANCH="dev"
+            ;;
+        *) return 0 ;;
+    esac
+    write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
 }
 
 switch_update_channel() {
@@ -2054,9 +2117,10 @@ do_repair() {
         $'Repair permissions\tFix Docker bind/volume ownership and SELinux context'
         $'Clean Docker\tPrune images and volumes'
         $'Full repair\tDo everything above'
+        $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 0 )
+    local _menu_returns=( 1 2 3 4 5 6 7 0 )
     menu_choose "Docker Repair" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -2085,20 +2149,29 @@ do_repair() {
             fi
             ;;
         6)
-            preserve_compose_database_config
-            create_compose_file
-            stop_containers
-            docker system prune -f
-            build_images
-            start_containers
-            repair_database_docker
-            repair_docker_permissions
-            print_success "Full repair completed!"
+            repair_docker_full
+            ;;
+        7)
+            if repair_docker_full && confirm "Repair finished. Update from GitHub now?"; then
+                do_update
+            fi
             ;;
         0) return ;;
     esac
     
     press_enter
+}
+
+repair_docker_full() {
+    preserve_compose_database_config
+    create_compose_file
+    stop_containers
+    docker system prune -f
+    build_images || return 1
+    start_containers || return 1
+    repair_database_docker
+    repair_docker_permissions
+    print_success "Full repair completed!"
 }
 
 repair_database_docker() {
@@ -3963,6 +4036,123 @@ configure_docker_ssl() {
 }
 
 #===============================================================================
+# Installer self-management
+#===============================================================================
+
+# Register the manager as a callable command (symlink keeps one copy in charge).
+ensure_betterdesk_docker_command() {
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    local source="$SCRIPT_DIR/betterdesk-docker.sh"
+    local link="/usr/local/bin/betterdesk-docker"
+    [ -f "$source" ] || return 0
+    chmod 0755 "$source" 2>/dev/null || true
+    mkdir -p /usr/local/bin 2>/dev/null || return 0
+    if [ -L "$link" ]; then
+        local current
+        current=$(readlink -f "$link" 2>/dev/null || readlink "$link" 2>/dev/null || true)
+        [ "$current" = "$source" ] && return 0
+        ln -sfn "$source" "$link" || return 1
+    elif [ -e "$link" ]; then
+        print_warning "$link exists and is not a symlink — leaving it untouched"
+        return 1
+    else
+        ln -s "$source" "$link" || return 1
+    fi
+    print_success "Installed command: betterdesk-docker -> $source"
+    return 0
+}
+
+docker_remote_branch_sha() {
+    local sha=""
+    if command -v git >/dev/null 2>&1; then
+        sha=$(git ls-remote \
+            "https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}.git" \
+            "refs/heads/${UPDATE_GITHUB_BRANCH}" 2>/dev/null | awk 'NR == 1 { print $1; exit }' || true)
+    fi
+    if ! [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] && command -v curl >/dev/null 2>&1; then
+        sha=$(curl -fsSL --connect-timeout 15 --max-time 30 \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/commits?sha=${UPDATE_GITHUB_BRANCH}&per_page=1" \
+            2>/dev/null | awk -F'"' '/"sha"[[:space:]]*:/ { print $4; exit }' || true)
+    fi
+    [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] && printf '%s\n' "$sha"
+}
+
+do_self_update_docker() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ INSTALLER SELF-UPDATE (DOCKER) ══════════${NC}"
+    echo ""
+    if [ ! -f "$INSTALLER_LIB" ]; then
+        print_error "scripts/installer-lib.sh is missing — cannot self-update"
+        press_enter
+        return 1
+    fi
+    read_update_github_branch_from_env
+    local branch="${REQUESTED_BRANCH:-${UPDATE_GITHUB_BRANCH:-main}}"
+    local self="$SCRIPT_DIR/betterdesk-docker.sh"
+    local url sha_before sha_after ref
+    print_info "Channel: $branch"
+
+    sha_before=$(docker_remote_branch_sha || true)
+    [ -n "$sha_before" ] && print_info "Remote commit: $sha_before"
+    # Pin the download to the resolved commit so a branch move cannot switch
+    # the file between the SHA check and the download.
+    ref="${sha_before:-$branch}"
+    url="https://raw.githubusercontent.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/${ref}/betterdesk-docker.sh"
+    print_info "Source: $url"
+    if ! installer_self_update "$self" "$url" --branch "$branch" --expect-sha "$sha_before"; then
+        print_error "Self-update failed; the current script was left in place"
+        press_enter
+        return 1
+    fi
+    sha_after=$(docker_remote_branch_sha || true)
+    if [ -n "$sha_before" ] && [ -n "$sha_after" ] && [ "$sha_before" != "$sha_after" ]; then
+        print_warning "Branch moved during download ($sha_before -> $sha_after); run self-update again"
+        press_enter
+        return 1
+    fi
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
+    fi
+    print_success "Installer updated ($branch)"
+    if [ "${BETTERDESK_REEXECED:-}" = "1" ] || [ "$NONINTERACTIVE" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
+    print_info "Reloading the updated manager..."
+    sleep 1
+    exec env BETTERDESK_REEXECED=1 bash "$self"
+}
+
+# Non-interactive GitHub update: same steps as the first item of the Update
+# menu, minus the prompts.
+update_docker_one_shot() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ DOCKER UPDATE ══════════${NC}"
+    echo ""
+    detect_installation
+    if [ "$INSTALL_STATUS" = "none" ]; then
+        print_error "BetterDesk Docker is not installed!"
+        return 1
+    fi
+    read_update_github_branch_from_env
+    print_info "Channel: $UPDATE_GITHUB_BRANCH"
+    print_info "Creating backup before update..."
+    do_backup_silent
+    if ! update_docker_from_github; then
+        print_error "GitHub download failed"
+        return 1
+    fi
+    preserve_compose_database_config
+    create_compose_file
+    stop_containers
+    build_images
+    start_containers
+    sync_console_update_tracking_in_container "${LAST_UPDATE_REMOTE_SHA:-}"
+    print_success "Docker update completed!"
+    return 0
+}
+
+#===============================================================================
 # Main Menu
 #===============================================================================
 
@@ -3987,6 +4177,7 @@ show_menu() {
     echo "  P. 🐘 Migrate SQLite → PostgreSQL"
     echo "  S. ⚙️  Settings (paths)"
     echo "  A. 🛡️  Management capabilities and server settings"
+    echo "  U. 🔄 Self-update installer (betterdesk-docker.sh only)"
     echo "  0. ❌ Exit"
     echo ""
 }
@@ -4019,6 +4210,23 @@ main() {
 
     if [ "$NONINTERACTIVE" != true ]; then
         sleep 1
+    fi
+
+    ensure_betterdesk_docker_command || true
+
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        detect_installation 2>/dev/null || true
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" || exit 1
+    fi
+
+    if [ "$SELF_UPDATE_MODE" = true ]; then
+        do_self_update_docker
+        exit $?
+    fi
+
+    if [ "$UPDATE_MODE" = true ]; then
+        update_docker_one_shot
+        exit $?
     fi
 
     case "$CLI_ACTION" in
@@ -4069,9 +4277,10 @@ main() {
         $'SQLite -> PostgreSQL\tMigrate the database backend'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Self-update installer\tDownload the latest betterdesk-docker.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A U 0 )
 
     while true; do
         local choice=""
@@ -4107,6 +4316,7 @@ main() {
                 repair_management_permissions
                 press_enter
                 ;;
+            [Uu]) do_self_update_docker ;;
             0) 
                 echo ""
                 print_info "Goodbye!"

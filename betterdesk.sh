@@ -38,10 +38,31 @@ set -e
 # Version
 VERSION="3.6.55"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BETTERDESK_SH_REVISION="20261213-installer-ux"
+
+# Resolve symlinks so `betterdesk-config` (a /usr/local/bin symlink) still finds
+# the checkout that contains scripts/, betterdesk-server/ and web-nodejs/.
+_resolve_script_source() {
+    local src="$1" dir
+    while [ -L "$src" ]; do
+        dir=$(cd -P "$(dirname "$src")" && pwd)
+        src=$(readlink "$src")
+        case "$src" in
+            /*) ;;
+            *) src="$dir/$src" ;;
+        esac
+    done
+    printf '%s\n' "$src"
+}
+SCRIPT_DIR="$(cd -P "$(dirname "$(_resolve_script_source "${BASH_SOURCE[0]}")")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
+
+INSTALLER_LIB="$SCRIPT_DIR/scripts/installer-lib.sh"
+if [ -f "$INSTALLER_LIB" ]; then
+    # shellcheck disable=SC1090
+    . "$INSTALLER_LIB"
+fi
 
 # Auto mode flag
 AUTO_MODE=false
@@ -52,6 +73,14 @@ PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
 REPAIR_CONSOLE_DEPS=false
+SELF_UPDATE_MODE=false
+UPDATE_MODE=false
+REQUESTED_BRANCH=""
+# install.sh passes the cloned channel so the console .env records the same one.
+if [ -n "${BETTERDESK_UPDATE_BRANCH:-}" ]; then
+    UPDATE_GITHUB_BRANCH="$BETTERDESK_UPDATE_BRANCH"
+    export UPDATE_GITHUB_BRANCH
+fi
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -226,6 +255,30 @@ while [[ $# -gt 0 ]]; do
             REPAIR_CONSOLE_DEPS=true
             shift
             ;;
+        --branch)
+            if [ $# -lt 2 ] || [[ "$2" != "main" && "$2" != "dev" ]]; then
+                echo "ERROR: --branch requires 'main' (stable) or 'dev'"
+                exit 1
+            fi
+            REQUESTED_BRANCH="$2"
+            UPDATE_GITHUB_BRANCH="$2"
+            export UPDATE_GITHUB_BRANCH
+            shift 2
+            ;;
+        --update)
+            UPDATE_MODE=true
+            shift
+            ;;
+        --install)
+            # Accepted for symmetry with install.sh --install --update. On its
+            # own it changes nothing; with --update it means "update this
+            # installed instance without opening the menu".
+            shift
+            ;;
+        --self-update)
+            SELF_UPDATE_MODE=true
+            shift
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -285,6 +338,10 @@ while [[ $# -gt 0 ]]; do
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
             echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
+            echo "  --branch main|dev  Persist the update channel (stable or development)"
+            echo "  --update         Update an installed instance without the menu"
+            echo "  --install        Accepted with --update (installer parity)"
+            echo "  --self-update    Update only this manager script (betterdesk.sh)"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -593,6 +650,10 @@ configure_management() {
 }
 
 press_enter() {
+    # One-shot --update/--install runs must never block waiting for a key.
+    if [ "${AUTO_MODE:-false}" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
     echo ""
     echo -e "${CYAN}Press Enter to continue...${NC}"
     read -r
@@ -2715,6 +2776,17 @@ merge_console_env() {
     export BD_SUBST_SESSION_SECRET="$session_secret"
     export BD_SUBST_REMOTE_TARGET_VAULT_KEY="$remote_target_vault_key"
     export BD_SUBST_GUACD_ADDRESS="127.0.0.1:4822"
+    # Persist the chosen channel so the console's updater and this manager stay
+    # on the same branch after an install started with --branch (#G2).
+    local update_branch=""
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        update_branch="$REQUESTED_BRANCH"
+    elif [ -n "${BETTERDESK_UPDATE_BRANCH:-}" ]; then
+        update_branch="$BETTERDESK_UPDATE_BRANCH"
+    elif [ -f "$CONSOLE_PATH/.env" ]; then
+        update_branch=$(grep -E '^UPDATE_GITHUB_BRANCH=' "$CONSOLE_PATH/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r"')
+    fi
+    export BD_SUBST_UPDATE_GITHUB_BRANCH="${update_branch:-${UPDATE_GITHUB_BRANCH:-main}}"
     export BD_SUBST_SSL_CERT_PATH="$ssl_dir/betterdesk.crt"
     export BD_SUBST_SSL_KEY_PATH="$ssl_dir/betterdesk.key"
 
@@ -6324,12 +6396,36 @@ EOF
     print_success "BetterDesk server service created (Minimal mode)"
 }
 
+# A fresh install must choose the same channel the console updater will use.
+# --branch wins; otherwise offer stable/dev once and persist the answer through
+# merge_console_env (UPDATE_GITHUB_BRANCH).
+choose_install_channel() {
+    if [ "${AUTO_MODE:-false}" = true ] || [ "$MINIMAL_MODE" = true ] || [ -n "$REQUESTED_BRANCH" ]; then
+        return 0
+    fi
+    read_update_github_branch_from_env
+    print_info "Update channel: $UPDATE_GITHUB_BRANCH (main = stable, dev = development)"
+    local answer
+    read -rp "Keep this channel? [1=main stable, 2=dev, Enter=keep] " answer
+    case "$answer" in
+        1) UPDATE_GITHUB_BRANCH="main"; REQUESTED_BRANCH="main" ;;
+        2)
+            print_warning "Development channel may include unstable changes"
+            UPDATE_GITHUB_BRANCH="dev"
+            REQUESTED_BRANCH="dev"
+            ;;
+        *) return 0 ;;
+    esac
+    export UPDATE_GITHUB_BRANCH
+}
+
 do_install() {
     print_header
     echo -e "${WHITE}${BOLD}══════════ FRESH INSTALLATION ══════════${NC}"
     echo ""
     
     detect_installation
+    choose_install_channel
     
     if [ "$INSTALL_STATUS" = "complete" ]; then
         print_warning "BetterDesk is already installed!"
@@ -6561,6 +6657,87 @@ switch_update_channel() {
     esac
     print_info "Run 'Check for updates' in the console or use Online GitHub update to apply."
     press_enter
+}
+
+# Register this checkout as a callable command so operators do not have to
+# remember the source path. Symlinks keep a single script in charge (#G2).
+ensure_betterdesk_config_command() {
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    local source="$SCRIPT_DIR/betterdesk.sh"
+    local link="/usr/local/bin/betterdesk-config"
+    [ -f "$source" ] || return 0
+    chmod 0755 "$source" 2>/dev/null || true
+    mkdir -p /usr/local/bin 2>/dev/null || return 0
+    if [ -L "$link" ]; then
+        local current
+        current=$(readlink -f "$link" 2>/dev/null || readlink "$link" 2>/dev/null || true)
+        [ "$current" = "$source" ] && return 0
+        ln -sfn "$source" "$link" || return 1
+    elif [ -e "$link" ]; then
+        print_warning "$link exists and is not a symlink — leaving it untouched"
+        return 1
+    else
+        ln -s "$source" "$link" || return 1
+    fi
+    print_success "Installed command: betterdesk-config -> $source"
+    return 0
+}
+
+installer_raw_url() {
+    local branch="$1" file="$2"
+    printf 'https://raw.githubusercontent.com/%s/%s/%s/%s\n' \
+        "$UPDATE_GITHUB_OWNER" "$UPDATE_GITHUB_REPO" "$branch" "$file"
+}
+
+# Update only betterdesk.sh from the selected channel. This is deliberately
+# separate from the full update: an old installer can fetch a fixed one without
+# rebuilding the server or touching the console tree.
+do_self_update() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ INSTALLER SELF-UPDATE ══════════${NC}"
+    echo ""
+    if [ ! -f "$SCRIPT_DIR/scripts/installer-lib.sh" ]; then
+        print_error "scripts/installer-lib.sh is missing — cannot self-update"
+        press_enter
+        return 1
+    fi
+    read_update_github_branch_from_env
+    local branch="${REQUESTED_BRANCH:-${UPDATE_GITHUB_BRANCH:-main}}"
+    local self="$SCRIPT_DIR/betterdesk.sh"
+    local url sha_before sha_after ref
+    print_info "Channel: $branch"
+
+    sha_before=$(resolve_update_remote_sha "" || true)
+    [ -n "$sha_before" ] && print_info "Remote commit: $sha_before"
+    # Pin the download to the resolved commit so a branch move cannot switch
+    # the file between the SHA check and the download.
+    ref="${sha_before:-$branch}"
+    url=$(installer_raw_url "$ref" "betterdesk.sh")
+    print_info "Source: $url"
+
+    if ! installer_self_update "$self" "$url" --branch "$branch" --expect-sha "$sha_before"; then
+        print_error "Self-update failed; the current script was left in place"
+        press_enter
+        return 1
+    fi
+
+    sha_after=$(resolve_update_remote_sha "" || true)
+    if [ -n "$sha_before" ] && [ -n "$sha_after" ] && [ "$sha_before" != "$sha_after" ]; then
+        print_warning "Branch moved during download ($sha_before -> $sha_after); run self-update again"
+        press_enter
+        return 1
+    fi
+    if [ -n "$REQUESTED_BRANCH" ] && [ -n "${CONSOLE_PATH:-}" ] && [ -f "${CONSOLE_PATH}/.env" ]; then
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
+    fi
+
+    print_success "Installer updated ($branch)"
+    if [ "${BETTERDESK_REEXECED:-}" = "1" ] || [ "${AUTO_MODE:-false}" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
+    print_info "Reloading the updated manager..."
+    sleep 1
+    exec env BETTERDESK_REEXECED=1 bash "$self"
 }
 
 run_terminal_project_update() {
@@ -7087,10 +7264,11 @@ do_repair() {
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
         $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
         $'Full repair\tRun all repair steps above'
+        $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Back\tReturn to the main menu'
     )
-    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 0 )
+    # Returns: 1..6 unchanged; 7 = full; 8 = repair + update; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -7110,10 +7288,29 @@ do_repair() {
             repair_console_dependencies
             print_success "Full repair completed!"
             ;;
+        8) repair_and_update ;;
         0) return ;;
     esac
     
     press_enter
+}
+
+repair_and_update() {
+    print_warning "All repair steps run first; the update starts only if they succeed."
+    if [ "${AUTO_MODE:-false}" != true ] && ! confirm "Continue with repair + update?"; then
+        return 0
+    fi
+    if ! { repair_binaries \
+        && repair_database \
+        && repair_services \
+        && repair_permissions \
+        && repair_https_tls \
+        && repair_console_dependencies; }; then
+        print_error "A repair step failed — update was not started"
+        return 1
+    fi
+    print_success "Repair steps completed; starting update"
+    do_update
 }
 
 repair_binaries() {
@@ -9818,6 +10015,7 @@ show_menu() {
     echo "  B. 🧰 Build toolchain (optional/dev — not needed for production)"
     echo "  S. ⚙️  Settings (paths)"
     echo "  P. 🛡️  Management capabilities and server settings"
+    echo "  U. 🔄 Self-update installer (betterdesk.sh only)"
     echo "  0. ❌ Exit"
     echo ""
     echo -e "  ${DIM}Tip: this menu also supports arrow-key navigation (set BETTERDESK_CLASSIC_MENU=1 to force this list).${NC}"
@@ -9843,6 +10041,28 @@ main() {
     # tree is included.
     if [ "$CHECK_CAPABILITIES" != true ] || [ "$REPAIR_PERMISSIONS" = true ]; then
         harden_root_executed_scripts
+    fi
+
+    ensure_betterdesk_config_command || true
+
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        detect_installation 2>/dev/null || true
+        if [ -n "${CONSOLE_PATH:-}" ] && [ -f "${CONSOLE_PATH}/.env" ]; then
+            write_update_github_branch_to_env "$REQUESTED_BRANCH" || exit 1
+        else
+            print_info "Update channel $REQUESTED_BRANCH will be saved during installation"
+        fi
+    fi
+
+    if [ "$SELF_UPDATE_MODE" = true ]; then
+        do_self_update
+        exit $?
+    fi
+
+    if [ "$UPDATE_MODE" = true ]; then
+        AUTO_MODE=true
+        do_update
+        exit $?
     fi
 
     if [ "$REPAIR_CONSOLE_DEPS" = true ]; then
@@ -9904,9 +10124,10 @@ main() {
         $'Build toolchain (optional/dev)\tLocal Flutter/Cargo — not needed for production'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Self-update installer\tDownload the latest betterdesk.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C T M B S P 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C T M B S P U 0 )
 
     while true; do
         local choice=""
@@ -9942,6 +10163,7 @@ main() {
             [Bb]) do_install_build_toolchain ;;
             [Ss]) configure_paths ;;
             [Pp]) configure_management ;;
+            [Uu]) do_self_update ;;
             0) 
                 echo ""
                 print_info "Goodbye!"

@@ -21,7 +21,37 @@ result.
 `install.sh` embeds `BETTERDESK_INSTALLER_CHANNEL` so a one-line install from
 `.../dev/install.sh` clones `dev` and `.../main/install.sh` clones `main`.
 When releasing this file onto `main`, set that channel to `main` (operators can
-still override with `--branch` / `BETTERDESK_BRANCH`).
+still override with `--branch` / `BETTERDESK_BRANCH`). The cloned branch is
+persisted as `UPDATE_GITHUB_BRANCH` in the console `.env`, so the console
+updater and the manager stay on the same channel.
+
+## Manager commands and self-update
+
+Linux managers register themselves as callable commands (idempotent symlinks in
+`/usr/local/bin`):
+
+| Command | Manager |
+|---|---|
+| `betterdesk-config` | `betterdesk.sh` |
+| `betterdesk-docker` | `betterdesk-docker.sh` |
+
+Windows registers `%ProgramData%\BetterDesk\bin\betterdesk-config.cmd`, a shim
+that runs `betterdesk.ps1` and is appended to the machine `PATH`.
+
+All managers accept a channel and a script-only update:
+
+```sh
+betterdesk-config --branch main|dev
+betterdesk-config --update          # full update, no menu
+betterdesk-config --self-update     # replace betterdesk.sh only
+```
+
+The self-update downloads the manager script from the resolved commit SHA,
+rejects syntax errors (`bash -n` / PowerShell parser), records
+`.update-meta` and only then replaces the file atomically. It never touches the
+server, console or database. The update channel is stored in
+`UPDATE_GITHUB_BRANCH`; `--branch` wins for the current run and is persisted
+when an installation exists.
 
 The legacy `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` were
 removed in 3.6.x. Use the official entries above; they are the only supported

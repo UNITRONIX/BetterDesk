@@ -72,6 +72,23 @@
 .PARAMETER SetConfig
     Apply one or more allowlisted .env settings as KEY=VALUE.
 
+.PARAMETER Branch
+    Persist the update channel: main (stable) or dev (development).
+
+.PARAMETER Update
+    Update an installed instance without the interactive menu.
+
+.PARAMETER SelfUpdate
+    Replace betterdesk.ps1 with the latest script from the selected channel.
+
+.EXAMPLE
+    .\betterdesk.ps1 -Update -Branch dev
+    Update from the development channel without prompts
+
+.EXAMPLE
+    .\betterdesk.ps1 -SelfUpdate
+    Update only the manager script
+
 .EXAMPLE
     .\betterdesk.ps1
     Interactive mode
@@ -115,6 +132,10 @@ param(
     [switch]$CheckPermissions,
     [switch]$RepairPermissions,
     [string[]]$SetConfig = @(),
+    [ValidateSet('main', 'dev', '')]
+    [string]$Branch = "",
+    [switch]$Update,
+    [switch]$SelfUpdate,
     [switch]$Flask  # Deprecated, kept for backward compatibility
 )
 
@@ -133,6 +154,9 @@ $script:SKIP_VERIFY = $SkipVerify
 $script:MINIMAL_MODE = $Minimal
 $script:CHECK_PERMISSIONS = $CheckPermissions
 $script:REPAIR_PERMISSIONS = $RepairPermissions
+$script:SELF_UPDATE_MODE = [bool]$SelfUpdate
+$script:UPDATE_MODE = [bool]$Update
+$script:REQUESTED_BRANCH = $Branch
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
 
 # Privilege separation (default). The installer needs Administrator, but the
@@ -3917,9 +3941,10 @@ function Do-Repair {
         "Repair database`tAdd any missing columns",
         "Repair services`tRecreate the Windows services",
         "Full repair`tDo everything above",
+        "Repair + update`tRun all repairs, then update from the selected GitHub channel",
         "Back`tReturn to the main menu"
     )
-    $returns = @("1", "2", "3", "4", "0")
+    $returns = @("1", "2", "3", "4", "5", "0")
     Invoke-MenuChoose -Title "Repair Installation" -Subtitle "Choose what to repair" -Items $items -Returns $returns
     $choice = $script:MENU_CHOICE
     
@@ -3933,6 +3958,7 @@ function Do-Repair {
             Repair-Services
             Print-Success "Full repair completed!"
         }
+        "5" { Repair-AndUpdate }
         "0" { return }
     }
     
@@ -6238,6 +6264,123 @@ function Do-MigrateDatabase {
 # Main Menu
 #===============================================================================
 
+function Install-BetterDeskConfigCommand {
+    $source = Join-Path $script:ScriptDir 'betterdesk.ps1'
+    if (-not (Test-Path $source)) { return }
+    $shimDir = Join-Path $env:ProgramData 'BetterDesk\bin'
+    try {
+        New-Item -ItemType Directory -Force -Path $shimDir | Out-Null
+        $shim = Join-Path $shimDir 'betterdesk-config.cmd'
+        $content = "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$source`" %*`r`n"
+        $existing = if (Test-Path $shim) { Get-Content -Path $shim -Raw } else { "" }
+        if ($existing -ne $content) {
+            Set-Content -Path $shim -Value $content -Encoding ASCII
+        }
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $parts = @($machinePath -split ';' | Where-Object { $_ })
+        if ($parts -notcontains $shimDir) {
+            [Environment]::SetEnvironmentVariable('Path', (($parts + $shimDir) -join ';'), 'Machine')
+            Print-Info "Added $shimDir to the machine PATH (new shells only)"
+        }
+        Print-Success "Installed command: betterdesk-config -> $shim"
+    } catch {
+        Print-Warning "Could not register betterdesk-config: $($_.Exception.Message)"
+    }
+}
+
+function Invoke-InstallerSelfUpdate {
+    param([switch]$SkipConfirm)
+
+    Print-Header
+    Write-Host "========== INSTALLER SELF-UPDATE ==========" -ForegroundColor White
+    Write-Host ""
+    Read-UpdateGitHubBranchFromEnv
+    $branch = if ($script:REQUESTED_BRANCH) { $script:REQUESTED_BRANCH } else { $script:UPDATE_GITHUB_BRANCH }
+    $self = Join-Path $script:ScriptDir 'betterdesk.ps1'
+    if (-not (Test-Path $self)) {
+        Print-Error "betterdesk.ps1 not found at $self"
+        Press-Enter
+        return $false
+    }
+    if (-not $SkipConfirm -and -not (Confirm-Action "Replace this script with the latest $branch build?")) {
+        return $false
+    }
+
+    $sha = $null
+    try { $sha = Resolve-UpdateRemoteSha -CloneDir (Join-Path $env:TEMP "betterdesk-self-$PID") } catch { }
+    $ref = if ($sha) { $sha } else { $branch }
+    $url = "https://raw.githubusercontent.com/$($script:UPDATE_GITHUB_OWNER)/$($script:UPDATE_GITHUB_REPO)/$ref/betterdesk.ps1"
+    Print-Info "Channel: $branch"
+    if ($sha) { Print-Info "Remote commit: $sha" }
+    Print-Info "Source: $url"
+
+    $tmp = "$self.new.$PID"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp -TimeoutSec 120
+    } catch {
+        Print-Error "Download failed: $($_.Exception.Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -eq 0) {
+        Print-Error "Downloaded script is empty"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    $tokens = $null
+    $parseErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($tmp, [ref]$tokens, [ref]$parseErrors) | Out-Null
+    if ($parseErrors.Count -gt 0) {
+        Print-Error "Downloaded script failed the PowerShell parser: $($parseErrors[0].Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    try {
+        Move-Item -Force -Path $tmp -Destination $self
+    } catch {
+        Print-Error "Could not replace ${self}: $($_.Exception.Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    @(
+        "branch=$branch"
+        "commit=$sha"
+        "updated_at=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+    ) | Set-Content -Path "$self.update-meta" -Encoding ASCII
+    if ($script:REQUESTED_BRANCH) {
+        Write-UpdateGitHubBranchToEnv -Branch $script:REQUESTED_BRANCH | Out-Null
+    }
+    Print-Success "Installer updated ($branch)"
+    if (-not $script:AUTO_MODE -and -not $SkipConfirm) {
+        Print-Info "Restarting the manager with the updated script..."
+        Start-Process -FilePath "powershell.exe" -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$self`""
+        )
+        exit 0
+    }
+    return $true
+}
+
+function Repair-AndUpdate {
+    Print-Warning "All repair steps run first; the update starts only if they succeed."
+    if (-not (Confirm-Action "Continue with repair + update?")) { return }
+    try {
+        Repair-Binaries
+        Repair-Database
+        Repair-Services
+    } catch {
+        Print-Error "A repair step failed: $($_.Exception.Message)"
+        return
+    }
+    Print-Success "Repair steps completed; starting update"
+    $script:AUTO_MODE = $true
+    Do-Update
+}
+
 function Show-Menu {
     Print-Header
     Print-Status
@@ -6260,6 +6403,7 @@ function Show-Menu {
     Write-Host "  M. Database migration"
     Write-Host "  S. Settings (paths)"
     Write-Host "  P. Management capabilities and server settings"
+    Write-Host "  U. Self-update installer (betterdesk.ps1 only)"
     Write-Host "  0. Exit"
     Write-Host ""
 }
@@ -6270,6 +6414,29 @@ function Main {
     Auto-DetectPaths
     Write-Host ""
     Start-Sleep -Seconds 1
+
+    Install-BetterDeskConfigCommand
+
+    if ($script:REQUESTED_BRANCH) {
+        $script:UPDATE_GITHUB_BRANCH = $script:REQUESTED_BRANCH
+        $env:UPDATE_GITHUB_BRANCH = $script:REQUESTED_BRANCH
+        Detect-Installation
+        if ($script:CONSOLE_PATH -and (Test-Path (Join-Path $script:CONSOLE_PATH ".env"))) {
+            Write-UpdateGitHubBranchToEnv -Branch $script:REQUESTED_BRANCH | Out-Null
+        } else {
+            Print-Info "Update channel $($script:REQUESTED_BRANCH) will be saved during installation"
+        }
+    }
+
+    if ($script:SELF_UPDATE_MODE) {
+        if (Invoke-InstallerSelfUpdate -SkipConfirm) { exit 0 } else { exit 1 }
+    }
+
+    if ($script:UPDATE_MODE) {
+        $script:AUTO_MODE = $true
+        Do-Update
+        exit 0
+    }
 
     if ($script:CHECK_PERMISSIONS -or $script:REPAIR_PERMISSIONS -or
         ($script:MANAGED_CONFIG_CHANGES -and $script:MANAGED_CONFIG_CHANGES.Count -gt 0)) {
@@ -6316,9 +6483,10 @@ function Main {
             "Database migration`tMigrate between backends",
             "Settings (paths)`tConfigure install paths",
             "Management capabilities`tCheck permissions and change allowlisted server settings",
+            "Self-update installer`tDownload the latest betterdesk.ps1 from the selected channel",
             "Exit`tQuit the manager"
         )
-        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "0")
+        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "U", "0")
 
         $choice = ""
         if (Test-TuiAvailable) {
@@ -6371,6 +6539,8 @@ function Main {
                 Test-ManagementCapabilities | Out-Null
                 Press-Enter
             }
+            "U" { Invoke-InstallerSelfUpdate | Out-Null }
+            "u" { Invoke-InstallerSelfUpdate | Out-Null }
             "0" {
                 Write-Host ""
                 Print-Info "Goodbye!"
