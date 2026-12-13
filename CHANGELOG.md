@@ -1,7 +1,8 @@
 ## [Unreleased]
 
 ### Changed
-- _(none yet)_
+- Sponsorship policy: a one-time payment never counts toward the monthly tiers, Bronze+ perks and the Sponsor Commercial Grant now require two completed billing cycles, lapsed grants get a 30-day publish-or-remove wind-down, and a quote-based paid commercial license is documented for private patches without a subscription.
+- Console Help panel: individual backer cards render a website link and a note, so corporate one-time backers keep their link instead of a bare name.
 
 ---
 
