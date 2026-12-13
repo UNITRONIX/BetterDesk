@@ -548,6 +548,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/config/{key}", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSetConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/connection/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetConnectionConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/connection/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSetConnectionConfig))
+	s.registerSettingsRegistryRoutes(rs)
 
 	// Auth (public — no auth required, handled by middleware exclusion)
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/auth/login", "none", s.handleLogin)
@@ -2058,7 +2059,14 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "GetConfig")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"key": key, "value": val})
+	response := map[string]any{"key": key, "value": val}
+	// The legacy route keeps serving unknown keys verbatim; catalogued secrets
+	// are masked so a config read cannot leak them to a console session.
+	if config.SettingSensitive(key) && val != "" {
+		response["value"] = config.SensitiveMask
+		response["masked"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
@@ -2079,13 +2087,23 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
 		return
 	}
+	def, catalogued := config.LookupSetting(key)
+	if catalogued && config.IsSensitiveMask(body.Value) {
+		// The client echoed the mask from a GET; keep the stored secret.
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "key": key, "unchanged": true})
+		return
+	}
 	if err := s.db.SetConfig(key, body.Value); err != nil {
 		writeInternalError(w, err, "SetConfig")
 		return
 	}
 
 	if s.auditLog != nil {
-		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), key, map[string]string{"value": body.Value})
+		logValue := body.Value
+		if catalogued && (def.Sensitive || def.HideValue) {
+			logValue = "[redacted]"
+		}
+		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), key, map[string]string{"value": logValue})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "key": key})

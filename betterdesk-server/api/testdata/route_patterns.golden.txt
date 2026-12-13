@@ -202,6 +202,8 @@ GET /api/server-key/fingerprint
 GET /api/server/pubkey
 GET /api/server/stats
 GET /api/session/recordings
+GET /api/settings/registry
+GET /api/settings/{key}
 GET /api/software
 GET /api/software/client-download-link
 GET /api/strategies
@@ -397,6 +399,7 @@ PUT /api/panel/users/{id}/grants
 PUT /api/peers/{id}/access-policy
 PUT /api/peers/{id}/tags
 PUT /api/remote-targets/{id}/credentials
+PUT /api/settings/{key}
 PUT /api/strategies/{guid}/status
 PUT /api/timesync/config
 PUT /api/tokens/{id}

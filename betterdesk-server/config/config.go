@@ -220,6 +220,11 @@ type Config struct {
 	BillingTimezone           string // IANA timezone for billing month boundaries (e.g. Europe/Warsaw)
 
 	connectionMu sync.RWMutex
+
+	// envSources records which inventoried environment variables were set when
+	// LoadEnv last ran ("env"). Reporting only — see config/registry.go.
+	envMu      sync.RWMutex
+	envSources map[string]string
 }
 
 const (
@@ -746,6 +751,8 @@ func (c *Config) LoadEnv() {
 			c.BillingTimezone = v
 		}
 	}
+
+	c.captureEnvSources()
 }
 
 // BillingLocation returns the IANA location used for monthly billing boundaries.
