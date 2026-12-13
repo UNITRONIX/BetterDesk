@@ -3,6 +3,13 @@
 ### Changed
 - _(none yet)_
 
+---
+
+## [3.6.56] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
 ### Fixed
 - **Stable releases shipped with empty release notes:** the release job extracted only the CHANGELOG section named after the new version, but every dev push already moves `[Unreleased]` into its own section, so the published body was "_(none yet)_" (v3.6.20, v3.6.56). Notes are now assembled by `scripts/release-notes.js` from everything new since the previously published release (diffed against that tag's CHANGELOG, with a version range as fallback), ordered Security → Added → Changed → Fixed, keeping wrapped and nested bullets intact and emitting a one-line summary only when nothing changed. Covered by `npm run test:release-notes`.
 
@@ -6623,3 +6630,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.53]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.52...v3.6.53
 [3.6.54]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.53...v3.6.54
 [3.6.55]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.54...v3.6.55
+[3.6.56]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.55...v3.6.56
