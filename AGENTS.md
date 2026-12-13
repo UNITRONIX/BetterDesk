@@ -15,11 +15,13 @@ Source of truth for names: [`web-nodejs/config/supporters.json`](web-nodejs/conf
 
 Format for each entry: `Name (Honorary)` for honorary supporters, and
 `Display Name (@github-handle)` for everyone else; entries separated by `; `.
-Include **all** current honorary, bronze and individual backers on **every**
-commit, and refresh the line as soon as a sponsor is added or removed.
+Include **all** current honorary, corporate-backer and individual names on **every**
+commit, and refresh the line as soon as a sponsor is added or removed. A one-time
+payment is credited on equal footing with a recurring one — the trailer records
+gratitude, not tier entitlement.
 
 ```text
-Thanks: INSOLVE (Honorary); NeoDesk (@neodeskapp); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc)
+Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)
 ```
 
 When the commit addresses a GitHub issue, add the reporter above that line,
@@ -29,7 +31,7 @@ using the real `author.login` from the issue (never the maintainer):
 Refs #NNN
 Reported-by: @issue-author-login
 
-Thanks: INSOLVE (Honorary); NeoDesk (@neodeskapp); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc)
+Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)
 ```
 
 Full rule: [`.cursor/rules/commit-sponsors.mdc`](.cursor/rules/commit-sponsors.mdc).

@@ -28,18 +28,20 @@ Thank you, INSOLVE, for backing free and open remote-desktop software. 🙏
 
 ---
 
-## 🏢 Bronze Sponsors
+## 🏢 Corporate Backers
+
+Companies that backed BetterDesk with a one-time corporate payment. Thank you for
+believing in open, self-hostable remote-management software.
 
 ### NeoDesk ([@neodeskapp](https://github.com/neodeskapp))
 
-**[NeoDesk](https://neode.sk)** is a **Bronze Sponsor** of BetterDesk via
-[GitHub Sponsors](https://github.com/sponsors/UNITRONIX) ($50 / month). We are
-grateful for the ongoing support and for believing in open, self-hostable
-remote-management software.
+**[NeoDesk](https://neode.sk)** backed BetterDesk with a one-time corporate
+sponsorship via [GitHub Sponsors](https://github.com/sponsors/UNITRONIX). We are
+grateful for the support.
 
 - **Website:** [neode.sk](https://neode.sk)
 - **GitHub:** [@neodeskapp](https://github.com/neodeskapp)
-- **Tier:** Bronze Sponsor (Backer)
+- **Support:** one-time corporate payment
 
 Thank you, NeoDesk! 🙏
 
@@ -275,4 +277,4 @@ belongs to the creator.
 
 ---
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-13*

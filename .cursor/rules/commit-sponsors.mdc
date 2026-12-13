@@ -11,7 +11,7 @@ Every git commit created in this repo (agent or operator request) **must** inclu
 
 Read the current list from:
 
-1. [`SPONSORS.md`](SPONSORS.md) — Honorary Supporters + Individual Backers (+ any GitHub Sponsors Bronze+ when listed)
+1. [`SPONSORS.md`](SPONSORS.md) — Honorary Supporters + Corporate Backers + Individual Backers
 2. [`web-nodejs/config/supporters.json`](web-nodejs/config/supporters.json) — same names for the console Help panel
 
 Do **not** invent names. If the lists differ, prefer `supporters.json` for display names/`github`, and keep `SPONSORS.md` in sync via the sponsors-update rule.
@@ -43,7 +43,7 @@ Format each entry:
 - Individual with GitHub: `Display Name (@handle)` (e.g. `Marco Jakobs (@jacotec)`)
 - Individual without GitHub URL: `Display Name` or `Display Name (@handle)` if handle is known from `supporters.json`
 
-Separate entries with `; ` (semicolon + space). Include **all** current honorary + individual backers on every commit.
+Separate entries with `; ` (semicolon + space). Include **all** current honorary, corporate-backer and individual names on every commit. A one-time payment is credited on equal footing with a recurring one — the trailer records gratitude, not tier entitlement (README placement and the Commercial Grant follow the rules in [`SPONSORS.md`](SPONSORS.md)).
 
 ## Example
 
@@ -52,7 +52,7 @@ fix(ui): improve attestation badge contrast
 
 Refs #363
 
-Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow)
+Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)
 ```
 
 ## Checklist when committing
@@ -62,3 +62,4 @@ Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisSt
 - [ ] Issue-related commits include `Reported-by: @<issue-author-login>` before the final `Thanks:` line
 - [ ] Body ends with a current `Thanks:` line listing every supporter from `supporters.json` / `SPONSORS.md`
 - [ ] After a new sponsor is added, the next commit’s `Thanks:` line includes them immediately
+- [ ] After a sponsor lapses or is reclassified (see the sponsors-update rule), the line drops or reorders the name in the next commit

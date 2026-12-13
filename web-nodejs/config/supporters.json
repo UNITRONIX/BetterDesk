@@ -8,15 +8,7 @@
       "blurb": "Security review, production audits, infrastructure testing, and real-world deployment feedback."
     }
   ],
-  "bronze": [
-    {
-      "name": "NeoDesk",
-      "role": "Bronze Sponsor",
-      "url": "https://neode.sk",
-      "github": "neodeskapp",
-      "githubUrl": "https://github.com/neodeskapp"
-    }
-  ],
+  "bronze": [],
   "individuals": [
     {
       "name": "Marco Jakobs",
@@ -37,6 +29,13 @@
       "name": "muopc",
       "github": "muopc",
       "githubUrl": "https://github.com/muopc"
+    },
+    {
+      "name": "NeoDesk",
+      "url": "https://neode.sk",
+      "github": "neodeskapp",
+      "githubUrl": "https://github.com/neodeskapp",
+      "blurb": "One-time corporate support via GitHub Sponsors. Thank you!"
     }
   ],
   "links": {
