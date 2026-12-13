@@ -11,19 +11,25 @@ When the operator reports a new BetterDesk supporter (Buy Me a Coffee, GitHub Sp
 2. **Update [`web-nodejs/config/supporters.json`](web-nodejs/config/supporters.json)** in the same session so the console Help panel matches `SPONSORS.md` (honorary / individuals / links). Add logo files under `web-nodejs/public/img/supporters/` when needed.
 3. Place the entry in the correct section:
  - **Individual Backers** — one-time BMC / small personal donations (same pattern as existing entries).
+ - **Corporate Backers** — a one-time corporate payment (GitHub Sponsors or BMC). A **roster grouping only**, never a tier for sale: do not add it to the perk or grant tables in `SPONSORS.md` / `docs/COMMERCIAL-GRANT.md`. Name and link in `SPONSORS.md`, the console Help panel and the website; **no README block, no Commercial Grant**.
  - **Honorary Supporters** — significant non-monetary or special recognition (also update README badge when applicable).
- - GitHub Sponsors **Bronze+** — follow tier perks in `SPONSORS.md` (logo/README as required).
+ - GitHub Sponsors **Bronze+** — keep the entry under **Corporate Backers** and record the subscription start date. README placement, priority triage and the Commercial Grant apply only **after two completed billing cycles**; until then do not add a README block or describe the supporter as an active Bronze/Silver/Gold sponsor. One-time payments never count toward the monthly tiers.
 4. Use the supporter’s preferred public name; link GitHub when known. Mention relevant issues only if they contributed a useful report.
 5. Bump `*Last updated:*` at the bottom of `SPONSORS.md`.
 6. Land on **`dev` first** (Help panel + docs). To make the list public on the default branch, open a PR into **`main`** that **skips the stable minor bump** — see [main-skip-release.mdc](main-skip-release.mdc):
    - PR title **`docs(sponsors): …`** (or `docs: …` / `[skip-release]`), and/or label **`docs`** / **`skip-release`**
    - Never use a generic `fix`/`feat`/`chore` title for a sponsors-only merge to `main` (that triggers **+0.1.0** and a new GitHub Release).
-7. Do **not** imply Commercial Grant for Buy Me a Coffee or $5/$15 GitHub tiers (see [`docs/COMMERCIAL-GRANT.md`](docs/COMMERCIAL-GRANT.md)).
+7. Do **not** imply Commercial Grant for Buy Me a Coffee, $5/$15 GitHub tiers, or a single paid cycle (see [`docs/COMMERCIAL-GRANT.md`](docs/COMMERCIAL-GRANT.md)).
+8. **On cancellation, scheduled cancellation, or lapse** (GitHub shows “will change at the start of the next billing cycle”): in the same session remove the README block, switch the `SPONSORS.md` section and `web-nodejs/config/supporters.json` entry to the one-time wording, and update the website tier text. For a Bronze+ tier, note the **30-day grant wind-down** from the day eligibility ends. Keep the tone grateful — recognition of a payment is separate from tier entitlement, and public artefacts never narrate how someone cancelled.
+9. **A tier-structure change is a multi-file change.** Sync `LICENSE`, [`docs/COMMERCIAL-GRANT.md`](docs/COMMERCIAL-GRANT.md), [`SPONSORS.md`](SPONSORS.md), [`docs/wiki/Licensing.md`](docs/wiki/Licensing.md), [`docs/wiki/FAQ.md`](docs/wiki/FAQ.md), the **tier descriptions on the GitHub Sponsors page** (web UI only, cannot be committed), and the `BetterDesk_site` supporters copy in **all five locales**. Wiki pages publish separately via `scripts/sync-wiki.sh`.
 
 ## Checklist
 
 - [ ] Entry added under the right heading in `SPONSORS.md`
 - [ ] Matching entry/links updated in `web-nodejs/config/supporters.json`
 - [ ] `Last updated` date refreshed
+- [ ] Tier wording matches [`docs/COMMERCIAL-GRANT.md`](docs/COMMERCIAL-GRANT.md) (same cycles, same wind-down window)
+- [ ] No active-tier claim or README block for a single-cycle or one-time payment
+- [ ] GitHub Sponsors tier description updated in the web UI when the structure changed
 - [ ] On `dev` (panel Help)
 - [ ] On `main` only via `docs(sponsors):` / `[skip-release]` (no accidental minor release)

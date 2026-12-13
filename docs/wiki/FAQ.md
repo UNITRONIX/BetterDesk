@@ -32,7 +32,7 @@ BetterDesk is an independent, open-source project that provides features beyond 
 
 ### Is it free?
 
-Yes. BetterDesk is licensed under **AGPL-3.0**. You may use it freely; if you modify and run it as a network service, AGPL copyleft applies to those modifications. Sponsors at **$50/month+** on [GitHub Sponsors](https://github.com/sponsors/UNITRONIX) may qualify for an optional **Commercial Grant** for private deployment patches — see [[Licensing]].
+Yes. BetterDesk is licensed under **AGPL-3.0**. You may use it freely; if you modify and run it as a network service, AGPL copyleft applies to those modifications. Sponsors at **$50/month+** on [GitHub Sponsors](https://github.com/sponsors/UNITRONIX) **after two completed billing cycles** may qualify for an optional **Commercial Grant** for private deployment patches; after eligibility ends there are 30 days to publish those patches under AGPL-3.0 or remove them. A one-time payment of any size does not count toward the monthly tiers and never includes the grant, and a **paid commercial license** is available on request without a subscription — see [[Licensing]].
 
 ---
 
