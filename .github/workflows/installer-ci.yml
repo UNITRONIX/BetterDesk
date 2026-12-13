@@ -8,6 +8,8 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -27,6 +29,8 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -70,6 +74,8 @@ jobs:
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
+            scripts/installer-lib.sh \
+            scripts/test-installer-lib.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
@@ -90,6 +96,8 @@ jobs:
         run: bash scripts/test-native-installer.sh
       - name: Test PostgreSQL pg_hba.conf setup
         run: bash scripts/test-postgresql-hba.sh
+      - name: Test installer library, status and diagnostics bundle
+        run: bash scripts/test-installer-lib.sh
 
   powershell-static:
     name: PowerShell installer syntax
@@ -115,6 +123,17 @@ jobs:
               $messages = $errors | ForEach-Object { $_.Message }
               throw "$file failed to parse: $($messages -join '; ')"
             }
+          }
+      - name: Read-only status JSON
+        shell: pwsh
+        run: |
+          $json = ./betterdesk.ps1 -Status -Json
+          $status = $json | ConvertFrom-Json
+          if ($status.schema -ne 'betterdesk.installer.status.v1') {
+            throw "unexpected status schema: $($status.schema)"
+          }
+          if (-not ($status.PSObject.Properties.Name -contains 'problems')) {
+            throw "status JSON is missing the problems list"
           }
 
   installer-unit:
