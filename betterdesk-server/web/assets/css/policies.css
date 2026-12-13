@@ -1,0 +1,226 @@
+/* BetterDesk Go console — organization policies. */
+
+.policies-page {
+    max-width: 960px;
+}
+
+.policy-org-selector {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 24px;
+}
+
+.policy-org-selector .form-label {
+    margin: 0;
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.policy-org-selector .form-input {
+    flex: 1;
+    max-width: 360px;
+}
+
+.policy-card {
+    background: var(--bg-secondary, #161b22);
+    border: 1px solid var(--border-color, #30363d);
+    border-radius: var(--radius-lg, 10px);
+    margin-bottom: 16px;
+    overflow: hidden;
+}
+
+.policy-card-header {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 16px 20px;
+}
+
+.policy-card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 10px;
+    background: var(--bg-tertiary, #21262d);
+}
+
+.policy-card-icon .material-icons {
+    font-size: 24px;
+    color: var(--accent-blue, #4f6ef7);
+}
+
+.policy-card-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.policy-card-info h3 {
+    margin: 0;
+    font-size: 1rem;
+    color: var(--text-primary, #e6edf3);
+}
+
+.policy-card-info p {
+    margin: 2px 0 0;
+    font-size: 0.82rem;
+    color: var(--text-secondary, #8b949e);
+}
+
+.policy-status-badge {
+    font-size: 0.78rem;
+    padding: 3px 10px;
+    border-radius: 12px;
+    background: var(--bg-tertiary, #21262d);
+    color: var(--text-secondary, #8b949e);
+    white-space: nowrap;
+}
+
+.policy-status-badge.configured {
+    background: rgba(63, 185, 80, 0.15);
+    color: #3fb950;
+}
+
+.policy-card-body {
+    padding: 0 20px 20px;
+}
+
+.policy-field {
+    margin-bottom: 16px;
+}
+
+.policy-field .form-label {
+    display: block;
+    margin: 0 0 6px;
+    font-size: 0.88rem;
+    color: var(--text-secondary, #8b949e);
+}
+
+.policy-field .form-input {
+    width: 100%;
+    max-width: 400px;
+}
+
+.policy-field textarea.form-input {
+    resize: vertical;
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+    font-size: 0.82rem;
+}
+
+.policy-toggle-group {
+    margin-bottom: 16px;
+}
+
+.policy-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border-color, #30363d);
+}
+
+.policy-toggle:last-child {
+    border-bottom: none;
+}
+
+.policy-toggle label {
+    font-size: 0.88rem;
+    cursor: pointer;
+}
+
+.policy-card .settings-row-hint {
+    margin: 4px 0 12px;
+}
+
+.policy-muted {
+    color: var(--text-secondary, #8b949e);
+    font-size: 0.88rem;
+    margin: 8px 0;
+}
+
+.policy-effective-output {
+    margin: 12px 0 0;
+    padding: 14px;
+    max-height: 320px;
+    overflow: auto;
+    border-radius: 8px;
+    background: var(--bg-tertiary, #21262d);
+    border: 1px solid var(--border-color, #30363d);
+    color: var(--text-primary, #e6edf3);
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+    font-size: 0.8rem;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.policy-audit-list {
+    max-height: 320px;
+    overflow-y: auto;
+}
+
+.audit-entry {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--border-color, #30363d);
+    font-size: 0.84rem;
+}
+
+.audit-entry:last-child {
+    border-bottom: none;
+}
+
+.audit-time {
+    color: var(--text-secondary, #8b949e);
+    min-width: 150px;
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+    font-size: 0.78rem;
+}
+
+.audit-actor {
+    font-weight: 600;
+    color: var(--text-primary, #e6edf3);
+    min-width: 80px;
+}
+
+.audit-section.badge {
+    font-size: 0.72rem;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: var(--accent-blue, #4f6ef7);
+    color: #fff;
+    text-transform: uppercase;
+    letter-spacing: 0.02em;
+}
+
+.audit-detail {
+    flex: 1;
+    color: var(--text-secondary, #8b949e);
+    overflow-wrap: anywhere;
+}
+
+@media (max-width: 768px) {
+    .policy-org-selector {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .policy-org-selector .form-input {
+        max-width: 100%;
+        width: 100%;
+    }
+
+    .policy-field .form-input {
+        max-width: 100%;
+    }
+
+    .audit-entry {
+        flex-wrap: wrap;
+    }
+}

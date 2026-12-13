@@ -3474,6 +3474,14 @@
     "no_logs": "Nem állnak rendelkezésre naplósorok"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Szervezeti szabályzatok",
     "subtitle": "Kezelje szervezetei biztonsági, kapcsolati és szolgáltatási szabályzatait",
     "select_org": "Szervezet",

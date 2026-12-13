@@ -3468,6 +3468,14 @@
     "no_logs": "사용 가능한 로그 줄이 없습니다."
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "조직 정책",
     "subtitle": "조직의 보안, 연결 및 기능 정책 관리",
     "select_org": "조직",
