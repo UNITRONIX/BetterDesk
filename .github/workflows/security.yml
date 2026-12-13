@@ -140,7 +140,9 @@ jobs:
   # Rust is intentionally absent: only archived *_old trees contain Rust code.
   analyze:
     name: Analyze (${{ matrix.language }})
-    if: github.event_name != 'schedule' || github.event.schedule == '0 8 * * 1'
+    # Bot version bumps only change version strings; running four CodeQL
+    # analyses for them doubles the cost of every push to dev.
+    if: (github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[version-bump]')) && (github.event_name != 'schedule' || github.event.schedule == '0 8 * * 1')
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
