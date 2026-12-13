@@ -586,35 +586,7 @@ repair_management_permissions() {
     harden_root_executed_scripts
     if [ -d "$RUSTDESK_PATH" ]; then
         mkdir -p "$RUSTDESK_PATH/ssl"
-        chown root:betterdesk "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        # 2770: SQLite needs directory write for WAL/SHM when User=betterdesk (#568).
-        # Binary stays at /usr/local/bin (root:root). SSL stays group rx only.
-        chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
-        chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
-            chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-            chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-        fi
-        for f in "$RUSTDESK_PATH/.env" "$RUSTDESK_PATH/.api_key" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3" "$RUSTDESK_PATH/db_v2.sqlite3-wal" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3-shm"; do
-            if [ -e "$f" ]; then
-                chown root:betterdesk "$f" 2>/dev/null || true
-                chmod g+rw "$f" 2>/dev/null || true
-            fi
-        done
-        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key" \
-                 "$RUSTDESK_PATH/id_ed25519"; do
-            if [ -e "$f" ]; then
-                chown root:betterdesk "$f" 2>/dev/null || true
-                chmod 640 "$f" 2>/dev/null || true
-            fi
-        done
-        # The mesh gateway rewrites this PEM on every start (load then save).
-        if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
-            chown root:betterdesk "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-            chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-        fi
+        enforce_instance_ownership || print_warning "Could not enforce instance ownership"
     fi
     systemctl daemon-reload 2>/dev/null || true
     check_management_capabilities || true
@@ -633,6 +605,8 @@ apply_managed_config() {
     print_step "Applying allowlisted BetterDesk configuration..."
     BETTERDESK_CONSOLE_PATH="$CONSOLE_PATH" BETTERDESK_PATH="$RUSTDESK_PATH" \
         DATA_DIR="$CONSOLE_PATH/data" node "$cli" set "${MANAGED_CONFIG_CHANGES[@]}" || return 1
+    # The config tool may replace .env atomically; keep it owned by the service user.
+    enforce_instance_ownership || true
     systemctl daemon-reload 2>/dev/null || true
     systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
     sleep 2
@@ -5635,38 +5609,9 @@ _sync_betterdesk_console_user_permissions() {
 
     mkdir -p /var/lib/betterdesk "$CONSOLE_PATH/data" "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl"
     chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
-    chown root:"$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
-    # 2770: setgid + group write so SQLite can create WAL/SHM as betterdesk (#568).
-    # Server binary remains /usr/local/bin/betterdesk-server (root:root).
-    chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
-    if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
-        chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-        chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-    fi
-    if [ -d "$RUSTDESK_PATH/ssl" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-    fi
-    if [ -f "$RUSTDESK_PATH/.api_key" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/.api_key" 2>/dev/null || true
-        chmod 640 "$RUSTDESK_PATH/.api_key" 2>/dev/null || true
-    fi
-    for f in id_ed25519.pub db_v2.sqlite3 db_v2.sqlite3-wal db_v2.sqlite3-shm; do
-        if [ -e "$RUSTDESK_PATH/$f" ]; then
-            chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
-            chmod g+rw "$RUSTDESK_PATH/$f" 2>/dev/null || true
-        fi
-    done
-    for f in ssl/betterdesk.crt ssl/betterdesk.key id_ed25519; do
-        if [ -e "$RUSTDESK_PATH/$f" ]; then
-            chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
-            chmod 640 "$RUSTDESK_PATH/$f" 2>/dev/null || true
-        fi
-    done
-    if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-        chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-    fi
+    # Data, configuration and secrets are handed to the same account at the
+    # end of this function by enforce_instance_ownership (binaries and TLS
+    # stay root-owned there).
     # Generator data is private to the console service. Keep templates and
     # artifacts readable by the service account, but keep signing material
     # readable only by that account.
@@ -5690,6 +5635,78 @@ _sync_betterdesk_console_user_permissions() {
         chmod 600 "$generator_root/modules/betterdesk-support-generator/custom-client-signing.seed" 2>/dev/null || true
     fi
     { maybe_repair_le_ssl_symlinks || true; } >&2
+    enforce_instance_ownership || true
+    return 0
+}
+
+# One managing account for the whole instance: install runs as root, but the
+# runtime user owns data, configuration and secrets so it can manage the
+# deployment without root. Binaries and TLS renewal material stay root-owned.
+# Call from mutating flows only (never from --status/--diagnostics-bundle).
+enforce_instance_ownership() {
+    local svc_user="${BETTERDESK_SVC_USER:-betterdesk}"
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    id "$svc_user" &>/dev/null || return 0
+
+    mkdir -p /var/lib/betterdesk 2>/dev/null || true
+    chown "$svc_user:$svc_user" /var/lib/betterdesk 2>/dev/null || true
+    chmod 0750 /var/lib/betterdesk 2>/dev/null || true
+
+    if [ -n "${CONSOLE_PATH:-}" ] && [ -d "$CONSOLE_PATH" ]; then
+        chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
+        if [ -f "$CONSOLE_PATH/.env" ]; then
+            chown "$svc_user:$svc_user" "$CONSOLE_PATH/.env" 2>/dev/null || true
+            chmod 600 "$CONSOLE_PATH/.env" 2>/dev/null || true
+        fi
+        # Plaintext credential drops stay root-only by design.
+        local creds
+        for creds in "$CONSOLE_PATH/data/.admin_credentials" "$CONSOLE_PATH/admin_credentials.txt"; do
+            [ -e "$creds" ] || continue
+            chown root:root "$creds" 2>/dev/null || true
+            chmod 600 "$creds" 2>/dev/null || true
+        done
+        for creds in "$CONSOLE_PATH/data/auth.db" "$CONSOLE_PATH/data/auth.db-wal" \
+                     "$CONSOLE_PATH/data/auth.db-shm"; do
+            [ -e "$creds" ] || continue
+            chown "$svc_user:$svc_user" "$creds" 2>/dev/null || true
+            chmod 600 "$creds" 2>/dev/null || true
+        done
+    fi
+
+    [ -n "${RUSTDESK_PATH:-}" ] && [ -d "$RUSTDESK_PATH" ] || return 0
+    chown -R "$svc_user:$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
+    chmod 0750 "$RUSTDESK_PATH" 2>/dev/null || true
+
+    local rel
+    for rel in .env .api_key .admin_credentials db_v2.sqlite3 \
+               db_v2.sqlite3-wal db_v2.sqlite3-shm id_ed25519 \
+               id_ed25519.pub master.key mesh_agent_server.pem; do
+        [ -e "$RUSTDESK_PATH/$rel" ] || continue
+        chown "$svc_user:$svc_user" "$RUSTDESK_PATH/$rel" 2>/dev/null || true
+        chmod 600 "$RUSTDESK_PATH/$rel" 2>/dev/null || true
+    done
+
+    # Certbot and the reload hook run as root; the service only needs to read.
+    if [ -d "$RUSTDESK_PATH/ssl" ]; then
+        chown root:"$svc_user" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
+        chmod 0750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
+        local tls
+        for tls in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key"; do
+            [ -e "$tls" ] || continue
+            chown root:"$svc_user" "$tls" 2>/dev/null || true
+            chmod 640 "$tls" 2>/dev/null || true
+        done
+    fi
+
+    # A compromised service account must not be able to rewrite executables.
+    local bin
+    for bin in "$SERVER_BINARY_INSTALL_PATH" "$HOSTD_BINARY_INSTALL_PATH" \
+               "$RUSTDESK_PATH/betterdesk-server" "$RUSTDESK_PATH/betterdesk-hostd" \
+               "$RUSTDESK_PATH/hbbs" "$RUSTDESK_PATH/hbbr" "$RUSTDESK_PATH/rustdesk-utils"; do
+        [ -f "$bin" ] || continue
+        chown root:root "$bin" 2>/dev/null || true
+        chmod 0755 "$bin" 2>/dev/null || true
+    done
     return 0
 }
 
@@ -6713,6 +6730,46 @@ ensure_betterdesk_config_command() {
         ln -s "$source" "$link" || return 1
     fi
     print_success "Installed command: betterdesk-config -> $source"
+    install_betterdesk_config_sudoers "$link" || print_warning "Passwordless betterdesk-config was not configured"
+    return 0
+}
+
+# Narrow sudoers grant: the managing account may run only the manager script.
+# Refused unless the resolved target is root-owned and not group/world writable,
+# because a writable target would turn the grant into full root access.
+install_betterdesk_config_sudoers() {
+    local link="$1" target owner mode dir tmp
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    command -v visudo >/dev/null 2>&1 || return 0
+    [ -L "$link" ] || return 0
+    target=$(readlink -f "$link" 2>/dev/null || true)
+    [ -n "$target" ] && [ -f "$target" ] || return 0
+    owner=$(stat -c %u "$target" 2>/dev/null || printf x)
+    if [ "$owner" != "0" ]; then
+        print_warning "Skipping passwordless betterdesk-config: $target is not root-owned"
+        return 0
+    fi
+    mode=$(stat -c %a "$target" 2>/dev/null || printf 777)
+    if (( 0$mode & 022 )); then
+        print_warning "Skipping passwordless betterdesk-config: $target is group/world writable"
+        return 0
+    fi
+    dir="${BETTERDESK_SUDOERS_DIR:-/etc/sudoers.d}"
+    mkdir -p "$dir" || return 1
+    tmp="$dir/.betterdesk-config.$$"
+    {
+        printf '%s ALL=(root) NOPASSWD: %s\n' betterdesk "$link"
+        [ "$target" = "$link" ] || printf '%s ALL=(root) NOPASSWD: %s\n' betterdesk "$target"
+    } > "$tmp" || return 1
+    chown root:root "$tmp" 2>/dev/null || true
+    chmod 0440 "$tmp" 2>/dev/null || true
+    if ! visudo -cf "$tmp" >/dev/null 2>&1; then
+        rm -f "$tmp"
+        print_warning "sudoers validation failed; passwordless betterdesk-config not installed"
+        return 1
+    fi
+    mv -f "$tmp" "$dir/betterdesk-config" || { rm -f "$tmp"; return 1; }
+    print_info "Enabled passwordless 'betterdesk-config' for the betterdesk account"
     return 0
 }
 
@@ -10383,10 +10440,20 @@ show_menu() {
 
 main() {
     # Read-only status and diagnostics work without root; everything that
-    # changes services or files does not.
+    # changes services or files runs as root after escalating through the
+    # passwordless betterdesk-config grant (betterdesk is the instance owner).
     if [ "$EUID" -ne 0 ] && [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
+        local candidate
+        for candidate in "$0" /usr/local/bin/betterdesk-config; do
+            [ -x "$candidate" ] || continue
+            if command -v sudo >/dev/null 2>&1 && sudo -n -l "$candidate" >/dev/null 2>&1; then
+                echo -e "${CYAN}Escalating to root via ${candidate}...${NC}"
+                exec sudo -n "$candidate" "$@"
+            fi
+        done
         echo -e "${RED}This script requires root privileges!${NC}"
         echo "Run: sudo $0"
+        echo "Or as the instance owner: sudo -u ${BETTERDESK_SVC_USER:-betterdesk} betterdesk-config"
         exit 1
     fi
 

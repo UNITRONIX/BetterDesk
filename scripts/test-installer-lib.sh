@@ -173,10 +173,12 @@ menu_parity() {
 
 menu_parity_ps() {
     local file="$1" classic tui action
-    classic=$(awk '/^function Show-Menu \{/{f=1} f&&/^\}/{f=0} f' "$file" \
+    classic=$(tr -d '\r' < "$file" \
+        | awk '/^function Show-Menu \{/{f=1} f&&/^\}/{f=0} f' \
         | LC_ALL=C sed -n 's/.*Write-Host "  \([0-9A-Za-z]\)\..*/\1/p' \
         | tr '[:lower:]' '[:upper:]' | sort -u)
-    tui=$(awk '/\$menuActions = @\(/{f=1} f{print} f&&/\)$/{exit}' "$file" \
+    tui=$(tr -d '\r' < "$file" \
+        | awk '/\$menuActions = @\(/{f=1} f{print} f&&/\)$/{exit}' \
         | sed -E 's/.*@\((.*)\).*/\1/' | tr ',' '\n' \
         | tr -d ' "' | grep -v '^$' | tr '[:lower:]' '[:upper:]' | sort -u)
     [ -n "$classic" ] || fail "$file: no classic menu entries found"

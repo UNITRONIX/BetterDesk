@@ -57,6 +57,35 @@ The legacy `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` were
 removed in 3.6.x. Use the official entries above; they are the only supported
 production install and update paths.
 
+## Instance ownership and the managing account
+
+Native Linux installs start as root but hand the instance to one service
+account, `betterdesk`. Install, update and repair create or reuse that account
+and then `chown -R betterdesk:betterdesk` the console tree and the
+`/opt/rustdesk` data and configuration (`.env`, `auth.db`, SQLite/PostgreSQL
+state, `.api_key`, `id_ed25519`, `mesh_agent_server.pem`, `master.key`) with
+mode `0600` for secrets. Server and hostd binaries stay `root:root 0755`; TLS
+material stays `root:betterdesk 0640` because certbot and its reload hook run
+as root. Systemd units already use `User=betterdesk`; `betterdesk-hostd`
+remains the root helper.
+
+Because the account owns the files, `--status` and `--diagnostics-bundle`
+return the same result for `betterdesk` as for root. Mutating commands invoked
+without root escalate through a narrow sudoers entry installed beside the
+command:
+
+```
+# /etc/sudoers.d/betterdesk-config (0440 root:root)
+betterdesk ALL=(root) NOPASSWD: /usr/local/bin/betterdesk-config
+```
+
+The installer refuses to write that entry unless the resolved manager target
+is root-owned and not group or world writable; a writable target would turn
+the grant into full root access. Docker images already run the services as the
+remapped `PUID/PGID` account (`docker/ensure-app-user.sh` remaps it and the
+entrypoints `chown` the bind mounts before `su-exec`), so containers follow
+the same single-owner model.
+
 ## Read-only status and diagnostics bundles
 
 All managers expose the same inspection commands:

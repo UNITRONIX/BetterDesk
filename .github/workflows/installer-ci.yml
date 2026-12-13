@@ -10,6 +10,7 @@ on:
       - 'betterdesk-docker.sh'
       - 'scripts/installer-lib.sh'
       - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -31,6 +32,7 @@ on:
       - 'betterdesk-docker.sh'
       - 'scripts/installer-lib.sh'
       - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -76,6 +78,7 @@ jobs:
             betterdesk-docker.sh \
             scripts/installer-lib.sh \
             scripts/test-installer-lib.sh \
+            scripts/test-instance-ownership.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
@@ -98,6 +101,8 @@ jobs:
         run: bash scripts/test-postgresql-hba.sh
       - name: Test installer library, status and diagnostics bundle
         run: bash scripts/test-installer-lib.sh
+      - name: Test single-owner instance permissions and sudoers grant
+        run: sudo bash scripts/test-instance-ownership.sh
 
   powershell-static:
     name: PowerShell installer syntax
