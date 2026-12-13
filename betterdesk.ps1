@@ -886,6 +886,11 @@ function Merge-ConsoleEnv {
 
     if ($FreshInstall) {
         Print-Info "Created .env configuration file (fresh install)"
+        # Fresh consoles keep panel users in the primary database (no auth.db).
+        $writtenEnv = Join-Path $script:CONSOLE_PATH ".env"
+        if ((Test-Path $writtenEnv) -and -not (Select-String -Path $writtenEnv -Pattern '^SQLITE_AUTH_DB_MODE=' -SimpleMatch)) {
+            Add-Content -Path $writtenEnv -Value "`n# Panel users live in the primary database (no separate auth.db).`nSQLITE_AUTH_DB_MODE=consolidated"
+        }
     } else {
         Print-Info "Merged new .env keys (existing settings preserved)"
     }
@@ -4285,6 +4290,55 @@ function Do-BackupSilent {
 # Password Reset Function
 #===============================================================================
 
+function Test-PanelAuthConsolidated {
+    # Mirrors the console's SQLITE_AUTH_DB_MODE resolution.
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        $envContent = Get-Content $envFile -Raw -ErrorAction SilentlyContinue
+        if ($envContent -match '(?m)^\s*SQLITE_AUTH_DB_MODE\s*=\s*consolidated\s*$') { return $true }
+        if ($envContent -match '(?m)^\s*SQLITE_AUTH_DB_MODE\s*=\s*legacy\s*$') { return $false }
+    }
+    if ((Test-Path (Join-Path $script:CONSOLE_PATH "data\auth.db")) -or
+        (Test-Path (Join-Path $script:RUSTDESK_PATH "auth.db"))) {
+        return $false
+    }
+    return $true
+}
+
+function Get-ConsoleDbUrl {
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    $dbUrl = ""
+    if (Test-Path $envFile) {
+        $envContent = Get-Content $envFile -Raw -ErrorAction SilentlyContinue
+        if ($envContent -match '(?m)^DB_URL=(.+)$') {
+            $dbUrl = $Matches[1].Trim()
+        } elseif ($envContent -match '(?m)^DATABASE_URL=(.+)$') {
+            $dbUrl = $Matches[1].Trim()
+        }
+    }
+    if (-not $dbUrl) { $dbUrl = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3" }
+    return $dbUrl
+}
+
+function Set-AdminPasswordViaGo {
+    param([string]$Password, [string]$Username = "admin")
+    $serverExe = Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe"
+    if (-not (Test-Path $serverExe)) { return $false }
+    $dbUrl = Get-ConsoleDbUrl
+    $previousUser = $env:BETTERDESK_ADMIN_USER
+    $env:BETTERDESK_ADMIN_USER = $Username
+    try {
+        ($Password + "`n") | & $serverExe -ensure-console-admin -db $dbUrl
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        if ($null -eq $previousUser) {
+            Remove-Item Env:BETTERDESK_ADMIN_USER -ErrorAction SilentlyContinue
+        } else {
+            $env:BETTERDESK_ADMIN_USER = $previousUser
+        }
+    }
+}
+
 function Do-ResetPassword {
     Print-Header
     Write-Host "========== ADMIN PASSWORD RESET ==========" -ForegroundColor White
@@ -4368,10 +4422,21 @@ function Do-ResetPassword {
         }
         
         Print-Info "Database type: $dbType"
-        
+
+        # Consolidated installs: the admin lives in the primary database, so the
+        # Go binary can reset it directly on SQLite and PostgreSQL alike.
+        if (Test-PanelAuthConsolidated) {
+            Print-Info "Updating the admin in the primary database via betterdesk-server.exe..."
+            if (Set-AdminPasswordViaGo -Password $newPassword -Username "admin") {
+                $success = $true
+            } else {
+                Print-Warning "betterdesk-server.exe reset failed - falling back to the console scripts"
+            }
+        }
+
         # Use Node.js reset-password script (supports both SQLite and PostgreSQL)
         $resetScript = Join-Path $script:CONSOLE_PATH "scripts\reset-password.js"
-        if (Test-Path $resetScript) {
+        if (-not $success -and (Test-Path $resetScript)) {
             Print-Info "Using reset-password.js script..."
             $nodeExe = Get-Command "node" -ErrorAction SilentlyContinue
             if ($nodeExe) {
@@ -4397,6 +4462,10 @@ function Do-ResetPassword {
                 # PostgreSQL mode -- need psycopg2 or pg module
                 Print-Warning "PostgreSQL password reset requires Node.js. Please ensure node is installed."
                 Print-Info "Alternatively, run: psql DATABASE_URL -c `"UPDATE users SET password_hash='...' WHERE username='admin'`""
+            } elseif (Test-PanelAuthConsolidated) {
+                # Users live in the primary database; writing auth.db would create
+                # a second identity store the console never reads.
+                Print-Warning "Panel users live in the primary database - check that betterdesk-server.exe is present and retry."
             } else {
                 # SQLite mode -- update auth.db directly
                 $authDbPath = Join-Path $script:CONSOLE_PATH "data\auth.db"

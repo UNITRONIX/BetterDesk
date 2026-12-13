@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.55"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
+BETTERDESK_SH_REVISION="20261213-authdb-consolidation"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -52,6 +52,7 @@ PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
 REPAIR_CONSOLE_DEPS=false
+RETIRE_AUTH_DB=false
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -226,6 +227,12 @@ while [[ $# -gt 0 ]]; do
             REPAIR_CONSOLE_DEPS=true
             shift
             ;;
+        --retire-auth-db)
+            # One-shot: consolidate legacy auth.db into the primary database and,
+            # after a verified login, rename auth.db to auth.db.retired (kept).
+            RETIRE_AUTH_DB=true
+            shift
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -285,6 +292,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
             echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
+            echo "  --retire-auth-db  Consolidate legacy auth.db into the primary database and retire it after a verified login"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -349,6 +357,8 @@ RUSTDESK_PATH="${RUSTDESK_PATH:-}"
 CONSOLE_PATH="${CONSOLE_PATH:-}"
 CONSOLE_TYPE="none"  # none, nodejs
 BACKUP_DIR="${BACKUP_DIR:-/opt/rustdesk-backups}"
+# Set by install_console, read by create_admin_user (Go-first admin bootstrap).
+PANEL_FRESH_INSTALL="${PANEL_FRESH_INSTALL:-false}"
 
 # API (v3): handlers on Go (GO_API_PORT 21114, default/direct). :21121 is Node
 # reverse-proxy for backward compatibility only. Panel is management UI (:5000).
@@ -2377,6 +2387,142 @@ has_existing_panel_auth() {
     return 1
 }
 
+# --- Panel auth consolidation (auth.db → primary database) ---
+# Fresh installs keep panel users in the primary database; legacy installs only
+# move when the operator runs Repair → Legacy auth.db.
+
+# True when panel users live in the primary database rather than auth.db.
+panel_auth_is_consolidated() {
+    local env_file="$CONSOLE_PATH/.env"
+    if [ -f "$env_file" ]; then
+        if grep -q '^SQLITE_AUTH_DB_MODE=consolidated' "$env_file" 2>/dev/null; then
+            return 0
+        fi
+        if grep -q '^SQLITE_AUTH_DB_MODE=legacy' "$env_file" 2>/dev/null; then
+            return 1
+        fi
+    fi
+    if [ -f "$CONSOLE_PATH/data/auth.db" ] || [ -f "$RUSTDESK_PATH/auth.db" ]; then
+        return 1
+    fi
+    return 0
+}
+
+# Legacy auth.db location, or empty when the install has none.
+resolve_legacy_auth_db() {
+    if [ -f "$CONSOLE_PATH/data/auth.db" ]; then
+        echo "$CONSOLE_PATH/data/auth.db"
+        return 0
+    fi
+    if [ -f "$RUSTDESK_PATH/auth.db" ]; then
+        echo "$RUSTDESK_PATH/auth.db"
+        return 0
+    fi
+    return 0
+}
+
+# Primary database DSN the Go server uses (DB_URL from .env, else SQLite default).
+resolve_go_db_url() {
+    local url=""
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        url=$(grep -m1 '^DB_URL=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r')
+        if [ -z "$url" ]; then
+            url=$(grep -m1 '^DATABASE_URL=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r')
+        fi
+    fi
+    if [ -z "$url" ]; then
+        url="$RUSTDESK_PATH/db_v2.sqlite3"
+    fi
+    echo "$url"
+}
+
+# Installed Go server binary, or empty when missing.
+resolve_go_server_binary() {
+    if [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        echo "$SERVER_BINARY_INSTALL_PATH"
+        return 0
+    fi
+    if [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
+        echo "$RUSTDESK_PATH/betterdesk-server"
+        return 0
+    fi
+    return 0
+}
+
+# Idempotently pin SQLITE_AUTH_DB_MODE in the console .env (fresh installs only;
+# existing installs keep their auto/legacy behaviour).
+ensure_consolidated_auth_env() {
+    local env_file="$CONSOLE_PATH/.env"
+    [ -f "$env_file" ] || return 0
+    if grep -q '^SQLITE_AUTH_DB_MODE=' "$env_file" 2>/dev/null; then
+        return 0
+    fi
+    printf '\n# Panel users live in the primary database (no separate auth.db).\nSQLITE_AUTH_DB_MODE=consolidated\n' >> "$env_file"
+}
+
+# Set (or replace) one key in the console .env without touching other lines.
+set_console_env_key() {
+    local key="$1" value="$2" env_file="$CONSOLE_PATH/.env"
+    [ -f "$env_file" ] || return 1
+    grep -v "^${key}=" "$env_file" > "${env_file}.tmp.$$" || true
+    printf '%s=%s\n' "$key" "$value" >> "${env_file}.tmp.$$"
+    chmod 600 "${env_file}.tmp.$$" 2>/dev/null || true
+    mv "${env_file}.tmp.$$" "$env_file"
+}
+
+# Create or reset the console admin through the Go binary (SQLite and PostgreSQL).
+# Prints the binary's JSON report and returns non-zero when the binary is absent
+# or the update failed, so callers can fall back to the legacy path.
+set_admin_password_via_go() {
+    local password="$1" username="${2:-admin}"
+    local server_bin db_url
+    server_bin=$(resolve_go_server_binary)
+    if [ -z "$server_bin" ]; then
+        return 1
+    fi
+    db_url=$(resolve_go_db_url)
+    printf '%s\n' "$password" | \
+        BETTERDESK_ADMIN_USER="$username" "$server_bin" -ensure-console-admin -db "$db_url"
+}
+
+# Verify an admin password against the running Go API (credentials in the primary
+# database). Returns 0 on success, 1 on rejected credentials, 2 on unreachable API.
+verify_admin_login_api() {
+    local username="$1" password="$2"
+    local port="${GO_API_PORT:-21114}"
+    local payload http_code
+    if ! command -v curl &>/dev/null || ! command -v python3 &>/dev/null; then
+        return 2
+    fi
+    payload=$(printf '%s\n%s' "$username" "$password" | python3 -c '
+import json, sys
+username = sys.stdin.readline().rstrip("\n")
+password = sys.stdin.read()
+print(json.dumps({"username": username, "password": password}))
+') || return 2
+    http_code=$(printf '%s' "$payload" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+        -H 'Content-Type: application/json' --data-binary @- \
+        "http://127.0.0.1:${port}/api/auth/login" 2>/dev/null) || return 2
+    [ "$http_code" = "200" ] || return 1
+    return 0
+}
+
+# Rename auth.db (and its WAL/SHM siblings) to *.retired. The file is kept —
+# this only stops Node.js from treating it as the active store.
+retire_legacy_auth_db() {
+    local auth_db="$1"
+    [ -f "$auth_db" ] || return 1
+    mv "$auth_db" "${auth_db}.retired" || return 1
+    local suffix
+    for suffix in -wal -shm; do
+        if [ -f "${auth_db}${suffix}" ]; then
+            mv "${auth_db}${suffix}" "${auth_db}.retired${suffix}" 2>/dev/null || true
+        fi
+    done
+    return 0
+}
+
+
 # On update: reset failed state and sync console service user permissions before start.
 prepare_console_after_update() {
     if [ ! -f "$CONSOLE_PATH/server.js" ]; then
@@ -2746,7 +2892,8 @@ merge_console_env() {
 
     chmod 600 "$CONSOLE_PATH/.env" 2>/dev/null || true
     if [ "$fresh_install" = "true" ]; then
-        print_info "Created .env configuration file (fresh install)"
+        ensure_consolidated_auth_env
+        print_info "Created .env configuration file (fresh install, panel users in the primary database)"
     else
         print_info "Merged new .env keys (existing settings preserved)"
     fi
@@ -4908,6 +5055,7 @@ install_nodejs_console() {
     if [ ! -f "$CONSOLE_PATH/.env" ] && [ ! -f "$CONSOLE_PATH/data/auth.db" ]; then
         is_fresh=true
     fi
+    PANEL_FRESH_INSTALL="$is_fresh"
 
     if [ "$is_fresh" = true ]; then
         if [ -f "$CONSOLE_PATH/data/auth.db" ]; then
@@ -6067,6 +6215,16 @@ create_admin_user() {
         admin_password=$(grep -E '^DEFAULT_ADMIN_PASSWORD=' "$CONSOLE_PATH/.env" | head -1 | cut -d= -f2-)
     fi
 
+    # Fresh consolidated installs: write the admin into the primary database
+    # deterministically instead of racing the console's first-start bootstrap.
+    if [ -n "$admin_password" ] && [ "$PANEL_FRESH_INSTALL" = "true" ] && panel_auth_is_consolidated; then
+        if set_admin_password_via_go "$admin_password" admin; then
+            print_success "Admin user stored in the primary database"
+        else
+            print_warning "Could not store the admin via betterdesk-server — the console will create it on first start"
+        fi
+    fi
+
     if [ -n "$admin_password" ]; then
         echo ""
         echo -e "${GREEN}╔════════════════════════════════════════════════════════╗${NC}"
@@ -7086,11 +7244,12 @@ do_repair() {
         $'Repair permissions\tFix file ownership and permissions'
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
         $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
+        $'Legacy auth.db\tMove panel users into the primary database'
         $'Full repair\tRun all repair steps above'
         $'Back\tReturn to the main menu'
     )
-    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 0 )
+    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = legacy auth.db; 8 = full; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -7101,7 +7260,8 @@ do_repair() {
         4) repair_permissions ;;
         5) repair_https_tls ;;
         6) repair_console_dependencies ;;
-        7)
+        7) repair_legacy_auth_db ;;
+        8)
             repair_binaries
             repair_database
             repair_services
@@ -7114,6 +7274,156 @@ do_repair() {
     esac
     
     press_enter
+}
+
+# Consolidate legacy console users (auth.db) into the primary database.
+# Dry-run first, snapshot backups, mode flip in .env only after success, and an
+# optional retire step that runs strictly after a verified API login.
+repair_legacy_auth_db() {
+    print_step "Legacy auth.db consolidation (panel users)"
+
+    local db_url auth_db server_bin
+    db_url=$(resolve_go_db_url)
+    case "$db_url" in
+        postgres://*|postgresql://*)
+            print_info "Primary database is PostgreSQL — panel users already live there; auth.db import does not apply."
+            return 0
+            ;;
+    esac
+
+    auth_db=$(resolve_legacy_auth_db)
+    if [ -z "$auth_db" ]; then
+        print_success "No legacy auth.db found — panel users already live in the primary database."
+        return 0
+    fi
+
+    server_bin=$(resolve_go_server_binary)
+    if [ -z "$server_bin" ]; then
+        print_error "betterdesk-server binary not found — run Repair → binaries first."
+        return 1
+    fi
+
+    print_info "Legacy auth database: $auth_db"
+    print_info "Primary database:     $db_url"
+    echo ""
+
+    print_info "Dry run (no changes are made)..."
+    local dry_report
+    if ! dry_report=$(BETTERDESK_AUTH_DB_PATH="$auth_db" "$server_bin" \
+        -migrate-sqlite-auth -migrate-sqlite-auth-dry-run -db "$db_url"); then
+        print_error "Dry run failed — migration aborted, nothing was changed."
+        return 1
+    fi
+    if command -v python3 &>/dev/null; then
+        printf '%s' "$dry_report" | python3 -m json.tool 2>/dev/null || echo "$dry_report"
+    else
+        echo "$dry_report"
+    fi
+    echo ""
+
+    if [ "${AUTO_MODE:-false}" != true ]; then
+        if ! confirm "Consolidate the legacy users into the primary database now?"; then
+            print_info "Cancelled — nothing was changed."
+            return 0
+        fi
+    fi
+
+    print_info "Stopping services..."
+    graceful_stop_services
+
+    local backup_dir="$RUSTDESK_PATH/backups"
+    local report
+    if ! report=$(BETTERDESK_AUTH_DB_PATH="$auth_db" "$server_bin" \
+        -migrate-sqlite-auth \
+        -migrate-sqlite-auth-backup-dir "$backup_dir" \
+        -db "$db_url"); then
+        print_error "Migration failed — the primary database is unchanged."
+        print_info "Start services again with: systemctl start betterdesk-server betterdesk-console"
+        return 1
+    fi
+    echo "$report"
+    print_success "Users consolidated (backups in $backup_dir)"
+
+    if ! set_console_env_key SQLITE_AUTH_DB_MODE consolidated; then
+        print_warning "Could not update $CONSOLE_PATH/.env — set SQLITE_AUTH_DB_MODE=consolidated manually."
+    fi
+
+    if ! start_services_with_verification; then
+        print_error "Services did not start after the migration."
+        print_info "The legacy auth.db is untouched. To roll back set SQLITE_AUTH_DB_MODE=legacy in $CONSOLE_PATH/.env and restart the console."
+        return 1
+    fi
+
+    # Verify one real login before offering to retire the legacy file. In auto
+    # mode the credentials come from the environment so the flow stays scriptable.
+    local want_verify=false verify_ok=false
+    local verify_user="" verify_password=""
+    if [ -n "${BETTERDESK_VERIFY_PASSWORD:-}" ]; then
+        want_verify=true
+        verify_user="${BETTERDESK_VERIFY_USER:-admin}"
+        verify_password="$BETTERDESK_VERIFY_PASSWORD"
+    elif [ "${AUTO_MODE:-false}" != true ] && [ -t 0 ]; then
+        echo ""
+        if confirm "Verify a console login against the primary database now?"; then
+            want_verify=true
+            read -rp "Username [admin]: " verify_user
+            verify_user="${verify_user:-admin}"
+            read -rsp "Password: " verify_password
+            echo ""
+        fi
+    fi
+
+    if [ "$want_verify" = true ]; then
+        local api_rc=2 attempt
+        for attempt in 1 2 3 4 5; do
+            api_rc=0
+            if verify_admin_login_api "$verify_user" "$verify_password"; then
+                api_rc=0
+            else
+                api_rc=$?
+            fi
+            if [ "$api_rc" -eq 0 ]; then
+                break
+            fi
+            if [ "$api_rc" -eq 1 ]; then
+                break
+            fi
+            sleep 2
+        done
+        case "$api_rc" in
+            0)
+                verify_ok=true
+                print_success "Login verified against the primary database."
+                ;;
+            1)
+                print_error "Login was rejected — check the credentials or reset the password (menu → Reset admin password)."
+                ;;
+            *)
+                print_warning "Could not reach the login API to verify (curl/python3 missing or API not up yet)."
+                ;;
+        esac
+    fi
+
+    local do_retire=false
+    if [ "$verify_ok" = true ]; then
+        if [ "$RETIRE_AUTH_DB" = true ]; then
+            do_retire=true
+        elif [ -t 0 ] && [ "${AUTO_MODE:-false}" != true ]; then
+            if confirm "Rename auth.db to auth.db.retired? The file is kept either way."; then
+                do_retire=true
+            fi
+        fi
+    fi
+    if [ "$do_retire" = true ]; then
+        if retire_legacy_auth_db "$auth_db"; then
+            print_success "Legacy auth.db retired (kept as ${auth_db}.retired)."
+        else
+            print_warning "Could not rename $auth_db."
+        fi
+    else
+        print_info "Legacy auth.db kept at $auth_db (ignored while SQLITE_AUTH_DB_MODE=consolidated)."
+    fi
+    return 0
 }
 
 repair_binaries() {
@@ -7588,6 +7898,28 @@ do_validate() {
         fi
     fi
     
+    # Panel auth storage: consolidated installs must not keep a second identity
+    # store in auth.db; legacy installs keep theirs until the Repair migration.
+    echo -n "  Panel auth storage: "
+    local validate_legacy_auth
+    validate_legacy_auth=$(resolve_legacy_auth_db)
+    if panel_auth_is_consolidated; then
+        if [ -z "$validate_legacy_auth" ]; then
+            echo -e "${GREEN}✓ Primary database (no auth.db)${NC}"
+        elif [ "$validate_db_type" = "postgres" ]; then
+            echo -e "${YELLOW}! Leftover auth.db at $validate_legacy_auth (ignored in PostgreSQL mode)${NC}"
+            warnings=$((warnings + 1))
+        else
+            echo -e "${YELLOW}! Consolidated mode, but $validate_legacy_auth still exists (ignored)${NC}"
+            echo -e "    ${DIM}Repair → Legacy auth.db can retire it${NC}"
+            warnings=$((warnings + 1))
+        fi
+    else
+        echo -e "${YELLOW}! Legacy auth.db ($validate_legacy_auth)${NC}"
+        echo -e "    ${DIM}Repair → Legacy auth.db moves the users into the primary database${NC}"
+        warnings=$((warnings + 1))
+    fi
+
     # Check keys
     echo -n "  Ed25519 key: "
     if [ -f "$RUSTDESK_PATH/id_ed25519.pub" ] || [ -f "$RUSTDESK_PATH/id_ed25519" ]; then
@@ -7827,10 +8159,21 @@ do_reset_password() {
         fi
         
         print_info "Database type: $db_type"
-        
+
+        # Consolidated installs: the admin lives in the primary database, so the
+        # Go binary can reset it directly on SQLite and PostgreSQL alike.
+        if panel_auth_is_consolidated && [ -n "$(resolve_go_server_binary)" ]; then
+            print_info "Updating the admin in the primary database via betterdesk-server..."
+            if set_admin_password_via_go "$new_password" admin; then
+                success=true
+            else
+                print_warning "betterdesk-server reset failed — falling back to the console scripts"
+            fi
+        fi
+
         # Use Node.js reset-password script (supports both SQLite and PostgreSQL)
         local reset_script="$CONSOLE_PATH/scripts/reset-password.js"
-        if [ -f "$reset_script" ] && command -v node &> /dev/null; then
+        if [ "$success" = "false" ] && [ -f "$reset_script" ] && command -v node &> /dev/null; then
             print_info "Using reset-password.js script..."
             pushd "$CONSOLE_PATH" > /dev/null
             # The script reads .env for DB_TYPE and DATABASE_URL automatically
@@ -9853,6 +10196,15 @@ main() {
             CONSOLE_PATH="/opt/BetterDeskConsole"
         fi
         repair_console_dependencies
+        exit $?
+    fi
+
+    if [ "$RETIRE_AUTH_DB" = true ]; then
+        # One-shot legacy auth.db consolidation (no prompts; credentials for the
+        # login check come from BETTERDESK_VERIFY_USER / BETTERDESK_VERIFY_PASSWORD).
+        AUTO_MODE=true
+        detect_installation 2>/dev/null || true
+        repair_legacy_auth_db
         exit $?
     fi
 
