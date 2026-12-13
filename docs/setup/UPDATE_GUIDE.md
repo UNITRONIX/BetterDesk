@@ -7,16 +7,45 @@ supported update path for current BetterDesk releases.
 ## Current supported update paths
 
 - Native Linux: `sudo ./betterdesk.sh` → Update, or
-  `sudo ./betterdesk.sh --auto` for a scripted update.
+  `sudo ./betterdesk.sh --auto` for a scripted update. After the first root
+  run the manager is also available as `sudo betterdesk-config`.
+- Scripted / non-interactive: `sudo betterdesk-config --update`, optionally
+  with `--branch main|dev`. Update only the manager script itself with
+  `sudo betterdesk-config --self-update`.
 - Native Windows: run `.\betterdesk.ps1` as Administrator and choose Update,
-  or `.\betterdesk.ps1 -Auto`.
+  or `.\betterdesk.ps1 -Auto`. Scripted: `.\betterdesk.ps1 -Update` (add
+  `-Branch dev` to switch channels, `-SelfUpdate` for the script only). The
+  manager also installs `betterdesk-config.cmd` under
+  `%ProgramData%\BetterDesk\bin`.
 - Docker: `docker compose pull && docker compose up -d` for image deployments,
-  or use `betterdesk-docker.sh` for a source rebuild.
+  or use `betterdesk-docker.sh` for a source rebuild. Scripted:
+  `./betterdesk-docker.sh --update` / `--self-update`; after the first run the
+  manager is also available as `betterdesk-docker`.
 - Panel/CLI: Settings → Updates or `node web-nodejs/scripts/update-cli.js`.
+
+Choose the channel once (Stable `main` or Development `dev`) and it is stored
+as `UPDATE_GITHUB_BRANCH` in the console `.env`; installers pass the cloned
+branch through so a `--branch dev` install keeps updating from `dev`.
 
 See [`docs/important/installer-contract.md`](../important/installer-contract.md)
 and [`docs/important/betterdesk-update-flow.md`](../important/betterdesk-update-flow.md)
 for current backup, rollback, SHA and health-check guarantees.
+
+## Diagnosing a failed update or install
+
+Every manager can report its state without changing anything and collect a
+local, redacted archive for a GitHub issue:
+
+- `sudo betterdesk-config --status` (or `--status --json`)
+- `sudo betterdesk-config --diagnostics-bundle --out /tmp/bd`
+- Docker: `./betterdesk-docker.sh --status` / `--diagnostics-bundle`
+- Windows: `.\betterdesk.ps1 -Status` / `-DiagnosticsBundle -Out C:\Temp\bd`
+- Interactive: menu option `G` on any manager
+
+The archive contains `status.json`, system and service information, log tails,
+ports, version markers and a redacted `.env`. It is never uploaded
+automatically; review it before attaching it to an issue. Redaction is
+pattern-based, not a guarantee.
 
 The remainder of this file documents the legacy migration only.
 

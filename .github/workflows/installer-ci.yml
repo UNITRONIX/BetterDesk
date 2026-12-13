@@ -8,6 +8,9 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -34,6 +37,9 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
@@ -85,6 +91,9 @@ jobs:
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
+            scripts/installer-lib.sh \
+            scripts/test-installer-lib.sh \
+            scripts/test-instance-ownership.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
@@ -105,6 +114,10 @@ jobs:
         run: bash scripts/test-native-installer.sh
       - name: Test PostgreSQL pg_hba.conf setup
         run: bash scripts/test-postgresql-hba.sh
+      - name: Test installer library, status and diagnostics bundle
+        run: bash scripts/test-installer-lib.sh
+      - name: Test single-owner instance permissions and sudoers grant
+        run: sudo bash scripts/test-instance-ownership.sh
 
   powershell-static:
     name: PowerShell installer syntax
@@ -131,6 +144,29 @@ jobs:
               $messages = $errors | ForEach-Object { $_.Message }
               throw "$file failed to parse: $($messages -join '; ')"
             }
+          }
+      - name: Read-only status JSON
+        shell: pwsh
+        run: |
+          $json = ./betterdesk.ps1 -Status -Json
+          $status = $json | ConvertFrom-Json
+          if ($status.schema -ne 'betterdesk.installer.status.v1') {
+            throw "unexpected status schema: $($status.schema)"
+          }
+          if (-not ($status.PSObject.Properties.Name -contains 'problems')) {
+            throw "status JSON is missing the problems list"
+          }
+      - name: Diagnostics bundle smoke
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "betterdesk-bundle"
+          $archive = ./betterdesk.ps1 -DiagnosticsBundle -Out $out -Json
+          if (-not (Test-Path $archive)) { throw "bundle missing: $archive" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+          try { $names = $zip.Entries.FullName } finally { $zip.Dispose() }
+          foreach ($entry in @('README.txt', 'status.json', 'system.txt', 'services.txt', 'paths.txt')) {
+            if (-not ($names -contains $entry)) { throw "bundle is missing $entry" }
           }
 
   installer-unit:

@@ -38,10 +38,31 @@ set -e
 # Version
 VERSION="3.6.55"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BETTERDESK_SH_REVISION="20261213-installer-diagnostics"
+
+# Resolve symlinks so `betterdesk-config` (a /usr/local/bin symlink) still finds
+# the checkout that contains scripts/, betterdesk-server/ and web-nodejs/.
+_resolve_script_source() {
+    local src="$1" dir
+    while [ -L "$src" ]; do
+        dir=$(cd -P "$(dirname "$src")" && pwd)
+        src=$(readlink "$src")
+        case "$src" in
+            /*) ;;
+            *) src="$dir/$src" ;;
+        esac
+    done
+    printf '%s\n' "$src"
+}
+SCRIPT_DIR="$(cd -P "$(dirname "$(_resolve_script_source "${BASH_SOURCE[0]}")")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
+
+INSTALLER_LIB="$SCRIPT_DIR/scripts/installer-lib.sh"
+if [ -f "$INSTALLER_LIB" ]; then
+    # shellcheck disable=SC1090
+    . "$INSTALLER_LIB"
+fi
 
 # Auto mode flag
 AUTO_MODE=false
@@ -52,6 +73,19 @@ PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
 REPAIR_CONSOLE_DEPS=false
+SELF_UPDATE_MODE=false
+UPDATE_MODE=false
+REQUESTED_BRANCH=""
+STATUS_MODE=false
+STATUS_JSON=false
+DIAG_BUNDLE=false
+DIAG_OUT=""
+INSTALLER_LOG_FILE=""
+# install.sh passes the cloned channel so the console .env records the same one.
+if [ -n "${BETTERDESK_UPDATE_BRANCH:-}" ]; then
+    UPDATE_GITHUB_BRANCH="$BETTERDESK_UPDATE_BRANCH"
+    export UPDATE_GITHUB_BRANCH
+fi
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -226,6 +260,50 @@ while [[ $# -gt 0 ]]; do
             REPAIR_CONSOLE_DEPS=true
             shift
             ;;
+        --branch)
+            if [ $# -lt 2 ] || [[ "$2" != "main" && "$2" != "dev" ]]; then
+                echo "ERROR: --branch requires 'main' (stable) or 'dev'"
+                exit 1
+            fi
+            REQUESTED_BRANCH="$2"
+            UPDATE_GITHUB_BRANCH="$2"
+            export UPDATE_GITHUB_BRANCH
+            shift 2
+            ;;
+        --update)
+            UPDATE_MODE=true
+            shift
+            ;;
+        --install)
+            # Accepted for symmetry with install.sh --install --update. On its
+            # own it changes nothing; with --update it means "update this
+            # installed instance without opening the menu".
+            shift
+            ;;
+        --self-update)
+            SELF_UPDATE_MODE=true
+            shift
+            ;;
+        --status)
+            STATUS_MODE=true
+            shift
+            ;;
+        --json)
+            STATUS_JSON=true
+            shift
+            ;;
+        --diagnostics-bundle)
+            DIAG_BUNDLE=true
+            shift
+            ;;
+        --out)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "ERROR: --out requires a directory"
+                exit 1
+            fi
+            DIAG_OUT="$2"
+            shift 2
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -285,6 +363,13 @@ while [[ $# -gt 0 ]]; do
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
             echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
+            echo "  --branch main|dev  Persist the update channel (stable or development)"
+            echo "  --update         Update an installed instance without the menu"
+            echo "  --install        Accepted with --update (installer parity)"
+            echo "  --self-update    Update only this manager script (betterdesk.sh)"
+            echo "  --status         Report installation state (read-only)"
+            echo "  --json           With --status: single-line JSON; with --diagnostics-bundle: print only the archive path"
+            echo "  --diagnostics-bundle [--out DIR]  Local redacted archive for GitHub issues"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -308,6 +393,8 @@ while [[ $# -gt 0 ]]; do
             echo "  RELAY_SERVERS=...       Force a fixed relay server address (overrides RELAY_MODE)"
             echo "  STORE_ADMIN_CREDENTIALS=true  Persist admin password to .admin_credentials (not recommended)"
             echo "  ADMIN_PASSWORD=...      Set custom admin password (default: auto-generated)"
+            echo "  BETTERDESK_LOG_DIR=...  Installer log directory (default: /var/log/betterdesk)"
+            echo "  BETTERDESK_NO_LOG=1     Disable installer logging"
             if [ "$EUID" -eq 0 ]; then
                 harden_root_executed_scripts
             fi
@@ -411,14 +498,17 @@ BOLD='\033[1m'
 DIM='\033[2m'
 
 # Logging
-LOG_FILE="/tmp/betterdesk_$(date +%Y%m%d_%H%M%S).log"
+# Per-process name: a shared second-resolution path let a root run collide
+# with a file created by another user in the same second, and
+# fs.protected_regular then aborted the script under set -e.
+LOG_FILE="${TMPDIR:-/tmp}/betterdesk_$(date +%Y%m%d_%H%M%S)_$$.log"
 
 #===============================================================================
 # Helper Functions
 #===============================================================================
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE" 2>/dev/null || true
 }
 
 print_header() {
@@ -496,35 +586,7 @@ repair_management_permissions() {
     harden_root_executed_scripts
     if [ -d "$RUSTDESK_PATH" ]; then
         mkdir -p "$RUSTDESK_PATH/ssl"
-        chown root:betterdesk "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        # 2770: SQLite needs directory write for WAL/SHM when User=betterdesk (#568).
-        # Binary stays at /usr/local/bin (root:root). SSL stays group rx only.
-        chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
-        chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
-            chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-            chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-        fi
-        for f in "$RUSTDESK_PATH/.env" "$RUSTDESK_PATH/.api_key" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3" "$RUSTDESK_PATH/db_v2.sqlite3-wal" \
-                 "$RUSTDESK_PATH/db_v2.sqlite3-shm"; do
-            if [ -e "$f" ]; then
-                chown root:betterdesk "$f" 2>/dev/null || true
-                chmod g+rw "$f" 2>/dev/null || true
-            fi
-        done
-        for f in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key" \
-                 "$RUSTDESK_PATH/id_ed25519"; do
-            if [ -e "$f" ]; then
-                chown root:betterdesk "$f" 2>/dev/null || true
-                chmod 640 "$f" 2>/dev/null || true
-            fi
-        done
-        # The mesh gateway rewrites this PEM on every start (load then save).
-        if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
-            chown root:betterdesk "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-            chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-        fi
+        enforce_instance_ownership || print_warning "Could not enforce instance ownership"
     fi
     systemctl daemon-reload 2>/dev/null || true
     check_management_capabilities || true
@@ -543,6 +605,8 @@ apply_managed_config() {
     print_step "Applying allowlisted BetterDesk configuration..."
     BETTERDESK_CONSOLE_PATH="$CONSOLE_PATH" BETTERDESK_PATH="$RUSTDESK_PATH" \
         DATA_DIR="$CONSOLE_PATH/data" node "$cli" set "${MANAGED_CONFIG_CHANGES[@]}" || return 1
+    # The config tool may replace .env atomically; keep it owned by the service user.
+    enforce_instance_ownership || true
     systemctl daemon-reload 2>/dev/null || true
     systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
     sleep 2
@@ -593,6 +657,10 @@ configure_management() {
 }
 
 press_enter() {
+    # One-shot --update/--install runs must never block waiting for a key.
+    if [ "${AUTO_MODE:-false}" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
     echo ""
     echo -e "${CYAN}Press Enter to continue...${NC}"
     read -r
@@ -2715,6 +2783,17 @@ merge_console_env() {
     export BD_SUBST_SESSION_SECRET="$session_secret"
     export BD_SUBST_REMOTE_TARGET_VAULT_KEY="$remote_target_vault_key"
     export BD_SUBST_GUACD_ADDRESS="127.0.0.1:4822"
+    # Persist the chosen channel so the console's updater and this manager stay
+    # on the same branch after an install started with --branch (#G2).
+    local update_branch=""
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        update_branch="$REQUESTED_BRANCH"
+    elif [ -n "${BETTERDESK_UPDATE_BRANCH:-}" ]; then
+        update_branch="$BETTERDESK_UPDATE_BRANCH"
+    elif [ -f "$CONSOLE_PATH/.env" ]; then
+        update_branch=$(grep -E '^UPDATE_GITHUB_BRANCH=' "$CONSOLE_PATH/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r"')
+    fi
+    export BD_SUBST_UPDATE_GITHUB_BRANCH="${update_branch:-${UPDATE_GITHUB_BRANCH:-main}}"
     export BD_SUBST_SSL_CERT_PATH="$ssl_dir/betterdesk.crt"
     export BD_SUBST_SSL_KEY_PATH="$ssl_dir/betterdesk.key"
 
@@ -4885,7 +4964,7 @@ install_nodejs_console() {
     if npm install --no-audit --no-fund --no-save node-pty >>"$npm_log" 2>&1; then
         print_success "node-pty installed (real PTY available)"
     else
-        print_warn "node-pty install failed — Server Management terminal will use pipe fallback"
+        print_warning "node-pty install failed — Server Management terminal will use pipe fallback"
     fi
     rm -f "$npm_log"
 
@@ -5134,7 +5213,7 @@ EOF
     cat > /etc/systemd/system/betterdesk-hostd.service << EOF
 [Unit]
 Description=BetterDesk privileged host daemon
-Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Documentation=https://github.com/UNITRONIX/BetterDesk
 Requires=betterdesk-hostd.socket
 After=betterdesk-hostd.socket
 
@@ -5530,38 +5609,9 @@ _sync_betterdesk_console_user_permissions() {
 
     mkdir -p /var/lib/betterdesk "$CONSOLE_PATH/data" "$RUSTDESK_PATH" "$RUSTDESK_PATH/ssl"
     chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
-    chown root:"$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
-    # 2770: setgid + group write so SQLite can create WAL/SHM as betterdesk (#568).
-    # Server binary remains /usr/local/bin/betterdesk-server (root:root).
-    chmod 2770 "$RUSTDESK_PATH" 2>/dev/null || true
-    if [ -f "$SERVER_BINARY_INSTALL_PATH" ]; then
-        chown root:root "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-        chmod 0755 "$SERVER_BINARY_INSTALL_PATH" 2>/dev/null || true
-    fi
-    if [ -d "$RUSTDESK_PATH/ssl" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-        chmod 2750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
-    fi
-    if [ -f "$RUSTDESK_PATH/.api_key" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/.api_key" 2>/dev/null || true
-        chmod 640 "$RUSTDESK_PATH/.api_key" 2>/dev/null || true
-    fi
-    for f in id_ed25519.pub db_v2.sqlite3 db_v2.sqlite3-wal db_v2.sqlite3-shm; do
-        if [ -e "$RUSTDESK_PATH/$f" ]; then
-            chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
-            chmod g+rw "$RUSTDESK_PATH/$f" 2>/dev/null || true
-        fi
-    done
-    for f in ssl/betterdesk.crt ssl/betterdesk.key id_ed25519; do
-        if [ -e "$RUSTDESK_PATH/$f" ]; then
-            chown root:"$svc_user" "$RUSTDESK_PATH/$f" 2>/dev/null || true
-            chmod 640 "$RUSTDESK_PATH/$f" 2>/dev/null || true
-        fi
-    done
-    if [ -e "$RUSTDESK_PATH/mesh_agent_server.pem" ]; then
-        chown root:"$svc_user" "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-        chmod 660 "$RUSTDESK_PATH/mesh_agent_server.pem" 2>/dev/null || true
-    fi
+    # Data, configuration and secrets are handed to the same account at the
+    # end of this function by enforce_instance_ownership (binaries and TLS
+    # stay root-owned there).
     # Generator data is private to the console service. Keep templates and
     # artifacts readable by the service account, but keep signing material
     # readable only by that account.
@@ -5585,6 +5635,78 @@ _sync_betterdesk_console_user_permissions() {
         chmod 600 "$generator_root/modules/betterdesk-support-generator/custom-client-signing.seed" 2>/dev/null || true
     fi
     { maybe_repair_le_ssl_symlinks || true; } >&2
+    enforce_instance_ownership || true
+    return 0
+}
+
+# One managing account for the whole instance: install runs as root, but the
+# runtime user owns data, configuration and secrets so it can manage the
+# deployment without root. Binaries and TLS renewal material stay root-owned.
+# Call from mutating flows only (never from --status/--diagnostics-bundle).
+enforce_instance_ownership() {
+    local svc_user="${BETTERDESK_SVC_USER:-betterdesk}"
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    id "$svc_user" &>/dev/null || return 0
+
+    mkdir -p /var/lib/betterdesk 2>/dev/null || true
+    chown "$svc_user:$svc_user" /var/lib/betterdesk 2>/dev/null || true
+    chmod 0750 /var/lib/betterdesk 2>/dev/null || true
+
+    if [ -n "${CONSOLE_PATH:-}" ] && [ -d "$CONSOLE_PATH" ]; then
+        chown -R "$svc_user:$svc_user" "$CONSOLE_PATH" 2>/dev/null || true
+        if [ -f "$CONSOLE_PATH/.env" ]; then
+            chown "$svc_user:$svc_user" "$CONSOLE_PATH/.env" 2>/dev/null || true
+            chmod 600 "$CONSOLE_PATH/.env" 2>/dev/null || true
+        fi
+        # Plaintext credential drops stay root-only by design.
+        local creds
+        for creds in "$CONSOLE_PATH/data/.admin_credentials" "$CONSOLE_PATH/admin_credentials.txt"; do
+            [ -e "$creds" ] || continue
+            chown root:root "$creds" 2>/dev/null || true
+            chmod 600 "$creds" 2>/dev/null || true
+        done
+        for creds in "$CONSOLE_PATH/data/auth.db" "$CONSOLE_PATH/data/auth.db-wal" \
+                     "$CONSOLE_PATH/data/auth.db-shm"; do
+            [ -e "$creds" ] || continue
+            chown "$svc_user:$svc_user" "$creds" 2>/dev/null || true
+            chmod 600 "$creds" 2>/dev/null || true
+        done
+    fi
+
+    [ -n "${RUSTDESK_PATH:-}" ] && [ -d "$RUSTDESK_PATH" ] || return 0
+    chown -R "$svc_user:$svc_user" "$RUSTDESK_PATH" 2>/dev/null || true
+    chmod 0750 "$RUSTDESK_PATH" 2>/dev/null || true
+
+    local rel
+    for rel in .env .api_key .admin_credentials db_v2.sqlite3 \
+               db_v2.sqlite3-wal db_v2.sqlite3-shm id_ed25519 \
+               id_ed25519.pub master.key mesh_agent_server.pem; do
+        [ -e "$RUSTDESK_PATH/$rel" ] || continue
+        chown "$svc_user:$svc_user" "$RUSTDESK_PATH/$rel" 2>/dev/null || true
+        chmod 600 "$RUSTDESK_PATH/$rel" 2>/dev/null || true
+    done
+
+    # Certbot and the reload hook run as root; the service only needs to read.
+    if [ -d "$RUSTDESK_PATH/ssl" ]; then
+        chown root:"$svc_user" "$RUSTDESK_PATH/ssl" 2>/dev/null || true
+        chmod 0750 "$RUSTDESK_PATH/ssl" 2>/dev/null || true
+        local tls
+        for tls in "$RUSTDESK_PATH/ssl/betterdesk.crt" "$RUSTDESK_PATH/ssl/betterdesk.key"; do
+            [ -e "$tls" ] || continue
+            chown root:"$svc_user" "$tls" 2>/dev/null || true
+            chmod 640 "$tls" 2>/dev/null || true
+        done
+    fi
+
+    # A compromised service account must not be able to rewrite executables.
+    local bin
+    for bin in "$SERVER_BINARY_INSTALL_PATH" "$HOSTD_BINARY_INSTALL_PATH" \
+               "$RUSTDESK_PATH/betterdesk-server" "$RUSTDESK_PATH/betterdesk-hostd" \
+               "$RUSTDESK_PATH/hbbs" "$RUSTDESK_PATH/hbbr" "$RUSTDESK_PATH/rustdesk-utils"; do
+        [ -f "$bin" ] || continue
+        chown root:root "$bin" 2>/dev/null || true
+        chmod 0755 "$bin" 2>/dev/null || true
+    done
     return 0
 }
 
@@ -5845,7 +5967,7 @@ setup_services() {
     cat > /etc/systemd/system/betterdesk-server.service << EOF
 [Unit]
 Description=BetterDesk Go Server v$VERSION (Signal + Relay + API)
-Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Documentation=https://github.com/UNITRONIX/BetterDesk
 After=network.target postgresql.service
 
 [Service]
@@ -5969,7 +6091,7 @@ Environment=SSL_CERT_PATH=$ssl_dir/betterdesk.crt
         cat > /etc/systemd/system/betterdesk-console.service << EOF
 [Unit]
 Description=BetterDesk Web Console (Node.js)
-Documentation=https://github.com/UNITRONIX/Rustdesk-FreeConsole
+Documentation=https://github.com/UNITRONIX/BetterDesk
 After=network.target betterdesk-server.service postgresql.service
 
 [Service]
@@ -6324,12 +6446,36 @@ EOF
     print_success "BetterDesk server service created (Minimal mode)"
 }
 
+# A fresh install must choose the same channel the console updater will use.
+# --branch wins; otherwise offer stable/dev once and persist the answer through
+# merge_console_env (UPDATE_GITHUB_BRANCH).
+choose_install_channel() {
+    if [ "${AUTO_MODE:-false}" = true ] || [ "$MINIMAL_MODE" = true ] || [ -n "$REQUESTED_BRANCH" ]; then
+        return 0
+    fi
+    read_update_github_branch_from_env
+    print_info "Update channel: $UPDATE_GITHUB_BRANCH (main = stable, dev = development)"
+    local answer
+    read -rp "Keep this channel? [1=main stable, 2=dev, Enter=keep] " answer
+    case "$answer" in
+        1) UPDATE_GITHUB_BRANCH="main"; REQUESTED_BRANCH="main" ;;
+        2)
+            print_warning "Development channel may include unstable changes"
+            UPDATE_GITHUB_BRANCH="dev"
+            REQUESTED_BRANCH="dev"
+            ;;
+        *) return 0 ;;
+    esac
+    export UPDATE_GITHUB_BRANCH
+}
+
 do_install() {
     print_header
     echo -e "${WHITE}${BOLD}══════════ FRESH INSTALLATION ══════════${NC}"
     echo ""
     
     detect_installation
+    choose_install_channel
     
     if [ "$INSTALL_STATUS" = "complete" ]; then
         print_warning "BetterDesk is already installed!"
@@ -6561,6 +6707,388 @@ switch_update_channel() {
     esac
     print_info "Run 'Check for updates' in the console or use Online GitHub update to apply."
     press_enter
+}
+
+# Register this checkout as a callable command so operators do not have to
+# remember the source path. Symlinks keep a single script in charge (#G2).
+ensure_betterdesk_config_command() {
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    local source="$SCRIPT_DIR/betterdesk.sh"
+    local link="/usr/local/bin/betterdesk-config"
+    [ -f "$source" ] || return 0
+    chmod 0755 "$source" 2>/dev/null || true
+    mkdir -p /usr/local/bin 2>/dev/null || return 0
+    if [ -L "$link" ]; then
+        local current
+        current=$(readlink -f "$link" 2>/dev/null || readlink "$link" 2>/dev/null || true)
+        [ "$current" = "$source" ] && return 0
+        ln -sfn "$source" "$link" || return 1
+    elif [ -e "$link" ]; then
+        print_warning "$link exists and is not a symlink — leaving it untouched"
+        return 1
+    else
+        ln -s "$source" "$link" || return 1
+    fi
+    print_success "Installed command: betterdesk-config -> $source"
+    install_betterdesk_config_sudoers "$link" || print_warning "Passwordless betterdesk-config was not configured"
+    return 0
+}
+
+# Narrow sudoers grant: the managing account may run only the manager script.
+# Refused unless the resolved target is root-owned and not group/world writable,
+# because a writable target would turn the grant into full root access.
+install_betterdesk_config_sudoers() {
+    local link="$1" target owner mode dir tmp
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    command -v visudo >/dev/null 2>&1 || return 0
+    [ -L "$link" ] || return 0
+    target=$(readlink -f "$link" 2>/dev/null || true)
+    [ -n "$target" ] && [ -f "$target" ] || return 0
+    owner=$(stat -c %u "$target" 2>/dev/null || printf x)
+    if [ "$owner" != "0" ]; then
+        print_warning "Skipping passwordless betterdesk-config: $target is not root-owned"
+        return 0
+    fi
+    mode=$(stat -c %a "$target" 2>/dev/null || printf 777)
+    if (( 0$mode & 022 )); then
+        print_warning "Skipping passwordless betterdesk-config: $target is group/world writable"
+        return 0
+    fi
+    dir="${BETTERDESK_SUDOERS_DIR:-/etc/sudoers.d}"
+    mkdir -p "$dir" || return 1
+    tmp="$dir/.betterdesk-config.$$"
+    {
+        printf '%s ALL=(root) NOPASSWD: %s\n' betterdesk "$link"
+        [ "$target" = "$link" ] || printf '%s ALL=(root) NOPASSWD: %s\n' betterdesk "$target"
+    } > "$tmp" || return 1
+    chown root:root "$tmp" 2>/dev/null || true
+    chmod 0440 "$tmp" 2>/dev/null || true
+    if ! visudo -cf "$tmp" >/dev/null 2>&1; then
+        rm -f "$tmp"
+        print_warning "sudoers validation failed; passwordless betterdesk-config not installed"
+        return 1
+    fi
+    mv -f "$tmp" "$dir/betterdesk-config" || { rm -f "$tmp"; return 1; }
+    print_info "Enabled passwordless 'betterdesk-config' for the betterdesk account"
+    return 0
+}
+
+installer_raw_url() {
+    local branch="$1" file="$2"
+    printf 'https://raw.githubusercontent.com/%s/%s/%s/%s\n' \
+        "$UPDATE_GITHUB_OWNER" "$UPDATE_GITHUB_REPO" "$branch" "$file"
+}
+
+# Update only betterdesk.sh from the selected channel. This is deliberately
+# separate from the full update: an old installer can fetch a fixed one without
+# rebuilding the server or touching the console tree.
+do_self_update() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ INSTALLER SELF-UPDATE ══════════${NC}"
+    echo ""
+    if [ ! -f "$SCRIPT_DIR/scripts/installer-lib.sh" ]; then
+        print_error "scripts/installer-lib.sh is missing — cannot self-update"
+        press_enter
+        return 1
+    fi
+    read_update_github_branch_from_env
+    local branch="${REQUESTED_BRANCH:-${UPDATE_GITHUB_BRANCH:-main}}"
+    local self="$SCRIPT_DIR/betterdesk.sh"
+    local url sha_before sha_after ref
+    print_info "Channel: $branch"
+
+    sha_before=$(resolve_update_remote_sha "" || true)
+    [ -n "$sha_before" ] && print_info "Remote commit: $sha_before"
+    # Pin the download to the resolved commit so a branch move cannot switch
+    # the file between the SHA check and the download.
+    ref="${sha_before:-$branch}"
+    url=$(installer_raw_url "$ref" "betterdesk.sh")
+    print_info "Source: $url"
+
+    if ! installer_self_update "$self" "$url" --branch "$branch" --expect-sha "$sha_before"; then
+        print_error "Self-update failed; the current script was left in place"
+        press_enter
+        return 1
+    fi
+
+    sha_after=$(resolve_update_remote_sha "" || true)
+    if [ -n "$sha_before" ] && [ -n "$sha_after" ] && [ "$sha_before" != "$sha_after" ]; then
+        print_warning "Branch moved during download ($sha_before -> $sha_after); run self-update again"
+        press_enter
+        return 1
+    fi
+    if [ -n "$REQUESTED_BRANCH" ] && [ -n "${CONSOLE_PATH:-}" ] && [ -f "${CONSOLE_PATH}/.env" ]; then
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
+    fi
+
+    print_success "Installer updated ($branch)"
+    if [ "${BETTERDESK_REEXECED:-}" = "1" ] || [ "${AUTO_MODE:-false}" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
+    print_info "Reloading the updated manager..."
+    sleep 1
+    exec env BETTERDESK_REEXECED=1 bash "$self"
+}
+
+# Machine-readable and human status. Read-only: no service or file changes.
+status_db_type() {
+    local t="sqlite"
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        t=$(grep -m1 '^DB_TYPE=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]"')
+        t="${t:-sqlite}"
+    fi
+    printf '%s\n' "$t"
+}
+
+status_update_sha() {
+    local f="$CONSOLE_PATH/data/.update_sha"
+    [ -f "$f" ] || return 0
+    head -c 64 "$f" 2>/dev/null | tr -d '[:space:]'
+}
+
+status_master_key_state() {
+    if [ -n "${BETTERDESK_MASTER_KEY:-}" ]; then
+        printf 'env'
+        return 0
+    fi
+    if [ -f "$RUSTDESK_PATH/master.key" ]; then
+        printf 'file'
+    else
+        printf 'none'
+    fi
+}
+
+status_report() {
+    local want_json="$1"
+    auto_detect_paths >/dev/null 2>&1
+    if [ "$want_json" = true ]; then
+        detect_installation >/dev/null 2>&1
+    else
+        detect_installation
+    fi
+    read_update_github_branch_from_env
+    SERVER_TYPE="${SERVER_TYPE:-none}"
+    local db_type update_sha master_key
+    db_type=$(status_db_type)
+    update_sha=$(status_update_sha)
+    master_key=$(status_master_key_state)
+
+    local -a args=(
+        "manager=betterdesk.sh"
+        "version=$VERSION"
+        "revision=$BETTERDESK_SH_REVISION"
+        "branch=${UPDATE_GITHUB_BRANCH:-main}"
+        "install_status=${INSTALL_STATUS:-none}"
+        "server_type=$SERVER_TYPE"
+        "binaries_ok=${BINARIES_OK:-false}"
+        "database_ok=${DATABASE_OK:-false}"
+        "server_running=${HBBS_RUNNING:-false}"
+        "console_running=${CONSOLE_RUNNING:-false}"
+        "database=$db_type"
+        "rustdesk_path=$RUSTDESK_PATH"
+        "console_path=$CONSOLE_PATH"
+        "master_key=$master_key"
+        "update_sha=$update_sha"
+    )
+    local -a problems=()
+    [ "${INSTALL_STATUS:-none}" = "complete" ] || problems+=("installation is ${INSTALL_STATUS:-none}")
+    [ "${BINARIES_OK:-false}" = true ] || problems+=("server binary missing")
+    [ "${DATABASE_OK:-false}" = true ] || problems+=("database not reachable")
+    [ "${HBBS_RUNNING:-false}" = true ] || problems+=("betterdesk-server is not running")
+    [ "${CONSOLE_RUNNING:-false}" = true ] || problems+=("console is not running")
+    [ "$SERVER_TYPE" != "rust" ] || problems+=("legacy Rust server detected")
+    if [ "$(id -u)" -ne 0 ] && [ "${INSTALL_STATUS:-none}" != "complete" ]; then
+        local probe
+        for probe in /opt/rustdesk /opt/betterdesk; do
+            if [ -e "$probe" ]; then
+                problems+=("status is limited without root; rerun with sudo for complete results")
+                break
+            fi
+        done
+    fi
+
+    if [ "$want_json" = true ]; then
+        local problem
+        for problem in "${problems[@]}"; do
+            args+=("problem.$problem")
+        done
+        installer_status_json "${args[@]}"
+        return 0
+    fi
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ BetterDesk status ═══${NC}"
+    echo ""
+    echo -e "  Manager:      ${CYAN}betterdesk.sh v$VERSION${NC} (revision $BETTERDESK_SH_REVISION)"
+    echo -e "  Installation: ${CYAN}${INSTALL_STATUS:-none}${NC} (server: $SERVER_TYPE, database: $db_type)"
+    echo -e "  Paths:        ${CYAN}$RUSTDESK_PATH${NC} / ${CYAN}$CONSOLE_PATH${NC}"
+    echo -e "  Services:     server ${HBBS_RUNNING:-false}, console ${CONSOLE_RUNNING:-false}"
+    echo -e "  Channel:      ${CYAN}${UPDATE_GITHUB_BRANCH:-main}${NC}"
+    echo -e "  Master key:   ${CYAN}$master_key${NC}"
+    [ -n "$update_sha" ] && echo -e "  Update SHA:   ${CYAN}$update_sha${NC}"
+    if [ "${#problems[@]}" -gt 0 ]; then
+        echo ""
+        echo -e "${YELLOW}Problems:${NC}"
+        local problem
+        for problem in "${problems[@]}"; do
+            echo "  - $problem"
+        done
+    fi
+    echo ""
+    return 0
+}
+
+diag_collect() {
+    local dir="$1"
+    local name="$2"
+    shift 2
+    { "$@" 2>&1; } | redact_stream > "$dir/$name" 2>/dev/null || true
+}
+
+# Local-only archive for GitHub issues. Nothing is uploaded; every text file is
+# passed through redact_stream before it enters the tarball.
+create_diagnostics_bundle() {
+    local out_dir="${DIAG_OUT:-}"
+    auto_detect_paths >/dev/null 2>&1
+    detect_installation >/dev/null 2>&1
+    if [ -z "$out_dir" ]; then
+        local log_dir="${BETTERDESK_LOG_DIR:-/var/log/betterdesk}"
+        if [ "$(id -u 2>/dev/null || printf 1)" = "0" ] && mkdir -p "$log_dir" 2>/dev/null; then
+            out_dir="$log_dir"
+        else
+            out_dir="${TMPDIR:-/tmp}"
+        fi
+    fi
+    if ! mkdir -p "$out_dir" 2>/dev/null; then
+        print_error "Cannot create diagnostics directory: $out_dir"
+        return 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        print_error "tar is required to build the diagnostics bundle"
+        return 1
+    fi
+
+    local work archive ts
+    work=$(mktemp -d "${TMPDIR:-/tmp}/betterdesk-diag.XXXXXX") || return 1
+    ts=$(date +%Y%m%d-%H%M%S)
+    archive="$out_dir/betterdesk-diagnostics-$ts.tar.gz"
+
+    {
+        echo "BetterDesk diagnostics bundle"
+        echo "Created: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        echo ""
+        echo "This archive is created locally and is not uploaded anywhere."
+        echo "Review it before attaching it to a GitHub issue; secrets are"
+        echo "redacted by pattern, not by proof."
+    } > "$work/README.txt"
+
+    status_report true > "$work/status.json"
+
+    diag_collect "$work" system.txt bash -c '
+        date -u
+        uname -a
+        ([ -f /etc/os-release ] && cat /etc/os-release) 2>/dev/null
+        for tool in go node docker tar curl git systemctl journalctl ss; do
+            command -v "$tool" >/dev/null 2>&1 && printf "%s: %s\n" "$tool" "$(command -v "$tool")"
+        done
+        (go version) 2>/dev/null
+        (node --version) 2>/dev/null
+        (docker --version) 2>/dev/null
+        df -h "'"$RUSTDESK_PATH"'" "'"$CONSOLE_PATH"'" 2>/dev/null
+    '
+
+    diag_collect "$work" services.txt bash -c '
+        for unit in betterdesk-server betterdesk-console betterdesk-hostd; do
+            echo "=== $unit ==="
+            systemctl status "$unit" --no-pager -l 2>&1 | head -n 40
+            journalctl -u "$unit" -n 200 --no-pager 2>&1 | tail -n 200
+        done
+    '
+
+    diag_collect "$work" paths.txt bash -c '
+        for p in "'"$RUSTDESK_PATH"'" "'"$CONSOLE_PATH"'" "'"$CONSOLE_PATH"'/data"; do
+            echo "=== $p ==="
+            ls -la "$p" 2>&1 | head -n 60
+        done
+        stat -c "%a %U:%G %n" "'"$RUSTDESK_PATH"'/master.key" 2>/dev/null
+    '
+
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        redact_stream "$CONSOLE_PATH/.env" > "$work/env.txt" 2>/dev/null || true
+    fi
+    if compgen -G "/etc/systemd/system/betterdesk-*.service" >/dev/null 2>&1; then
+        cat /etc/systemd/system/betterdesk-*.service 2>/dev/null \
+            | cat -s 2>/dev/null > "$work/units.raw" || true
+        redact_stream "$work/units.raw" > "$work/units.txt" 2>/dev/null || true
+        rm -f "$work/units.raw"
+    fi
+
+    diag_collect "$work" ports.txt bash -c '
+        (ss -ltnp 2>/dev/null || netstat -ltnp 2>/dev/null) | grep -E "2111[4-7]|21121|5000|betterdesk" || true
+    '
+    diag_collect "$work" docker.txt bash -c '
+        command -v docker >/dev/null 2>&1 || { echo "docker not installed"; exit 0; }
+        docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}" 2>&1
+        docker compose ls 2>&1
+    '
+    diag_collect "$work" versions.txt bash -c '
+        cat "'"$SCRIPT_DIR"'/VERSION" "'"$CONSOLE_PATH"'/VERSION" 2>/dev/null
+        cat "'"$CONSOLE_PATH"'/data/.update_sha" 2>/dev/null
+        cat "'"$SCRIPT_DIR"'/betterdesk.sh.update-meta" 2>/dev/null
+    '
+
+    local log_source="${INSTALLER_LOG_FILE:-}"
+    if [ -z "$log_source" ]; then
+        log_source=$(ls -1t "${BETTERDESK_LOG_DIR:-/var/log/betterdesk}"/installer-*.log 2>/dev/null | head -1 || true)
+    fi
+    if [ -n "$log_source" ] && [ -f "$log_source" ]; then
+        tail -n 200 "$log_source" | redact_stream > "$work/installer-log.txt" 2>/dev/null || true
+    fi
+
+    if ! tar -czf "$archive" -C "$work" . 2>/dev/null; then
+        safe_rm_tree "$work" 2>/dev/null || true
+        print_error "Failed to create $archive"
+        return 1
+    fi
+    chmod 600 "$archive" 2>/dev/null || true
+    safe_rm_tree "$work" 2>/dev/null || true
+    printf '%s\n' "$archive"
+    return 0
+}
+
+# Installer log with inline redaction. The EXIT trap keeps the last 40 lines
+# when a command fails so the log does not grow without a pointer.
+installer_setup_logging() {
+    [ -z "${BETTERDESK_NO_LOG:-}" ] || return 0
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    [ -z "$INSTALLER_LOG_FILE" ] || return 0
+    local dir="${BETTERDESK_LOG_DIR:-/var/log/betterdesk}"
+    mkdir -p "$dir" 2>/dev/null || return 0
+    chmod 0750 "$dir" 2>/dev/null || true
+    INSTALLER_LOG_FILE="$dir/installer-$(date +%Y%m%d-%H%M%S)-$$.log"
+    ( umask 077; : > "$INSTALLER_LOG_FILE" ) 2>/dev/null || {
+        INSTALLER_LOG_FILE=""
+        return 0
+    }
+    chmod 600 "$INSTALLER_LOG_FILE" 2>/dev/null || true
+    if declare -F redact_stream >/dev/null 2>&1; then
+        exec > >(tee >(redact_stream >> "$INSTALLER_LOG_FILE")) 2>&1
+    else
+        exec > >(tee -a "$INSTALLER_LOG_FILE") 2>&1
+    fi
+    trap 'installer_log_exit' EXIT
+}
+
+installer_log_exit() {
+    local rc=$?
+    trap - EXIT
+    if [ "$rc" -ne 0 ] && [ -n "$INSTALLER_LOG_FILE" ] && [ -f "$INSTALLER_LOG_FILE" ]; then
+        local failure="${INSTALLER_LOG_FILE%.log}.failure.log"
+        tail -n 40 "$INSTALLER_LOG_FILE" > "$failure" 2>/dev/null || true
+        chmod 600 "$failure" 2>/dev/null || true
+        printf '\nLast 40 lines saved to %s\n' "$failure" >&2
+    fi
+    exit "$rc"
 }
 
 run_terminal_project_update() {
@@ -7087,10 +7615,11 @@ do_repair() {
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
         $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
         $'Full repair\tRun all repair steps above'
+        $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Back\tReturn to the main menu'
     )
-    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 0 )
+    # Returns: 1..6 unchanged; 7 = full; 8 = repair + update; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -7110,10 +7639,29 @@ do_repair() {
             repair_console_dependencies
             print_success "Full repair completed!"
             ;;
+        8) repair_and_update ;;
         0) return ;;
     esac
     
     press_enter
+}
+
+repair_and_update() {
+    print_warning "All repair steps run first; the update starts only if they succeed."
+    if [ "${AUTO_MODE:-false}" != true ] && ! confirm "Continue with repair + update?"; then
+        return 0
+    fi
+    if ! { repair_binaries \
+        && repair_database \
+        && repair_services \
+        && repair_permissions \
+        && repair_https_tls \
+        && repair_console_dependencies; }; then
+        print_error "A repair step failed — update was not started"
+        return 1
+    fi
+    print_success "Repair steps completed; starting update"
+    do_update
 }
 
 repair_binaries() {
@@ -7722,12 +8270,53 @@ do_backup_silent() {
         cp "$RUSTDESK_PATH/.admin_credentials" "$backup_path/"
         print_info "  - Login credentials"
     fi
-    
+
+    # Configuration and secrets needed to restore a working instance
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        cp "$CONSOLE_PATH/.env" "$backup_path/console.env"
+        print_info "  - Console .env"
+    fi
+    local auth_db
+    for auth_db in auth.db auth.db-wal auth.db-shm; do
+        if [ -f "$CONSOLE_PATH/data/$auth_db" ]; then
+            cp "$CONSOLE_PATH/data/$auth_db" "$backup_path/"
+        fi
+    done
+    [ -f "$CONSOLE_PATH/data/auth.db" ] && print_info "  - auth.db"
+    if [ -f "$RUSTDESK_PATH/master.key" ]; then
+        cp "$RUSTDESK_PATH/master.key" "$backup_path/"
+        chmod 600 "$backup_path/master.key" 2>/dev/null || true
+        print_info "  - Configuration master key"
+    fi
+
+    # PostgreSQL has no file to copy; dump it when the DSN is known
+    local db_type dsn
+    db_type=$(grep -E '^DB_TYPE=' "$CONSOLE_PATH/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r"')
+    dsn=$(grep -E '^(DATABASE_URL|DB_URL)=' "$CONSOLE_PATH/.env" 2>/dev/null | tail -1 | cut -d= -f2- | tr -d '\r"')
+    if [ "$db_type" = "postgres" ] || [ "$db_type" = "postgresql" ] || [ -n "$dsn" ]; then
+        if command -v pg_dump >/dev/null 2>&1 && [ -n "$dsn" ] && pg_dump "$dsn" > "$backup_path/postgres.sql" 2>/dev/null; then
+            chmod 600 "$backup_path/postgres.sql" 2>/dev/null || true
+            print_info "  - PostgreSQL dump"
+        else
+            print_warning "  - PostgreSQL dump skipped (pg_dump or DSN unavailable)"
+        fi
+    fi
+
+    # Service definitions are part of the working state
+    local unit
+    for unit in /etc/systemd/system/betterdesk*.service; do
+        [ -f "$unit" ] || continue
+        mkdir -p "$backup_path/systemd"
+        cp "$unit" "$backup_path/systemd/"
+    done
+    [ -d "$backup_path/systemd" ] && print_info "  - systemd units"
+
     # Create archive
     cd "$BACKUP_DIR"
     tar -czf "$backup_name.tar.gz" "$backup_name"
-    rm -rf "$backup_name"
-    
+    chmod 600 "$backup_name.tar.gz" 2>/dev/null || true
+    safe_rm_tree "$backup_path" 2>/dev/null || rm -rf "$backup_name"
+
     print_success "Backup saved: $BACKUP_DIR/$backup_name.tar.gz"
 }
 
@@ -7798,7 +8387,8 @@ do_reset_password() {
             if grep -q 'const health = await checkGoServerHealth' "$auth_service" 2>/dev/null; then
                 print_warning "Detected broken authentication flow (Go-first delegation bug)"
                 print_info "Downloading fixed authService.js from GitHub..."
-                local fixed_url="https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/web-nodejs/services/authService.js"
+                read_update_github_branch_from_env
+                local fixed_url="https://raw.githubusercontent.com/UNITRONIX/BetterDesk/${UPDATE_GITHUB_BRANCH:-main}/web-nodejs/services/authService.js"
                 if curl -fsSL "$fixed_url" -o "$auth_service.tmp" 2>/dev/null; then
                     # Verify the fix was downloaded correctly (check for local-first pattern)
                     if grep -q 'Step 1: Check local database FIRST' "$auth_service.tmp" 2>/dev/null; then
@@ -8674,6 +9264,28 @@ do_diagnostics() {
             return
             ;;
     esac
+}
+
+do_diagnostics_bundle() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ DIAGNOSTICS BUNDLE ══════════${NC}"
+    echo ""
+    print_info "Collecting a local archive with status, service logs, ports and redacted configuration."
+    echo ""
+
+    local archive rc
+    archive=$(create_diagnostics_bundle)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        print_error "Could not create the diagnostics bundle (exit $rc)."
+        press_enter
+        return "$rc"
+    fi
+
+    print_success "Diagnostics bundle: $archive"
+    print_info "The archive was created locally and never uploaded automatically."
+    print_info "Review it (tar -tzf <file>, tar -xzf <file>) before attaching it to a GitHub issue."
+    press_enter
 }
 
 #===============================================================================
@@ -9818,6 +10430,8 @@ show_menu() {
     echo "  B. 🧰 Build toolchain (optional/dev — not needed for production)"
     echo "  S. ⚙️  Settings (paths)"
     echo "  P. 🛡️  Management capabilities and server settings"
+    echo "  G. 🧾 Diagnostics bundle (local, redacted)"
+    echo "  U. 🔄 Self-update installer (betterdesk.sh only)"
     echo "  0. ❌ Exit"
     echo ""
     echo -e "  ${DIM}Tip: this menu also supports arrow-key navigation (set BETTERDESK_CLASSIC_MENU=1 to force this list).${NC}"
@@ -9825,12 +10439,46 @@ show_menu() {
 }
 
 main() {
-    # Check root
-    if [ "$EUID" -ne 0 ]; then
+    # Read-only status and diagnostics work without root; everything that
+    # changes services or files runs as root after escalating through the
+    # passwordless betterdesk-config grant (betterdesk is the instance owner).
+    if [ "$EUID" -ne 0 ] && [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
+        local candidate
+        for candidate in "$0" /usr/local/bin/betterdesk-config; do
+            [ -x "$candidate" ] || continue
+            if command -v sudo >/dev/null 2>&1 && sudo -n -l "$candidate" >/dev/null 2>&1; then
+                echo -e "${CYAN}Escalating to root via ${candidate}...${NC}"
+                exec sudo -n "$candidate" "$@"
+            fi
+        done
         echo -e "${RED}This script requires root privileges!${NC}"
         echo "Run: sudo $0"
+        echo "Or as the instance owner: sudo -u ${BETTERDESK_SVC_USER:-betterdesk} betterdesk-config"
         exit 1
     fi
+
+    if [ "$STATUS_MODE" = true ]; then
+        status_report "$STATUS_JSON"
+        exit $?
+    fi
+
+    if [ "$DIAG_BUNDLE" = true ]; then
+        local diag_archive diag_rc
+        diag_archive=$(create_diagnostics_bundle)
+        diag_rc=$?
+        if [ "$diag_rc" -ne 0 ]; then
+            exit "$diag_rc"
+        fi
+        if [ "$STATUS_JSON" = true ]; then
+            printf '%s\n' "$diag_archive"
+        else
+            print_success "Diagnostics bundle: $diag_archive"
+            print_info "Created locally; review it before attaching it to a GitHub issue."
+        fi
+        exit 0
+    fi
+
+    installer_setup_logging
 
     # Auto-detect paths on startup
     echo -e "${CYAN}Detecting installation...${NC}"
@@ -9843,6 +10491,28 @@ main() {
     # tree is included.
     if [ "$CHECK_CAPABILITIES" != true ] || [ "$REPAIR_PERMISSIONS" = true ]; then
         harden_root_executed_scripts
+    fi
+
+    ensure_betterdesk_config_command || true
+
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        detect_installation 2>/dev/null || true
+        if [ -n "${CONSOLE_PATH:-}" ] && [ -f "${CONSOLE_PATH}/.env" ]; then
+            write_update_github_branch_to_env "$REQUESTED_BRANCH" || exit 1
+        else
+            print_info "Update channel $REQUESTED_BRANCH will be saved during installation"
+        fi
+    fi
+
+    if [ "$SELF_UPDATE_MODE" = true ]; then
+        do_self_update
+        exit $?
+    fi
+
+    if [ "$UPDATE_MODE" = true ]; then
+        AUTO_MODE=true
+        do_update
+        exit $?
     fi
 
     if [ "$REPAIR_CONSOLE_DEPS" = true ]; then
@@ -9904,9 +10574,11 @@ main() {
         $'Build toolchain (optional/dev)\tLocal Flutter/Cargo — not needed for production'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Diagnostics bundle\tCollect a local, redacted archive for GitHub issues'
+        $'Self-update installer\tDownload the latest betterdesk.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C T M B S P 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C T M B S P G U 0 )
 
     while true; do
         local choice=""
@@ -9942,6 +10614,8 @@ main() {
             [Bb]) do_install_build_toolchain ;;
             [Ss]) configure_paths ;;
             [Pp]) configure_management ;;
+            [Gg]) do_diagnostics_bundle ;;
+            [Uu]) do_self_update ;;
             0) 
                 echo ""
                 print_info "Goodbye!"
