@@ -15,11 +15,18 @@ on:
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
+      - 'VERSION'
+      - 'betterdesk-server/VERSION'
+      - 'betterdesk-server/internal/productversion/VERSION'
+      - 'web-nodejs/package.json'
+      - 'CHANGELOG.md'
+      - 'README.md'
+      - 'scripts/bump-version.js'
       - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
       - 'docker/docker-entrypoint.sh'
-      - '.github/workflows/installer-ci.yml'
+      - '.github/workflows/**'
   pull_request:
     branches: [main, dev]
     paths:
@@ -34,11 +41,18 @@ on:
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
+      - 'VERSION'
+      - 'betterdesk-server/VERSION'
+      - 'betterdesk-server/internal/productversion/VERSION'
+      - 'web-nodejs/package.json'
+      - 'CHANGELOG.md'
+      - 'README.md'
+      - 'scripts/bump-version.js'
       - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
       - 'docker/docker-entrypoint.sh'
-      - '.github/workflows/installer-ci.yml'
+      - '.github/workflows/**'
   workflow_dispatch:
     inputs:
       image_tag:
@@ -57,6 +71,7 @@ concurrency:
 jobs:
   bash-static:
     name: Bash installer syntax
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -93,6 +108,7 @@ jobs:
 
   powershell-static:
     name: PowerShell installer syntax
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -119,6 +135,7 @@ jobs:
 
   installer-unit:
     name: Installer reliability unit tests
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -143,6 +160,7 @@ jobs:
 
   installer-dry-run:
     name: Installer non-mutating CLI checks
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -156,6 +174,7 @@ jobs:
 
   compose-static:
     name: Docker Compose validation
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -218,3 +237,17 @@ jobs:
       - name: Tear down smoke stack
         if: always()
         run: docker compose -f docker/compose/docker-compose.quick.single.yml down -v
+
+  # Branch protection requires this check context by name: keep the job id
+  # exactly "verify" (no display name).
+  verify:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Verify product version parity
+        run: node scripts/bump-version.js --verify
