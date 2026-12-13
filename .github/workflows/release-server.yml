@@ -33,7 +33,7 @@ env:
 
 jobs:
   build:
-    if: github.event_name != 'push' || github.ref_type == 'tag' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || github.ref_type == 'tag' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     strategy:
       matrix:
         include:
@@ -116,7 +116,7 @@ jobs:
   # Migration tool
   # ---------------------------------------------------------------------------
   build-migrate:
-    if: github.event_name != 'push' || github.ref_type == 'tag' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || github.ref_type == 'tag' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

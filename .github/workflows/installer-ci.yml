@@ -89,15 +89,17 @@ permissions:
   contents: read
 
 concurrency:
-  # Version-bump pushes get their own group: sharing one group with them made
-  # the bot's (fully skipped) run cancel the verification of the real commit.
-  group: installer-ci-${{ github.ref }}${{ github.event_name == 'push' && contains(github.event.head_commit.message || '', '[version-bump]') && '-version-bump' || '' }}
+  # Bot version-bump pushes get their own group: they used to share the group
+  # with the real commit and, since their jobs are all skipped, they only
+  # cancelled the verification of the code push. The marker is matched on the
+  # subject line only; a commit body may legitimately quote it.
+  group: "installer-ci-${{ github.ref }}${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version')) && '-version-bump' || '' }}"
   cancel-in-progress: true
 
 jobs:
   bash-static:
     name: Bash installer syntax
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -156,7 +158,7 @@ jobs:
 
   powershell-static:
     name: PowerShell installer syntax
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -206,7 +208,7 @@ jobs:
 
   installer-unit:
     name: Installer reliability unit tests
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -231,7 +233,7 @@ jobs:
 
   installer-dry-run:
     name: Installer non-mutating CLI checks
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -261,7 +263,7 @@ jobs:
 
   compose-static:
     name: Docker Compose validation
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -328,7 +330,7 @@ jobs:
   # Branch protection requires this check context by name: keep the job id
   # exactly "verify" (no display name).
   verify:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

@@ -25,7 +25,7 @@ defaults:
 
 jobs:
   test:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -49,7 +49,7 @@ jobs:
         run: govulncheck ./...
 
   mesh-interop:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

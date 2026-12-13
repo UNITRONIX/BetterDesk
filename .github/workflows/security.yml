@@ -142,7 +142,7 @@ jobs:
     name: Analyze (${{ matrix.language }})
     # Bot version bumps only change version strings; running four CodeQL
     # analyses for them doubles the cost of every push to dev.
-    if: (github.event_name != 'push' || !contains(github.event.head_commit.message || '', '[version-bump]')) && (github.event_name != 'schedule' || github.event.schedule == '0 8 * * 1')
+    if: "(github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))) && (github.event_name != 'schedule' || github.event.schedule == '0 8 * * 1')"
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
