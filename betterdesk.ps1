@@ -1,4 +1,4 @@
-﻿#Requires -RunAsAdministrator
+﻿# Read-only status and diagnostics run without elevation; Main enforces admin otherwise.
 <#
 .SYNOPSIS
     BetterDesk Console Manager v3.6.55 - All-in-One Interactive Tool for Windows
@@ -270,7 +270,7 @@ $script:SERVER_TYPE = "none"    # none, go, rust
 # stays $false for UPDATE/REPAIR so existing installs keep their current policy.
 $script:FRESH_INSTALL = $false
 # Logging
-$script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
+$script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss')_$PID.log"
 
 #===============================================================================
 # Helper Functions
@@ -279,7 +279,7 @@ $script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss').l
 function Write-Log {
     param([string]$Message)
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    "[$timestamp] $Message" | Out-File -FilePath $script:LOG_FILE -Append -Encoding UTF8
+    "[$timestamp] $Message" | Out-File -FilePath $script:LOG_FILE -Append -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 
 function Print-Header {
@@ -6516,6 +6516,7 @@ function Invoke-RedactText {
     if (-not $Text) { return $Text }
     $rules = @(
         @{ Pattern = '(?im)^(\s*[A-Za-z0-9_.-]*(?:PASSWORD|SECRET|TOKEN|API_KEY)[A-Za-z0-9_.-]*\s*=).*$'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = '(?im)^(\s*[A-Za-z0-9_.-]*KEY\s*=).*$'; Replacement = '$1[REDACTED]' },
         @{ Pattern = '(postgres(?:ql)?://)[^\s@/]+@'; Replacement = '$1[REDACTED]@' },
         @{ Pattern = '(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]+'; Replacement = '$1[REDACTED]' },
         @{ Pattern = 'enc:v1:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+'; Replacement = 'enc:v1:[REDACTED]' },
@@ -6687,6 +6688,13 @@ function Main {
             Write-Host "Created locally; review it before attaching it to a GitHub issue."
         }
         exit 0
+    }
+
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Write-Host "This script requires administrator privileges!" -ForegroundColor Red
+        Write-Host "Start PowerShell as Administrator and run: .\betterdesk.ps1"
+        exit 1
     }
 
     # Auto-detect paths on startup

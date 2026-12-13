@@ -78,6 +78,8 @@ DEFAULT_ADMIN_PASSWORD=hunter2
 api_key=abcd1234
 Authorization: Bearer eyJhbGciOi.xyz.sig
 ldap.bind_password=enc:v1:deadbeef:bm9uY2U=:Y2lwaGVy
+REMOTE_TARGET_VAULT_KEY=luV1Rz-JO7rS9xQ2w
+KEYS_PATH=/opt/betterdesk/keys
 -----BEGIN OPENSSH PRIVATE KEY-----
 b3BlbnNzaC1rZXktdjEAAAAA
 IN
@@ -88,6 +90,9 @@ IN
     [[ "$out" != *abcd1234* ]] || fail "api key leaked"
     [[ "$out" != *eyJhbGciOi* ]] || fail "bearer token leaked"
     [[ "$out" != *Y2lwaGVy* ]] || fail "sealed value leaked"
+    [[ "$out" != *luV1Rz-JO7rS9xQ2w* ]] || fail "vault key leaked"
+    [[ "$out" == *'REMOTE_TARGET_VAULT_KEY=[REDACTED]'* ]] || fail "vault key not redacted: $out"
+    [[ "$out" == *'KEYS_PATH=/opt/betterdesk/keys'* ]] || fail "non-secret path over-redacted: $out"
     [[ "$out" != *b3BlbnNzaC1rZXktdjEAAAAA* ]] || fail "private key body leaked"
     [[ "$out" == *'DB_URL=postgres://[REDACTED]'* ]] || fail "postgres URL not redacted: $out"
     [[ "$out" == *'DEFAULT_ADMIN_PASSWORD=[REDACTED]'* ]] || fail "password not redacted: $out"

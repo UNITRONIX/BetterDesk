@@ -162,6 +162,7 @@ redact_stream() {
         -e 's/([A-Za-z0-9_]*[Ss][Ee][Cc][Rr][Ee][Tt][A-Za-z0-9_]*[=:])[[:space:]]*[^[:space:]]+/\1[REDACTED]/g' \
         -e 's/([A-Za-z0-9_]*[Tt][Oo][Kk][Ee][Nn][A-Za-z0-9_]*[=:])[[:space:]]*[^[:space:]]+/\1[REDACTED]/g' \
         -e 's/([A-Za-z0-9_]*[Aa][Pp][Ii]_?[Kk][Ee][Yy][=:])[[:space:]]*[^[:space:]]+/\1[REDACTED]/g' \
+        -e 's/([A-Za-z0-9_]*[Kk][Ee][Yy][=:])[[:space:]]*[^[:space:]]+/\1[REDACTED]/g' \
         -e 's#(postgres(ql)?://)[^[:space:]]+#\1[REDACTED]#g' \
         -e 's/([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/-]+/\1[REDACTED]/g' \
         -e 's/enc:v1:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+/enc:v1:[REDACTED]/g' \

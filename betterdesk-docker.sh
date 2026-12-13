@@ -206,8 +206,8 @@ NC='\033[0m'
 BOLD='\033[1m'
 DIM='\033[2m'
 
-# Logging
-LOG_FILE="/tmp/betterdesk_docker_$(date +%Y%m%d_%H%M%S).log"
+# Logging (per-process: shared second-resolution names collide across users)
+LOG_FILE="${TMPDIR:-/tmp}/betterdesk_docker_$(date +%Y%m%d_%H%M%S)_$$.log"
 CLI_ACTION=""
 NONINTERACTIVE=false
 CHECK_CAPABILITIES=false
@@ -257,7 +257,7 @@ create_data_directory() {
 #===============================================================================
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE" 2>/dev/null || true
 }
 
 print_header() {

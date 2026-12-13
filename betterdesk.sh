@@ -498,14 +498,17 @@ BOLD='\033[1m'
 DIM='\033[2m'
 
 # Logging
-LOG_FILE="/tmp/betterdesk_$(date +%Y%m%d_%H%M%S).log"
+# Per-process name: a shared second-resolution path let a root run collide
+# with a file created by another user in the same second, and
+# fs.protected_regular then aborted the script under set -e.
+LOG_FILE="${TMPDIR:-/tmp}/betterdesk_$(date +%Y%m%d_%H%M%S)_$$.log"
 
 #===============================================================================
 # Helper Functions
 #===============================================================================
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE" 2>/dev/null || true
 }
 
 print_header() {
@@ -6837,6 +6840,15 @@ status_report() {
     [ "${HBBS_RUNNING:-false}" = true ] || problems+=("betterdesk-server is not running")
     [ "${CONSOLE_RUNNING:-false}" = true ] || problems+=("console is not running")
     [ "$SERVER_TYPE" != "rust" ] || problems+=("legacy Rust server detected")
+    if [ "$(id -u)" -ne 0 ] && [ "${INSTALL_STATUS:-none}" != "complete" ]; then
+        local probe
+        for probe in /opt/rustdesk /opt/betterdesk; do
+            if [ -e "$probe" ]; then
+                problems+=("status is limited without root; rerun with sudo for complete results")
+                break
+            fi
+        done
+    fi
 
     if [ "$want_json" = true ]; then
         local problem
