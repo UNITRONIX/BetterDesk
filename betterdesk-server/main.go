@@ -44,6 +44,7 @@ import (
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
 	"github.com/unitronix/betterdesk-server/web"
+	"github.com/unitronix/betterdesk-server/web/wsbridge"
 )
 
 var (
@@ -653,6 +654,7 @@ func main() {
 			apiSrv.SetMeshGateway(meshGw)
 		}
 
+		wsBridge := newConsoleWSBridge(cfg, apiSrv)
 		if err := apiSrv.Start(ctx); err != nil {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
@@ -662,6 +664,7 @@ func main() {
 			GuestPeers: apiSrv.GuestPeersPayload,
 			GuestView:  apiSrv.GuestRemoteView,
 			MeshShare:  apiSrv.MeshShareRemoteView,
+			Bridge:     wsBridge,
 		})
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
@@ -727,6 +730,7 @@ func main() {
 		}
 		apiSrv.InitLDAP()
 		apiSrv.InitOIDC()
+		wsBridge := newConsoleWSBridge(cfg, apiSrv)
 		if err := apiSrv.Start(ctx); err != nil {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
@@ -736,6 +740,7 @@ func main() {
 			GuestPeers: apiSrv.GuestPeersPayload,
 			GuestView:  apiSrv.GuestRemoteView,
 			MeshShare:  apiSrv.MeshShareRemoteView,
+			Bridge:     wsBridge,
 		})
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
@@ -841,6 +846,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			GuestPeers: remote.GuestPeers,
 			GuestView:  remote.GuestView,
 			MeshShare:  remote.MeshShare,
+			Bridge:     remote.Bridge,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -867,6 +873,27 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+// newConsoleWSBridge builds the browser client's WebSocket bridge for the Go
+// console. Both paths dial the local Go signal and relay TCP listeners, the
+// same host in every supported all-in-one deployment; the Node console did the
+// same through its wsRelay proxy. It also registers the revocation hook so
+// deleting a Guest Access Link closes live sessions immediately.
+func newConsoleWSBridge(cfg *config.Config, apiSrv *api.Server) *wsbridge.Bridge {
+	if cfg == nil || apiSrv == nil || !strings.EqualFold(strings.TrimSpace(cfg.ConsoleUI), "go") {
+		return nil
+	}
+	bridge := wsbridge.New(wsbridge.Options{
+		SignalAddr:     fmt.Sprintf("127.0.0.1:%d", cfg.SignalPort),
+		RelayAddr:      fmt.Sprintf("127.0.0.1:%d", cfg.RelayPort),
+		AllowedOrigins: cfg.GetAllowedWSOrigins(),
+		Principal:      apiSrv.PanelRemoteWSPrincipal,
+		Guests:         apiSrv.PanelGuestService(),
+		ClientIP:       apiSrv.RemoteIP,
+	})
+	apiSrv.SetGuestGrantRevoked(func(grantID string) { bridge.InvalidateGrant(grantID) })
+	return bridge
 }
 
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {

@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/unitronix/betterdesk-server/web/i18n"
+	"github.com/unitronix/betterdesk-server/web/wsbridge"
 )
 
 // Handler serves the SSR console pages and embedded assets. API traffic is
@@ -33,6 +34,7 @@ type Handler struct {
 	guestPeers    GuestPeersFunc
 	guestView     GuestViewFunc
 	meshShare     MeshShareViewFunc
+	bridge        *wsbridge.Bridge
 	nodeURL       string
 	rdLimiter     *rdPageLimiter
 	secureCookies bool
@@ -50,6 +52,9 @@ type HandlerOptions struct {
 	GuestPeers GuestPeersFunc
 	GuestView  GuestViewFunc
 	MeshShare  MeshShareViewFunc
+	// Bridge carries the browser client's /ws/rendezvous and /ws/relay
+	// sessions to the local signal and relay TCP ports.
+	Bridge *wsbridge.Bridge
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -70,6 +75,7 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		guestPeers: opts.GuestPeers,
 		guestView:  opts.GuestView,
 		meshShare:  opts.MeshShare,
+		bridge:     opts.Bridge,
 		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 		rdLimiter:  newRDClientPageLimiter(),
 		// Node names the guest cookie differently for TLS deployments and
@@ -120,6 +126,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	if h.node != nil {
 		h.node.ServeHTTP(w, r)
+		return
+	}
+
+	// Browser client WebSocket paths. The Node console owned them; the Go
+	// console bridges them to the local signal and relay TCP listeners.
+	if h.bridge != nil && (requestPath == "/ws/rendezvous" || requestPath == "/ws/relay") {
+		h.bridge.ServeHTTP(w, r)
 		return
 	}
 

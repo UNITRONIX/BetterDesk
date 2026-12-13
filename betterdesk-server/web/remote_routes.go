@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/unitronix/betterdesk-server/web/wsbridge"
 )
 
 // normalizeRemoteReturnURL mirrors the Node console's RdClient rule: only
@@ -299,6 +301,8 @@ type RemoteProviders struct {
 	GuestPeers GuestPeersFunc
 	GuestView  GuestViewFunc
 	MeshShare  MeshShareViewFunc
+	// Bridge serves /ws/rendezvous and /ws/relay for the browser client.
+	Bridge *wsbridge.Bridge
 }
 
 // remoteDeviceIDPattern matches Node's /remote/:deviceId guard exactly.

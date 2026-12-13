@@ -64,7 +64,14 @@ tokens (`MeshShareRemoteView`), and `/remote-cdap/{id}` + `/remote-desktop/{id}`
 it behind the same operator guard. Every browser client page shares the Node-equivalent
 120/min/IP limiter (`RDCLIENT_PAGE_RATE_LIMIT_MAX`, `TRUST_PROXY`). User-visible copy in the
 27 Go locale files says BetterDesk Client; the frozen `rdclient_*` keys and `rdclient-*` DOM
-hooks are unchanged. The WebSocket session bridge is stage A6 and does not exist yet.
+hooks are unchanged. The WebSocket session bridge (stage A6) runs in Go too: `/ws/rendezvous`
+is a raw byte pipe and `/ws/relay?transport=message` carries one unframed payload per message,
+both bridging to the local signal (21116) and relay (21117) TCP listeners exactly like
+`services/wsRelay.js` did. Upgrade auth is the same gate: a console session with
+`device.connect` (plus device scope when `?peer_id=` is set) or a Guest Access Link whose first
+frame names the granted peer, with consume-once per (grant, session), 15-second revalidation,
+revocation closing live sockets, five connections per IP and a 120-second idle timeout. Under
+`PANEL_UI=node` the Node proxy keeps owning `/ws/*`.
 
 ---
 
@@ -90,8 +97,8 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
 | Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
-| Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel still needs the A6 session bridge |
-| Guest access links | G (5 routes + `/remote/guest` page) | duplicate | guest dashboard and viewer render in Go; the WS bridge is stage A6 |
+| Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel runs through the Go `/ws/*` bridge |
+| Guest access links | G (5 routes + `/remote/guest` page) | duplicate | guest dashboard and viewer render in Go, and the Go `/ws/*` bridge enforces the grant target, consume-once and revocation |
 | CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
@@ -99,7 +106,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Agents (bundles/builds), generator | — | N | host work |
 | Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
-| Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents; the WS bridge that carries a live session is stage A6 |
+| Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
 for **host operations** (updates, restore, restarts, PTY), for **languages, agents and the

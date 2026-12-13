@@ -44,6 +44,13 @@ const (
 //   3 byte header:  payload ≤ 4194303 B    (0x3FFFFF)
 //   4 byte header:  payload ≤ 1073741823 B (0x3FFFFFFF)
 
+// EncodeHeader builds the RustDesk BytesCodec variable-length header for a
+// payload of payloadLen bytes. WebSocket bridges use it when a browser sends
+// one unframed protobuf per WS message and the TCP side needs framing.
+func EncodeHeader(payloadLen int) []byte {
+	return encodeHeader(payloadLen)
+}
+
 // encodeHeader builds the variable-length header for a given payload size.
 func encodeHeader(payloadLen int) []byte {
 	if payloadLen <= 0x3F {

@@ -152,6 +152,11 @@ device still goes through enrollment (bans, pending approval, key proof all appl
 | `initiator_not_registered` behind a proxy | `TRUST_PROXY` off | `TRUST_PROXY=Y` plus `TRUSTED_PROXIES=<proxy CIDR>`. |
 | UDP 21116 "open" but no connections | Cloudflare orange-cloud | Cloudflare cannot proxy UDP; use DNS-only for the ID hostname. |
 
+Under `CONSOLE_UI=go` the Go console answers the same `/ws/rendezvous` and `/ws/relay`
+paths on its own listener (default `:5000`) and bridges them to the local TCP `21116` and
+`21117` ports, so reverse-proxy targets do not change. `CONSOLE_UI=node` keeps the Node
+bridge.
+
 ---
 
 ## 6. TLS notes

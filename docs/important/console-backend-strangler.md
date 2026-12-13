@@ -279,8 +279,12 @@ client applies, `/remote-cdap/{id}` and `/remote-desktop/{id}` redirect into the
 unified entry, and every browser client page shares the Node-equivalent
 120/min/IP limiter (`RDCLIENT_PAGE_RATE_LIMIT_MAX`). User-visible copy in the 27
 Go locale files now says BetterDesk Client; the `rdclient_*` keys stay frozen.
-The WebSocket session bridge is stage A6. The remaining 14 pages stay deferred
-to Node and say so, with a link to `NodeURL`.
+The WebSocket session bridge (stage A6) also runs in Go: `/ws/rendezvous`
+pipes bytes untouched and `/ws/relay?transport=message` reframes one payload
+per message, bridging to the local 21116/21117 TCP listeners with the same
+auth gates, consume-once guest grants, revocation and per-IP/idle limits as
+`services/wsRelay.js`. The remaining 14 pages stay deferred to Node and say
+so, with a link to `NodeURL`.
 - `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
@@ -304,7 +308,7 @@ the Node backup path remains.
 | Updater | Builds the Go binary from the selected SHA, merges `.env`, patches units, rolls back | `services/updateService.js`, `lib/privilegedUpdateHelper.js`, `lib/envMerge.js` |
 | Backup / restore | Full DB copy semantics differ per engine | `services/backupService.js`, `services/scheduledBackupService.js` |
 | Privileged broker | Fixed root-owned script, allowlisted operations | `scripts/linux-ensure-console-user.js`, `lib/privilegedPorts.js` |
-| WebSocket proxies | Origin checks, session checks, loopback relay tricks | `services/wsRelay.js`, `bdRelay.js`, `chatRelay.js`, `remoteRelay.js`, `serverTerminalProxy.js` |
+| WebSocket proxies | Origin checks, session checks, loopback relay tricks (the browser client paths have the Go `web/wsbridge` equivalent since A6; the other relays stay Node) | `services/wsRelay.js`, `bdRelay.js`, `chatRelay.js`, `remoteRelay.js`, `serverTerminalProxy.js` |
 | Agent build workers | Host toolchains and artifact verification | `services/clientBuilderService.js`, `localClientBuilder.js`, `agentClientBuildWorker.js` |
 
 ## Verification per stage

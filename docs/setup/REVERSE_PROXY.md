@@ -80,7 +80,7 @@ Clients (RustDesk native) ──► TCP/UDP :21116, TCP :21117  (direct to host 
 Client API                ──► TCP :21114 (split) or :21121 (single / compat) — see below
 ```
 
-> **Web Remote vs native WSS:** Never route `/ws/rendezvous` to Go `:21118`. The browser client sends **TCP-framed** protobufs and the panel bridges them to hbbs TCP. Go WSS expects **raw** protobuf — a wrong upstream closes the socket immediately with code **1000** (see [#329](https://github.com/UNITRONIX/BetterDesk/issues/329)). `/ws/relay` is owned by **both** Web Remote (panel `:5000`) and optional native WebSocket Mode (Go `:21119`); on one hostname prefer the panel catch-all for Web Remote, or put native WSS on a separate host/port.
+> **Web Remote vs native WSS:** Never route `/ws/rendezvous` to Go `:21118`. The browser client sends **TCP-framed** protobufs and the panel bridges them to hbbs TCP. Go WSS expects **raw** protobuf — a wrong upstream closes the socket immediately with code **1000** (see [#329](https://github.com/UNITRONIX/BetterDesk/issues/329)). `/ws/relay` is owned by **both** Web Remote (panel `:5000`) and optional native WebSocket Mode (Go `:21119`); on one hostname prefer the panel catch-all for Web Remote, or put native WSS on a separate host/port. Under `CONSOLE_UI=go` the Go console serves the same two paths on the same panel port and bridges them to local TCP `21116`/`21117`, so the proxy rules below stay identical.
 
 ### Client API vs panel on the same hostname
 
@@ -236,7 +236,7 @@ console.example.com {
 
 ### Panel + Web Remote (same hostname)
 
-Web Remote needs `/ws/rendezvous` and `/ws/relay` on the **panel**. Do not add `/ws/rendezvous` to any Go `:21118` matcher.
+Web Remote needs `/ws/rendezvous` and `/ws/relay` on the **panel**. Do not add `/ws/rendezvous` to any Go `:21118` matcher. With `CONSOLE_UI=go` the Go console owns the same paths on the panel port and bridges them to local TCP `21116`/`21117` itself.
 
 ```caddy
 desk.example.com {

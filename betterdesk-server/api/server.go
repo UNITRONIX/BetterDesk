@@ -103,6 +103,7 @@ type Server struct {
 	clientTFASessions          *tfaSessionStore
 	browserSessions            *browserSessionStore
 	wsTickets                  *wsTicketStore
+	guestGrantRevoked          func(string) // closes live WS bridges for a revoked grant
 	dbMigrateMu                sync.Mutex
 	dbMigrateJob               *databaseMigrateJob
 	runCancel                  context.CancelFunc // stops server-owned background loops

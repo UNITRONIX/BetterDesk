@@ -192,6 +192,9 @@ func (s *Server) handleGuestAccessRevoke(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
+	if s.guestGrantRevoked != nil {
+		s.guestGrantRevoked(id)
+	}
 	if s.auditLog != nil {
 		s.auditLog.Log(audit.ActionPeerUpdated, username, id, map[string]string{
 			"event":    "guest_access_revoked",
