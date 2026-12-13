@@ -22,6 +22,8 @@
 #          ./betterdesk-docker.sh --rescue
 #          ./betterdesk-docker.sh --diagnose
 #          ./betterdesk-docker.sh --repair-permissions
+#          ./betterdesk-docker.sh --encrypt-config
+#          ./betterdesk-docker.sh --decrypt-config
 #
 #===============================================================================
 
@@ -290,7 +292,7 @@ print_info() { echo -e "${BLUE}ℹ${NC} $1"; log "INFO: $1"; }
 print_step() { echo -e "${MAGENTA}▶${NC} $1"; log "STEP: $1"; }
 
 usage() {
-    sed -n '4,22p' "$0" | sed 's/^# \?//'
+    sed -n '4,27p' "$0" | sed 's/^# \?//'
     cat <<'EOF'
 
 Non-interactive rescue options:
@@ -303,6 +305,8 @@ Non-interactive rescue options:
   --status              Report Docker deployment state (read-only)
   --json                With --status: single-line JSON; with --diagnostics-bundle: only the path
   --diagnostics-bundle [--out DIR]  Local redacted archive for GitHub issues
+  --encrypt-config      Encrypt configuration and secrets in the primary database
+  --decrypt-config      Restore plaintext configuration (rollback)
   --help                Show this help
 EOF
 }
@@ -322,6 +326,16 @@ parse_cli_args() {
                 ;;
             --repair-permissions)
                 CLI_ACTION="repair-permissions"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --encrypt-config)
+                CLI_ACTION="encrypt-config"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --decrypt-config)
+                CLI_ACTION="decrypt-config"
                 NONINTERACTIVE=true
                 shift
                 ;;
@@ -2249,6 +2263,225 @@ do_update() {
 # Repair Functions
 #===============================================================================
 
+#===============================================================================
+# Encrypted configuration (AES-256-GCM)
+#===============================================================================
+
+# The container that runs the Go server: AIO image or the split server service.
+config_crypto_server_container() {
+    if [ "$DOCKER_LAYOUT" = "single" ] || \
+        docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${AIO_CONTAINER}$"; then
+        echo "$AIO_CONTAINER"
+        return 0
+    fi
+    echo "$SERVER_CONTAINER"
+}
+
+# Database DSN configured for the server container (empty = SQLite default).
+config_crypto_container_db_url() {
+    local container="$1" value
+    value=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" 2>/dev/null \
+        | grep -m1 '^DB_URL=' | cut -d= -f2- || true)
+    if [ -z "$value" ]; then
+        value=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" 2>/dev/null \
+            | grep -m1 '^DATABASE_URL=' | cut -d= -f2- || true)
+    fi
+    printf '%s' "$value"
+}
+
+# Run the server binary one-shot from the same image and data volume.
+# CONFIG_CRYPTO_BACKUP_MOUNT, when set, is mounted at /backup for -backup-dir.
+config_crypto_run_cli() {
+    local container="$1"
+    shift
+    local image db_url net
+    image=$(docker inspect -f '{{.Config.Image}}' "$container" 2>/dev/null || true)
+    if [ -z "$image" ]; then
+        print_error "Cannot resolve the server image for $container" >&2
+        return 1
+    fi
+    local run_args=(--rm --entrypoint /usr/local/bin/betterdesk-server -v "$DATA_DIR:/opt/rustdesk")
+    db_url=$(config_crypto_container_db_url "$container")
+    if [ -n "$db_url" ]; then
+        run_args+=(-e "DB_URL=$db_url" -e "DATABASE_URL=$db_url")
+    fi
+    net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' "$container" 2>/dev/null | sed -n 1p || true)
+    if [ -n "$net" ]; then
+        run_args+=(--network "$net")
+    fi
+    if [ -n "${CONFIG_CRYPTO_BACKUP_MOUNT:-}" ]; then
+        run_args+=(-v "$CONFIG_CRYPTO_BACKUP_MOUNT:/backup")
+    fi
+    docker run "${run_args[@]}" "$image" -mode all -api-port 21121 \
+        -key-file /opt/rustdesk/id_ed25519 "$@"
+}
+
+# Copy the data volume (SQLite database, master.key) and the server .env into a
+# fresh backup directory before any change. Progress goes to stderr.
+config_crypto_backup_docker() {
+    local dir="$BACKUP_DIR/config-encryption_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$dir" || return 1
+    local container db_url env_file
+    container=$(config_crypto_server_container)
+    db_url=$(config_crypto_container_db_url "$container")
+    case "$db_url" in
+        postgres://*|postgresql://*)
+            print_warning "PostgreSQL: dump it inside the postgres container (backup skipped)" >&2
+            ;;
+        *)
+            if [ -f "$DATA_DIR/db_v2.sqlite3" ]; then
+                cp "$DATA_DIR/db_v2.sqlite3" "$dir/" 2>/dev/null || true
+                cp "$DATA_DIR/db_v2.sqlite3-wal" "$dir/" 2>/dev/null || true
+                cp "$DATA_DIR/db_v2.sqlite3-shm" "$dir/" 2>/dev/null || true
+                print_info "  - SQLite database" >&2
+            fi
+            ;;
+    esac
+    if [ -f "$DATA_DIR/master.key" ]; then
+        cp "$DATA_DIR/master.key" "$dir/" 2>/dev/null || return 1
+        chmod 600 "$dir/master.key" 2>/dev/null || true
+        print_info "  - master.key" >&2
+    fi
+    env_file=$(docker_update_env_file)
+    if [ -f "$env_file" ]; then
+        cp "$env_file" "$dir/env.backup" 2>/dev/null || true
+        chmod 600 "$dir/env.backup" 2>/dev/null || true
+        print_info "  - server .env" >&2
+    fi
+    echo "$dir"
+}
+
+config_crypto_verify_login_docker() {
+    local attempts=5 api_rc=2 password="${BETTERDESK_VERIFY_PASSWORD:-}"
+    print_step "Verifying admin login against the restarted API..."
+    if [ -z "$password" ] && [ "$NONINTERACTIVE" != true ] && [ -t 0 ]; then
+        read -r -s -p "Admin password for login verification (Enter to skip): " password
+        echo ""
+    fi
+    if [ -z "$password" ]; then
+        print_warning "Login verification skipped (set BETTERDESK_VERIFY_PASSWORD to automate it)"
+        return 0
+    fi
+    if ! command -v python3 &>/dev/null; then
+        print_warning "python3 is not installed — login verification skipped"
+        return 0
+    fi
+    local payload
+    payload=$(printf '%s\nadmin' "$password" | python3 -c '
+import json, sys
+password = sys.stdin.readline().rstrip("\n")
+username = sys.stdin.readline().rstrip("\n")
+print(json.dumps({"username": username, "password": password}))
+' 2>/dev/null) || return 0
+    while [ "$attempts" -gt 0 ]; do
+        local code
+        code=$(printf '%s' "$payload" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+            -H 'Content-Type: application/json' --data-binary @- \
+            "http://127.0.0.1:21121/api/auth/login" 2>/dev/null || true)
+        if [ "$code" = "200" ]; then
+            api_rc=0
+            break
+        fi
+        [ "$code" = "401" ] && api_rc=1 || api_rc=2
+        attempts=$((attempts - 1))
+        sleep 2
+    done
+    if [ "$api_rc" -eq 0 ]; then
+        print_success "Admin login verified"
+    else
+        print_warning "Admin login was not verified — check the console admin password and container logs"
+    fi
+    return 0
+}
+
+# Seal (encrypt) or restore plaintext (decrypt) configuration in the primary
+# database. The server container is stopped for the rewrite so SQLite locks are
+# released; the one-shot container reuses the same image and data volume.
+config_encryption_apply_docker() {
+    local action="$1"
+    detect_installation
+    local container
+    container=$(config_crypto_server_container)
+
+    local action_flag
+    case "$action" in
+        encrypt) action_flag=-encrypt-config ;;
+        decrypt) action_flag=-decrypt-config ;;
+        *) print_error "Unknown action: $action"; return 1 ;;
+    esac
+
+    print_step "Encrypted configuration: $action"
+    local dry_out dry_rc=0
+    dry_out=$(config_crypto_run_cli "$container" "$action_flag" -dry-run 2>&1) || dry_rc=$?
+    if [ "$dry_rc" -ne 0 ]; then
+        print_error "Dry run failed: $dry_out"
+        return 1
+    fi
+    print_info "$dry_out"
+
+    if [ "$NONINTERACTIVE" != true ]; then
+        if ! confirm "Apply '$action' to the configuration in the primary database now?"; then
+            print_info "Cancelled"
+            return 1
+        fi
+    fi
+
+    local backup_dir
+    if ! backup_dir=$(config_crypto_backup_docker); then
+        print_error "Backup failed — aborting without changes"
+        return 1
+    fi
+    print_success "Backup: $backup_dir"
+
+    print_step "Stopping $container..."
+    docker stop "$container" >/dev/null 2>&1 || true
+
+    local out rc=0
+    out=$(CONFIG_CRYPTO_BACKUP_MOUNT="$backup_dir" \
+        config_crypto_run_cli "$container" "$action_flag" -backup-dir /backup 2>&1) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        print_error "Configuration encryption failed: $out"
+        docker start "$container" >/dev/null 2>&1 || true
+        return 1
+    fi
+    print_success "$out"
+
+    # The first encryption creates master.key; keep it with the backup.
+    if [ -f "$DATA_DIR/master.key" ]; then
+        cp "$DATA_DIR/master.key" "$backup_dir/" 2>/dev/null || true
+        chmod 600 "$backup_dir/master.key" 2>/dev/null || true
+    fi
+
+    print_step "Starting $container..."
+    if ! docker start "$container" >/dev/null 2>&1; then
+        print_error "Container failed to start after the configuration change"
+        print_warning "Restore the data volume and master.key from $backup_dir, then rerun Repair"
+        return 1
+    fi
+    sleep 5
+    config_crypto_verify_login_docker
+    return 0
+}
+
+repair_config_encryption_docker() {
+    print_step "Encrypted configuration"
+    print_info "Seals configuration and secrets in the primary database (AES-256-GCM)."
+    print_info "Keep master.key together with database backups — without it data cannot be recovered."
+
+    local _menu_items=(
+        $'Encrypt configuration\tSeal server_config/server_settings values'
+        $'Decrypt configuration\tRestore plaintext (rollback)'
+        $'Back\tReturn to the repair menu'
+    )
+    local _menu_returns=( 1 2 0 )
+    menu_choose "Encrypted configuration" "Choose an action (a backup is created automatically)"
+    case "$MENU_CHOICE" in
+        1) config_encryption_apply_docker encrypt ;;
+        2) config_encryption_apply_docker decrypt ;;
+        *) return 0 ;;
+    esac
+}
+
 do_repair() {
     detect_installation
     check_management_capabilities || print_warning "Docker repair capability check reported blockers"
@@ -2260,10 +2493,11 @@ do_repair() {
         $'Repair permissions\tFix Docker bind/volume ownership and SELinux context'
         $'Clean Docker\tPrune images and volumes'
         $'Full repair\tDo everything above'
+        $'Encrypted configuration\tSeal or restore configuration secrets'
         $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 7 0 )
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Docker Repair" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -2298,6 +2532,9 @@ do_repair() {
             if repair_docker_full && confirm "Repair finished. Update from GitHub now?"; then
                 do_update
             fi
+            ;;
+        8)
+            repair_config_encryption_docker
             ;;
         0) return ;;
     esac
@@ -4645,6 +4882,10 @@ main() {
             repair_management_permissions
             check_root_executed_script_modes || exit $?
             exit 0
+            ;;
+        encrypt-config|decrypt-config)
+            config_encryption_apply_docker "${CLI_ACTION%%-*}"
+            exit $?
             ;;
     esac
 

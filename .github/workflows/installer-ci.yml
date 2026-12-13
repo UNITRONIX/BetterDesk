@@ -12,6 +12,15 @@ on:
       - 'scripts/test-installer-lib.sh'
       - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-config-encryption.sh'
+      - 'betterdesk-server/config_encryption.go'
+      - 'betterdesk-server/config_encryption_test.go'
+      - 'betterdesk-server/crypto/configvault/**'
+      - 'betterdesk-server/db/config_codec.go'
+      - 'betterdesk-server/db/config_codec_test.go'
+      - 'betterdesk-server/db/server_settings_*.go'
+      - 'betterdesk-server/db/migrations_ledger.go'
+      - 'betterdesk-server/main.go'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
       - 'scripts/installer-protocol-check.js'
@@ -41,6 +50,15 @@ on:
       - 'scripts/test-installer-lib.sh'
       - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-config-encryption.sh'
+      - 'betterdesk-server/config_encryption.go'
+      - 'betterdesk-server/config_encryption_test.go'
+      - 'betterdesk-server/crypto/configvault/**'
+      - 'betterdesk-server/db/config_codec.go'
+      - 'betterdesk-server/db/config_codec_test.go'
+      - 'betterdesk-server/db/server_settings_*.go'
+      - 'betterdesk-server/db/migrations_ledger.go'
+      - 'betterdesk-server/main.go'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
       - 'scripts/installer-protocol-check.js'
@@ -94,6 +112,7 @@ jobs:
             scripts/installer-lib.sh \
             scripts/test-installer-lib.sh \
             scripts/test-instance-ownership.sh \
+            scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
@@ -104,6 +123,7 @@ jobs:
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
+            scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
@@ -207,6 +227,22 @@ jobs:
           bash install.sh --help >/dev/null
           bash betterdesk.sh --help >/dev/null
           bash betterdesk-docker.sh --help >/dev/null
+
+  config-encryption:
+    name: Configuration encryption
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: betterdesk-server/go.mod
+          cache-dependency-path: betterdesk-server/go.sum
+      - name: Unit tests (config, db, configvault)
+        working-directory: betterdesk-server
+        run: go test ./config ./db ./crypto/configvault
+      - name: Encrypt / decrypt / rotate round-trip on SQLite
+        run: bash scripts/test-config-encryption.sh
 
   compose-static:
     name: Docker Compose validation
