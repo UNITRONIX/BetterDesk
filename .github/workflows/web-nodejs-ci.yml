@@ -5,12 +5,16 @@ on:
     branches: [main, dev]
     paths:
       - 'web-nodejs/**'
-      - '.github/workflows/web-nodejs-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/**'
   pull_request:
     branches: [main, dev]
     paths:
       - 'web-nodejs/**'
-      - '.github/workflows/web-nodejs-ci.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/**'
 
 permissions:
   contents: read
@@ -56,3 +60,24 @@ jobs:
       # fail the step, so the historical backlog does not block this job.
       - name: Verify i18n parity across console locales
         run: npm run i18n:check
+
+  # Root tooling dependencies (i18n/local-gate scripts) are a separate lockfile
+  # from the console; audit them whenever either package tree changes.
+  audit:
+    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '22.23.2'
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install root dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: npm audit (moderate+)
+        run: npm audit --audit-level=moderate
