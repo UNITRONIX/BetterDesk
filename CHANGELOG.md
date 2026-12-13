@@ -3,6 +3,9 @@
 ### Changed
 - _(none yet)_
 
+### Fixed
+- **Stable releases shipped with empty release notes:** `version-bump-main.yml` extracted only the CHANGELOG section named after the new version, but every dev push already moves `[Unreleased]` into its own section, so the published body was "_(none yet)_" (v3.6.20, v3.6.56). Notes are now assembled by `scripts/release-notes.js`, which merges every section newer than the previous tag, orders groups Security → Added → Changed → Fixed, keeps wrapped and nested bullets intact and falls back to a one-line summary only when nothing changed. Covered by `npm run test:release-notes`.
+
 ---
 
 ## [3.6.55] — 2026-12-13

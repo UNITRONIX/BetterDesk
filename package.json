@@ -3,7 +3,8 @@
     "i18n:check": "node web-nodejs/scripts/i18n-check.js --system web-nodejs",
     "local:gate": "node scripts/local-gate.js",
     "local:gate:dry-run": "node scripts/local-gate.js --dry-run",
-    "test:local-gate": "node --test scripts/local-gate.test.js"
+    "test:local-gate": "node --test scripts/local-gate.test.js",
+    "test:release-notes": "node --test scripts/release-notes.test.js"
   },
   "overrides": {
     "postcss": "^8.5.23"

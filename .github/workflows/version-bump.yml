@@ -1,25 +1,33 @@
 # =============================================================================
-# BetterDesk - stable release on merge to main
+# BetterDesk - automated versioning
 # =============================================================================
-# When a PR is merged into main, bump version, publish tag + GitHub Release from
-# the bump commit, and open a PR to land VERSION files on protected main.
-# Direct push to main is not used (branch protection: require pull request).
+# dev (push):    patch bump +0.0.1 on every push via scripts/bump-version.js,
+#                direct commit "[version-bump]" to dev (dev is lightly
+#                protected so GITHUB_TOKEN can push; main stays fully
+#                protected). Then dispatch docker-publish (tag=dev):
+#                GITHUB_TOKEN branch pushes do not re-trigger workflows (#401).
 #
-# Skip (no bump): docs(/docs:/[skip-release] title, or docs/skip-release labels.
-# Hotfix (+0.0.1): title/label contains "hotfix". Otherwise +0.1.0.
-# Agent rules: .cursor/rules/main-skip-release.mdc
+# main (PR merged): bump version on a release branch, tag + GitHub Release
+#                from the bump commit, dispatch release-server/docker-publish
+#                explicitly (GITHUB_TOKEN events never start other
+#                workflows, #488), verify the Release got assets, and open a
+#                PR to land VERSION files on protected main.
+#                Hotfix (+0.0.1): title/label contains "hotfix". Otherwise
+#                +0.1.0. Skip (no bump): docs(/docs:/[skip-release] title, or
+#                docs/skip-release labels. Agent rules:
+#                .cursor/rules/main-skip-release.mdc
 #
 # Repo setting required for the bump PR step:
 #   Settings -> Actions -> General -> Workflow permissions
 #   -> "Allow GitHub Actions to create and approve pull requests"
 # Tag/release still succeed if that checkbox is off.
-#
-# release-server / docker-publish attach artifacts to the tag/release.
 # =============================================================================
 
-name: Version Bump & Release (main)
+name: Version Bump
 
 on:
+  push:
+    branches: [dev]
   pull_request:
     types: [closed]
     branches: [main]
@@ -36,15 +44,78 @@ permissions:
   actions: write
 
 concurrency:
-  group: stable-release-main
+  # dev bumps queue on their own group, stable releases on another; neither
+  # cancels in progress (a release must run to completion).
+  group: version-bump-${{ github.event_name == 'pull_request' && 'main' || 'dev' }}
   cancel-in-progress: false
 
 jobs:
+  bump-dev:
+    # Skip only real auto-bump commits (subject line), not feature messages that
+    # happen to mention the marker in the body.
+    if: |
+      github.event_name == 'push' &&
+      !startsWith(github.event.head_commit.message, 'chore: bump version') &&
+      !startsWith(github.event.head_commit.message, 'chore: release version')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+
+      - name: Bump patch version
+        id: bump
+        run: |
+          node scripts/bump-version.js --patch
+          NEW_VERSION=$(cat VERSION | tr -d '\n')
+          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Commit and push version bump
+        id: commit
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add $(node scripts/bump-version.js --list-paths)
+          if git diff --cached --quiet; then
+            echo "No version files changed — skipping commit"
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "chore: bump version to ${NEW_VERSION} [version-bump]"
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:dev; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "Push failed (attempt ${attempt}/5) — rebasing and retrying..."
+            git pull --rebase origin dev
+          done
+          echo "Version bump push failed after retries"
+          exit 1
+
+      - name: Trigger GHCR :dev image publish
+        if: steps.commit.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # Explicit dispatch — bump commits from GITHUB_TOKEN do not start workflows.
+          gh workflow run .github/workflows/docker-publish.yml --ref dev -f tag=dev
+          echo "Dispatched docker-publish for :dev (VERSION ${{ steps.bump.outputs.version }})"
+
   release-stable:
     # Skip the auto version-bump PR itself to avoid recursive bumps.
     # Also skip docs/chore/skip-release merges — those must not mint a new
     # stable minor (e.g. accidental 3.6.0 from a sponsors-only PR).
     if: |
+      github.event_name == 'pull_request' &&
       github.event.pull_request.merged == true &&
       !startsWith(github.event.pull_request.head.ref, 'release/v') &&
       !contains(github.event.pull_request.title, '[version-bump]') &&
@@ -119,17 +190,29 @@ jobs:
           TAG="v${NEW_VERSION}"
           NOTES_FILE=$(mktemp)
           trap 'rm -f "$NOTES_FILE"' EXIT
-          awk -v ver="${NEW_VERSION}" '
-            BEGIN { found=0 }
-            /^## \[/ {
-              if ($0 ~ "\\[" ver "\\]") { found=1; print; next }
-              if (found && /^## \[/ && $0 !~ "\\[" ver "\\]") { exit }
-            }
-            found { print }
-          ' CHANGELOG.md > "$NOTES_FILE"
+          # Dev-side bumps move [Unreleased] into a new section, so at release
+          # time the exact-version section is often "_(none yet)_" and the
+          # Release body was empty (v3.6.20, v3.6.56). Collect every section
+          # newer than the previous tag instead, which is what actually ships.
+          PREV_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)"
+          if ! printf '%s\n' "${PREV_TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+            PREV_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1 || true)"
+          fi
+          PREV_VERSION="${PREV_TAG#v}"
+          # Never let an equal or newer bound suppress the notes (re-runs).
+          if [ -n "${PREV_VERSION}" ] && [ "$(printf '%s\n%s\n' "${PREV_VERSION}" "${NEW_VERSION}" | sort -V | head -1)" != "${PREV_VERSION}" ]; then
+            PREV_VERSION=""
+          fi
+          NOTES_ARGS=(--version "${NEW_VERSION}" --changelog CHANGELOG.md --repo "${GITHUB_REPOSITORY}")
+          if [ -n "${PREV_VERSION}" ]; then
+            NOTES_ARGS+=(--since "${PREV_VERSION}")
+          fi
+          node scripts/release-notes.js "${NOTES_ARGS[@]}" > "$NOTES_FILE"
 
           if [ ! -s "$NOTES_FILE" ]; then
             echo "BetterDesk ${NEW_VERSION} stable release." > "$NOTES_FILE"
+          else
+            echo "Release notes: $(wc -c < "$NOTES_FILE") bytes (previous tag v${PREV_VERSION:-none})"
           fi
 
           # Tag the bump commit when present; otherwise clean main tip
