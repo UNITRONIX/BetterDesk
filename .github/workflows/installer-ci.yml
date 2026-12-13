@@ -135,6 +135,18 @@ jobs:
           if (-not ($status.PSObject.Properties.Name -contains 'problems')) {
             throw "status JSON is missing the problems list"
           }
+      - name: Diagnostics bundle smoke
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "betterdesk-bundle"
+          $archive = ./betterdesk.ps1 -DiagnosticsBundle -Out $out -Json
+          if (-not (Test-Path $archive)) { throw "bundle missing: $archive" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+          try { $names = $zip.Entries.FullName } finally { $zip.Dispose() }
+          foreach ($entry in @('README.txt', 'status.json', 'system.txt', 'services.txt', 'paths.txt')) {
+            if (-not ($names -contains $entry)) { throw "bundle is missing $entry" }
+          }
 
   installer-unit:
     name: Installer reliability unit tests
