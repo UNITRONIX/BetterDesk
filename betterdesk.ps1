@@ -72,9 +72,20 @@
 .PARAMETER SetConfig
     Apply one or more allowlisted .env settings as KEY=VALUE.
 
+.PARAMETER EncryptConfig
+    Seal configuration and secrets in the primary database (AES-256-GCM) and exit.
+    Creates master.key beside the server key; keep it with every database backup.
+
+.PARAMETER DecryptConfig
+    Rewrite encrypted configuration values back to plaintext (rollback) and exit.
+
 .EXAMPLE
     .\betterdesk.ps1
     Interactive mode
+
+.EXAMPLE
+    .\betterdesk.ps1 -EncryptConfig
+    Encrypt configuration and secrets in the primary database
 
 .EXAMPLE
     .\betterdesk.ps1 -Auto
@@ -115,6 +126,8 @@ param(
     [switch]$CheckPermissions,
     [switch]$RepairPermissions,
     [string[]]$SetConfig = @(),
+    [switch]$EncryptConfig,
+    [switch]$DecryptConfig,
     [switch]$Flask  # Deprecated, kept for backward compatibility
 )
 
@@ -134,6 +147,8 @@ $script:MINIMAL_MODE = $Minimal
 $script:CHECK_PERMISSIONS = $CheckPermissions
 $script:REPAIR_PERMISSIONS = $RepairPermissions
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
+$script:ENCRYPT_CONFIG = $EncryptConfig
+$script:DECRYPT_CONFIG = $DecryptConfig
 
 # Privilege separation (default). The installer needs Administrator, but the
 # services run under low-privilege per-service virtual accounts (NT SERVICE\...)
@@ -3898,6 +3913,245 @@ function Do-Update {
 # Repair Functions
 #===============================================================================
 
+# Go server DSN, mirroring betterdesk.sh resolve_go_db_url: the console .env
+# owns DB_URL/DATABASE_URL, and SQLite is the default.
+function Get-GoDbUrl {
+    $url = ""
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        foreach ($name in @("DB_URL", "DATABASE_URL")) {
+            $line = Select-String -Path $envFile -Pattern ('^' + $name + '=') | Select-Object -First 1
+            if ($line) {
+                $url = ($line.Line -split '=', 2)[1].Trim()
+                if ($url) { break }
+            }
+        }
+    }
+    if (-not $url) { $url = $script:DB_PATH }
+    return $url
+}
+
+function Get-GoServerBinary {
+    $path = Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe"
+    if (Test-Path $path) { return $path }
+    return ""
+}
+
+# master.key lives beside the server key (matching -key-file below).
+function Get-ConfigCryptoKeyFile {
+    return (Join-Path $script:RUSTDESK_PATH "id_ed25519")
+}
+
+function Get-ConfigCryptoMasterKey {
+    return (Join-Path $script:RUSTDESK_PATH "master.key")
+}
+
+# Verify an admin password against the running Go API.
+# Returns 0 on success, 1 on rejected credentials, 2 on unreachable API.
+function Test-AdminLoginApi {
+    param([string]$Username, [string]$Password)
+    $port = if ($script:GO_API_PORT) { $script:GO_API_PORT } else { "21114" }
+    $body = @{ username = $Username; password = $Password } | ConvertTo-Json -Compress
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/auth/login" -Method Post `
+            -ContentType "application/json" -Body $body -UseBasicParsing -TimeoutSec 10
+        if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) { return 0 }
+        return 1
+    } catch {
+        $status = 0
+        if ($_.Exception.Response) {
+            try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        }
+        if ($status -eq 401 -or $status -eq 403) { return 1 }
+        return 2
+    }
+}
+
+# Copy the database, .env and master.key into a fresh backup directory before
+# any change. Returns the directory, or $null when the backup could not start.
+function Backup-ConfigCrypto {
+    $dir = Join-Path $script:BACKUP_DIR ("config-encryption_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+    try {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    } catch {
+        Print-Error "Cannot create backup directory $dir`: $($_.Exception.Message)"
+        return $null
+    }
+
+    $dbUrl = Get-GoDbUrl
+    if ($dbUrl -match '^postgres(ql)?://') {
+        $pgDump = Get-Command pg_dump -ErrorAction SilentlyContinue
+        if ($pgDump) {
+            & $pgDump.Source $dbUrl -f (Join-Path $dir "postgres.sql") 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Print-Info "  - PostgreSQL dump"
+            } else {
+                Print-Warning "pg_dump failed — continuing without a database dump"
+            }
+        } else {
+            Print-Warning "pg_dump is not installed — back up PostgreSQL separately"
+        }
+    } else {
+        $sqliteFile = $dbUrl -replace '^file:', ''
+        if (Test-Path $sqliteFile) {
+            Copy-Item $sqliteFile $dir -ErrorAction SilentlyContinue
+            foreach ($suffix in @("-wal", "-shm")) {
+                if (Test-Path ($sqliteFile + $suffix)) {
+                    Copy-Item ($sqliteFile + $suffix) $dir -ErrorAction SilentlyContinue
+                }
+            }
+            Print-Info "  - SQLite database"
+        }
+    }
+
+    $masterKey = Get-ConfigCryptoMasterKey
+    if (Test-Path $masterKey) {
+        try {
+            Copy-Item $masterKey $dir -ErrorAction Stop
+            Print-Info "  - master.key"
+        } catch {
+            Print-Error "Cannot back up master.key: $($_.Exception.Message)"
+            return $null
+        }
+    }
+
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        Copy-Item $envFile (Join-Path $dir "env.backup") -ErrorAction SilentlyContinue
+        Print-Info "  - .env"
+    }
+
+    return $dir
+}
+
+function Test-ConfigCryptoLogin {
+    $attempts = 5
+    $apiRc = 2
+    $password = $env:BETTERDESK_VERIFY_PASSWORD
+    Print-Step "Verifying admin login against the restarted API..."
+
+    if (-not $password -and -not $script:AUTO_MODE) {
+        $secure = Read-Host "Admin password for login verification (Enter to skip)" -AsSecureString
+        if ($secure -and $secure.Length -gt 0) {
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try {
+                $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            } finally {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+            }
+        }
+    }
+
+    if (-not $password) {
+        Print-Warning "Login verification skipped (set BETTERDESK_VERIFY_PASSWORD to automate it)"
+        return
+    }
+
+    while ($attempts -gt 0) {
+        $apiRc = Test-AdminLoginApi -Username "admin" -Password $password
+        if ($apiRc -eq 0) { break }
+        $attempts--
+        if ($attempts -gt 0) { Start-Sleep -Seconds 2 }
+    }
+
+    if ($apiRc -eq 0) {
+        Print-Success "Admin login verified"
+    } else {
+        Print-Warning "Admin login was not verified — check the console admin password and service logs"
+    }
+}
+
+# Seal (encrypt) or restore plaintext (decrypt) configuration in the primary
+# database: dry-run, confirm, backup, stop, rewrite, start, verify login.
+function Invoke-ConfigEncryption {
+    param(
+        [ValidateSet("encrypt", "decrypt")][string]$Action,
+        [switch]$SkipConfirm
+    )
+
+    $serverBin = Get-GoServerBinary
+    if (-not $serverBin) {
+        Print-Error "betterdesk-server.exe not found — run Repair → Repair binaries first"
+        return $false
+    }
+    $dbUrl = Get-GoDbUrl
+    $keyFile = Get-ConfigCryptoKeyFile
+    if (-not (Test-Path $keyFile)) {
+        Print-Error "Server key $keyFile is missing — cannot locate the key directory"
+        return $false
+    }
+
+    $actionFlag = if ($Action -eq "encrypt") { "-encrypt-config" } else { "-decrypt-config" }
+    $common = @("-db", $dbUrl, "-key-file", $keyFile, $actionFlag)
+
+    Print-Step "Encrypted configuration: $Action"
+    $dryOut = & $serverBin @common -dry-run 2>&1
+    $dryRc = $LASTEXITCODE
+    if ($dryRc -ne 0) {
+        Print-Error ("Dry run failed: " + ($dryOut -join "`n"))
+        return $false
+    }
+    Print-Info ($dryOut -join "`n")
+
+    if (-not $SkipConfirm) {
+        if (-not (Confirm-Action "Apply '$Action' to the configuration in the primary database now?")) {
+            Print-Info "Cancelled"
+            return $false
+        }
+    }
+
+    $backupDir = Backup-ConfigCrypto
+    if (-not $backupDir) {
+        Print-Error "Backup failed — aborting without changes"
+        return $false
+    }
+    Print-Success "Backup: $backupDir"
+
+    Stop-AllServices
+
+    $out = & $serverBin @common -backup-dir $backupDir 2>&1
+    $rc = $LASTEXITCODE
+    if ($rc -ne 0) {
+        Print-Error ("Configuration encryption failed: " + ($out -join "`n"))
+        if (-not (Start-ServicesWithVerification)) {
+            Print-Error "Services did not restart — restore from $backupDir"
+        }
+        return $false
+    }
+    Print-Success ($out -join "`n")
+
+    # The first encryption creates master.key; keep it with the backup.
+    $masterKey = Get-ConfigCryptoMasterKey
+    if (Test-Path $masterKey) {
+        Copy-Item $masterKey $backupDir -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not (Start-ServicesWithVerification)) {
+        Print-Error "Services failed to start after the configuration change"
+        Print-Warning "Restore the database and master.key from $backupDir, then rerun Repair"
+        return $false
+    }
+    Test-ConfigCryptoLogin
+    return $true
+}
+
+function Repair-ConfigEncryption {
+    Print-Step "Encrypted configuration"
+    Print-Info "Seals configuration and secrets in the primary database (AES-256-GCM)."
+    Print-Info "Keep master.key together with database backups — without it data cannot be recovered."
+
+    $items = @(
+        "Encrypt configuration`tSeal server_config/server_settings values",
+        "Decrypt configuration`tRestore plaintext (rollback)",
+        "Back`tReturn to the repair menu"
+    )
+    Invoke-MenuChoose -Title "Encrypted configuration" -Subtitle "Choose an action (a backup is created automatically)" -Items $items -Returns @("1", "2", "0")
+    switch ($script:MENU_CHOICE) {
+        "1" { Invoke-ConfigEncryption -Action encrypt | Out-Null }
+        "2" { Invoke-ConfigEncryption -Action decrypt | Out-Null }
+    }
+}
+
 function Do-Repair {
     Print-Header
     Write-Host "========== REPAIR INSTALLATION ==========" -ForegroundColor White
@@ -3917,9 +4171,10 @@ function Do-Repair {
         "Repair database`tAdd any missing columns",
         "Repair services`tRecreate the Windows services",
         "Full repair`tDo everything above",
+        "Encrypted configuration`tSeal or restore configuration secrets",
         "Back`tReturn to the main menu"
     )
-    $returns = @("1", "2", "3", "4", "0")
+    $returns = @("1", "2", "3", "4", "5", "0")
     Invoke-MenuChoose -Title "Repair Installation" -Subtitle "Choose what to repair" -Items $items -Returns $returns
     $choice = $script:MENU_CHOICE
     
@@ -3933,6 +4188,7 @@ function Do-Repair {
             Repair-Services
             Print-Success "Full repair completed!"
         }
+        "5" { Repair-ConfigEncryption }
         "0" { return }
     }
     
@@ -6270,6 +6526,18 @@ function Main {
     Auto-DetectPaths
     Write-Host ""
     Start-Sleep -Seconds 1
+
+    if ($script:ENCRYPT_CONFIG -or $script:DECRYPT_CONFIG) {
+        if ($script:ENCRYPT_CONFIG -and $script:DECRYPT_CONFIG) {
+            Print-Error "Use either -EncryptConfig or -DecryptConfig, not both"
+            exit 1
+        }
+        Detect-Installation
+        if ($script:DECRYPT_CONFIG) {
+            if (Invoke-ConfigEncryption -Action decrypt -SkipConfirm) { exit 0 } else { exit 1 }
+        }
+        if (Invoke-ConfigEncryption -Action encrypt -SkipConfirm) { exit 0 } else { exit 1 }
+    }
 
     if ($script:CHECK_PERMISSIONS -or $script:REPAIR_PERMISSIONS -or
         ($script:MANAGED_CONFIG_CHANGES -and $script:MANAGED_CONFIG_CHANGES.Count -gt 0)) {

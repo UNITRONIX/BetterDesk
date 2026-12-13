@@ -28,16 +28,20 @@ func (pg *PostgresDB) GetServerSetting(key string) (string, error) {
 		}
 		return "", err
 	}
-	return value, nil
+	return openConfigValue(pg.codec, ConfigStoreServerSettings, key, value)
 }
 
 func (pg *PostgresDB) SetServerSetting(key, value string) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	_, err := pg.pool.Exec(ctx, `
+	stored, err := sealConfigValue(pg.codec, ConfigStoreServerSettings, key, value)
+	if err != nil {
+		return err
+	}
+	_, err = pg.pool.Exec(ctx, `
 		INSERT INTO server_settings (key, value, updated_at) VALUES ($1, $2, NOW())
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = NOW()`,
-		key, value)
+		key, stored)
 	return err
 }
 
@@ -68,7 +72,11 @@ func (pg *PostgresDB) ListServerSettings(prefix string) (map[string]string, erro
 		if err := rows.Scan(&key, &value); err != nil {
 			return nil, err
 		}
-		out[key] = value
+		plain, err := openConfigValue(pg.codec, ConfigStoreServerSettings, key, value)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = plain
 	}
 	return out, rows.Err()
 }

@@ -17,7 +17,15 @@ type SQLiteDB struct {
 	db   *sql.DB
 	mu   sync.RWMutex // serialize writes (SQLite limitation)
 	gate *availabilityGate
+
+	// codec encrypts configuration values at rest. Set once at startup
+	// (SetConfigCodec) before the store is shared; nil keeps plaintext rows.
+	codec ConfigCodec
 }
+
+// SetConfigCodec installs the configuration codec used by config and settings
+// stores. It must be called before the database is shared with other goroutines.
+func (s *SQLiteDB) SetConfigCodec(codec ConfigCodec) { s.codec = codec }
 
 // OpenSQLite opens or creates a SQLite database at the given path.
 func OpenSQLite(path string) (*SQLiteDB, error) {
@@ -89,6 +97,17 @@ func (s *SQLiteDB) Migrate() error {
 		`CREATE TABLE IF NOT EXISTS server_config (
 			key TEXT PRIMARY KEY,
 			value TEXT DEFAULT ''
+		)`,
+
+		// Shared migration ledger. The auth consolidation engine also creates it
+		// lazily for databases that predate the ledger; declaring it here keeps
+		// both backends identical and lets later migrations record progress.
+		`CREATE TABLE IF NOT EXISTS betterdesk_migrations (
+			name TEXT PRIMARY KEY,
+			status TEXT NOT NULL,
+			source_sha256 TEXT NOT NULL DEFAULT '',
+			completed_at TEXT NOT NULL DEFAULT (datetime('now')),
+			details TEXT NOT NULL DEFAULT ''
 		)`,
 
 		// Manually configured RDP/VNC endpoints. Secrets are encrypted by the API
@@ -1467,12 +1486,11 @@ func (s *SQLiteDB) gateEnabledUnlocked() bool {
 		return false
 	}
 	enabled, _ := s.gate.refresh(func(key string) (string, error) {
-		var v string
-		err := s.db.QueryRow(`SELECT value FROM server_config WHERE key = ?`, key).Scan(&v)
-		if err == sql.ErrNoRows {
-			return "", nil
+		raw, err := s.getConfigRawLocked(key)
+		if err != nil {
+			return "", err
 		}
-		return v, err
+		return openConfigValue(s.codec, ConfigStoreServerConfig, key, raw)
 	})
 	return enabled
 }
@@ -1504,12 +1522,11 @@ func (s *SQLiteDB) AvailabilityHistoryRetentionDays() int {
 		return DefaultAvailabilityHistoryRetention
 	}
 	_, days := s.gate.refresh(func(key string) (string, error) {
-		var v string
-		err := s.db.QueryRow(`SELECT value FROM server_config WHERE key = ?`, key).Scan(&v)
-		if err == sql.ErrNoRows {
-			return "", nil
+		raw, err := s.getConfigRawLocked(key)
+		if err != nil {
+			return "", err
 		}
-		return v, err
+		return openConfigValue(s.codec, ConfigStoreServerConfig, key, raw)
 	})
 	return days
 }
@@ -2065,6 +2082,14 @@ func (s *SQLiteDB) GetConfig(key string) (string, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 
+	raw, err := s.getConfigRawLocked(key)
+	if err != nil {
+		return "", err
+	}
+	return openConfigValue(s.codec, ConfigStoreServerConfig, key, raw)
+}
+
+func (s *SQLiteDB) getConfigRawLocked(key string) (string, error) {
 	var value string
 	err := s.db.QueryRow(`SELECT value FROM server_config WHERE key = ?`, key).Scan(&value)
 	if err == sql.ErrNoRows {
@@ -2078,9 +2103,13 @@ func (s *SQLiteDB) SetConfig(key, value string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	_, err := s.db.Exec(
+	stored, err := sealConfigValue(s.codec, ConfigStoreServerConfig, key, value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(
 		`INSERT INTO server_config (key, value) VALUES (?, ?)
-		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, value)
+		 ON CONFLICT(key) DO UPDATE SET value = excluded.value`, key, stored)
 	if err == nil && (key == ConfigAvailabilityHistoryEnabled || key == ConfigAvailabilityHistoryRetentionDays) {
 		if s.gate != nil {
 			s.gate.invalidate()
@@ -2095,10 +2124,28 @@ func (s *SQLiteDB) CompareAndSwapConfig(key, expected, replacement string) (bool
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	raw, err := s.getConfigRawLocked(key)
+	if err != nil {
+		return false, err
+	}
+	if raw == "" {
+		return false, nil
+	}
+	current, err := openConfigValue(s.codec, ConfigStoreServerConfig, key, raw)
+	if err != nil {
+		return false, err
+	}
+	if current != expected {
+		return false, nil
+	}
+	stored, err := sealConfigValue(s.codec, ConfigStoreServerConfig, key, replacement)
+	if err != nil {
+		return false, err
+	}
 	result, err := s.db.Exec(
 		`UPDATE server_config SET value = ?
 		 WHERE key = ? AND value = ?`,
-		replacement, key, expected,
+		stored, key, raw,
 	)
 	if err != nil {
 		return false, err
@@ -2134,6 +2181,11 @@ func (s *SQLiteDB) ListConfigByPrefix(prefix string) ([]ServerConfig, error) {
 		if err := rows.Scan(&c.Key, &c.Value); err != nil {
 			return nil, err
 		}
+		plain, err := openConfigValue(s.codec, ConfigStoreServerConfig, c.Key, c.Value)
+		if err != nil {
+			return nil, err
+		}
+		c.Value = plain
 		configs = append(configs, c)
 	}
 	return configs, rows.Err()

@@ -61,6 +61,12 @@ var (
 	migrateSourceDB   string
 	migrateDryRun     bool
 	migrateBackupDir  string
+
+	runEncryptConfig      bool
+	runDecryptConfig      bool
+	runRotateConfigKey    bool
+	configCryptoDryRun    bool
+	configCryptoBackupDir string
 )
 
 type persistedTimeSyncConfig struct {
@@ -178,6 +184,9 @@ func main() {
 		fmt.Println(string(encoded))
 		return
 	}
+	if runEncryptConfig || runDecryptConfig || runRotateConfigKey {
+		os.Exit(runConfigEncryptionCommand(cfg))
+	}
 	if migrateToPostgres {
 		source := migrateSourceDB
 		if strings.TrimSpace(source) == "" {
@@ -285,6 +294,11 @@ func main() {
 
 	if err := database.Migrate(); err != nil {
 		log.Fatalf("Failed to run migrations: %v", err)
+	}
+	// Install the configuration codec before anything reads server_config or
+	// server_settings. Mode "on" without a usable master key stops the server.
+	if err := configureConfigEncryption(cfg, database); err != nil {
+		log.Fatalf("Configuration encryption: %v", err)
 	}
 	// Defensive: ensure client_sessions exists even if an older binary skipped #242 DDL (#284).
 	if err := database.EnsureClientSessionsSchema(); err != nil {
@@ -1317,6 +1331,11 @@ func parseFlags() *config.Config {
 	flag.StringVar(&migrateSourceDB, "migrate-source-db", "", "SQLite file to migrate (default: the -db value)")
 	flag.BoolVar(&migrateDryRun, "migrate-dry-run", false, "Inspect both schemas and report without writing to PostgreSQL")
 	flag.StringVar(&migrateBackupDir, "migrate-backup-dir", "", "Directory for the pre-migration SQLite backup")
+	flag.BoolVar(&runEncryptConfig, "encrypt-config", false, "Seal configuration and secrets in the database with the master key, then exit")
+	flag.BoolVar(&runDecryptConfig, "decrypt-config", false, "Rewrite encrypted configuration values back to plaintext, then exit")
+	flag.BoolVar(&runRotateConfigKey, "rotate-config-key", false, "Re-encrypt configuration with BETTERDESK_MASTER_KEY_NEXT, then exit")
+	flag.BoolVar(&configCryptoDryRun, "dry-run", false, "With -encrypt-config/-decrypt-config/-rotate-config-key: report without writing")
+	flag.StringVar(&configCryptoBackupDir, "backup-dir", "", "With -encrypt-config/-decrypt-config/-rotate-config-key: directory for the pre-change SQLite snapshot")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Password for admin TCP interface")
 	flag.BoolVar(&cfg.ForceHTTPS, "force-https", cfg.ForceHTTPS, "Reject non-TLS API requests")
 	flag.BoolVar(&cfg.TrustProxy, "trust-proxy", cfg.TrustProxy, "Trust X-Forwarded-For/X-Real-IP headers from reverse proxy (requires --trusted-proxies)")

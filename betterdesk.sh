@@ -38,7 +38,7 @@ set -e
 # Version
 VERSION="3.6.55"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261212-repair-console-deps-node22"
+BETTERDESK_SH_REVISION="20261213-config-encryption"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # Preserve argv before shift — used to re-exec after installer self-update (#219).
 BETTERDESK_ORIG_ARGV=("$@")
@@ -52,6 +52,8 @@ PURGE_MODE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
 REPAIR_CONSOLE_DEPS=false
+CONFIG_ENCRYPT=false
+CONFIG_DECRYPT=false
 MANAGED_CONFIG_CHANGES=()
 PREFERRED_CONSOLE_TYPE="nodejs"  # Always Node.js (Flask removed in v2.3.0)
 
@@ -226,6 +228,14 @@ while [[ $# -gt 0 ]]; do
             REPAIR_CONSOLE_DEPS=true
             shift
             ;;
+        --encrypt-config)
+            CONFIG_ENCRYPT=true
+            shift
+            ;;
+        --decrypt-config)
+            CONFIG_DECRYPT=true
+            shift
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -285,6 +295,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
             echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
+            echo "  --encrypt-config Seal database configuration and secrets (AES-256-GCM, backup first)"
+            echo "  --decrypt-config Rewrite sealed configuration back to plaintext (rollback)"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
@@ -7087,10 +7099,11 @@ do_repair() {
         $'Repair HTTPS / TLS\tFix LE certs, signal port :5000 conflict (#219)'
         $'Repair console dependencies\tNode 22+, build tools, npm reinstall, native rebuild (#577)'
         $'Full repair\tRun all repair steps above'
+        $'Encrypted configuration\tSeal or decrypt database configuration (AES-256-GCM)'
         $'Back\tReturn to the main menu'
     )
-    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 0 )
+    # Returns: 1..5 unchanged; 6 = console deps (#577); 7 = full; 8 = encrypted config; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -7110,6 +7123,7 @@ do_repair() {
             repair_console_dependencies
             print_success "Full repair completed!"
             ;;
+        8) repair_config_encryption ;;
         0) return ;;
     esac
     
@@ -7674,6 +7688,246 @@ do_validate() {
     fi
     
     press_enter
+}
+
+#===============================================================================
+# Encrypted configuration (database at rest)
+#===============================================================================
+# Enabling seals server_config/server_settings values with AES-256-GCM using
+# master.key beside the server key. Reads always accept mixed rows, so the mode
+# is reversible; --decrypt-config restores plaintext. Keep master.key together
+# with database backups: without it the ciphertext cannot be recovered.
+
+# Primary database DSN the Go server uses (DB_URL from .env, else SQLite default).
+resolve_go_db_url() {
+    local url=""
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        url=$(grep -m1 '^DB_URL=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r')
+        if [ -z "$url" ]; then
+            url=$(grep -m1 '^DATABASE_URL=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '\r')
+        fi
+    fi
+    if [ -z "$url" ]; then
+        url="$RUSTDESK_PATH/db_v2.sqlite3"
+    fi
+    echo "$url"
+}
+
+# Installed Go server binary, or empty when missing.
+resolve_go_server_binary() {
+    if [ -x "$SERVER_BINARY_INSTALL_PATH" ]; then
+        echo "$SERVER_BINARY_INSTALL_PATH"
+        return 0
+    fi
+    if [ -x "$RUSTDESK_PATH/betterdesk-server" ]; then
+        echo "$RUSTDESK_PATH/betterdesk-server"
+        return 0
+    fi
+    return 0
+}
+
+# Verify an admin password against the running Go API. Returns 0 on success,
+# 1 on rejected credentials, 2 on unreachable API or missing tools.
+verify_admin_login_api() {
+    local username="$1" password="$2"
+    local port="${GO_API_PORT:-21114}"
+    local payload http_code
+    if ! command -v curl &>/dev/null || ! command -v python3 &>/dev/null; then
+        return 2
+    fi
+    payload=$(printf '%s\n%s' "$username" "$password" | python3 -c '
+import json, sys
+username = sys.stdin.readline().rstrip("\n")
+password = sys.stdin.read()
+print(json.dumps({"username": username, "password": password}))
+') || return 2
+    http_code=$(printf '%s' "$payload" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+        -H 'Content-Type: application/json' --data-binary @- \
+        "http://127.0.0.1:${port}/api/auth/login" 2>/dev/null) || return 2
+    [ "$http_code" = "200" ] || return 1
+    return 0
+}
+
+# master.key lives beside the server key (matching -key-file in the unit).
+config_crypto_key_file() {
+    echo "$RUSTDESK_PATH/id_ed25519"
+}
+
+config_crypto_master_key() {
+    echo "$RUSTDESK_PATH/master.key"
+}
+
+# Copy the database, .env and master.key into a fresh backup directory before
+# any change. Progress goes to stderr so the directory can be read from stdout.
+config_crypto_backup() {
+    local dir="$BACKUP_DIR/config-encryption_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$dir" || return 1
+    local db_url
+    db_url=$(resolve_go_db_url)
+    case "$db_url" in
+        postgres://*|postgresql://*)
+            if command -v pg_dump &>/dev/null; then
+                if pg_dump "$db_url" -f "$dir/postgres.sql" >/dev/null 2>&1; then
+                    print_info "  - PostgreSQL dump" >&2
+                else
+                    print_warning "pg_dump failed — continuing without a database dump" >&2
+                fi
+            else
+                print_warning "pg_dump is not installed — back up PostgreSQL separately" >&2
+            fi
+            ;;
+        *)
+            local sqlite_file="${db_url#file:}"
+            if [ -f "$sqlite_file" ]; then
+                cp "$sqlite_file" "$dir/" 2>/dev/null || true
+                cp "$sqlite_file-wal" "$dir/" 2>/dev/null || true
+                cp "$sqlite_file-shm" "$dir/" 2>/dev/null || true
+                print_info "  - SQLite database" >&2
+            fi
+            ;;
+    esac
+    if [ -f "$(config_crypto_master_key)" ]; then
+        cp "$(config_crypto_master_key)" "$dir/" 2>/dev/null || return 1
+        chmod 600 "$dir/master.key" 2>/dev/null || true
+        print_info "  - master.key" >&2
+    fi
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        cp "$CONSOLE_PATH/.env" "$dir/env.backup" 2>/dev/null || true
+        chmod 600 "$dir/env.backup" 2>/dev/null || true
+        print_info "  - .env" >&2
+    fi
+    echo "$dir"
+}
+
+config_crypto_verify_login() {
+    local attempts=5 api_rc=2 password="${BETTERDESK_VERIFY_PASSWORD:-}"
+    print_step "Verifying admin login against the restarted API..."
+    if [ -z "$password" ] && [ "$AUTO_MODE" != true ] && [ -t 0 ]; then
+        read -r -s -p "Admin password for login verification (Enter to skip): " password
+        echo ""
+    fi
+    if [ -z "$password" ]; then
+        print_warning "Login verification skipped (set BETTERDESK_VERIFY_PASSWORD to automate it)"
+        return 0
+    fi
+    while [ "$attempts" -gt 0 ]; do
+        if verify_admin_login_api admin "$password"; then
+            api_rc=0
+        else
+            api_rc=$?
+        fi
+        if [ "$api_rc" -eq 0 ]; then
+            break
+        fi
+        attempts=$((attempts - 1))
+        sleep 2
+    done
+    if [ "$api_rc" -eq 0 ]; then
+        print_success "Admin login verified"
+    else
+        print_warning "Admin login was not verified — check the console admin password and service logs"
+    fi
+    return 0
+}
+
+# Seal (encrypt) or restore plaintext (decrypt) configuration in the primary
+# database: dry-run, confirm, backup, stop, rewrite, start, verify login.
+config_encryption_apply() {
+    local action="$1"
+    local server_bin db_url key_file
+    server_bin=$(resolve_go_server_binary)
+    if [ -z "$server_bin" ]; then
+        print_error "betterdesk-server binary not found — run Repair → Repair binaries first"
+        return 1
+    fi
+    db_url=$(resolve_go_db_url)
+    key_file=$(config_crypto_key_file)
+    if [ ! -f "$key_file" ]; then
+        print_error "Server key $key_file is missing — cannot locate the key directory"
+        return 1
+    fi
+
+    local args=(-db "$db_url" -key-file "$key_file")
+    case "$action" in
+        encrypt) args+=(-encrypt-config) ;;
+        decrypt) args+=(-decrypt-config) ;;
+        *) print_error "Unknown action: $action"; return 1 ;;
+    esac
+
+    print_step "Encrypted configuration: $action"
+    local dry_out dry_rc
+    if dry_out=$("$server_bin" "${args[@]}" -dry-run 2>&1); then
+        dry_rc=0
+    else
+        dry_rc=$?
+    fi
+    if [ "$dry_rc" -ne 0 ]; then
+        print_error "Dry run failed: $dry_out"
+        return 1
+    fi
+    print_info "$dry_out"
+
+    if [ "$AUTO_MODE" != true ]; then
+        if ! confirm "Apply '$action' to the configuration in the primary database now?"; then
+            print_info "Cancelled"
+            return 1
+        fi
+    fi
+
+    local backup_dir
+    if ! backup_dir=$(config_crypto_backup); then
+        print_error "Backup failed — aborting without changes"
+        return 1
+    fi
+    print_success "Backup: $backup_dir"
+
+    graceful_stop_services
+
+    local out rc
+    if out=$("$server_bin" "${args[@]}" -backup-dir "$backup_dir" 2>&1); then
+        rc=0
+    else
+        rc=$?
+    fi
+    if [ "$rc" -ne 0 ]; then
+        print_error "Configuration encryption failed: $out"
+        start_services_with_verification || print_error "Services did not restart — restore from $backup_dir"
+        return 1
+    fi
+    print_success "$out"
+
+    # The first encryption creates master.key; keep it with the backup.
+    if [ -f "$(config_crypto_master_key)" ]; then
+        cp "$(config_crypto_master_key)" "$backup_dir/" 2>/dev/null || true
+        chmod 600 "$backup_dir/master.key" 2>/dev/null || true
+    fi
+
+    if ! start_services_with_verification; then
+        print_error "Services failed to start after the configuration change"
+        print_warning "Restore the database and master.key from $backup_dir, then rerun Repair"
+        return 1
+    fi
+    config_crypto_verify_login
+    return 0
+}
+
+repair_config_encryption() {
+    print_step "Encrypted configuration"
+    print_info "Seals configuration and secrets in the primary database (AES-256-GCM)."
+    print_info "Keep master.key together with database backups — without it data cannot be recovered."
+
+    local _menu_items=(
+        $'Encrypt configuration\tSeal server_config/server_settings values'
+        $'Decrypt configuration\tRestore plaintext (rollback)'
+        $'Back\tReturn to the repair menu'
+    )
+    local _menu_returns=( 1 2 0 )
+    menu_choose "Encrypted configuration" "Choose an action (a backup is created automatically)"
+    case "$MENU_CHOICE" in
+        1) config_encryption_apply encrypt ;;
+        2) config_encryption_apply decrypt ;;
+        *) return 0 ;;
+    esac
 }
 
 #===============================================================================
@@ -9854,6 +10108,20 @@ main() {
         fi
         repair_console_dependencies
         exit $?
+    fi
+
+    if [ "$CONFIG_ENCRYPT" = true ] || [ "$CONFIG_DECRYPT" = true ]; then
+        # One-shot: seal or decrypt database configuration, then exit.
+        AUTO_MODE=true
+        detect_installation 2>/dev/null || true
+        if [ "$CONFIG_ENCRYPT" = true ] && [ "$CONFIG_DECRYPT" = true ]; then
+            print_error "Use either --encrypt-config or --decrypt-config, not both"
+            exit 1
+        fi
+        if [ "$CONFIG_DECRYPT" = true ]; then
+            if config_encryption_apply decrypt; then exit 0; else exit $?; fi
+        fi
+        if config_encryption_apply encrypt; then exit 0; else exit $?; fi
     fi
 
     if [ "$CHECK_CAPABILITIES" = true ] || [ "$REPAIR_PERMISSIONS" = true ] \

@@ -306,10 +306,91 @@ test_product_version_source() (
         || fail "fallback returned $resolved, expected the script VERSION $VERSION"
 )
 
+# Encrypt/decrypt flows must dry-run first, back up DB + master.key + .env,
+# stop services, and restart them; a failed dry run must not touch anything.
+test_config_encryption_apply() (
+    local temp_dir fake_bin calls
+    temp_dir=$(mktemp -d)
+    trap 'rm -rf "$temp_dir"' EXIT
+    fake_bin="$temp_dir/bin"
+    calls="$temp_dir/calls.log"
+    mkdir -p "$fake_bin" "$temp_dir/rustdesk" "$temp_dir/console" "$temp_dir/backups"
+    : > "$calls"
+
+    cat > "$fake_bin/betterdesk-server" <<'FAKE_SERVER'
+#!/usr/bin/env bash
+set -euo pipefail
+echo "$*" >> "$CALLS_LOG"
+if [ "${FAKE_SERVER_FAIL_DRY:-0}" = "1" ] && [[ " $* " == *" -dry-run "* ]]; then
+    echo "simulated dry-run failure" >&2
+    exit 1
+fi
+key_file=""
+prev=""
+for arg in "$@"; do
+    case "$arg" in
+        -key-file) prev="key-file" ;;
+        *) if [ "$prev" = "key-file" ]; then key_file="$arg"; prev=""; fi ;;
+    esac
+done
+if [ "${FAKE_SERVER_CREATE_KEY:-1}" = "1" ] && [[ " $* " != *" -dry-run "* ]] && [ -n "$key_file" ]; then
+    printf 'fake-master-key\n' > "$(dirname "$key_file")/master.key"
+fi
+printf '{"action":"encrypt","status":"ok","values":2}\n'
+exit 0
+FAKE_SERVER
+    chmod +x "$fake_bin/betterdesk-server"
+
+    export RUSTDESK_PATH="$temp_dir/rustdesk"
+    export CONSOLE_PATH="$temp_dir/console"
+    export BACKUP_DIR="$temp_dir/backups"
+    export SERVER_BINARY_INSTALL_PATH="$fake_bin/betterdesk-server"
+    export CALLS_LOG="$calls"
+    printf 'id' > "$RUSTDESK_PATH/id_ed25519"
+    printf 'db' > "$RUSTDESK_PATH/db_v2.sqlite3"
+    printf 'PORT=80\n' > "$CONSOLE_PATH/.env"
+    set --
+    # shellcheck disable=SC1091
+    source "$SCRIPT_ROOT/betterdesk.sh"
+
+    AUTO_MODE=true
+    graceful_stop_services() { echo "stop" >> "$CALLS_LOG"; }
+    start_services_with_verification() { echo "start" >> "$CALLS_LOG"; return 0; }
+    config_crypto_verify_login() { echo "verify" >> "$CALLS_LOG"; }
+
+    config_encryption_apply encrypt >/dev/null || fail "encrypt flow returned non-zero"
+
+    grep -q -- "-encrypt-config -dry-run" "$calls" || fail "dry run was not invoked"
+    grep -q -- "-key-file $RUSTDESK_PATH/id_ed25519" "$calls" || fail "key file was not passed"
+    grep -q "stop" "$calls" || fail "services were not stopped"
+    grep -q "start" "$calls" || fail "services were not restarted"
+    grep -q "verify" "$calls" || fail "login verification was not requested"
+
+    backup_dir=$(ls -d "$temp_dir"/backups/config-encryption_* | head -1)
+    [ -f "$backup_dir/db_v2.sqlite3" ] || fail "SQLite database was not backed up"
+    [ -f "$backup_dir/env.backup" ] || fail ".env was not backed up"
+    [ -f "$backup_dir/master.key" ] || fail "master.key was not preserved in the backup"
+
+    # A failing dry run must abort before stopping services or backing up.
+    rm -rf "$temp_dir"/backups/config-encryption_*
+    : > "$calls"
+    export FAKE_SERVER_FAIL_DRY=1
+    if config_encryption_apply decrypt >/dev/null 2>&1; then
+        fail "failed dry run returned success"
+    fi
+    if grep -q "stop" "$calls"; then
+        fail "services were stopped despite a failed dry run"
+    fi
+    compgen -G "$temp_dir/backups/config-encryption_*" > /dev/null \
+        && fail "backup was created despite a failed dry run"
+    return 0
+)
+
 test_bounded_go_commands
 test_dirty_native_clone
 test_installer_artifact_mode
 test_go_server_execstart_migration
 test_go_server_execstart_dropin
 test_product_version_source
+test_config_encryption_apply
 printf 'PASS: native installer regression tests\n'

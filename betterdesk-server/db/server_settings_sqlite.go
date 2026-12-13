@@ -24,16 +24,23 @@ func (s *SQLiteDB) GetServerSetting(key string) (string, error) {
 	if err == sql.ErrNoRows {
 		return "", nil
 	}
-	return value, err
+	if err != nil {
+		return "", err
+	}
+	return openConfigValue(s.codec, ConfigStoreServerSettings, key, value)
 }
 
 func (s *SQLiteDB) SetServerSetting(key, value string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	_, err := s.db.Exec(`
+	stored, err := sealConfigValue(s.codec, ConfigStoreServerSettings, key, value)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.Exec(`
 		INSERT INTO server_settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
 		ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = datetime('now')`,
-		key, value)
+		key, stored)
 	return err
 }
 
@@ -64,7 +71,11 @@ func (s *SQLiteDB) ListServerSettings(prefix string) (map[string]string, error) 
 		if err := rows.Scan(&key, &value); err != nil {
 			return nil, err
 		}
-		out[key] = value
+		plain, err := openConfigValue(s.codec, ConfigStoreServerSettings, key, value)
+		if err != nil {
+			return nil, err
+		}
+		out[key] = plain
 	}
 	return out, rows.Err()
 }
