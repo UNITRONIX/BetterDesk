@@ -31,10 +31,12 @@
 'use strict';
 
 const WebSocket = require('ws');
+const { EventEmitter } = require('events');
 const db = require('./database');
 const deviceGroupService = require('./deviceGroupService');
 const { verifyDeviceWsAuth } = require('../lib/deviceTokenAuth');
 const { roleHasEffectivePermission } = require('../middleware/auth');
+const { verifyPanelHandoff, consumeNonce } = require('../middleware/panelHandoff');
 
 const log = {
     info:  (...a) => console.log('[Chat]', ...a),
@@ -54,6 +56,52 @@ const panelOperators = new Set();
 
 // Reference to betterdeskApi for Go server calls
 let goApi = null;
+
+// The panel session service, injected by initChatRelay. It is what turns a
+// verified Go handoff statement into a real Node session for a WebSocket
+// upgrade, which the Express middleware cannot reach.
+let panelSessionService = null;
+
+// Emits 'session' with the request once a handoff statement has been verified
+// and a Node session minted on it. The upgrade handler waits for that event
+// instead of racing the asynchronous session write.
+const handoffEvents = new EventEmitter();
+handoffEvents.setMaxListeners(0);
+
+/** Test seam: inject the panel session service without starting the relay. */
+function setPanelSessionServiceForTest(service) {
+    panelSessionService = service;
+}
+
+/**
+ * Mint a Node session from a Go panel handoff statement carried on a WebSocket
+ * upgrade request. Returns true when a session was established.
+ *
+ * The statement is bound to the method and path, so the path is the one the
+ * browser asked for — the same path Go signed when it proxied the upgrade.
+ */
+async function establishSessionFromHandoff(req) {
+    if (!panelSessionService) return false;
+    const header = req.headers['x-betterdesk-panel'];
+    if (!header) return false;
+    let pathname = req.url;
+    try {
+        pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+    } catch (_) { /* keep the raw url */ }
+    const claim = verifyPanelHandoff(header, req.method || 'GET', pathname);
+    if (!claim) return false;
+    if (!consumeNonce(claim.nonce)) return false;
+    const user = await db.getUserByUsername(claim.subject);
+    if (!user) return false;
+    await panelSessionService.establishAuthenticatedSession(req, user, {
+        meta: {
+            ip: req.socket?.remoteAddress || '',
+            userAgent: req.headers['user-agent'] || '',
+            clientFingerprint: ''
+        }
+    });
+    return true;
+}
 
 function getRoom(deviceId) {
     if (!rooms.has(deviceId)) {
@@ -664,11 +712,16 @@ function handleOperatorConnection(ws, deviceId, operatorName) {
 
 // --- Init ---
 
-function initChatRelay(server, sessionMiddleware, betterdeskApi) {
+function initChatRelay(server, sessionMiddleware, betterdeskApi, sessionService) {
     // Store API reference for persistence
     if (betterdeskApi) {
         goApi = betterdeskApi;
         log.info('Chat persistence enabled via Go server API');
+    }
+    // The panel session service mints a Node session from a Go handoff
+    // statement on a WebSocket upgrade, which Express middleware cannot reach.
+    if (sessionService) {
+        panelSessionService = sessionService;
     }
 
     const wss = new WebSocket.Server({ noServer: true });
@@ -709,7 +762,18 @@ function initChatRelay(server, sessionMiddleware, betterdeskApi) {
             const opMatch = pathname.match(/^\/ws\/chat-operator\/([^/]+)$/);
             if (opMatch) {
                 if (!enforceOrigin(req, socket, `chat-operator ${pathname}`)) return;
-                sessionMiddleware(req, {}, async () => {
+                // The Go console owns the panel session, so an upgrade it
+                // proxied here carries a signed handoff statement instead of a
+                // Node cookie. Mint the session from it before the session
+                // middleware runs, so the operator is not asked to sign in
+                // again. Inert when PANEL_TRUST_SECRET is unset.
+                const hasHandoff = !!req.headers['x-betterdesk-panel'];
+                if (hasHandoff) {
+                    establishSessionFromHandoff(req)
+                        .catch((err) => log.warn(`handoff failed for ${pathname}: ${err.message}`))
+                        .finally(() => handoffEvents.emit('session', req));
+                }
+                const proceed = () => sessionMiddleware(req, {}, async () => {
                     if (!req.session || !req.session.userId) {
                         socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
                         socket.destroy();
@@ -759,6 +823,11 @@ function initChatRelay(server, sessionMiddleware, betterdeskApi) {
                         wss.emit('connection', ws, req, 'operator', opMatch[1]);
                     });
                 });
+                if (hasHandoff) {
+                    handoffEvents.once('session', proceed);
+                } else {
+                    proceed();
+                }
             }
         }
     );
@@ -780,6 +849,11 @@ function initChatRelay(server, sessionMiddleware, betterdeskApi) {
 
 module.exports = {
     initChatRelay,
+    // establishSessionFromHandoff is exported for tests: it is the seam that
+    // turns a Go panel handoff statement into a Node session on a WebSocket
+    // upgrade, which cannot be exercised through the Express middleware.
+    establishSessionFromHandoff,
+    __setPanelSessionServiceForTest: setPanelSessionServiceForTest,
     getRoomState(deviceId) {
         const room = rooms.get(deviceId);
         if (!room) return null;

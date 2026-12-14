@@ -297,6 +297,97 @@ func TestStrategiesPageDeniedWithoutSection(t *testing.T) {
 	}
 }
 
+// TestChatPageRendersForEveryRole is the contract test for the second page moved
+// off the Node console. The chat relay stays on Node; only the page and its REST
+// calls are Go's, so the page must render for every role that may open the
+// section and must load the crypto island the client needs.
+func TestChatPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	for _, role := range []string{"admin", "operator", "viewer", "pro"} {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    role,
+				Role:        role,
+				Permissions: map[string]bool{"chat.access": true},
+				SectionRead: map[string]string{"chat": "chat.access"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chat", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="chat-page"`) {
+			t.Fatalf("%s: chat page did not render", role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: chat page still renders the Node migration notice", role)
+		}
+		for _, asset := range []string{"/js/chatCrypto.js", "/js/chat.js", "/css/chat.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: chat page did not load %s", role, asset)
+			}
+		}
+		// The operator name comes from the Go session, not a Node template local.
+		if !strings.Contains(body, role) {
+			t.Fatalf("%s: chat page did not render the signed-in operator", role)
+		}
+	}
+}
+
+// TestChatPageDeniedWithoutSection proves the section permission still gates the
+// page after the move.
+func TestChatPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"chat": "chat.access"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chat", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+// TestChatFileEndpointsStayOnNode pins the carve-out: the chat page is Go's, but
+// the multipart upload, the file download and the message search are Node's, so
+// they must reach the Node proxy whatever PANEL_UI says.
+func TestChatFileEndpointsStayOnNode(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("node-chat"))
+	})
+	handler := NewHandler(http.NotFoundHandler(), node, renderer, HandlerOptions{})
+
+	for _, path := range []string{"/api/chat/upload", "/api/chat/search", "/api/chat/files/abc123"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if !strings.Contains(rec.Body.String(), "node-chat") {
+			t.Fatalf("%s did not reach the Node console: %q", path, rec.Body.String())
+		}
+	}
+}
+
 func TestAPIProxyAndNodeProxy(t *testing.T) {
 	renderer, err := New(Options{ProductVersion: "9.9.9"})
 	if err != nil {

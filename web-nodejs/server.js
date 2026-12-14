@@ -711,7 +711,7 @@ async function startServer() {
         initBdRelay(server);
 
         // Initialize Chat relay (WebSocket — agent ↔ operator, persistent via Go API)
-        initChatRelay(server, sessionMiddleware, goApiClient);
+        initChatRelay(server, sessionMiddleware, goApiClient, panelSessionService);
 
         // Initialize Remote Desktop relay (WebSocket — agent JPEG ↔ browser viewer)
         initRemoteRelay(server, sessionMiddleware);

@@ -86,6 +86,15 @@ func nodeOwnedPath(path string) bool {
 	if strings.HasPrefix(path, "/api/remote/") {
 		return true
 	}
+	// Chat file storage and message search stay on Node: the upload is a
+	// multipart write to the Node data directory and the search is a thin
+	// proxy over the Go API. The chat page itself is Go's, and the relay
+	// (/ws/chat*) is Node's, so these three endpoints are the only part of the
+	// page's REST surface Go does not implement.
+	if path == "/api/chat/upload" || path == "/api/chat/search" ||
+		strings.HasPrefix(path, "/api/chat/files/") {
+		return true
+	}
 	return remotePagePath(path)
 }
 
