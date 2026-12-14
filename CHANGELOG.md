@@ -1,6 +1,13 @@
 ## [Unreleased]
 
 ### Changed
+- _(none yet)_
+
+---
+
+## [3.6.61] — 2026-12-14
+
+### Changed
 - Sponsorship policy: a one-time payment never counts toward the monthly tiers, Bronze+ perks and the Sponsor Commercial Grant now require two completed billing cycles, lapsed grants get a 30-day publish-or-remove wind-down, and a quote-based paid commercial license is documented for private patches without a subscription.
 - Console Help panel: individual backer cards render a website link and a note, so corporate one-time backers keep their link instead of a bare name.
 
@@ -6664,3 +6671,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.58]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.57...v3.6.58
 [3.6.59]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.58...v3.6.59
 [3.6.60]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.59...v3.6.60
+[3.6.61]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.60...v3.6.61
