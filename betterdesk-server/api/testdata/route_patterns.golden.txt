@@ -269,6 +269,7 @@ POST /api/blocklist
 POST /api/branding
 POST /api/cdap/delegate
 POST /api/cdap/devices/{id}/command
+POST /api/cdap/toggle
 POST /api/chat/groups
 POST /api/chat/messages
 POST /api/chat/read

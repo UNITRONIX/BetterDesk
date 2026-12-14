@@ -351,6 +351,41 @@ func (s *Server) handleCDAPListDevices(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// handleCDAPToggle enables or disables the CDAP gateway. The setting is
+// persisted in the shared config store; the running gateway keeps its current
+// state until the server restarts, which is what the response says.
+// POST /api/cdap/toggle  {"enabled": true|false}
+func (s *Server) handleCDAPToggle(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	if body.Enabled == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "enabled must be a boolean"})
+		return
+	}
+
+	value := "N"
+	if *body.Enabled {
+		value = "Y"
+	}
+	if err := s.db.SetConfig("cdap_enabled", value); err != nil {
+		writeInternalError(w, err, "SetConfig")
+		return
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log("cdap_toggled", s.remoteIP(r), "", map[string]string{"enabled": value})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"success":          true,
+		"enabled":          *body.Enabled,
+		"restart_required": true,
+	})
+}
+
 // handleCDAPStatus returns CDAP gateway status.
 // GET /api/cdap/status
 func (s *Server) handleCDAPStatus(w http.ResponseWriter, r *http.Request) {

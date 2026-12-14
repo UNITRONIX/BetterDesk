@@ -839,6 +839,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/state", "none", s.handleCDAPDeviceState)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/cdap/devices/{id}/command", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPSendCommand))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/alerts", "none", s.handleCDAPAlerts)
+	// The console's CDAP page toggles the gateway through this route; the
+	// setting is persisted and applied on the next server start.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/cdap/toggle", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleCDAPToggle))
 
 	// CDAP auth delegation (admin only)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "POST /api/cdap/delegate", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPDelegateCreate))

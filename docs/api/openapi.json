@@ -2233,6 +2233,33 @@
         "x-betterdesk-guard": "none"
       }
     },
+    "/api/cdap/toggle": {
+      "post": {
+        "operationId": "post_api_cdap_toggle",
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "cdap"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:server.config"
+      }
+    },
     "/api/chat/contacts/": {
       "get": {
         "operationId": "get_api_chat_contacts",
@@ -12349,5 +12376,5 @@
       "pattern": "/"
     }
   ],
-  "x-betterdesk-route-count": 418
+  "x-betterdesk-route-count": 419
 }

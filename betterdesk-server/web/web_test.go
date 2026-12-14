@@ -491,6 +491,85 @@ func TestCommercializationEmailEndpointsStayOnNode(t *testing.T) {
 	}
 }
 
+// TestCDAPPageRendersForEveryRole is the contract test for the fourth page moved
+// off the Node console. The CDAP API is Go's already; the page must render for
+// every role that may open the section and must gate the gateway toggle on
+// server.config.
+func TestCDAPPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role   string
+		perms  map[string]bool
+		config bool
+	}{
+		{"admin", map[string]bool{"cdap.view": true, "server.config": true}, true},
+		{"operator", map[string]bool{"cdap.view": true, "cdap.command": true}, false},
+		{"viewer", map[string]bool{"cdap.view": true}, false},
+		{"pro", map[string]bool{"cdap.view": true}, false},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    tc.role,
+				Role:        tc.role,
+				Permissions: tc.perms,
+				SectionRead: map[string]string{"cdap": "cdap.view"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/cdap", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="cdap-page"`) {
+			t.Fatalf("%s: CDAP page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: CDAP page still renders the Node migration notice", tc.role)
+		}
+		for _, asset := range []string{"/js/cdap-devices.js", "/css/cdap.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: CDAP page did not load %s", tc.role, asset)
+			}
+		}
+		if gotToggle := strings.Contains(body, `id="cdap-toggle-btn"`); gotToggle != tc.config {
+			t.Fatalf("%s: gateway toggle present = %v, want %v", tc.role, gotToggle, tc.config)
+		}
+	}
+}
+
+// TestCDAPPageDeniedWithoutSection proves the section permission still gates the
+// page after the move.
+func TestCDAPPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"cdap": "cdap.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/cdap", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
 func TestAPIProxyAndNodeProxy(t *testing.T) {
 	renderer, err := New(Options{ProductVersion: "9.9.9"})
 	if err != nil {
