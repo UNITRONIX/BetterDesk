@@ -908,3 +908,38 @@
         align-items: stretch;
     }
 }
+
+/* Organization membership modal (users parity) ------------------------- */
+
+.user-orgs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    margin-bottom: 0.75rem;
+    max-height: 16rem;
+    overflow-y: auto;
+}
+
+.user-org-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.4375rem 0.625rem;
+    border-radius: 8px;
+    background: var(--surface-2, #1c2128);
+    font-size: 0.8125rem;
+}
+
+.user-org-role {
+    color: var(--text-muted, #8b949e);
+    font-size: 0.75rem;
+    text-transform: capitalize;
+}
+
+.user-orgs-form {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.user-orgs-form .form-input { flex: 1; }

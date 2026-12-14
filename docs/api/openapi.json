@@ -29,7 +29,7 @@
   "info": {
     "description": "Generated from the route registry, so it describes what the server actually mounts. x-betterdesk-guard is the authoritative gate for an operation; the security field names the credential transports authenticateRequest accepts for that class, not the permission checked afterwards. Deployed RustDesk and BetterDesk clients and MeshAgents are pinned by CI (testdata/client_compat_routes.golden.txt, testdata/mesh_agent_routes.golden.txt): a rename here means a compatibility alias, not an update.",
     "title": "BetterDesk API",
-    "version": "3.6.55"
+    "version": "3.6.60"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -11809,6 +11809,43 @@
         "x-betterdesk-guard": "perm:org.manage_users"
       }
     },
+    "/api/users/{id}/reset-password": {
+      "post": {
+        "operationId": "post_api_users_id_reset_password",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "users"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:user.edit"
+      }
+    },
     "/api/users/{id}/totp": {
       "delete": {
         "operationId": "delete_api_users_id_totp",
@@ -12062,5 +12099,5 @@
       "pattern": "/"
     }
   ],
-  "x-betterdesk-route-count": 409
+  "x-betterdesk-route-count": 410
 }

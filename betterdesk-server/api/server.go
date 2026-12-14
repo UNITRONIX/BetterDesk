@@ -647,6 +647,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/users/{id}", "perm:user.delete", s.requirePermission(auth.PermUserDelete, s.handleDeleteUser))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/users/{id}/organizations", "perm:user.view", s.requirePermission(auth.PermUserView, s.handleListUserOrganizations))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/users/{id}/organizations", "perm:org.manage_users", s.requirePermission(auth.PermOrgManageUsers, s.handleAssignUserToOrg))
+	// Admin password reset. The Node console exposed the same route; the panel
+	// uses it instead of a full PUT so the audit trail names the operation.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/users/{id}/reset-password", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handleResetUserPassword))
 
 	// Roles and permissions (RBAC Phase 52)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/roles", "perm:user.view", s.requirePermission(auth.PermUserView, s.handleListRoles))

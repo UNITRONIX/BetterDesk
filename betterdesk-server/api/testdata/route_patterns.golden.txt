@@ -377,6 +377,7 @@ POST /api/tokens/{id}/bind
 POST /api/user-groups
 POST /api/users
 POST /api/users/{id}/organizations
+POST /api/users/{id}/reset-password
 POST /api/users/{id}/totp/confirm
 POST /api/users/{id}/totp/setup
 PUT /api/ab/peer/update/{guid}
