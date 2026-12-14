@@ -24,6 +24,7 @@ DELETE /api/panel/device-groups/{guid}
 DELETE /api/panel/folders/{id}
 DELETE /api/panel/network/targets/{id}
 DELETE /api/panel/reports/saved/{id}
+DELETE /api/panel/strategies/{guid}
 DELETE /api/panel/tickets/{id}
 DELETE /api/peers/{id}
 DELETE /api/peers/{id}/access-policy
@@ -171,12 +172,15 @@ GET /api/panel/settings
 GET /api/panel/settings/branding
 GET /api/panel/settings/mail
 GET /api/panel/settings/security
+GET /api/panel/strategies
+GET /api/panel/strategies/{guid}
 GET /api/panel/ticket-attachments/{id}
 GET /api/panel/tickets
 GET /api/panel/tickets/stats
 GET /api/panel/tickets/{id}
 GET /api/panel/tickets/{id}/attachments
 GET /api/panel/tickets/{id}/comments
+GET /api/panel/user-groups
 GET /api/panel/users/{id}/grants
 GET /api/peer-key/{id}
 GET /api/peers
@@ -238,6 +242,7 @@ PATCH /api/panel/automation/rules/{id}
 PATCH /api/panel/dataguard/policies/{id}
 PATCH /api/panel/network/targets/{id}
 PATCH /api/panel/reports/saved/{id}
+PATCH /api/panel/strategies/{guid}
 PATCH /api/panel/tickets/{id}
 PATCH /api/peers/{id}
 PATCH /api/remote-targets/{id}
@@ -336,6 +341,9 @@ POST /api/panel/session/logout
 POST /api/panel/session/totp
 POST /api/panel/session/totp/skip
 POST /api/panel/settings/mail/test
+POST /api/panel/strategies
+POST /api/panel/strategies/unassign
+POST /api/panel/strategies/{guid}/assign
 POST /api/panel/tickets
 POST /api/panel/tickets/{id}/attachments
 POST /api/panel/tickets/{id}/comments

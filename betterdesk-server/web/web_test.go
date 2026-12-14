@@ -224,6 +224,79 @@ func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	}
 }
 
+// TestStrategiesPageRendersForEveryRole is the contract test for the first page
+// moved off the Node console: the Go page must render for every role that may
+// open the section, and must not fall through to the 404 branch.
+func TestStrategiesPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role    string
+		perms   map[string]bool
+		section map[string]string
+	}{
+		{"admin", map[string]bool{"device.view": true, "device.edit": true}, map[string]string{"strategies": "device.view"}},
+		{"operator", map[string]bool{"device.view": true, "device.edit": true}, map[string]string{"strategies": "device.view"}},
+		{"viewer", map[string]bool{"device.view": true}, map[string]string{"strategies": "device.view"}},
+		{"pro", map[string]bool{"device.view": true}, map[string]string{"strategies": "device.view"}},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{Username: tc.role, Role: tc.role, Permissions: tc.perms, SectionRead: tc.section}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/strategies", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "strategies-page") {
+			t.Fatalf("%s: strategies page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: strategies page still renders the Node migration notice", tc.role)
+		}
+		if !strings.Contains(body, "/js/strategies.js") {
+			t.Fatalf("%s: strategies page did not load its island", tc.role)
+		}
+		// The edit affordance is permission-gated, not role-gated.
+		wantAdd := tc.perms["device.edit"]
+		if gotAdd := strings.Contains(body, `id="add-strategy-btn"`); gotAdd != wantAdd {
+			t.Fatalf("%s: add button present = %v, want %v", tc.role, gotAdd, wantAdd)
+		}
+	}
+}
+
+// TestStrategiesPageDeniedWithoutSection proves the section permission still
+// gates the page after the move.
+func TestStrategiesPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"strategies": "device.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/strategies", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
 func TestAPIProxyAndNodeProxy(t *testing.T) {
 	renderer, err := New(Options{ProductVersion: "9.9.9"})
 	if err != nil {

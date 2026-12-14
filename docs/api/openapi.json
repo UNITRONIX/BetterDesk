@@ -8164,6 +8164,229 @@
         "x-betterdesk-guard": "perm:server.config"
       }
     },
+    "/api/panel/strategies": {
+      "get": {
+        "operationId": "get_api_panel_strategies",
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.view"
+      },
+      "post": {
+        "operationId": "post_api_panel_strategies",
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.edit"
+      }
+    },
+    "/api/panel/strategies/unassign": {
+      "post": {
+        "operationId": "post_api_panel_strategies_unassign",
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.edit"
+      }
+    },
+    "/api/panel/strategies/{guid}": {
+      "delete": {
+        "operationId": "delete_api_panel_strategies_guid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.edit"
+      },
+      "get": {
+        "operationId": "get_api_panel_strategies_guid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.view"
+      },
+      "patch": {
+        "operationId": "patch_api_panel_strategies_guid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.edit"
+      }
+    },
+    "/api/panel/strategies/{guid}/assign": {
+      "post": {
+        "operationId": "post_api_panel_strategies_guid_assign",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "guid",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.edit"
+      }
+    },
     "/api/panel/ticket-attachments/{id}": {
       "get": {
         "operationId": "get_api_panel_ticket_attachments_id",
@@ -8507,6 +8730,33 @@
             }
           }
         ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "panel"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.view"
+      }
+    },
+    "/api/panel/user-groups": {
+      "get": {
+        "operationId": "get_api_panel_user_groups",
         "responses": {
           "default": {
             "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
@@ -12099,5 +12349,5 @@
       "pattern": "/"
     }
   ],
-  "x-betterdesk-route-count": 410
+  "x-betterdesk-route-count": 418
 }

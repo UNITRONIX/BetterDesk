@@ -700,6 +700,10 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// same tables through /api/device-group/accessible and /api/peers/list.
 	s.registerPanelGroupRoutes(rs)
 
+	// Panel strategies — the console's own view of access-control strategies
+	// and the user-group picker its dialogs need (strangler stage P2).
+	s.registerPanelStrategyRoutes(rs)
+
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).

@@ -1,0 +1,96 @@
+{{define "strategies_page"}}<div class="console-page strategies-page" id="strategies-page"
+     data-can-edit="{{.HasPermission "device.edit"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "devices.strategies_title" "Access control strategies"}}</h1>
+            <p class="subtitle">{{.TOr "devices.strategies_hint" "Link user groups to device groups and push RustDesk Pro security settings to matching clients."}}</p>
+        </div>
+        {{if .HasPermission "device.edit"}}
+        <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="add-strategy-btn">
+                <span class="material-icons" aria-hidden="true">policy</span>
+                {{.TOr "devices.create_strategy" "Add strategy"}}
+            </button>
+        </div>
+        {{end}}
+    </div>
+
+    <div class="strategies-list" id="devices-strategies-list">
+        <div class="empty-state-inline">{{.TOr "devices.loading_strategies" "Loading strategies..."}}</div>
+    </div>
+
+    <div class="modal-overlay" id="strategy-modal" role="dialog" aria-modal="true" aria-labelledby="strategy-modal-title" hidden>
+        <div class="modal">
+            <div class="modal-header">
+                <h2 id="strategy-modal-title">{{.TOr "devices.create_strategy" "Add strategy"}}</h2>
+                <button type="button" class="btn-icon" id="strategy-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="strategy-form">
+                <div class="form-group">
+                    <label class="form-label" for="strategy-name">{{.TOr "devices.strategy_name" "Strategy name"}}</label>
+                    <input class="form-input" id="strategy-name" maxlength="80" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="strategy-user-group">{{.TOr "devices.strategy_user_group" "User group"}}</label>
+                    <select class="form-select" id="strategy-user-group"></select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="strategy-device-group">{{.TOr "devices.strategy_device_group" "Device group"}}</label>
+                    <select class="form-select" id="strategy-device-group"></select>
+                </div>
+                <label class="form-check">
+                    <input type="checkbox" id="strategy-enabled" checked>
+                    <span>{{.TOr "devices.strategy_enabled_label" "Strategy enabled"}}</span>
+                </label>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.strategy_permissions" "Client security settings"}}</label>
+                    <div class="strategy-perm-grid" id="strategy-perm-grid"></div>
+                    <p class="form-hint">{{.TOr "devices.strategy_permissions_hint" "Uses RustDesk advanced-setting keys (Y/N). Leave Default to keep client or strategy inheritance."}}</p>
+                    <p class="form-hint">{{.TOr "devices.strategy_endpoint_hint" "RustDesk 1.5.x keeps server endpoints and keys in the client deployment or Import settings."}}</p>
+                </div>
+                <p class="form-error" id="strategy-form-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="strategy-form-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="strategy-form-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal-overlay" id="strategy-assign-modal" role="dialog" aria-modal="true" aria-labelledby="strategy-assign-title" hidden>
+        <div class="modal modal-lg">
+            <div class="modal-header">
+                <h2 id="strategy-assign-title">{{.TOr "devices.strategy_assign" "Assign targets"}}</h2>
+                <button type="button" class="btn-icon" id="strategy-assign-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <form class="modal-body" id="strategy-assign-form">
+                <p class="form-hint">{{.TOr "devices.strategy_assign_hint" "Select devices, users, or device groups that should use this strategy directly (RustDesk Pro)."}}</p>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.strategy_assign_devices" "Devices"}}</label>
+                    <div class="strategy-assign-list" id="strategy-assign-devices"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.strategy_assign_users" "Users"}}</label>
+                    <div class="strategy-assign-list" id="strategy-assign-users"></div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label">{{.TOr "devices.strategy_assign_groups" "Device groups"}}</label>
+                    <div class="strategy-assign-list" id="strategy-assign-groups"></div>
+                </div>
+                <p class="form-error" id="strategy-assign-error" role="alert" hidden></p>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" id="strategy-assign-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+                    <button type="submit" class="btn btn-primary" id="strategy-assign-submit">{{.TOr "actions.save" "Save"}}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<script type="application/json" id="strategies-i18n">
+{"loading":{{.TOr "devices.loading_strategies" "Loading strategies..."}},"emptyTitle":{{.TOr "devices.no_strategies" "No access control strategies yet"}},"emptyText":{{.TOr "devices.strategies_hint" "Link user groups to device groups and push RustDesk Pro security settings to matching clients."}},"create":{{.TOr "devices.create_strategy" "Add strategy"}},"anyUserGroup":{{.TOr "devices.strategy_any_user_group" "Any user group"}},"anyDeviceGroup":{{.TOr "devices.strategy_any_device_group" "Any device group"}},"enabled":{{.TOr "devices.strategy_enabled" "Enabled"}},"disabled":{{.TOr "devices.strategy_disabled" "Disabled"}},"assign":{{.TOr "devices.strategy_assign" "Assign targets"}},"assignHint":{{.TOr "devices.strategy_assign_hint" "Select devices, users, or device groups that should use this strategy directly (RustDesk Pro)."}},"edit":{{.TOr "devices.edit_strategy" "Edit strategy"}},"delete":{{.TOr "devices.delete_strategy" "Delete strategy"}},"deleteConfirm":{{.TOr "devices.delete_strategy_confirm" "Delete strategy {name}?"}},"assignNone":{{.TOr "devices.strategy_assign_none" "No direct assignments"}},"assignCounts":{{.TOr "devices.strategy_assign_counts" "{peers} devices, {users} users, {groups} groups"}},"permCount":{{.TOr "devices.strategy_permissions_count" "{count} settings"}},"permDefault":{{.TOr "devices.strategy_perm_default" "Default"}},"permAllow":{{.TOr "devices.strategy_perm_allow" "Allow (Y)"}},"permDeny":{{.TOr "devices.strategy_perm_deny" "Deny (N)"}},"permFileTransfer":{{.TOr "devices.strategy_perm_file_transfer" "File transfer"}},"permDisableClipboard":{{.TOr "devices.strategy_perm_disable_clipboard" "Disable clipboard"}},"permEnableClipboard":{{.TOr "devices.strategy_perm_enable_clipboard" "Enable clipboard"}},"permAudio":{{.TOr "devices.strategy_perm_audio" "Audio"}},"permTunnel":{{.TOr "devices.strategy_perm_tunnel" "TCP tunnel"}},"permCamera":{{.TOr "devices.strategy_perm_camera" "Camera"}},"permRestart":{{.TOr "devices.strategy_perm_restart" "Remote restart"}},"permBlockInput":{{.TOr "devices.strategy_perm_block_input" "Block user input"}},"nameRequired":{{.TOr "devices.strategy_name_required" "Strategy name is required"}},"created":{{.TOr "devices.strategy_created" "Strategy created"}},"updated":{{.TOr "devices.strategy_updated" "Strategy updated"}},"deleted":{{.TOr "devices.strategy_deleted" "Strategy deleted"}},"assignSaved":{{.TOr "devices.strategy_assign_saved" "Strategy assignments saved"}},"notFound":{{.TOr "devices.strategy_not_found" "Strategy not found"}},"noResults":{{.TOr "common.no_results" "No results found"}},"requestFailed":{{.TOr "common.error" "Error"}}}
+</script>
+{{end}}
