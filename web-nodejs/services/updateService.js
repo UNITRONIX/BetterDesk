@@ -277,7 +277,11 @@ const EXCLUDE_PATTERNS = [
     /^betterdesk-server\/betterdesk-server/,      // compiled binaries
     // --- Runtime state (never overwrite, even if accidentally committed) ---
     /^web-nodejs\/data\//,                        // entire data dir is local state
-    /(^|\/)data\//,                               // any nested data/ dir (server, agent)
+    // Nested runtime data dirs (server, agent). `betterdesk-server/web/data/`
+    // is deliberately NOT matched: it holds the tracked supporters catalogue
+    // that web/embed.go compiles into the binary, so excluding it breaks the
+    // Go build with "pattern data/supporters.json: no matching files found".
+    /(^|(?<!\/web)\/)data\//,
     /\.sqlite3?$/,                                // .sqlite, .sqlite3
     /\.sqlite3?-(shm|wal|journal)$/,              // SQLite sidecar files
     /\.db$/,                                      // .db files (auth.db, etc.)
@@ -3999,6 +4003,7 @@ module.exports = {
     COMPONENTS,
     NON_CRITICAL_UPDATE_FAILURES,
     isNonCriticalUpdateFailure,
+    isExcluded,
     GITHUB_COMPARE_FILE_LIMIT,
     isCompareLikelyTruncated,
     isRetryableDownloadStatus,
