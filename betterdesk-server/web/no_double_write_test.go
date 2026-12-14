@@ -32,6 +32,12 @@ import (
 
 // repoRootFromWeb walks up from the package directory to the repository root.
 // The markers are the two trees this test compares.
+//
+// A deployed host does not have that layout: the console lives in its own
+// directory (for example /opt/BetterDeskConsole) and the server source is a
+// subdirectory of it, so there is no sibling web-nodejs/ tree. The test is a
+// structural gate on the repository, so it skips instead of failing when the
+// checkout it runs from cannot answer the question.
 func repoRootFromWeb(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
@@ -44,7 +50,9 @@ func repoRootFromWeb(t *testing.T) string {
 		}
 		dir = filepath.Dir(dir)
 	}
-	t.Fatal("repository root not found from the web package directory")
+	t.Skip("repository root not found from the web package directory: " +
+		"this gate compares the web-nodejs and betterdesk-server trees side by side, " +
+		"which a deployed console layout does not provide")
 	return ""
 }
 

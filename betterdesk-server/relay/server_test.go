@@ -31,6 +31,22 @@ func authorizeTestRelayPair(t *testing.T, uuid string) {
 	}
 }
 
+// freeRelayPort reserves an ephemeral port for a test relay server.
+//
+// A test must not bind the configured default (:21117): a developer machine or
+// CI host that already runs BetterDesk fails with "address already in use" for
+// a reason that has nothing to do with the code under test.
+func freeRelayPort(t *testing.T) int {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("reserve relay port: %v", err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	return port
+}
+
 func TestRelayPairing(t *testing.T) {
 	cfg := config.DefaultConfig()
 	cfg.RelayPort = 0 // let OS pick a free port
@@ -298,6 +314,7 @@ func TestRelayAcceptsTargetBeforeLateAuthorization(t *testing.T) {
 // timeout means the second leg never dialed.
 func TestRelayPairsLegsFromDifferentListeners(t *testing.T) {
 	cfg := config.DefaultConfig()
+	cfg.RelayPort = freeRelayPort(t)
 	srv := New(cfg)
 	if err := srv.Start(t.Context()); err != nil {
 		t.Fatal(err)

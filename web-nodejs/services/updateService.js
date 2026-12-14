@@ -300,13 +300,53 @@ function shouldQueueAgentRebuild(_changedData) {
 }
 
 /**
+ * Copy the repository documentation into the console tree.
+ *
+ * `docs/` is excluded from the normal update set on purpose: it is large and
+ * never affects runtime. An operator who wants the shipped documentation on the
+ * host can opt in with `SYNC_DOCS_ON_UPDATE=true`; the default stays off so the
+ * update payload does not grow for everyone.
+ *
+ * @param {string} ref  Commit SHA to read the documentation from.
+ * @returns {Promise<{enabled: boolean, files?: number, error?: string}>}
+ */
+async function syncDocsFromRepo(ref) {
+    if (String(process.env.SYNC_DOCS_ON_UPDATE || '').trim().toLowerCase() !== 'true') {
+        return { enabled: false };
+    }
+    if (!ref) return { enabled: true, error: 'no commit SHA to read documentation from' };
+
+    try {
+        const paths = await ghListRepoBlobPathsUnderPrefix(ref, 'docs', { includeExcluded: true });
+        const docsRoot = path.join(ROOT_DIR, 'docs');
+        let written = 0;
+        for (const repoPath of paths) {
+            const relative = repoPath.slice('docs/'.length);
+            if (!relative) continue;
+            const dest = path.join(docsRoot, relative);
+            // Never let a repository path escape the docs directory.
+            if (!path.resolve(dest).startsWith(path.resolve(docsRoot) + path.sep)) continue;
+            const content = await ghDownloadFile(GITHUB_OWNER, GITHUB_REPO, ref, repoPath);
+            ensureParentDirForFile(dest);
+            fs.writeFileSync(dest, content);
+            written += 1;
+        }
+        console.log(`[UPDATE] Documentation synced: ${written} file(s) into ${docsRoot}`);
+        return { enabled: true, files: written };
+    } catch (err) {
+        console.warn(`[UPDATE] Documentation sync failed: ${err.message}`);
+        return { enabled: true, error: err.message };
+    }
+}
+
+/**
  * List blob paths below one repository directory without cloning the repo.
  *
  * Resolving the directory tree first is important: GitHub can truncate a
  * recursive request for the repository root, while the server and console
  * subtrees remain small enough to enumerate completely.
  */
-async function ghListRepoBlobPathsUnderPrefix(ref, prefix) {
+async function ghListRepoBlobPathsUnderPrefix(ref, prefix, opts = {}) {
     const segments = String(prefix || '').replace(/\/+$/, '').split('/').filter(Boolean);
     if (!segments.length) throw new Error('A repository subtree prefix is required');
 
@@ -335,10 +375,11 @@ async function ghListRepoBlobPathsUnderPrefix(ref, prefix) {
     }
 
     const normalizedPrefix = `${segments.join('/')}/`;
+    const includeExcluded = opts.includeExcluded === true;
     return (subtree.tree || [])
         .filter((entry) => entry.type === 'blob' && entry.path)
         .map((entry) => `${normalizedPrefix}${entry.path}`)
-        .filter((repoPath) => !isExcluded(repoPath));
+        .filter((repoPath) => includeExcluded || !isExcluded(repoPath));
 }
 
 // ======================== HTTP Helpers ===================================
@@ -3250,11 +3291,24 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
                     const versionDest = path.join(PROJECT_ROOT, 'VERSION');
                     ensureParentDirForFile(versionDest);
                     fs.writeFileSync(versionDest, versionContent);
-                } catch (_parentWriteErr) {
-                    // Parent may be root-owned (/opt/VERSION) — console copy is enough.
+                } catch (parentWriteErr) {
+                    // The parent VERSION is usually root-owned on a flat install
+                    // (/opt/VERSION). Leaving it stale is not fatal — the console
+                    // copy is authoritative — but it must not be silent: a stale
+                    // file is what made diagnostics report a version mismatch
+                    // that did not exist (#568).
+                    console.warn(
+                        `[UPDATE] Could not refresh ${path.join(PROJECT_ROOT, 'VERSION')} `
+                        + `(${parentWriteErr.code || parentWriteErr.message}); it stays at the previous release. `
+                        + 'The console VERSION is authoritative. To sync it, run as root: '
+                        + `cp ${path.join(ROOT_DIR, 'VERSION')} ${path.join(PROJECT_ROOT, 'VERSION')}`
+                    );
                 }
             }
         } catch (_e) { /* non-critical */ }
+
+        // Optional documentation sync (SYNC_DOCS_ON_UPDATE=true). Off by default.
+        results.docsSync = await syncDocsFromRepo(remoteSHA);
 
         const finalFailures = splitUpdateFailures(results.failed, ROOT_DIR);
         results.criticalFailures = finalFailures.critical;
@@ -4004,6 +4058,7 @@ module.exports = {
     NON_CRITICAL_UPDATE_FAILURES,
     isNonCriticalUpdateFailure,
     isExcluded,
+    syncDocsFromRepo,
     GITHUB_COMPARE_FILE_LIMIT,
     isCompareLikelyTruncated,
     isRetryableDownloadStatus,

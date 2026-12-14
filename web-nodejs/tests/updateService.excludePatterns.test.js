@@ -1,6 +1,6 @@
 'use strict';
 
-const { isExcluded } = require('../services/updateService');
+const { isExcluded, syncDocsFromRepo } = require('../services/updateService');
 
 /**
  * The updater must never download runtime state, but it must still download
@@ -37,5 +37,31 @@ describe('updateService exclusion patterns', () => {
         expect(isExcluded('betterdesk-server/web/embed.go')).toBe(false);
         expect(isExcluded('betterdesk-server/api/panel_viewer.go')).toBe(false);
         expect(isExcluded('web-nodejs/services/updateService.js')).toBe(false);
+    });
+
+    test('still excludes documentation from the default update set', () => {
+        expect(isExcluded('docs/features/STATUS_TRACKING_v3.md')).toBe(true);
+    });
+});
+
+describe('updateService documentation sync', () => {
+    const originalEnv = process.env.SYNC_DOCS_ON_UPDATE;
+
+    afterEach(() => {
+        if (originalEnv === undefined) delete process.env.SYNC_DOCS_ON_UPDATE;
+        else process.env.SYNC_DOCS_ON_UPDATE = originalEnv;
+    });
+
+    test('is off unless the operator opts in', async () => {
+        delete process.env.SYNC_DOCS_ON_UPDATE;
+        await expect(syncDocsFromRepo('deadbeef')).resolves.toEqual({ enabled: false });
+    });
+
+    test('reports a missing SHA instead of throwing when enabled', async () => {
+        process.env.SYNC_DOCS_ON_UPDATE = 'true';
+        await expect(syncDocsFromRepo('')).resolves.toEqual({
+            enabled: true,
+            error: 'no commit SHA to read documentation from',
+        });
     });
 });
