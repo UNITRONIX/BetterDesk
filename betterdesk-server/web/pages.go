@@ -30,7 +30,7 @@ var consolePages = []pageDef{
 
 	// Implemented sections.
 	{Path: "/devices", Section: "devices", Template: "devices_page", Page: "devices", TitleKey: "nav.devices",
-		BodyClass: "section-page", Styles: []string{"devices"}, Scripts: []string{"devices"}},
+		BodyClass: "section-page", Styles: []string{"devices", "device-detail"}, Scripts: []string{"device_detail", "devices"}},
 	{Path: "/users", Section: "users", Template: "users_page", Page: "users", TitleKey: "nav.users",
 		BodyClass: "section-page", Styles: []string{"users"}, Scripts: []string{"users"}},
 	{Path: "/registrations", Section: "registrations", Template: "registrations_page", Page: "registrations", TitleKey: "nav.registrations",

@@ -825,6 +825,9 @@
             if (!open) menu.classList.add('open');
         });
 
+        menu.appendChild(menuItem(msg('devices.details', 'Details'), 'info', 'info', function () {
+            openDetail(device.id);
+        }));
         menu.appendChild(menuItem(msg('copyId', 'Copy ID'), 'content_copy', 'info', function () {
             copy(device.id).then(function () { toast(msg('copied', 'Copied to clipboard')); });
         }));
@@ -839,25 +842,127 @@
                 return act(device, 'POST', '/api/peers/' + encodeURIComponent(device.id) + '/wol', msg('wolSent', 'Wake signal sent'));
             }));
         }
+        if (canEdit && !device.soft_deleted) {
+            menu.appendChild(menuItem(msg('devices.change_id', 'Change ID'), 'badge', 'info', function () {
+                window.UI.modal.prompt({
+                    title: msg('devices.change_id_title', 'Change device ID'),
+                    label: msg('devices.new_id', 'New ID'),
+                    confirmLabel: msg('devices.change_id', 'Change ID')
+                }).then(function (value) {
+                    if (!value) return;
+                    return api('/api/peers/' + encodeURIComponent(device.id) + '/change-id', {
+                        method: 'POST',
+                        body: { new_id: value }
+                    }).then(function () {
+                        toast(msg('devices.change_id_success', 'Device ID changed'));
+                        load();
+                    }).catch(function (error) { toast(error.message, 'error'); });
+                });
+            }));
+        }
         if (canBan && !device.soft_deleted) {
             menu.appendChild(menuItem(device.banned ? 'Unban' : 'Ban', device.banned ? 'lock_open' : 'block', 'ban', function () {
-                if (!device.banned && !window.confirm('Ban device ' + device.id + '?')) return;
-                return act(device, 'POST', '/api/peers/' + encodeURIComponent(device.id) + (device.banned ? '/unban' : '/ban'), device.banned ? msg('unbanSuccess', 'Device unbanned') : msg('banSuccess', 'Device banned'));
+                window.UI.modal.confirm({
+                    title: msg(device.banned ? 'devices.unban_title' : 'devices.ban_title', device.banned ? 'Unban device' : 'Ban device'),
+                    message: msg(device.banned ? 'devices.unban_confirm' : 'devices.ban_confirm', 'Are you sure?'),
+                    confirmLabel: msg(device.banned ? 'actions.unban' : 'actions.ban', device.banned ? 'Unban' : 'Ban'),
+                    danger: !device.banned
+                }).then(function (ok) {
+                    if (!ok) return;
+                    return act(device, 'POST', '/api/peers/' + encodeURIComponent(device.id) + (device.banned ? '/unban' : '/ban'),
+                        device.banned ? msg('unbanSuccess', 'Device unbanned') : msg('banSuccess', 'Device banned'));
+                });
             }));
         }
         if (canDelete) {
             menu.appendChild(menuItem(device.soft_deleted ? 'Restore' : 'Delete', device.soft_deleted ? 'restore' : 'delete', 'ban', function () {
-                if (!device.soft_deleted && !window.confirm('Delete device ' + device.id + '? It can be restored later.')) return;
-                var path = '/api/peers/' + encodeURIComponent(device.id);
-                if (device.soft_deleted) {
-                    return act(device, 'POST', path + '/restore', msg('restoreSuccess', 'Device restored'));
-                }
-                return act(device, 'DELETE', path, msg('deleteSuccess', 'Device deleted'));
+                window.UI.modal.confirm({
+                    title: msg(device.soft_deleted ? 'devices.restore_title' : 'devices.delete_title', 'Confirm'),
+                    message: msg(device.soft_deleted ? 'devices.restore_confirm' : 'devices.delete_confirm', 'Are you sure?'),
+                    confirmLabel: msg(device.soft_deleted ? 'devices.restore_action' : 'actions.delete', 'Confirm'),
+                    danger: !device.soft_deleted
+                }).then(function (ok) {
+                    if (!ok) return;
+                    var path = '/api/peers/' + encodeURIComponent(device.id);
+                    if (device.soft_deleted) {
+                        return act(device, 'POST', path + '/restore', msg('restoreSuccess', 'Device restored'));
+                    }
+                    return act(device, 'DELETE', path, msg('deleteSuccess', 'Device deleted'));
+                });
             }));
         }
         wrapper.appendChild(button);
         wrapper.appendChild(menu);
         return wrapper;
+    }
+
+    function openDetail (deviceId) {
+        if (window.DeviceDetail) window.DeviceDetail.open(deviceId);
+    }
+
+    // Right-click on a row opens the shared context menu with the same actions
+    // the kebab exposes, so the operator can work without hunting for the menu.
+    function rowContextMenu (device) {
+        var items = [
+            { label: msg('devices.details', 'Details'), icon: 'info', onSelect: function () { openDetail(device.id); } },
+            { label: msg('copyId', 'Copy ID'), icon: 'content_copy', onSelect: function () {
+                copy(device.id).then(function () { toast(msg('copied', 'Copied to clipboard')); });
+            } }
+        ];
+        if (canEdit) {
+            items.push({ label: msg('moveTo', 'Move to'), icon: 'drive_file_move', onSelect: function () {
+                var ids = state.selected[device.id] && selectedCount() > 1 ? selectedIDs() : [device.id];
+                openMoveModal(ids);
+            } });
+        }
+        if (canWake && device.live_online === false && !device.soft_deleted) {
+            items.push({ label: 'Wake on LAN', icon: 'power_settings_new', onSelect: function () {
+                return act(device, 'POST', '/api/peers/' + encodeURIComponent(device.id) + '/wol', msg('wolSent', 'Wake signal sent'));
+            } });
+        }
+        if (canBan && !device.soft_deleted) {
+            items.push({ separator: true });
+            items.push({
+                label: device.banned ? 'Unban' : 'Ban',
+                icon: device.banned ? 'lock_open' : 'block',
+                danger: !device.banned,
+                onSelect: function () {
+                    window.UI.modal.confirm({
+                        title: msg(device.banned ? 'devices.unban_title' : 'devices.ban_title', device.banned ? 'Unban device' : 'Ban device'),
+                        message: msg(device.banned ? 'devices.unban_confirm' : 'devices.ban_confirm', 'Are you sure?'),
+                        confirmLabel: msg(device.banned ? 'actions.unban' : 'actions.ban', device.banned ? 'Unban' : 'Ban'),
+                        danger: !device.banned
+                    }).then(function (ok) {
+                        if (!ok) return;
+                        return act(device, 'POST', '/api/peers/' + encodeURIComponent(device.id) + (device.banned ? '/unban' : '/ban'),
+                            device.banned ? msg('unbanSuccess', 'Device unbanned') : msg('banSuccess', 'Device banned'));
+                    });
+                }
+            });
+        }
+        if (canDelete) {
+            items.push({
+                label: device.soft_deleted ? 'Restore' : 'Delete',
+                icon: device.soft_deleted ? 'restore' : 'delete',
+                danger: !device.soft_deleted,
+                onSelect: function () {
+                    window.UI.modal.confirm({
+                        title: msg(device.soft_deleted ? 'devices.restore_title' : 'devices.delete_title', 'Confirm'),
+                        message: msg(device.soft_deleted ? 'devices.restore_confirm' : 'devices.delete_confirm', 'Are you sure?'),
+                        confirmLabel: msg(device.soft_deleted ? 'devices.restore_action' : 'actions.delete', 'Confirm'),
+                        danger: !device.soft_deleted
+                    }).then(function (ok) {
+                        if (!ok) return;
+                        var path = '/api/peers/' + encodeURIComponent(device.id);
+                        if (device.soft_deleted) {
+                            return act(device, 'POST', path + '/restore', msg('restoreSuccess', 'Device restored'));
+                        }
+                        return act(device, 'DELETE', path, msg('deleteSuccess', 'Device deleted'));
+                    });
+                }
+            });
+        }
+        return items;
     }
 
     function act (device, method, path, successMessage) {
@@ -939,6 +1044,23 @@
         row.appendChild(seenCell);
         row.appendChild(statusCell);
         row.appendChild(actionsCell);
+
+        // Row affordances: click opens the detail drawer, double-click too, and
+        // right-click opens the shared context menu. Interactive children
+        // (checkbox, copy button, kebab) keep their own behaviour.
+        row.addEventListener('click', function (event) {
+            if (event.target.closest('button, input, a, .kebab-wrapper')) return;
+            openDetail(device.id);
+        });
+        row.addEventListener('dblclick', function (event) {
+            if (event.target.closest('button, input, a, .kebab-wrapper')) return;
+            openDetail(device.id);
+        });
+        row.addEventListener('contextmenu', function (event) {
+            if (event.target.closest('button, input, a, .kebab-wrapper')) return;
+            event.preventDefault();
+            window.UI.contextMenu.open(event, rowContextMenu(device));
+        });
         return row;
     }
 
