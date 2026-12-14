@@ -505,6 +505,10 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
         </div>
         <div class="settings-form">
             <p>{{if eq $tab "updates"}}{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}{{else}}{{.TOr "settings.advanced_notice" "Raw configuration files and process restarts are still managed by the Node console."}}{{end}}</p>
+            <p class="settings-hint">{{if eq $tab "updates"}}{{.TOr "settings.updates_why" "Installing a release writes the server binary and restarts the service, so it needs the privileged host daemon (hostd). Until it ships, the Go console can only report the current version and the update owner."}}{{else}}{{.TOr "settings.advanced_why" "Editing raw configuration and restarting processes also needs the privileged host daemon (hostd). Until it ships, use the server shell or the Node console."}}{{end}}</p>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.version" "Version"}}</span><span class="server-detail-value" id="settings-update-version">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.owner" "Install owner"}}</span><span class="server-detail-value" id="settings-update-owner">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.native_install" "Native install"}}</span><span class="server-detail-value" id="settings-update-native">-</span></div>
             {{if .NodeURL}}
             <div class="settings-form-actions">
                 <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab={{$tab}}" target="_blank" rel="noopener noreferrer">

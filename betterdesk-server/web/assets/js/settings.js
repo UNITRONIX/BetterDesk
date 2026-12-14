@@ -780,6 +780,22 @@
         }
     }
 
+    /* Updates / Advanced: report the current version and the update owner so the
+       placeholder is honest about what is missing and who owns it today. */
+
+    function loadUpdaterStatus () {
+        api('/api/system/control-plane/status').then(function (status) {
+            status = status || {};
+            text('settings-update-version', status.version || '-');
+            text('settings-update-owner', status.updater_owner || status.owner || '-');
+            text('settings-update-native', status.native_install ? 'yes' : 'no');
+        }).catch(function () {
+            text('settings-update-version', '-');
+            text('settings-update-owner', '-');
+            text('settings-update-native', '-');
+        });
+    }
+
     if (!canWrite && tab !== 'general' && tab !== 'time') {
         // The section gate already enforces read permission; writes stay hidden
         // where the API would reject them.
@@ -804,5 +820,7 @@
         bindBackup();
     } else if (tab === 'branding') {
         bindBranding();
+    } else if (tab === 'updates' || tab === 'advanced') {
+        loadUpdaterStatus();
     }
 })();
