@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -61,6 +62,11 @@ func TestNewForModeOff(t *testing.T) {
 	if _, err := NewForMode(ModeOff); !errors.Is(err, ErrModeOff) {
 		t.Fatalf("off mode error = %v, want ErrModeOff", err)
 	}
+	// The hostd path is only unavailable when the key is missing, and a host
+	// that runs the daemon has one installed. Point the lookup at a path that
+	// cannot exist so the assertion holds on a checkout and on a deployed host
+	// alike.
+	t.Setenv("HOSTD_KEY", filepath.Join(t.TempDir(), "absent.key"))
 	if _, err := NewForMode(ModeHostd); !errors.Is(err, ErrUnavailable) {
 		t.Fatalf("hostd without an installed key = %v, want ErrUnavailable", err)
 	}

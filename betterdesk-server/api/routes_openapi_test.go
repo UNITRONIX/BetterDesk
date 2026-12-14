@@ -29,7 +29,13 @@ func repoRoot(t *testing.T) string {
 		}
 		dir = filepath.Dir(dir)
 	}
-	t.Fatal("repository root not found from the test working directory")
+	// A deployed host keeps the console and the server source in one directory
+	// (for example /opt/BetterDeskConsole) and ships no docs/ tree, so the
+	// golden comparison has nothing to compare against. The gate is a
+	// structural check on the repository, so it skips instead of failing.
+	t.Skip("repository root not found from the test working directory: " +
+		"this gate compares the generated document with docs/api/openapi.json, " +
+		"which a deployed layout does not ship")
 	return ""
 }
 

@@ -3286,25 +3286,6 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             const consoleVersionDest = path.join(ROOT_DIR, 'VERSION');
             ensureParentDirForFile(consoleVersionDest);
             fs.writeFileSync(consoleVersionDest, versionContent);
-            if (path.resolve(PROJECT_ROOT) !== path.resolve(ROOT_DIR)) {
-                try {
-                    const versionDest = path.join(PROJECT_ROOT, 'VERSION');
-                    ensureParentDirForFile(versionDest);
-                    fs.writeFileSync(versionDest, versionContent);
-                } catch (parentWriteErr) {
-                    // The parent VERSION is usually root-owned on a flat install
-                    // (/opt/VERSION). Leaving it stale is not fatal — the console
-                    // copy is authoritative — but it must not be silent: a stale
-                    // file is what made diagnostics report a version mismatch
-                    // that did not exist (#568).
-                    console.warn(
-                        `[UPDATE] Could not refresh ${path.join(PROJECT_ROOT, 'VERSION')} `
-                        + `(${parentWriteErr.code || parentWriteErr.message}); it stays at the previous release. `
-                        + 'The console VERSION is authoritative. To sync it, run as root: '
-                        + `cp ${path.join(ROOT_DIR, 'VERSION')} ${path.join(PROJECT_ROOT, 'VERSION')}`
-                    );
-                }
-            }
         } catch (_e) { /* non-critical */ }
 
         // Optional documentation sync (SYNC_DOCS_ON_UPDATE=true). Off by default.
