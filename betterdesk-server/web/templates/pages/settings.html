@@ -126,6 +126,116 @@
             </div>
         </div>
     </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">badge</span>
+            <span class="console-card-title">{{.TOr "settings.ldap_title" "LDAP directory"}}</span>
+        </div>
+        <form class="settings-form" id="settings-ldap-form">
+            <label class="form-check">
+                <input type="checkbox" id="settings-ldap-enabled">
+                <span>{{.TOr "settings.ldap_enabled" "Authenticate against an LDAP directory"}}</span>
+            </label>
+            <div class="settings-grid">
+                <div class="form-group">
+                    <label class="form-label" for="settings-ldap-host">{{.TOr "settings.ldap_host" "Host"}}</label>
+                    <input class="form-input" id="settings-ldap-host" type="text" autocomplete="off" placeholder="ldap.example.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="settings-ldap-port">{{.TOr "settings.ldap_port" "Port"}}</label>
+                    <input class="form-input" id="settings-ldap-port" type="number" min="1" max="65535" placeholder="389">
+                </div>
+            </div>
+            <div class="settings-grid">
+                <div class="form-group">
+                    <label class="form-label" for="settings-ldap-bind-dn">{{.TOr "settings.ldap_bind_dn" "Bind DN"}}</label>
+                    <input class="form-input" id="settings-ldap-bind-dn" type="text" autocomplete="off" placeholder="cn=service,dc=example,dc=com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="settings-ldap-bind-password">{{.TOr "settings.ldap_bind_password" "Bind password"}}</label>
+                    <input class="form-input" id="settings-ldap-bind-password" type="password" autocomplete="new-password">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="settings-ldap-base-dn">{{.TOr "settings.ldap_base_dn" "Base DN"}}</label>
+                <input class="form-input" id="settings-ldap-base-dn" type="text" autocomplete="off" placeholder="dc=example,dc=com">
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="settings-ldap-user-filter">{{.TOr "settings.ldap_user_filter" "User filter"}}</label>
+                <input class="form-input" id="settings-ldap-user-filter" type="text" autocomplete="off" placeholder="(sAMAccountName=&#123;&#123;username&#125;&#125;)">
+            </div>
+            <div class="settings-grid">
+                <label class="form-check">
+                    <input type="checkbox" id="settings-ldap-tls">
+                    <span>{{.TOr "settings.ldap_use_tls" "Use LDAPS"}}</span>
+                </label>
+                <label class="form-check">
+                    <input type="checkbox" id="settings-ldap-starttls">
+                    <span>{{.TOr "settings.ldap_start_tls" "Use STARTTLS"}}</span>
+                </label>
+            </div>
+            <div class="settings-form-actions">
+                <button type="button" class="btn btn-secondary" id="settings-ldap-test">{{.TOr "settings.ldap_test_connection" "Test connection"}}</button>
+                <button type="submit" class="btn btn-primary" id="settings-ldap-save">{{.TOr "common.save" "Save"}}</button>
+            </div>
+            <p class="form-error" id="settings-ldap-error" hidden></p>
+            <p class="settings-hint" id="settings-ldap-status" hidden></p>
+        </form>
+    </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">key</span>
+            <span class="console-card-title">{{.TOr "settings.oidc_title" "Single sign-on (OIDC)"}}</span>
+        </div>
+        <form class="settings-form" id="settings-oidc-form">
+            <label class="form-check">
+                <input type="checkbox" id="settings-oidc-enabled">
+                <span>{{.TOr "settings.oidc_enabled" "Enable OpenID Connect sign-in"}}</span>
+            </label>
+            <div class="settings-grid">
+                <div class="form-group">
+                    <label class="form-label" for="settings-oidc-display-name">{{.TOr "settings.oidc_display_name" "Button label"}}</label>
+                    <input class="form-input" id="settings-oidc-display-name" type="text" autocomplete="off" placeholder="Azure AD">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="settings-oidc-issuer">{{.TOr "settings.oidc_issuer_url" "Issuer URL"}}</label>
+                    <input class="form-input" id="settings-oidc-issuer" type="url" autocomplete="off" placeholder="https://accounts.example.com">
+                </div>
+            </div>
+            <div class="settings-grid">
+                <div class="form-group">
+                    <label class="form-label" for="settings-oidc-client-id">{{.TOr "settings.oidc_client_id" "Client ID"}}</label>
+                    <input class="form-input" id="settings-oidc-client-id" type="text" autocomplete="off">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="settings-oidc-client-secret">{{.TOr "settings.oidc_client_secret" "Client secret"}}</label>
+                    <input class="form-input" id="settings-oidc-client-secret" type="password" autocomplete="new-password">
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="settings-oidc-redirect">{{.TOr "settings.oidc_redirect_url" "Redirect URL"}}</label>
+                <input class="form-input" id="settings-oidc-redirect" type="url" autocomplete="off" placeholder="https://console.example.com/api/auth/oidc/callback">
+            </div>
+            <div class="settings-grid">
+                <label class="form-check">
+                    <input type="checkbox" id="settings-oidc-pkce">
+                    <span>{{.TOr "settings.oidc_use_pkce" "Use PKCE"}}</span>
+                </label>
+                <label class="form-check">
+                    <input type="checkbox" id="settings-oidc-discovery">
+                    <span>{{.TOr "settings.oidc_auto_discovery" "Auto-discovery"}}</span>
+                </label>
+            </div>
+            <div class="settings-form-actions">
+                <button type="button" class="btn btn-secondary" id="settings-oidc-test">{{.TOr "settings.oidc_test_discovery" "Test provider"}}</button>
+                <button type="submit" class="btn btn-primary" id="settings-oidc-save">{{.TOr "common.save" "Save"}}</button>
+            </div>
+            <p class="form-error" id="settings-oidc-error" hidden></p>
+            <p class="settings-hint" id="settings-oidc-status" hidden></p>
+        </form>
+    </section>
     {{end}}
 
     {{if eq $tab "email"}}

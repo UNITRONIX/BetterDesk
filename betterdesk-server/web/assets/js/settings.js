@@ -668,6 +668,118 @@
 
     /* ── Init ───────────────────────────────────────────── */
 
+    /* LDAP / OIDC */
+
+    function ldapPayload () {
+        return {
+            enabled: Boolean(document.getElementById('settings-ldap-enabled').checked),
+            host: document.getElementById('settings-ldap-host').value.trim(),
+            port: parseInt(document.getElementById('settings-ldap-port').value, 10) || 389,
+            use_tls: Boolean(document.getElementById('settings-ldap-tls').checked),
+            start_tls: Boolean(document.getElementById('settings-ldap-starttls').checked),
+            bind_dn: document.getElementById('settings-ldap-bind-dn').value.trim(),
+            bind_password: document.getElementById('settings-ldap-bind-password').value,
+            base_dn: document.getElementById('settings-ldap-base-dn').value.trim(),
+            user_filter: document.getElementById('settings-ldap-user-filter').value.trim()
+        };
+    }
+
+    function loadLDAP () {
+        api('/api/auth/ldap/config').then(function (cfg) {
+            cfg = cfg || {};
+            document.getElementById('settings-ldap-enabled').checked = Boolean(cfg.enabled);
+            document.getElementById('settings-ldap-host').value = cfg.host || '';
+            document.getElementById('settings-ldap-port').value = cfg.port || 389;
+            document.getElementById('settings-ldap-tls').checked = Boolean(cfg.use_tls);
+            document.getElementById('settings-ldap-starttls').checked = Boolean(cfg.start_tls);
+            document.getElementById('settings-ldap-bind-dn').value = cfg.bind_dn || '';
+            document.getElementById('settings-ldap-base-dn').value = cfg.base_dn || '';
+            document.getElementById('settings-ldap-user-filter').value = cfg.user_filter || '';
+        }).catch(function (error) {
+            showError('settings-ldap-error', error.message || 'Could not load the LDAP configuration.');
+        });
+    }
+
+    function bindLDAP () {
+        var form = document.getElementById('settings-ldap-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            showError('settings-ldap-error', '');
+            api('/api/auth/ldap/config', { method: 'PUT', body: ldapPayload() }).then(function () {
+                toast('LDAP configuration saved');
+            }).catch(function (error) {
+                showError('settings-ldap-error', error.message || 'Could not save the LDAP configuration.');
+            });
+        });
+        var test = document.getElementById('settings-ldap-test');
+        if (test) {
+            test.addEventListener('click', function () {
+                showError('settings-ldap-error', '');
+                showSuccess('settings-ldap-status', '');
+                api('/api/auth/ldap/test', { method: 'POST', body: ldapPayload() }).then(function (result) {
+                    showSuccess('settings-ldap-status', (result && result.message) || 'Connection succeeded');
+                }).catch(function (error) {
+                    showError('settings-ldap-error', error.message || 'Connection failed');
+                });
+            });
+        }
+    }
+
+    function oidcPayload () {
+        return {
+            enabled: Boolean(document.getElementById('settings-oidc-enabled').checked),
+            display_name: document.getElementById('settings-oidc-display-name').value.trim(),
+            issuer_url: document.getElementById('settings-oidc-issuer').value.trim(),
+            client_id: document.getElementById('settings-oidc-client-id').value.trim(),
+            client_secret: document.getElementById('settings-oidc-client-secret').value,
+            redirect_url: document.getElementById('settings-oidc-redirect').value.trim(),
+            use_pkce: Boolean(document.getElementById('settings-oidc-pkce').checked),
+            auto_discovery: Boolean(document.getElementById('settings-oidc-discovery').checked)
+        };
+    }
+
+    function loadOIDC () {
+        api('/api/auth/oidc/config').then(function (cfg) {
+            cfg = cfg || {};
+            document.getElementById('settings-oidc-enabled').checked = Boolean(cfg.enabled);
+            document.getElementById('settings-oidc-display-name').value = cfg.display_name || '';
+            document.getElementById('settings-oidc-issuer').value = cfg.issuer_url || '';
+            document.getElementById('settings-oidc-client-id').value = cfg.client_id || '';
+            document.getElementById('settings-oidc-redirect').value = cfg.redirect_url || '';
+            document.getElementById('settings-oidc-pkce').checked = Boolean(cfg.use_pkce);
+            document.getElementById('settings-oidc-discovery').checked = Boolean(cfg.auto_discovery);
+        }).catch(function (error) {
+            showError('settings-oidc-error', error.message || 'Could not load the OIDC configuration.');
+        });
+    }
+
+    function bindOIDC () {
+        var form = document.getElementById('settings-oidc-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            showError('settings-oidc-error', '');
+            api('/api/auth/oidc/config', { method: 'PUT', body: oidcPayload() }).then(function () {
+                toast('OIDC configuration saved');
+            }).catch(function (error) {
+                showError('settings-oidc-error', error.message || 'Could not save the OIDC configuration.');
+            });
+        });
+        var test = document.getElementById('settings-oidc-test');
+        if (test) {
+            test.addEventListener('click', function () {
+                showError('settings-oidc-error', '');
+                showSuccess('settings-oidc-status', '');
+                api('/api/auth/oidc/test', { method: 'POST', body: oidcPayload() }).then(function (result) {
+                    showSuccess('settings-oidc-status', (result && result.message) || 'Provider reachable');
+                }).catch(function (error) {
+                    showError('settings-oidc-error', error.message || 'Provider unreachable');
+                });
+            });
+        }
+    }
+
     if (!canWrite && tab !== 'general' && tab !== 'time') {
         // The section gate already enforces read permission; writes stay hidden
         // where the API would reject them.
@@ -681,6 +793,10 @@
     } else if (tab === 'auth') {
         loadSecurity();
         bindSecurity();
+        loadLDAP();
+        bindLDAP();
+        loadOIDC();
+        bindOIDC();
     } else if (tab === 'email') {
         loadMail();
         bindMail();
