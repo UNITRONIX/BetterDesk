@@ -188,7 +188,10 @@ Go console proxies it there (see §1).
 - ~~page parity tests: Go renders 36/36 pages for every role~~ ✅ **D1**
   (`web/page_parity_test.go`: every registry page renders for admin, operator, viewer and pro,
   and none falls through to the error branch)
-- a "no double write" test: no domain is written by both processes (**D2**, open).
+- ~~a "no double write" test: no domain is written by both processes~~ ✅ **D2**
+  (`web/no_double_write_test.go`: the page layer never imports the database, every Node writer
+  is behind an owner switch that defaults to Go, every rendered domain has a Go write route,
+  and the two consoles use different session cookies).
 
 ---
 
