@@ -1,51 +1,51 @@
-# BetterDesk Server v3.0 - Ulepszony System Statusu
+# BetterDesk Server v3.0 - Improved Status System
 
-## Przegląd Zmian
+## Changes Overview
 
-Wersja 3.0 wprowadza znacząco ulepszony system śledzenia statusu urządzeń:
+Version 3.0 introduces a significantly improved device status tracking system:
 
-### Kluczowe Ulepszenia
+### Key Improvements
 
-| Cecha | v2.0 | v3.0 |
+| Feature | v2.0 | v3.0 |
 |-------|------|------|
-| Timeout wykrywania offline | Stały 30s | **Konfigurowalny (domyślnie 15s)** |
-| Interwał heartbeat | Stały 5s | **Konfigurowalny (domyślnie 3s)** |
-| Statusy urządzeń | Online/Offline | **Online/Degraded/Critical/Offline** |
-| Statystyki | Brak | **Pełne statystyki z API** |
-| Konfiguracja runtime | Brak | **Przez API i zmienne środowiskowe** |
+| Offline detection timeout | Fixed 30s | **Configurable (default 15s)** |
+| Heartbeat interval | Fixed 5s | **Configurable (default 3s)** |
+| Device statuses | Online/Offline | **Online/Degraded/Critical/Offline** |
+| Statistics | None | **Full statistics from the API** |
+| Runtime configuration | None | **Via the API and environment variables** |
 
 ---
 
-## Nowe Statusy Urządzeń
+## New Device Statuses
 
 ```
 ┌─────────────────────────────────────────────────────────┐
-│  ONLINE    │ Wszystko OK, heartbeat otrzymany          │
+│  ONLINE    │ Everything OK, heartbeat received         │
 ├─────────────────────────────────────────────────────────┤
-│  DEGRADED  │ 2-3 pominięte heartbeaty                  │
+│  DEGRADED  │ 2-3 missed heartbeats                     │
 ├─────────────────────────────────────────────────────────┤
-│  CRITICAL  │ 4+ pominięte heartbeaty, wkrótce offline  │
+│  CRITICAL  │ 4+ missed heartbeats, offline soon        │
 ├─────────────────────────────────────────────────────────┤
-│  OFFLINE   │ Przekroczony timeout, brak połączenia     │
+│  OFFLINE   │ Timeout exceeded, no connection           │
 └─────────────────────────────────────────────────────────┘
 ```
 
 ---
 
-## Konfiguracja
+## Configuration
 
-### Zmienne Środowiskowe
+### Environment Variables
 
-| Zmienna | Domyślnie | Opis |
+| Variable | Default | Description |
 |---------|-----------|------|
-| `PEER_TIMEOUT_SECS` | 15 | Sekundy do uznania za offline |
-| `HEARTBEAT_INTERVAL_SECS` | 3 | Interwał sprawdzania statusu |
-| `HEARTBEAT_WARNING_THRESHOLD` | 2 | Ilość pominiętych HB dla DEGRADED |
-| `HEARTBEAT_CRITICAL_THRESHOLD` | 4 | Ilość pominiętych HB dla CRITICAL |
-| `HEARTBEAT_VERBOSE` | false | Szczegółowe logowanie |
-| `DB_SYNC_INTERVAL_SECS` | 5 | Interwał synchronizacji z DB |
+| `PEER_TIMEOUT_SECS` | 15 | Seconds before considering a peer offline |
+| `HEARTBEAT_INTERVAL_SECS` | 3 | Status check interval |
+| `HEARTBEAT_WARNING_THRESHOLD` | 2 | Number of missed HBs for DEGRADED |
+| `HEARTBEAT_CRITICAL_THRESHOLD` | 4 | Number of missed HBs for CRITICAL |
+| `HEARTBEAT_VERBOSE` | false | Verbose logging |
+| `DB_SYNC_INTERVAL_SECS` | 5 | DB synchronization interval |
 
-### Konfiguracja przez Systemd
+### Configuration via Systemd
 
 ```ini
 # /etc/systemd/system/rustdesksignal.service
@@ -55,7 +55,7 @@ Environment="HEARTBEAT_INTERVAL_SECS=2"
 Environment="HEARTBEAT_VERBOSE=true"
 ```
 
-### Konfiguracja przez Docker
+### Configuration via Docker
 
 ```yaml
 services:
@@ -67,10 +67,10 @@ services:
 
 ---
 
-## Nowe Endpointy API
+## New API Endpoints
 
 ### GET /api/config
-Pobiera aktualną konfigurację serwera.
+Retrieves the current server configuration.
 
 **Response:**
 ```json
@@ -89,7 +89,7 @@ Pobiera aktualną konfigurację serwera.
 ```
 
 ### POST /api/config
-Aktualizuje konfigurację (zapisuje do bazy danych).
+Updates the configuration (saves it to the database).
 
 **Request:**
 ```json
@@ -109,7 +109,7 @@ Aktualizuje konfigurację (zapisuje do bazy danych).
 ```
 
 ### GET /api/peers/stats
-Zwraca szczegółowe statystyki urządzeń.
+Returns detailed device statistics.
 
 **Response:**
 ```json
@@ -127,7 +127,7 @@ Zwraca szczegółowe statystyki urządzeń.
 ```
 
 ### GET /api/server/stats
-Statystyki serwera.
+Server statistics.
 
 **Response:**
 ```json
@@ -145,20 +145,20 @@ Statystyki serwera.
 
 ---
 
-## Nowe Kolumny Bazy Danych
+## New Database Columns
 
-Migracja automatycznie dodaje:
+The migration automatically adds:
 
-| Kolumna | Typ | Opis |
+| Column | Type | Description |
 |---------|-----|------|
-| `last_heartbeat` | DATETIME | Czas ostatniego heartbeatu |
-| `heartbeat_count` | INTEGER | Licznik heartbeatów |
-| `previous_ids` | TEXT (JSON) | Historia poprzednich ID |
-| `id_changed_at` | DATETIME | Data zmiany ID |
+| `last_heartbeat` | DATETIME | Time of the last heartbeat |
+| `heartbeat_count` | INTEGER | Heartbeat counter |
+| `previous_ids` | TEXT (JSON) | History of previous IDs |
+| `id_changed_at` | DATETIME | Date of the ID change |
 
-### Tabela server_config
+### server_config table
 
-Nowa tabela dla konfiguracji runtime:
+New table for runtime configuration:
 
 ```sql
 CREATE TABLE server_config (
@@ -170,21 +170,21 @@ CREATE TABLE server_config (
 
 ---
 
-## Rekomendowane Ustawienia
+## Recommended Settings
 
-### Środowisko Produkcyjne (stabilność)
+### Production Environment (stability)
 ```bash
 PEER_TIMEOUT_SECS=15
 HEARTBEAT_INTERVAL_SECS=3
 ```
 
-### Środowisko Krytyczne (szybka reakcja)
+### Critical Environment (fast reaction)
 ```bash
 PEER_TIMEOUT_SECS=8
 HEARTBEAT_INTERVAL_SECS=2
 ```
 
-### Środowisko z Wolnymi Łączami
+### Environment with Slow Links
 ```bash
 PEER_TIMEOUT_SECS=30
 HEARTBEAT_INTERVAL_SECS=5
@@ -192,38 +192,38 @@ HEARTBEAT_INTERVAL_SECS=5
 
 ---
 
-## Migracja z v2.0
+## Migration from v2.0
 
-1. **Backup bazy danych:**
+1. **Database backup:**
    ```bash
    cp /opt/rustdesk/db_v2.sqlite3 /opt/rustdesk/db_v2.sqlite3.backup
    ```
 
-2. **Wymiana binarek:**
+2. **Binary replacement:**
    ```bash
    sudo ./install-improved.sh --fix
    ```
 
-3. **Restart usług:**
+3. **Service restart:**
    ```bash
    sudo systemctl restart rustdesksignal rustdeskrelay
    ```
 
-Migracja schematu bazy danych wykonuje się automatycznie przy pierwszym uruchomieniu.
+The database schema migration runs automatically on the first start.
 
 ---
 
-## Pliki Źródłowe v3.0
+## v3.0 Source Files
 
-| Plik | Opis |
+| File | Description |
 |------|------|
-| `peer_v3.rs` | Ulepszony system statusu peer |
-| `database_v3.rs` | Rozszerzona obsługa bazy danych |
-| `http_api_v3.rs` | Nowe endpointy API |
+| `peer_v3.rs` | Improved peer status system |
+| `database_v3.rs` | Extended database handling |
+| `http_api_v3.rs` | New API endpoints |
 
-### Użycie w Kompilacji
+### Usage in the Build
 
-Aby użyć nowych plików, zamień oryginalne:
+To use the new files, replace the originals:
 
 ```bash
 cp hbbs-patch-v2/src/peer_v3.rs hbbs-patch-v2/src/peer.rs
@@ -231,28 +231,28 @@ cp hbbs-patch-v2/src/database_v3.rs hbbs-patch-v2/src/database.rs
 cp hbbs-patch-v2/src/http_api_v3.rs hbbs-patch-v2/src/http_api.rs
 ```
 
-Następnie skompiluj:
+Then compile:
 ```bash
 sudo ./betterdesk.sh --auto
 ```
 
 ---
 
-## Znane Ograniczenia
+## Known Limitations
 
-1. **Zmiany konfiguracji przez API** wymagają restartu dla niektórych parametrów
-2. **WebSocket real-time push** nie jest jeszcze zaimplementowany (planowane w v3.1)
-3. **Zmiana ID urządzeń** jest przygotowana w bazie danych ale wymaga zmian w kliencie RustDesk
+1. **Configuration changes via the API** require a restart for some parameters
+2. **WebSocket real-time push** is not implemented yet (planned for v3.1)
+3. **Device ID changes** are prepared in the database but require changes in the RustDesk client
 
 ---
 
 ## Changelog
 
 ### v3.0.0 (2026-02-06)
-- Konfigurowalny timeout offline
-- Konfigurowalny interwał heartbeat  
-- Statusy pośrednie (DEGRADED, CRITICAL)
-- Nowe endpointy API (/api/config, /api/peers/stats, /api/server/stats)
-- Automatyczne migracje bazy danych
-- Tabela server_config dla runtime configuration
-- Batch operations dla lepszej wydajności
+- Configurable offline timeout
+- Configurable heartbeat interval  
+- Intermediate statuses (DEGRADED, CRITICAL)
+- New API endpoints (/api/config, /api/peers/stats, /api/server/stats)
+- Automatic database migrations
+- server_config table for runtime configuration
+- Batch operations for better performance

@@ -13,58 +13,58 @@
 
 ---
 
-## 📊 Analiza Portów RustDesk (Oficjalna Dokumentacja)
+## 📊 RustDesk Port Analysis (Official Documentation)
 
-### 🌍 **PORTY PUBLICZNE** (muszą być wystawione do internetu)
+### 🌍 **PUBLIC PORTS** (must be exposed to the internet)
 
-Zgodnie z [oficjalną dokumentacją RustDesk](https://rustdesk.com/docs/en/self-host/):
+According to the [official RustDesk documentation](https://rustdesk.com/docs/en/self-host/):
 
 ```
-TCP 21115 - HBBS Signal Server (główny port sygnałowy)
+TCP 21115 - HBBS Signal Server (main signal port)
 TCP 21116 - HBBS Signal Server  
-TCP 21117 - HBBR Relay Server (główny port relay)
+TCP 21117 - HBBR Relay Server (main relay port)
 UDP 21116 - NAT traversal (UDP hole punching)
 
-OPCJONALNE (tylko dla Web Client):
-TCP 21118 - WebSocket dla web client
-TCP 21119 - WebSocket relay dla web client
+OPTIONAL (Web Client only):
+TCP 21118 - WebSocket for the web client
+TCP 21119 - WebSocket relay for the web client
 ```
 
-**Minimalne wymaganie:** TCP 21115-21117 + UDP 21116
+**Minimum requirement:** TCP 21115-21117 + UDP 21116
 
-### ⚠️ **PORT KONFLIKTOWY** (RustDesk Pro)
+### ⚠️ **CONFLICTING PORT** (RustDesk Pro)
 
 ```
-TCP 21114 - HTTP API (tylko w RustDesk Pro, wymaga SSL proxy!)
+TCP 21114 - HTTP API (RustDesk Pro only, requires an SSL proxy!)
 ```
 
-**Problem:** RustDesk Pro używa portu 21114 dla swojego API, który:
-- Jest przeznaczony do ekspozycji publicznej (z SSL proxy)
-- Koliduje z naszym lokalnym API
-- Nie jest bezpieczny bez autentykacji
+**Problem:** RustDesk Pro uses port 21114 for its API, which:
+- Is intended for public exposure (with an SSL proxy)
+- Collides with our local API
+- Is not safe without authentication
 
 ---
 
-## ✅ **NASZE ROZWIĄZANIE: Port Lokalny**
+## ✅ **OUR SOLUTION: Local Port**
 
 ### 🔐 Port 21120 - HTTP API (Localhost Only)
 
-**Konfiguracja:**
+**Configuration:**
 ```rust
 // src/main.rs
 const API_PORT: u16 = 21120;  // Localhost-only API port
 
 // src/http_api.rs
-let addr = SocketAddr::from(([127, 0, 0, 1], port));  // 127.0.0.1 TYLKO!
+let addr = SocketAddr::from(([127, 0, 0, 1], port));  // 127.0.0.1 ONLY!
 ```
 
-**Dlaczego 21120?**
-- ✅ Nie koliduje z żadnym portem RustDesk (21114-21119)
-- ✅ W zakresie prywatnym (powyżej 21119)
-- ✅ Łatwy do zapamiętania (21120 = 211**20**)
-- ✅ Nie wymaga ekspozycji do internetu
+**Why 21120?**
+- ✅ Does not collide with any RustDesk port (21114-21119)
+- ✅ In the private range (above 21119)
+- ✅ Easy to remember (21120 = 211**20**)
+- ✅ Does not require exposure to the internet
 
-### 🏗️ Architektura Bezpieczeństwa
+### 🏗️ Security Architecture
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -74,38 +74,38 @@ let addr = SocketAddr::from(([127, 0, 0, 1], port));  // 127.0.0.1 TYLKO!
                        ▼
          ┌─────────────────────────────┐
          │   FIREWALL / ROUTER         │
-         │   Forward tylko:            │
+         │   Forward only:             │
          │   - TCP 21115-21117         │
          │   - UDP 21116               │
-         │   (opcja: TCP 21118-21119)  │
+         │   (option: TCP 21118-21119) │
          └──────────┬──────────────────┘
                     │
          ╔══════════▼════════════════════════════╗
          ║      SERVER (192.168.x.x)             ║
          ║                                       ║
          ║  ┌────────────────────────────────┐  ║
-         ║  │  HBBS (21115-21116)            │  ║ ← Publiczne
+         ║  │  HBBS (21115-21116)            │  ║ ← Public
          ║  │  HBBR (21117)                  │  ║
          ║  └────────────────────────────────┘  ║
          ║                                       ║
          ║  ┌────────────────────────────────┐  ║
-         ║  │  HTTP API (21120)              │  ║ ← TYLKO LOCALHOST
+         ║  │  HTTP API (21120)              │  ║ ← LOCALHOST ONLY
          ║  │  Bind: 127.0.0.1               │  ║
-         ║  │  ✗ NIE dostępne z WAN          │  ║
+         ║  │  ✗ NOT WAN-accessible          │  ║
          ║  └──────────────┬─────────────────┘  ║
          ║                 │ localhost          ║
          ║                 ▼                    ║
          ║  ┌────────────────────────────────┐  ║
-         ║  │  Flask Web Console (5000)      │  ║ ← TYLKO LOCALHOST
+         ║  │  Flask Web Console (5000)      │  ║ ← LOCALHOST ONLY
          ║  │  Bind: 127.0.0.1               │  ║
-         ║  │  ✗ NIE dostępne z WAN          │  ║
+         ║  │  ✗ NOT WAN-accessible          │  ║
          ║  └────────────────────────────────┘  ║
          ║                 ▲                    ║
          ║                 │ SSH tunnel (8080)  ║
          ╚═════════════════│════════════════════╝
                            │
                 ┌──────────┴─────────────┐
-                │  ADMIN (lokalny PC)    │
+                │  ADMIN (local PC)      │
                 │  ssh -L 8080:localhost:5000 server
                 │  http://localhost:8080 │
                 └────────────────────────┘
@@ -113,51 +113,51 @@ let addr = SocketAddr::from(([127, 0, 0, 1], port));  // 127.0.0.1 TYLKO!
 
 ---
 
-## 🛡️ **Zalety Nowej Konfiguracji**
+## 🛡️ **Advantages of the New Configuration**
 
-### 1. **Bezpieczeństwo Warstwowe**
+### 1. **Layered Security**
 
 ```bash
-# Port 21120 - NIE jest dostępny z internetu
+# Port 21120 - NOT reachable from the internet
 ❯ curl http://YOUR_PUBLIC_IP:21120/api/health
-# Connection refused (firewall blokuje)
+# Connection refused (the firewall blocks it)
 
-# Działa TYLKO lokalnie
+# Works ONLY locally
 ❯ ssh server
 ❯ curl http://localhost:21120/api/health
 # {"success":true,"data":"RustDesk API is running"}
 ```
 
-### 2. **Brak Kolizji z RustDesk Pro**
+### 2. **No Collision with RustDesk Pro**
 
-Jeśli kiedykolwiek zdecydujesz się na upgrade do RustDesk Pro:
-- Ich API na 21114 ✅ działa
-- Nasze API na 21120 ✅ działa
-- Zero konfliktów!
+If you ever decide to upgrade to RustDesk Pro:
+- Their API on 21114 ✅ works
+- Our API on 21120 ✅ works
+- Zero conflicts!
 
-### 3. **Żadnych Zmian w Firewallu**
+### 3. **No Firewall Changes**
 
 ```bash
-# Firewall - NIE MUSISZ dodawać 21120!
-# Port jest lokalny, więc nie potrzebuje forwarding
+# Firewall - you do NOT need to add 21120!
+# The port is local, so it needs no forwarding
 
-# Wymagane porty (bez zmian):
+# Required ports (unchanged):
 sudo ufw allow 21115:21117/tcp
 sudo ufw allow 21116/udp
 ```
 
-### 4. **Automatyczna Ochrona**
+### 4. **Automatic Protection**
 
-Binding na `127.0.0.1` oznacza:
-- ✅ Nawet jeśli zapomnisz o firewall - API niedostępne z zewnątrz
-- ✅ Nawet jeśli ktoś przejmie router - nie dotrze do API
-- ✅ Defense in depth - wielowarstwowe zabezpieczenia
+Binding to `127.0.0.1` means:
+- ✅ Even if you forget about the firewall - the API is unreachable from outside
+- ✅ Even if someone takes over the router - they will not reach the API
+- ✅ Defense in depth - multi-layered protections
 
 ---
 
-## 📋 **Konfiguracja Krok po Kroku**
+## 📋 **Configuration Step by Step**
 
-### 1. Rekompiluj z Nowymi Portami
+### 1. Recompile with the New Ports
 
 ```bash
 # Linux
@@ -169,7 +169,7 @@ cd hbbs-patch
 .\build-windows-local.ps1
 ```
 
-### 2. Zainstaluj Nowe Binaria
+### 2. Install the New Binaries
 
 ```bash
 # Linux
@@ -179,24 +179,24 @@ sudo ./install-improved.sh
 .\install-improved.ps1
 ```
 
-### 3. Weryfikuj Konfigurację
+### 3. Verify the Configuration
 
 ```bash
-# Sprawdź, czy API nasłuchuje TYLKO na localhost
+# Check that the API listens ONLY on localhost
 sudo netstat -tulpn | grep 21120
-# Powinno pokazać: tcp 127.0.0.1:21120 ... LISTEN
+# Should show: tcp 127.0.0.1:21120 ... LISTEN
 
-# Test z serwera (powinno działać)
+# Test from the server (should work)
 curl http://localhost:21120/api/health
 
-# Test z innego komputera (powinno NIE działać)
+# Test from another computer (should NOT work)
 curl http://192.168.x.x:21120/api/health
 # curl: (7) Failed to connect
 ```
 
-### 4. Firewall (Opcjonalny - dla pewności)
+### 4. Firewall (Optional - for extra certainty)
 
-Mimo że API już jest na localhost, możesz dodatkowo zablokować:
+Even though the API is already on localhost, you can additionally block it:
 
 ```bash
 # Linux
@@ -207,24 +207,24 @@ New-NetFirewallRule -DisplayName "Block HBBS API" -Direction Inbound -LocalPort 
 
 ---
 
-## 🔧 **Dostęp do Konsoli Web (dla Adminów)**
+## 🔧 **Access to the Web Console (for Admins)**
 
-### Opcja 1: SSH Tunnel (Zalecane)
+### Option 1: SSH Tunnel (Recommended)
 
 ```bash
-# Z lokalnego PC
+# From the local PC
 ssh -L 8080:localhost:5000 user@your-server
 
-# W przeglądarce
+# In the browser
 http://localhost:8080
 ```
 
-**Zalety:**
-- ✅ Szyfrowane połączenie (SSH)
-- ✅ Autentykacja (klucz SSH)
-- ✅ Zero ekspozycji na internet
+**Advantages:**
+- ✅ Encrypted connection (SSH)
+- ✅ Authentication (SSH key)
+- ✅ Zero exposure to the internet
 
-### Opcja 2: Reverse Proxy z SSL (Produkcja)
+### Option 2: Reverse Proxy with SSL (Production)
 
 ```nginx
 # /etc/nginx/sites-available/rustdesk-console
@@ -235,7 +235,7 @@ server {
     ssl_certificate /etc/letsencrypt/live/yourdomain.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/yourdomain.com/privkey.pem;
 
-    # Autentykacja Basic Auth
+    # Basic authentication
     auth_basic "RustDesk Admin";
     auth_basic_user_file /etc/nginx/.htpasswd;
 
@@ -249,101 +249,101 @@ server {
 
 **Setup:**
 ```bash
-# Utwórz użytkownika
+# Create the user
 sudo htpasswd -c /etc/nginx/.htpasswd admin
 
-# Testuj konfigurację
+# Test the configuration
 sudo nginx -t
 
 # Restart Nginx
 sudo systemctl restart nginx
 ```
 
-### Opcja 3: VPN (Najbezpieczniejsza)
+### Option 3: VPN (Most secure)
 
 ```bash
-# Połącz przez WireGuard/OpenVPN
-# Wtedy masz dostęp do 192.168.x.x:5000 jakbyś był w sieci lokalnej
+# Connect via WireGuard/OpenVPN
+# Then you can reach 192.168.x.x:5000 as if you were on the local network
 ```
 
 ---
 
-## 🔍 **Monitorowanie i Logi**
+## 🔍 **Monitoring and Logs**
 
-### Sprawdź Status API
+### Check the API Status
 
 ```bash
 # Linux
 sudo journalctl -u rustdesksignal -f | grep "HTTP API"
 
-# Powinno pokazać:
+# Should show:
 # HTTP API server listening on 127.0.0.1:21120 (localhost only)
 ```
 
-### Monitoring Połączeń
+### Connection Monitoring
 
 ```bash
-# Kto łączy się z API?
+# Who is connecting to the API?
 sudo ss -tunap | grep 21120
 
-# Wszystkie połączenia powinny być z 127.0.0.1
+# All connections should come from 127.0.0.1
 ```
 
 ---
 
-## 📊 **Porównanie: Przed vs Po**
+## 📊 **Comparison: Before vs After**
 
-| Aspekt | PRZED (21114) | PO (21120) |
-|--------|---------------|------------|
-| **Binding** | 0.0.0.0 (wszystkie interfejsy) | 127.0.0.1 (tylko localhost) |
-| **Dostęp z WAN** | ✗ TAK (niebezpieczne!) | ✅ NIE (bezpieczne) |
-| **Wymaga firewall** | ⚠️ KRYTYCZNE | ✅ Opcjonalne (już bezpieczne) |
-| **Kolizja z Pro** | ✗ TAK (konflikt na 21114) | ✅ NIE (21120 wolny) |
-| **Autentykacja** | ✗ BRAK | ✅ Niepotrzebna (localhost only) |
-| **Ekspozycja danych** | 🔴 WYSOKA | 🟢 ŻADNA |
-| **Setup complexity** | ⚠️ Wymaga zabezpieczeń | ✅ Secure by default |
-
----
-
-## ✅ **Checklist Bezpieczeństwa**
-
-Po wdrożeniu sprawdź:
-
-- [ ] API nasłuchuje na 127.0.0.1:21120 (nie 0.0.0.0)
-- [ ] `curl http://localhost:21120/api/health` działa na serwerze
-- [ ] `curl http://public-ip:21120` NIE działa z zewnątrz
-- [ ] Flask konsola działa przez SSH tunnel
-- [ ] Firewall przepuszcza tylko 21115-21117 (nie 21120)
-- [ ] Logi nie pokazują błędów bindu
-- [ ] RustDesk klienci łączą się normalnie (21115-21117)
+| Aspect | BEFORE (21114) | AFTER (21120) |
+|--------|----------------|---------------|
+| **Binding** | 0.0.0.0 (all interfaces) | 127.0.0.1 (localhost only) |
+| **Access from WAN** | ✗ YES (dangerous!) | ✅ NO (safe) |
+| **Requires firewall** | ⚠️ CRITICAL | ✅ Optional (already safe) |
+| **Collision with Pro** | ✗ YES (conflict on 21114) | ✅ NO (21120 free) |
+| **Authentication** | ✗ NONE | ✅ Unnecessary (localhost only) |
+| **Data exposure** | 🔴 HIGH | 🟢 NONE |
+| **Setup complexity** | ⚠️ Requires securing | ✅ Secure by default |
 
 ---
 
-## 🎯 **Podsumowanie**
+## ✅ **Security Checklist**
 
-### Było (Niebezpieczne):
+After deploying, verify:
+
+- [ ] The API listens on 127.0.0.1:21120 (not 0.0.0.0)
+- [ ] `curl http://localhost:21120/api/health` works on the server
+- [ ] `curl http://public-ip:21120` does NOT work from outside
+- [ ] The Flask console works over the SSH tunnel
+- [ ] The firewall passes only 21115-21117 (not 21120)
+- [ ] The logs show no bind errors
+- [ ] RustDesk clients connect normally (21115-21117)
+
+---
+
+## 🎯 **Summary**
+
+### Before (Dangerous):
 ```
-HTTP API 21114 → 0.0.0.0 → INTERNET → ❌ Wyciek danych
+HTTP API 21114 → 0.0.0.0 → INTERNET → ❌ Data leak
 ```
 
-### Jest (Bezpieczne):
+### After (Safe):
 ```
-HTTP API 21120 → 127.0.0.1 → Tylko localhost → ✅ Bezpieczne
+HTTP API 21120 → 127.0.0.1 → Localhost only → ✅ Safe
                      ↓
                 Flask 5000 → 127.0.0.1 → SSH Tunnel → Admin PC
 ```
 
-### Rezultat:
-- 🟢 **Zero ekspozycji API na internet**
-- 🟢 **Brak kolizji z RustDesk Pro**
+### Result:
+- 🟢 **Zero API exposure to the internet**
+- 🟢 **No collision with RustDesk Pro**
 - 🟢 **Secure by default**
-- 🟢 **Żadnych zmian w firewallu**
-- 🟢 **Konsola dostępna przez SSH tunnel**
+- 🟢 **No firewall changes**
+- 🟢 **Console accessible over the SSH tunnel**
 
-**To jest idealne rozwiązanie dla self-hosted RustDesk!** 🎉
+**This is the ideal solution for self-hosted RustDesk!** 🎉
 
 ---
 
-**Data:** 10 stycznia 2026  
-**Autor:** GitHub Copilot  
-**Wersja:** 2.0 - Localhost API Edition
+**Date:** January 10, 2026  
+**Author:** GitHub Copilot  
+**Version:** 2.0 - Localhost API Edition

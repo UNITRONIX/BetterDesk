@@ -1,211 +1,211 @@
 # Prompt: BetterDesk MGMT Client
 
-## Cel
-Na bazie istniejącego projektu `UNITRONIX/BetterDesk` utwórz nowy, wydzielony typ klienta o nazwie **BetterDesk MGMT Client** (klient administracyjno-operatorski), którego zadaniem jest zapewnienie administratorom i operatorom centrum wsparcia zdalnego pełnego, bezpiecznego i wysokowydajnego dostępu do urządzeń podłączonych do serwera BetterDesk.
+## Goal
+Based on the existing `UNITRONIX/BetterDesk` project, create a new, separate client type named **BetterDesk MGMT Client** (an administrative-operator client), whose task is to provide administrators and remote support center operators with full, secure and high-performance access to devices connected to the BetterDesk server.
 
-Klient MGMT ma być aplikacją typu **standalone**, zoptymalizowaną pod kątem:
-- maksymalnej jakości obrazu,
-- niskich opóźnień,
-- szerokiego wsparcia kodeków,
-- stabilności połączeń,
-- zgodności z różnymi systemami operacyjnymi,
-- bezpieczeństwa operacyjnego i kryptograficznego,
-- centralnego zarządzania infrastrukturą BetterDesk.
+The MGMT client is to be a **standalone** application, optimized for:
+- maximum image quality,
+- low latency,
+- broad codec support,
+- connection stability,
+- compatibility with different operating systems,
+- operational and cryptographic security,
+- central management of the BetterDesk infrastructure.
 
-## Główna rola klienta MGMT
-Klient MGMT to narzędzie dla administratorów, helpdesku, operatorów i personelu wsparcia technicznego. Ma umożliwiać:
+## Main role of the MGMT client
+The MGMT client is a tool for administrators, the helpdesk, operators and technical support staff. It must enable:
 
-1. zdalne łączenie się do klientów typu Agent,
-2. wyświetlanie listy urządzeń zarejestrowanych nie tylko w BetterDesk, ale również – jeśli architektura projektu na to pozwala – urządzeń pochodzących z integracji z RustDesk,
-3. zarządzanie serwerem BetterDesk z poziomu aplikacji,
-4. prowadzenie czatu z użytkownikami i agentami podłączonymi do serwera,
-5. odbieranie powiadomień o prośbach o pomoc,
-6. nadzorowanie i obsługę scenariuszy CDAP (narzędzie operatora do zdalnej pomocy i zarządzania),
-7. zapewnienie maksymalnej jakości i płynności transmisji obrazu dzięki pełnemu wykorzystaniu dostępnych technologii projektu.
+1. remotely connecting to Agent-type clients,
+2. displaying a list of devices registered not only in BetterDesk, but also — if the project architecture allows it — devices coming from the integration with RustDesk,
+3. managing the BetterDesk server from within the application,
+4. conducting chats with users and agents connected to the server,
+5. receiving notifications about help requests,
+6. supervising and handling CDAP scenarios (the operator tool for remote assistance and management),
+7. ensuring maximum quality and smoothness of image transmission by fully leveraging the technologies available in the project.
 
-## Wymagania architektoniczne
-Przeanalizuj aktualną architekturę repozytorium `BetterDesk` i zaprojektuj klienta MGMT tak, aby:
-- wykorzystywał maksymalnie istniejące komponenty i protokoły projektu,
-- nie dublował logiki już obecnej w backendzie i usługach serwera,
-- wydzielał warstwę GUI od warstwy komunikacyjnej,
-- wspierał modularność,
-- umożliwiał dalszą rozbudowę o dodatkowe kodeki, integracje i mechanizmy polityk bezpieczeństwa.
+## Architectural requirements
+Analyze the current architecture of the `BetterDesk` repository and design the MGMT client so that:
+- it maximally reuses the project's existing components and protocols,
+- it does not duplicate logic already present in the backend and server services,
+- it separates the GUI layer from the communication layer,
+- it supports modularity,
+- it enables further expansion with additional codecs, integrations and security policy mechanisms.
 
-Zaproponuj architekturę, która może wykorzystywać:
-- frontend oparty o obecne zasoby JavaScript/HTML/CSS,
-- wydajny backend/bridge lokalny w Go tam, gdzie wymagana jest wydajność, natywna integracja systemowa, streaming, zarządzanie procesami i funkcje bezpieczeństwa,
-- skrypty Shell/PowerShell do instalacji, detekcji środowiska i działań administracyjnych per system operacyjny.
+Propose an architecture that can use:
+- a frontend based on the existing JavaScript/HTML/CSS assets,
+- an efficient local backend/bridge in Go wherever performance, native system integration, streaming, process management and security features are required,
+- Shell/PowerShell scripts for installation, environment detection and administrative actions per operating system.
 
-## Kluczowe funkcje klienta MGMT
+## Key features of the MGMT client
 
-### 1. Panel urządzeń
-Klient MGMT ma prezentować zunifikowaną listę urządzeń:
+### 1. Device panel
+The MGMT client must present a unified list of devices:
 - online/offline,
-- typ urządzenia,
-- system operacyjny,
-- wersja klienta,
-- nazwa hosta,
-- adresy sieciowe,
-- status bezpieczeństwa,
-- ostatnie połączenie,
-- tagi, grupy, lokalizacje, właściciel urządzenia,
-- źródło urządzenia: BetterDesk / integracja RustDesk / inne przyszłe źródła.
+- device type,
+- operating system,
+- client version,
+- host name,
+- network addresses,
+- security status,
+- last connection,
+- tags, groups, locations, device owner,
+- device source: BetterDesk / RustDesk integration / other future sources.
 
-Lista ma wspierać:
-- wyszukiwanie,
-- filtrowanie,
-- sortowanie,
-- grupowanie,
-- widoki administracyjne,
-- szybkie akcje masowe.
+The list must support:
+- search,
+- filtering,
+- sorting,
+- grouping,
+- administrative views,
+- quick bulk actions.
 
-### 2. Zdalna sesja premium
-Połączenie z klientem Agent ma oferować:
-- maksymalną jakość obrazu,
-- adaptacyjny bitrate,
-- dynamiczne dopasowanie rozdzielczości,
-- szerokie wsparcie kodeków zależnie od możliwości systemu i sprzętu,
-- preferowanie sprzętowej akceleracji, jeśli jest dostępna,
-- automatyczny fallback do bezpiecznych i kompatybilnych trybów software,
-- przesyłanie dźwięku, jeśli projekt to umożliwia,
-- tryb wielu monitorów,
-- wybór monitora,
-- kopiuj/wklej, schowek,
-- transfer plików,
-- opcjonalny zdalny terminal / shell administracyjny, jeśli architektura to wspiera,
-- nagrywanie sesji zgodnie z polityką uprawnień i audytu,
-- mechanizmy rekonfiguracji jakości w trakcie sesji.
+### 2. Premium remote session
+The connection to the Agent client must offer:
+- maximum image quality,
+- adaptive bitrate,
+- dynamic resolution matching,
+- broad codec support depending on system and hardware capabilities,
+- preferring hardware acceleration when it is available,
+- automatic fallback to safe and compatible software modes,
+- audio transmission, if the project allows it,
+- multi-monitor mode,
+- monitor selection,
+- copy/paste, clipboard,
+- file transfer,
+- an optional remote terminal / administrative shell, if the architecture supports it,
+- session recording in accordance with the permissions and audit policy,
+- quality reconfiguration mechanisms during the session.
 
-### 3. Czat i komunikacja
-Klient MGMT ma umożliwiać:
-- czat 1:1 z użytkownikiem końcowym,
-- czat operator ↔ agent,
-- czat grupowy dla kontekstu incydentu lub zgłoszenia,
-- gotowe odpowiedzi,
-- historię konwersacji,
-- powiadomienia push/in-app,
-- eskalację zgłoszeń,
-- oznaczanie sesji jako wymagającej pilnej pomocy.
+### 3. Chat and communication
+The MGMT client must enable:
+- 1:1 chat with the end user,
+- operator ↔ agent chat,
+- group chat for the context of an incident or ticket,
+- canned responses,
+- conversation history,
+- push/in-app notifications,
+- ticket escalation,
+- marking sessions as requiring urgent help.
 
-### 4. Zarządzanie serwerem BetterDesk
-Klient MGMT ma zawierać panel administracyjny pozwalający – zależnie od uprawnień – na:
-- przegląd stanu serwera,
-- przegląd podłączonych klientów,
-- zarządzanie operatorami i rolami,
-- konfigurację polityk bezpieczeństwa,
-- podgląd logów i zdarzeń,
-- zarządzanie kluczami, tokenami i rejestracją klientów,
-- zarządzanie integracjami,
-- zarządzanie kolejką powiadomień o pomocy,
-- zarządzanie grupami urządzeń i regułami przypisania.
+### 4. BetterDesk server management
+The MGMT client must include an admin panel allowing — depending on permissions — to:
+- view the server status,
+- view the connected clients,
+- manage operators and roles,
+- configure security policies,
+- view logs and events,
+- manage keys, tokens and client registration,
+- manage integrations,
+- manage the help notification queue,
+- manage device groups and assignment rules.
 
-### 5. Tryb CDAP / operator
-Klient MGMT ma być głównym narzędziem operatora. Powinien:
-- obsługiwać wiele równoczesnych sesji,
-- oferować kolejkę zgłoszeń,
-- priorytety incydentów,
-- dashboard aktywnych połączeń,
-- monitoring jakości sesji,
-- wskaźniki wykorzystania pasma, kodeka, FPS, opóźnienia,
-- podgląd alertów i problemów z agentami,
-- możliwość przejmowania, przekazywania i kończenia sesji zgodnie z uprawnieniami.
+### 5. CDAP / operator mode
+The MGMT client is to be the operator's main tool. It should:
+- handle multiple concurrent sessions,
+- offer a ticket queue,
+- incident priorities,
+- a dashboard of active connections,
+- session quality monitoring,
+- bandwidth usage, codec, FPS and latency indicators,
+- a view of alerts and problems with agents,
+- the ability to take over, transfer and end sessions in accordance with permissions.
 
-## Bezpieczeństwo — wymagania krytyczne
-To jest priorytet najwyższy. Implementacja ma być projektowana zgodnie z zasadą secure-by-design.
+## Security — critical requirements
+This is the highest priority. The implementation must be designed according to the secure-by-design principle.
 
-Wymagania:
-- silna wzajemna autoryzacja klient ↔ serwer,
-- TLS/mTLS tam, gdzie możliwe,
-- rotacja tokenów sesyjnych,
-- krótko żyjące tokeny dostępu,
-- role i uprawnienia RBAC,
-- opcjonalnie wsparcie MFA dla operatorów,
-- pinning certyfikatów lub bezpieczny trust model,
-- pełen audyt zdarzeń administracyjnych,
-- podpisywanie lub weryfikacja integralności aktualizacji,
-- minimalizacja powierzchni ataku,
-- bezpieczne przechowywanie sekretów lokalnie z użyciem systemowych magazynów poświadczeń jeśli możliwe,
-- ograniczenie wykonywania działań wysokiego ryzyka,
-- jawna zgoda użytkownika tam, gdzie polityka firmy lub tryb pracy tego wymaga,
-- rozdzielenie funkcji operatora i superadministratora,
-- ścisła walidacja komunikatów przychodzących,
-- odporność na replay attack, downgrade attack i nieautoryzowane przejęcie sesji.
+Requirements:
+- strong mutual authorization client ↔ server,
+- TLS/mTLS where possible,
+- session token rotation,
+- short-lived access tokens,
+- RBAC roles and permissions,
+- optionally MFA support for operators,
+- certificate pinning or a secure trust model,
+- a full audit of administrative events,
+- signing or integrity verification of updates,
+- minimization of the attack surface,
+- secure local storage of secrets using system credential stores if possible,
+- restriction of high-risk actions,
+- explicit user consent where company policy or the work mode requires it,
+- separation of operator and super-administrator functions,
+- strict validation of incoming messages,
+- resistance to replay attacks, downgrade attacks and unauthorized session takeover.
 
-## Kompatybilność systemowa
-Klient MGMT musi być zaprojektowany z myślą o:
+## System compatibility
+The MGMT client must be designed with the following in mind:
 - Windows,
 - Linux,
 - macOS.
 
-Uwzględnij:
-- różnice w przechwytywaniu obrazu,
-- różnice w modelu uprawnień,
-- różnice w przechowywaniu sekretów,
-- różnice w instalacji i aktualizacji,
-- różnice w akceleracji sprzętowej i dostępności kodeków,
-- różnice w działaniu usług/system tray/notyfikacji.
+Account for:
+- differences in screen capture,
+- differences in the permissions model,
+- differences in secret storage,
+- differences in installation and updates,
+- differences in hardware acceleration and codec availability,
+- differences in the behavior of services/system tray/notifications.
 
 ## UX/UI
-Interfejs ma być:
-- nowoczesny,
-- czytelny,
-- szybki,
-- zoptymalizowany dla operatora pracującego pod obciążeniem,
-- wspierać motyw ciemny i jasny,
-- mieć priorytet na ergonomię, gęstość informacji i szybkość działania.
+The interface is to be:
+- modern,
+- readable,
+- fast,
+- optimized for an operator working under load,
+- supporting dark and light themes,
+- prioritizing ergonomics, information density and speed of operation.
 
-Widoki minimalne:
-- logowanie,
+Minimum views:
+- login,
 - dashboard,
-- lista urządzeń,
-- szczegóły urządzenia,
-- okno zdalnej sesji,
-- panel czatu,
-- centrum powiadomień,
-- panel zarządzania serwerem,
-- panel ustawień,
-- panel audytu/logów.
+- device list,
+- device details,
+- remote session window,
+- chat panel,
+- notification center,
+- server management panel,
+- settings panel,
+- audit/log panel.
 
-## Integracja z RustDesk
-Jeśli repozytorium BetterDesk technicznie umożliwia integrację z RustDesk, zaprojektuj warstwę integracyjną tak, aby:
-- nie łamać obecnej architektury,
-- oddzielać źródła urządzeń logicznie,
-- normalizować metadane urządzeń,
-- zachować spójny model uprawnień,
-- zapewniać bezpieczne mapowanie sesji, statusów i identyfikatorów.
+## Integration with RustDesk
+If the BetterDesk repository technically allows integration with RustDesk, design the integration layer so that it:
+- does not break the current architecture,
+- separates device sources logically,
+- normalizes device metadata,
+- keeps a consistent permissions model,
+- provides secure mapping of sessions, statuses and identifiers.
 
-Jeśli pełna integracja nie jest możliwa bez dużych zmian, zaproponuj:
-- etapowy plan integracji,
-- warstwę kompatybilności,
-- adapter źródeł urządzeń.
+If full integration is not possible without large changes, propose:
+- a staged integration plan,
+- a compatibility layer,
+- a device source adapter.
 
-## Wymagania implementacyjne
-Na bazie istniejącego projektu:
-1. przeanalizuj strukturę repozytorium i wskaż, które moduły można ponownie wykorzystać,
-2. zaproponuj docelową strukturę kodu klienta MGMT,
-3. wskaź, które części napisać w Go, a które w JavaScript,
-4. uwzględnij budowanie aplikacji wieloplatformowej,
-5. uwzględnij instalatory i aktualizacje,
-6. zaproponuj warstwę konfiguracji i polityk,
-7. zaproponuj testy:
-   - jednostkowe,
-   - integracyjne,
+## Implementation requirements
+Based on the existing project:
+1. analyze the repository structure and indicate which modules can be reused,
+2. propose the target code structure of the MGMT client,
+3. indicate which parts to write in Go and which in JavaScript,
+4. account for building a cross-platform application,
+5. account for installers and updates,
+6. propose the configuration and policies layer,
+7. propose tests:
+   - unit,
+   - integration,
    - e2e,
-   - testy bezpieczeństwa,
-   - testy wydajności streamingu,
-   - testy kompatybilności systemowej.
+   - security tests,
+   - streaming performance tests,
+   - system compatibility tests.
 
-## Oczekiwany rezultat
-Wygeneruj kompletny plan i implementację klienta **BetterDesk MGMT Client**, obejmującą:
-- architekturę,
-- strukturę katalogów,
-- komponenty GUI,
-- warstwę komunikacji,
-- obsługę zdalnych sesji,
-- panel serwera,
-- czat,
-- powiadomienia,
-- model bezpieczeństwa,
-- integrację z istniejącym backendem BetterDesk,
-- plan integracji z RustDesk,
-- strategię wdrożenia cross-platform.
+## Expected result
+Generate a complete plan and implementation of the **BetterDesk MGMT Client** covering:
+- the architecture,
+- the directory structure,
+- the GUI components,
+- the communication layer,
+- remote session handling,
+- the server panel,
+- chat,
+- notifications,
+- the security model,
+- integration with the existing BetterDesk backend,
+- the RustDesk integration plan,
+- the cross-platform deployment strategy.

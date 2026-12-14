@@ -1,21 +1,21 @@
 # BetterDesk Agent Client — Roadmap (2026-04-21)
 
-> Cel: uczynić `betterdesk-agent-client` (Tauri v2 + SolidJS) w pełni
-> funkcjonalnym **agentem zdalnego zarządzania** działającym niewidocznie w tle
-> systemu operacyjnego (tray, bez wpisu na pasku zadań) — odpowiednik RustDesk
-> desktop działający po stronie zarządzanego urządzenia.
+> Goal: make `betterdesk-agent-client` (Tauri v2 + SolidJS) a fully functional
+> **remote management agent** running invisibly in the operating system background
+> (tray, no taskbar entry) — the counterpart of the RustDesk desktop app running
+> on the managed device side.
 >
-> Klient operatora to **wyłącznie** `betterdesk-mgmt` (Tauri v2, osobna aplikacja).
-> `betterdesk-agent-client` jest widoczny dla użytkownika końcowego tylko przez
-> ikonę tray i opcjonalne okno ustawień.
+> The operator client is **exclusively** `betterdesk-mgmt` (Tauri v2, a separate application).
+> `betterdesk-agent-client` is visible to the end user only through the tray
+> icon and an optional settings window.
 
 ---
 
-## 1. Architektura docelowa
+## 1. Target architecture
 
 ```
 ┌─────────────────────────────────────────────────────┐
-│   betterdesk-agent-client (Tauri, widoczny w tray)  │
+│   betterdesk-agent-client (Tauri, visible in tray)  │
 │                                                     │
 │  ┌─────────────────┐   ┌────────────────────────┐  │
 │  │  UI / Tray      │   │  Sidecar Manager (Rust)│  │
@@ -44,107 +44,107 @@
                           └─────────────────┘
 ```
 
-### Kluczowe zasady
+### Key principles
 
-| # | Zasada |
+| # | Principle |
 |---|--------|
-| 1 | Agent **nigdy** nie pojawia się na pasku zadań (`skipTaskbar: true` w `tauri.conf.json`) |
-| 2 | Okno agenta jest domyślnie ukryte — pojawia się tylko gdy użytkownik kliknie ikonę tray lub dwukliknie |
-| 3 | Ciężka logika (CDAP, terminal, file browser, capture) = **Go sidecar** `betterdesk-agent` |
-| 4 | Tauri zarządza: rejestracją, konfiguracją, tray, keyring, UI użytkownika, dialog zgody |
-| 5 | Operator widzi i kontroluje urządzenie **przez serwer**, nie bezpośrednio przez agenta |
-| 6 | Zgoda użytkownika przed sesją zdalną kontrolowana przez `require_consent` (Ustawienia) |
+| 1 | The agent **never** appears on the taskbar (`skipTaskbar: true` in `tauri.conf.json`) |
+| 2 | The agent window is hidden by default — it appears only when the user clicks the tray icon or double-clicks |
+| 3 | Heavy logic (CDAP, terminal, file browser, capture) = the **Go sidecar** `betterdesk-agent` |
+| 4 | Tauri manages: registration, configuration, tray, keyring, the user UI, the consent dialog |
+| 5 | The operator sees and controls the device **through the server**, not directly through the agent |
+| 6 | User consent before a remote session is controlled by `require_consent` (Settings) |
 
 ---
 
-## 2. Stan obecny (2026-04-21)
+## 2. Current state (2026-04-21)
 
-### 2.1 Co działa
+### 2.1 What works
 
-| Komponent | Stan |
+| Component | Status |
 |-----------|------|
-| Tray icon (ukryty w pasku zadań) | ✅ `skipTaskbar: true` |
-| Okno ukryte domyślnie | ✅ `visible: false` |
-| Setup wizard (5-step walidacja) | ✅ HTTP REST |
-| Rejestracja przez `/api/heartbeat` | ✅ |
-| Device ID 16 bajtów entropii | ✅ (Phase 54) |
+| Tray icon (hidden from the taskbar) | ✅ `skipTaskbar: true` |
+| Window hidden by default | ✅ `visible: false` |
+| Setup wizard (5-step validation) | ✅ HTTP REST |
+| Registration via `/api/heartbeat` | ✅ |
+| Device ID with 16 bytes of entropy | ✅ (Phase 54) |
 | URL whitelist + private IP guard | ✅ (Phase 54) |
 | Keyring (OS) token storage | ✅ (Phase 54) |
-| Sysinfo przez `/api/sysinfo` | ✅ |
+| Sysinfo via `/api/sysinfo` | ✅ |
 | Single instance | ✅ tauri-plugin-single-instance |
 | Autostart | ✅ tauri-plugin-autostart |
-| Chat (lokalny bufor) | ⚠️ brak połączenia z serwerem |
+| Chat (local buffer) | ⚠️ no connection to the server |
 | Help request | ✅ HTTP POST |
 
-### 2.2 Nowe w tej sesji (Phase 55)
+### 2.2 New in this session (Phase 55)
 
-| Komponent | Plik | Stan |
+| Component | File | Status |
 |-----------|------|------|
-| `SidecarManager` | `sidecar.rs` | ✅ NOWY |
-| CDAP config pola w `AgentConfig` | `config.rs` | ✅ |
+| `SidecarManager` | `sidecar.rs` | ✅ NEW |
+| CDAP config fields in `AgentConfig` | `config.rs` | ✅ |
 | `to_sidecar_config()` helper | `config.rs` | ✅ |
-| Sidecar komendy IPC (start/stop/restart/status) | `commands.rs` | ✅ |
-| Auto-start sidecar po załadowaniu Tauri | `lib.rs` | ✅ |
+| Sidecar IPC commands (start/stop/restart/status) | `commands.rs` | ✅ |
+| Auto-start the sidecar after Tauri loads | `lib.rs` | ✅ |
 | Tray "Restart CDAP agent" | `lib.rs` | ✅ |
-| Komendy sidecar w `generate_handler!` | `lib.rs` | ✅ |
+| Sidecar commands in `generate_handler!` | `lib.rs` | ✅ |
 
-### 2.3 Co NIE działa (wymagane do pełnego remote)
+### 2.3 What does NOT work (required for full remote)
 
-| Obszar | Stan | Priorytet |
+| Area | Status | Priority |
 |--------|------|-----------|
-| Go sidecar binary bundled w instalatorze | ❌ | **P0** |
-| Screen capture ciągły (H.264 / VP8) | ❌ Go agent tylko 1 JPEG | **P0** |
+| Go sidecar binary bundled in the installer | ❌ | **P0** |
+| Continuous screen capture (H.264 / VP8) | ❌ Go agent only 1 JPEG | **P0** |
 | Input injection (mouse, keyboard) | ❌ Go agent stub | **P0** |
-| Chat via serwer (WS) | ❌ tylko lokalny Vec | **P1** |
+| Chat via server (WS) | ❌ local Vec only | **P1** |
 | Audio streaming | ❌ | **P1** |
 | TLS cert pinning | ❌ | **P1** |
-| UI statusu sidecar w StatusPanel | ❌ brak | **P1** |
-| Consent dialog przed sesją | ❌ brak | **P1** |
+| Sidecar status UI in StatusPanel | ❌ missing | **P1** |
+| Consent dialog before a session | ❌ missing | **P1** |
 | Auto-update | ❌ | **P2** |
-| Policy enforcement (USB/app/pliki) | ❌ | **P2** |
+| Policy enforcement (USB/app/files) | ❌ | **P2** |
 | E2E NaCl encryption (media) | ❌ | **P2** |
 
 ---
 
-## 3. Plan faz wdrożenia
+## 3. Deployment phase plan
 
 ### Phase 55 — Sidecar Foundation ✅ COMPLETED (2026-04-21)
 
-Zrealizowane w tej sesji:
+Completed in this session:
 
-1. **`sidecar.rs`** — kompletny manager:
-   - `find_binary()` — szuka w `$BETTERDESK_AGENT_BIN`, katalogu exe, data dir, PATH
-   - `write_go_config()` — zapisuje JSON kompatybilny z `betterdesk-agent/agent/config.go`
-   - `spawn_process()` — uruchamia go agenta z `-config <path>`
-   - `monitor_loop()` — tokio task, poll co 5s, exponential backoff (5s×2^n, max 5min)
+1. **`sidecar.rs`** — a complete manager:
+   - `find_binary()` — looks in `$BETTERDESK_AGENT_BIN`, the exe directory, the data dir, PATH
+   - `write_go_config()` — writes JSON compatible with `betterdesk-agent/agent/config.go`
+   - `spawn_process()` — launches the Go agent with `-config <path>`
+   - `monitor_loop()` — tokio task, polls every 5s, exponential backoff (5s×2^n, max 5min)
    - `terminate_child()` — SIGTERM + 5s grace + force kill
-   - `Clone` przez `Arc<Inner>` — bezpieczne dla wielu wątków
+   - `Clone` via `Arc<Inner>` — safe for multiple threads
 
-2. **`config.rs`** nowe pola:
-   - `api_key` — klucz API do CDAP gateway
+2. **`config.rs`** new fields:
+   - `api_key` — the API key for the CDAP gateway
    - `cdap_port` (default 21122)
    - `allow_screen_capture`, `require_consent`, `allow_terminal`, `allow_file_browser`, `allow_clipboard`
    - `auto_start_sidecar` (default true)
    - `to_sidecar_config()` → `SidecarConfig`
 
-3. **`commands.rs`** — 4 nowe komendy:
+3. **`commands.rs`** — 4 new commands:
    - `get_sidecar_status` → `SidecarStatus { running, pid, restart_count, state, binary_path, cdap_url }`
-   - `start_sidecar` — zatrzymuje poprzedni, pisze config, uruchamia
+   - `start_sidecar` — stops the previous one, writes the config, launches
    - `stop_sidecar` — SIGTERM + cleanup
-   - `restart_sidecar` — alias start
-   - `restart_agent_service` — teraz deleguje do `start_sidecar` (nie zwraca Err "manually")
-   - `AgentSettings` rozszerzony o nowe pola capability
+   - `restart_sidecar` — alias of start
+   - `restart_agent_service` — now delegates to `start_sidecar` (no longer returns Err "manually")
+   - `AgentSettings` extended with the new capability fields
 
-4. **`lib.rs`** integracja:
-   - `SidecarManager` w `AgentState`
-   - Auto-start po boot jeśli `auto_start_sidecar && is_registered`
-   - Tray: "Restart CDAP agent" → natychmiastowy restart sidecar
+4. **`lib.rs`** integration:
+   - `SidecarManager` in `AgentState`
+   - Auto-start after boot if `auto_start_sidecar && is_registered`
+   - Tray: "Restart CDAP agent" → immediate sidecar restart
 
 ---
 
-### Phase 56 — Sidecar Bundling & UI Status (następna sesja)
+### Phase 56 — Sidecar Bundling & UI Status (next session)
 
-**Cel:** agent binary dostępny bez ręcznej instalacji; UI pokazuje stan połączenia.
+**Goal:** the agent binary available without manual installation; the UI shows the connection state.
 
 #### 56.1 — Bundling Go binary
 
@@ -158,7 +158,7 @@ betterdesk-agent-client/
         └── betterdesk-agent-aarch64-apple-darwin
 ```
 
-`build.rs` logika:
+`build.rs` logic:
 ```rust
 // If betterdesk-agent source available in parent workspace, compile it.
 // Otherwise the binary must be placed manually / downloaded by installer.
@@ -179,46 +179,46 @@ fn main() {
 }
 ```
 
-Alternatywnie: ALL-IN-ONE skrypt `betterdesk.sh/ps1` kopiuje binarny plik obok `.exe` agenta Tauri.
+Alternatively: the ALL-IN-ONE script `betterdesk.sh/ps1` copies the binary file next to the Tauri agent `.exe`.
 
-#### 56.2 — StatusPanel — sekcja "Connection Status"
+#### 56.2 — StatusPanel — the "Connection Status" section
 
-Nowa sekcja w `StatusPanel.tsx`:
+A new section in `StatusPanel.tsx`:
 ```tsx
-// Pobrać co 5s przez invoke("get_sidecar_status")
-// Pokazać: status dot (green=running/orange=stopped/red=not_configured)
-// Pokazać: CDAP URL, PID, restarts
-// Przycisk: "Reconnect" → invoke("restart_sidecar")
+// Poll every 5s via invoke("get_sidecar_status")
+// Show: status dot (green=running/orange=stopped/red=not_configured)
+// Show: CDAP URL, PID, restarts
+// Button: "Reconnect" → invoke("restart_sidecar")
 ```
 
-#### 56.3 — SettingsPanel — nowe pola
+#### 56.3 — SettingsPanel — new fields
 
-- API Key field (hasło, typ password)
+- API Key field (password, type password)
 - CDAP Port field  
 - Toggle switches: Allow screen capture, Allow terminal, Allow file browser, Allow clipboard, Require consent
 - "Auto-start CDAP agent" toggle
 
 ---
 
-### Phase 57 — Continuous Screen Capture in Go Agent (tydzień 2-3)
+### Phase 57 — Continuous Screen Capture in Go Agent (weeks 2-3)
 
-**Cel:** zamiast jednego JPEG per `desktop_start`, Go agent streamuje ciągły feed.
+**Goal:** instead of a single JPEG per `desktop_start`, the Go agent streams a continuous feed.
 
-#### Strategia
+#### Strategy
 
-Modyfikacja `betterdesk-agent/agent/`:
-- `desktop.go` — nowy moduł capture loop
-- Crate (via CGo lub exec): `screencapture`, `screenshot-rs` → PNG → JPEG → CDAP frame
-- Lub: wywołanie systemowych narzędzi:
-  - Linux: `ffmpeg -f x11grab` lub `scrot -` (stdout pipe)  
-  - Windows: `ffmpeg -f gdigrab` lub Windows GDI `BitBlt`
-  - macOS: `screencapture -t jpg -` lub `AVFoundation`
-- Protokół: `desktop_frame` co ~33ms (30fps) z `format: "jpeg"`, `sequence_no`, `timestamp`
+Modification of `betterdesk-agent/agent/`:
+- `desktop.go` — new capture loop module
+- Crate (via CGo or exec): `screencapture`, `screenshot-rs` → PNG → JPEG → CDAP frame
+- Or: invoking system tools:
+  - Linux: `ffmpeg -f x11grab` or `scrot -` (stdout pipe)  
+  - Windows: `ffmpeg -f gdigrab` or Windows GDI `BitBlt`
+  - macOS: `screencapture -t jpg -` or `AVFoundation`
+- Protocol: `desktop_frame` every ~33ms (30fps) with `format: "jpeg"`, `sequence_no`, `timestamp`
 
-Serwerowe CDAP `desktop.go` już wspiera strumień klatek — tylko agent musi wysyłać kolejne.
+The server-side CDAP `desktop.go` already supports a frame stream — the agent only has to keep sending frames.
 
 ```go
-// agent/desktop.go (nowy plik w betterdesk-agent)
+// agent/desktop.go (new file in betterdesk-agent)
 type DesktopStream struct {
     sessionID string
     stop      chan struct{}
@@ -245,31 +245,31 @@ func (s *DesktopStream) Run() {
 }
 ```
 
-Pliki do zmiany:
-- `betterdesk-agent/agent/agent.go` — `handleDesktopStart` uruchamia `DesktopStream`, `handleDesktopStop` go zatrzymuje
-- `betterdesk-agent/agent/desktop.go` — nowy plik z `CaptureStream`
+Files to change:
+- `betterdesk-agent/agent/agent.go` — `handleDesktopStart` launches `DesktopStream`, `handleDesktopStop` stops it
+- `betterdesk-agent/agent/desktop.go` — new file with `CaptureStream`
 
-#### Zgoda użytkownika (consent dialog)
+#### User consent (consent dialog)
 
-Gdy serwer wyśle `desktop_start`:
-1. Go agent sprawdza `cfg.RequireConsent` (nowe pole)
-2. Jeśli true: wysyła do Tauri przez stdout JSON `{"type":"consent_request","session_id":"..."}`
-3. Tauri odczytuje stdout sidecar, emituje event Tauri `consent-request`
-4. Frontend (SolidJS) pokazuje dialog: "Operator XYZ chce uzyskać dostęp do ekranu. Zezwól?"
-5. Frontend invoke `start_sidecar` lub event → Go agent dostaje odpowiedź przez stdin
+When the server sends `desktop_start`:
+1. The Go agent checks `cfg.RequireConsent` (new field)
+2. If true: it sends to Tauri over stdout the JSON `{"type":"consent_request","session_id":"..."}`
+3. Tauri reads the sidecar stdout and emits the Tauri event `consent-request`
+4. The frontend (SolidJS) shows the dialog: "Operator XYZ wants to access the screen. Allow?"
+5. The frontend invokes `start_sidecar` or an event → the Go agent gets the answer via stdin
 
 ---
 
-### Phase 58 — Input Injection in Go Agent (tydzień 3-4)
+### Phase 58 — Input Injection in Go Agent (weeks 3-4)
 
-**Cel:** operator może kontrolować mysz i klawiaturę zdalnego urządzenia.
+**Goal:** the operator can control the remote device's mouse and keyboard.
 
-#### Go agent — nowe handlery
+#### Go agent — new handlers
 
 ```go
-// agent/input.go (nowy plik)
+// agent/input.go (new file)
 
-// handleKeyboardInput — naciskanie klawiszy
+// handleKeyboardInput — pressing keys
 func (a *Agent) handleKeyboardInput(msg *Message) {
     var p struct {
         Key       string `json:"key"`    // "a", "Enter", "F1", etc.
@@ -281,7 +281,7 @@ func (a *Agent) handleKeyboardInput(msg *Message) {
     injectKey(p) // platform-specific
 }
 
-// handleMouseInput — ruch, kliknięcia, scroll
+// handleMouseInput — movement, clicks, scroll
 func (a *Agent) handleMouseInput(msg *Message) {
     var p struct {
         X      int    `json:"x"`
@@ -295,16 +295,16 @@ func (a *Agent) handleMouseInput(msg *Message) {
 }
 ```
 
-#### Platform implementacje
+#### Platform implementations
 
-| Platform | Biblioteka/Syscall |
+| Platform | Library/Syscall |
 |----------|--------------------|
 | Linux (X11) | `XTest` via cgo: `XTestFakeKeyEvent`, `XTestFakeMotionEvent` |
-| Linux (Wayland) | `ydotool` (external process) lub `uinput` device |
+| Linux (Wayland) | `ydotool` (external process) or `uinput` device |
 | Windows | `SendInput` (Win32 API) via `windows-sys` cgo |
 | macOS | `CGEventPost` (Carbon) via cgo |
 
-Pliki do stworzenia:
+Files to create:
 - `betterdesk-agent/agent/input.go` — dispatcher + high-level API
 - `betterdesk-agent/agent/input_linux.go` — X11 + Wayland
 - `betterdesk-agent/agent/input_windows.go` — SendInput
@@ -312,23 +312,23 @@ Pliki do stworzenia:
 
 ---
 
-### Phase 59 — H.264 Encoding (tydzień 4-5)
+### Phase 59 — H.264 Encoding (weeks 4-5)
 
-**Cel:** zamiast JPEG (wysokie rozmiary, niski framerate), Go agent enkoduje H.264.
+**Goal:** instead of JPEG (large sizes, low framerate), the Go agent encodes H.264.
 
-#### Opcje encodera
+#### Encoder options
 
-| Opcja | Pro | Con |
+| Option | Pro | Con |
 |-------|-----|-----|
-| `x264` via CGo | najlepszy quality/bitrate | wymaga CGo + licencja |
-| `ffmpeg -encode_cmd` | zero CGo, prosty | latencja fork |
-| `openh264` via CGo | open source, niski overhead | gorszy quality |
-| VP8 (`libvpx`) | WebRTC standard | większy overhead |
+| `x264` via CGo | best quality/bitrate | requires CGo + license |
+| `ffmpeg -encode_cmd` | zero CGo, simple | fork latency |
+| `openh264` via CGo | open source, low overhead | worse quality |
+| VP8 (`libvpx`) | WebRTC standard | higher overhead |
 
-**Rekomendacja dla MVP:** JPEG stream z wyższym FPS (15-20 fps zamiast 1) przez
-Phase 57. H.264 jako opcja Phase 59+ gdy JPEG jest stabilny.
+**Recommendation for the MVP:** a JPEG stream with a higher FPS (15-20 fps instead of 1) via
+Phase 57. H.264 as a Phase 59+ option once JPEG is stable.
 
-**Protokół frame:**
+**Frame protocol:**
 ```json
 {
   "type": "desktop_frame",
@@ -346,52 +346,52 @@ Phase 57. H.264 jako opcja Phase 59+ gdy JPEG jest stabilny.
 
 ---
 
-### Phase 60 — Audio Streaming (tydzień 5-6)
+### Phase 60 — Audio Streaming (weeks 5-6)
 
 Go agent:
-- Capture: `beep` / `PortAudio` via CGo lub `ffmpeg -f alsa/dshow`
-- Encode: Opus via `libopus` CGo lub zewnętrzny proces
-- Wiadomość: `audio_frame` z payload `{codec, data, timestamp}`
+- Capture: `beep` / `PortAudio` via CGo or `ffmpeg -f alsa/dshow`
+- Encode: Opus via `libopus` CGo or an external process
+- Message: `audio_frame` with the payload `{codec, data, timestamp}`
 
 ---
 
-### Phase 61 — E2E NaCl + Consent Protocol + TLS Pinning (tydzień 6+)
+### Phase 61 — E2E NaCl + Consent Protocol + TLS Pinning (week 6+)
 
-- **E2E NaCl**: `golang.org/x/crypto/nacl/box` — Go agent generuje X25519 keypair,
-  wymiana przez CDAP `key_exchange`, serwer widzi tylko ciphertext
+- **E2E NaCl**: `golang.org/x/crypto/nacl/box` — the Go agent generates an X25519 keypair,
+  exchanged via CDAP `key_exchange`, the server sees only ciphertext
 - **Consent**: Go agent → stdout JSON → Tauri event → SolidJS dialog → stdin ACK
-- **TLS pinning**: `tls.Config.VerifyPeerCertificate` w Go agent + fingerprint z
-  `registration.rs` zapisany w keyring
+- **TLS pinning**: `tls.Config.VerifyPeerCertificate` in the Go agent + the fingerprint from
+  `registration.rs` stored in the keyring
 
 ---
 
-## 4. Instalacja sidecar (aktualna procedura bez bundlingu)
+## 4. Sidecar installation (current procedure without bundling)
 
-Do czasu Phase 56 (bundling) użytkownicy muszą zainstalować `betterdesk-agent`
-ręcznie lub przez skrypty ALL-IN-ONE.
+Until Phase 56 (bundling), users must install `betterdesk-agent` manually
+or via the ALL-IN-ONE scripts.
 
-### Opcja A — ALL-IN-ONE skrypt
+### Option A — ALL-IN-ONE script
 
 ```bash
-# Linux: skrypt instaluje betterdesk-agent do /opt/betterdesk/
+# Linux: the script installs betterdesk-agent to /opt/betterdesk/
 sudo ./betterdesk.sh
 
-# Po instalacji agent Tauri znajdzie binarny w PATH lub /opt/betterdesk/
+# After installation the Tauri agent finds the binary in PATH or /opt/betterdesk/
 ```
 
-### Opcja B — Ręczna instalacja
+### Option B — Manual installation
 
 ```bash
-# Pobierz binarny plik (GitHub Releases)
+# Download the binary (GitHub Releases)
 wget https://github.com/UNITRONIX/BetterDesk/releases/latest/betterdesk-agent-linux-amd64
 chmod +x betterdesk-agent-linux-amd64
 sudo mv betterdesk-agent-linux-amd64 /usr/local/bin/betterdesk-agent
 
-# Ustaw API key w Ustawieniach agenta Tauri
-# Kliknij "Restart CDAP agent" w menu tray
+# Set the API key in the Tauri agent Settings
+# Click "Restart CDAP agent" in the tray menu
 ```
 
-### Opcja C — Zmienna środowiskowa (dev)
+### Option C — Environment variable (dev)
 
 ```bash
 BETTERDESK_AGENT_BIN=/path/to/betterdesk-agent ./BetterDesk\ Agent
@@ -399,76 +399,76 @@ BETTERDESK_AGENT_BIN=/path/to/betterdesk-agent ./BetterDesk\ Agent
 
 ---
 
-## 5. Testowanie
+## 5. Testing
 
-### Smoke test (po Phase 55)
+### Smoke test (after Phase 55)
 
 ```bash
-# 1. Uruchom agenta w trybie debug
+# 1. Run the agent in debug mode
 RUST_LOG=debug ./betterdesk-agent-client --console
 
-# 2. Sprawdź czy sidecar się uruchomił (jeśli betterdesk-agent w PATH)
-# Oczekiwane w logach:
+# 2. Check whether the sidecar started (if betterdesk-agent is in PATH)
+# Expected in the logs:
 # [sidecar] Using binary: /usr/local/bin/betterdesk-agent
 # [sidecar] Spawned betterdesk-agent (pid=XXXX)
 
-# 3. Sprawdź status przez IPC
-# W DevTools:
+# 3. Check the status via IPC
+# In DevTools:
 await window.__TAURI__.core.invoke("get_sidecar_status")
-# Oczekiwane: { running: true, pid: XXXX, restart_count: 0, state: "running", ... }
+# Expected: { running: true, pid: XXXX, restart_count: 0, state: "running", ... }
 ```
 
 ### Crash recovery test
 
 ```bash
-# Kill sidecar ręcznie
+# Kill the sidecar manually
 kill -9 $(pidof betterdesk-agent)
 
-# Po 5s Tauri powinien zrestartować sidecar
+# After 5s Tauri should restart the sidecar
 # Log: [sidecar] Process exited: ... Restarting in 5s (attempt #1)
 ```
 
 ### Tray test
 
-1. Kliknij PPM na ikonę tray
-2. Wybierz "Restart CDAP agent"  
-3. Sprawdź log: `[tray] Sidecar restarted`
+1. Right-click the tray icon
+2. Select "Restart CDAP agent"  
+3. Check the log: `[tray] Sidecar restarted`
 
 ---
 
-## 6. Decyzje projektowe
+## 6. Design decisions
 
-| Decyzja | Uzasadnienie |
+| Decision | Rationale |
 |---------|-------------|
-| Sidecar Go zamiast Rust | Go agent ma 3K LOC działającego kodu. Rewrite w Rust = 4-6 tyg. Sidecar = 1-2 dni. |
-| `skipTaskbar: true` | Agent ma działać cicho — użytkownik widzi tylko ikonę tray |
-| `visible: false` domyślnie | Okno pojawia się tylko na żądanie (klik tray, help request, pierwsza rejestracja) |
-| Stdout/stdin IPC dla consent | Nie ma sensu dodawać osobnego WS serwera między Tauri a Go — stdout jest wystarczający |
-| Exponential backoff (max 5min) | Zapobiega `thundering herd` przy masowej awarii serwera |
-| `find_binary()` 4-etapowe przeszukiwanie | Działa bez bundlingu (dev), z bundlingiem (prod), i z systemową instalacją |
-| `require_consent` per capability | Prywatność użytkownika — nie każde urządzenie potrzebuje pełnego remote |
+| Go sidecar instead of Rust | The Go agent has 3K LOC of working code. A rewrite in Rust = 4-6 weeks. A sidecar = 1-2 days. |
+| `skipTaskbar: true` | The agent is meant to run quietly — the user only sees the tray icon |
+| `visible: false` by default | The window appears only on demand (tray click, help request, first registration) |
+| Stdout/stdin IPC for consent | There is no point adding a separate WS server between Tauri and Go — stdout is sufficient |
+| Exponential backoff (max 5min) | Prevents a `thundering herd` during a mass server outage |
+| `find_binary()` 4-step search | Works without bundling (dev), with bundling (prod), and with a system installation |
+| `require_consent` per capability | User privacy — not every device needs full remote |
 
 ---
 
-## 7. Zależności — nowe (wymagane do Phase 57-60)
+## 7. Dependencies — new (required for Phase 57-60)
 
 ### betterdesk-agent (Go sidecar)
 
 ```
 # Phase 57 — screen capture
-# Linux (X11): cgo + Xlib (brak zewnętrznych dep)
-# Linux (Wayland): execute ydotool lub /dev/uinput (kernel module)
-# Windows: Windows GDI API (builtin w Go via windows-sys/syscall)
+# Linux (X11): cgo + Xlib (no external deps)
+# Linux (Wayland): execute ydotool or /dev/uinput (kernel module)
+# Windows: Windows GDI API (builtin in Go via windows-sys/syscall)
 # macOS: CGo + Quartz (builtin)
 
 # Phase 58 — input injection
 # Linux X11: CGo + XTest (libXtst-dev)
-# Windows: windows-sys (już w Cargo.lock dla Tauri, dla Go: syscall)
+# Windows: windows-sys (already in Cargo.lock for Tauri, for Go: syscall)
 # macOS: CGo + CGEvent
 
 # Phase 59 — H.264
 go get github.com/gen2brain/x264-go   # wrapper x264 via CGo
-# ALT: ffmpeg subprocess (prostsze, bez CGo)
+# ALT: ffmpeg subprocess (simpler, no CGo)
 
 # Phase 60 — Audio
 go get github.com/gordonklaus/portaudio  # PortAudio CGo
@@ -478,11 +478,11 @@ go get github.com/hraban/opus          # Opus CGo
 ### betterdesk-agent-client (Tauri Rust) — Phase 56
 
 ```toml
-# build.rs — kopiowanie binarka Go
-# Brak nowych deps w Cargo.toml wymaganych dla sidecar.rs
-# (używa std::process::Command + tokio + libc — już są)
+# build.rs — copying the Go binary
+# No new deps in Cargo.toml required for sidecar.rs
+# (uses std::process::Command + tokio + libc — already present)
 ```
 
 ---
 
-*Ostatnia aktualizacja: 2026-04-21 przez GitHub Copilot (Phase 55: Sidecar Foundation — sidecar.rs, config.rs capabilities, commands.rs IPC, lib.rs auto-start + tray restart).*
+*Last updated: 2026-04-21 by GitHub Copilot (Phase 55: Sidecar Foundation — sidecar.rs, config.rs capabilities, commands.rs IPC, lib.rs auto-start + tray restart).*
