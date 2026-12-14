@@ -328,3 +328,18 @@
     gap: 0.5rem;
     font-size: 0.8125rem;
 }
+
+/* Restore instructions (settings backup tab) --------------------------- */
+
+.settings-code {
+    margin: 0.5rem 0;
+    padding: 0.75rem;
+    border-radius: 8px;
+    background: var(--surface-2, #1c2128);
+    border: 1px solid var(--border, #30363d);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre;
+}

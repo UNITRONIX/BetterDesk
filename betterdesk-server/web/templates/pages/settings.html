@@ -358,6 +358,19 @@
         <p class="settings-hint">{{.TOr "settings.backup_hint" "Backups run on the server against its own database engine (SQLite snapshot or PostgreSQL dump). Store the backup directory on durable storage."}}</p>
         <p class="form-error" id="settings-backup-error" hidden></p>
     </section>
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">restore</span>
+            <span class="console-card-title">{{.TOr "settings.restore_title" "Restore from a backup"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-hint">{{.TOr "settings.restore_unavailable" "Restoring replaces the live database, so it needs the privileged host daemon (hostd), which is not part of this release yet. Until then, restore from the server shell:"}}</p>
+            <pre class="settings-code">sudo systemctl stop betterdesk-server betterdesk-console
+sudo cp /var/lib/betterdesk/backups/&lt;file&gt; /opt/rustdesk/db_v2.sqlite3
+sudo systemctl start betterdesk-server betterdesk-console</pre>
+            <p class="settings-hint">{{.TOr "settings.restore_hint" "Keep the previous database until the restored instance is verified. PostgreSQL installs restore with pg_restore instead of a file copy."}}</p>
+        </div>
+    </section>
     {{end}}
 
     {{if eq $tab "branding"}}
