@@ -95,6 +95,12 @@ func nodeOwnedPath(path string) bool {
 		strings.HasPrefix(path, "/api/chat/files/") {
 		return true
 	}
+	// Commercialization email notifications are a Node setting: the config
+	// lives in the Node settings store and the SMTP status comes from the Node
+	// mailer. The billing API the page renders is Go's.
+	if strings.HasPrefix(path, "/api/panel/commercialization/") {
+		return true
+	}
 	return remotePagePath(path)
 }
 

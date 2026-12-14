@@ -388,6 +388,109 @@ func TestChatFileEndpointsStayOnNode(t *testing.T) {
 	}
 }
 
+// TestCommercializationPageRendersForEveryRole is the contract test for the
+// third page moved off the Node console. The billing API is Go's already; the
+// page must render for every role that may open the section and must gate the
+// write affordances on billing.manage.
+func TestCommercializationPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role   string
+		perms  map[string]bool
+		manage bool
+	}{
+		{"admin", map[string]bool{"billing.view": true, "billing.manage": true}, true},
+		{"operator", map[string]bool{"billing.view": true, "billing.manage": true}, true},
+		{"viewer", map[string]bool{"billing.view": true}, false},
+		{"pro", map[string]bool{"billing.view": true}, false},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    tc.role,
+				Role:        tc.role,
+				Permissions: tc.perms,
+				SectionRead: map[string]string{"commercialization": "billing.view"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/commercialization", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="commercialization-page"`) {
+			t.Fatalf("%s: commercialization page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: commercialization page still renders the Node migration notice", tc.role)
+		}
+		for _, asset := range []string{"/js/commercialization.js", "/css/commercialization.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: commercialization page did not load %s", tc.role, asset)
+			}
+		}
+		if gotManage := strings.Contains(body, `id="btn-new-package"`); gotManage != tc.manage {
+			t.Fatalf("%s: new-package button present = %v, want %v", tc.role, gotManage, tc.manage)
+		}
+	}
+}
+
+// TestCommercializationPageDeniedWithoutSection proves the section permission
+// still gates the page after the move.
+func TestCommercializationPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"commercialization": "billing.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/commercialization", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+// TestCommercializationEmailEndpointsStayOnNode pins the carve-out: the billing
+// API is Go's, but the email notification config and the SMTP status are Node's.
+func TestCommercializationEmailEndpointsStayOnNode(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("node-email"))
+	})
+	handler := NewHandler(http.NotFoundHandler(), node, renderer, HandlerOptions{})
+
+	for _, path := range []string{
+		"/api/panel/commercialization/email-config",
+		"/api/panel/commercialization/smtp-status",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if !strings.Contains(rec.Body.String(), "node-email") {
+			t.Fatalf("%s did not reach the Node console: %q", path, rec.Body.String())
+		}
+	}
+}
+
 func TestAPIProxyAndNodeProxy(t *testing.T) {
 	renderer, err := New(Options{ProductVersion: "9.9.9"})
 	if err != nil {
