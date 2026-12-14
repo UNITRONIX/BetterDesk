@@ -462,3 +462,27 @@
         flex-wrap: wrap;
     }
 }
+
+/* Rich approve/reject modals (registrations parity) -------------------- */
+
+.reg-modal-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.reg-modal-body .form-group { margin: 0; }
+
+.reg-modal-body .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+    cursor: pointer;
+}
+
+.reg-modal-body textarea.form-input {
+    resize: vertical;
+    min-height: 4rem;
+    font-family: inherit;
+}
