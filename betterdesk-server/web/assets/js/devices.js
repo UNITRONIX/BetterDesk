@@ -900,6 +900,71 @@
         if (window.DeviceDetail) window.DeviceDetail.open(deviceId);
     }
 
+    // ── Live status push ────────────────────────────────────────────────
+    // The Node console owns /ws/device-status; the Go console proxies it there
+    // (handler.go carve-out), so the browser connects to the same path whatever
+    // PANEL_UI says. Status dots update in place instead of reloading the table.
+    function initDeviceStatusWS () {
+        if (typeof WebSocket !== 'function') return;
+        var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var url = proto + '//' + window.location.host + '/ws/device-status';
+        var socket = null;
+        var retryDelay = 3000;
+
+        function updateInPlace (deviceId, status) {
+            var row = tbody && tbody.querySelector('tr[data-id="' + deviceId + '"]');
+            var device = null;
+            state.devices.forEach(function (item) { if (item.id === deviceId) device = item; });
+            if (device) {
+                device.live_online = String(status).toLowerCase() === 'online';
+            }
+            if (!row) return;
+            var normalized = ['online', 'offline', 'no_signal', 'degraded', 'critical'].indexOf(String(status).toLowerCase()) !== -1
+                ? String(status).toLowerCase() : 'offline';
+            var dot = row.querySelector('.device-status-dot');
+            if (dot) {
+                dot.className = 'device-status-dot ' + normalized;
+            }
+            var badge = row.querySelector('[data-column="status"] .status-badge');
+            if (badge) {
+                badge.className = 'status-badge ' + normalized;
+                badge.innerHTML = '';
+                badge.appendChild(el('span', 'status-dot'));
+                badge.appendChild(document.createTextNode(msg('status.' + normalized, normalized)));
+            }
+        }
+
+        function handle (payload) {
+            if (!payload) return;
+            if (payload.type === 'device_status') {
+                updateInPlace(payload.device_id, payload.status);
+                return;
+            }
+            if (payload.type === 'device_id_changed') {
+                load();
+            }
+        }
+
+        function connect () {
+            try {
+                socket = new WebSocket(url);
+            } catch (e) {
+                return;
+            }
+            socket.onopen = function () { retryDelay = 3000; };
+            socket.onmessage = function (event) {
+                try { handle(JSON.parse(event.data)); } catch (e) { /* ignore */ }
+            };
+            socket.onclose = function () {
+                window.setTimeout(connect, retryDelay);
+                retryDelay = Math.min(retryDelay * 2, 60000);
+            };
+            socket.onerror = function () { if (socket) socket.close(); };
+        }
+
+        connect();
+    }
+
     // Right-click on a row opens the shared context menu with the same actions
     // the kebab exposes, so the operator can work without hunting for the menu.
     function rowContextMenu (device) {
@@ -1246,8 +1311,9 @@
     });
 
     if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', load);
+        document.addEventListener('DOMContentLoaded', function () { load(); initDeviceStatusWS(); });
     } else {
         load();
+        initDeviceStatusWS();
     }
 })();
