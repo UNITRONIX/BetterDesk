@@ -171,6 +171,12 @@ const sessionMiddleware = session({
     }
 });
 app.use(sessionMiddleware);
+// Panel handoff: the Go console owns the panel session, but /remote and every
+// /ws/* path stay here. Go attaches a signed statement to the requests it
+// proxies; this turns it into a real Node session so the operator is not asked
+// to sign in twice. Inert when PANEL_TRUST_SECRET is unset.
+const { createPanelHandoffMiddleware } = require('./middleware/panelHandoff');
+app.use(createPanelHandoffMiddleware({ db, panelSessionService }));
 // Server-side idle/absolute enforcement + IP-change audit for authenticated sessions.
 app.use((req, res, next) => {
     if (!req.session || !req.session.userId) return next();

@@ -13,7 +13,12 @@ else
     export CONSOLE_UI=node
     export CONSOLE_UI_NODE=true
 fi
-export CONSOLE_UI_PORT="${CONSOLE_UI_PORT:-5000}"
+# The Go console listens on 5001 so the Node console keeps 5000: Node owns the
+# browser client (/remote) and every WebSocket path, and the Go console proxies
+# those to it. PANEL_UI=node keeps Node serving the remaining pages.
+export CONSOLE_UI_PORT="${CONSOLE_UI_PORT:-5001}"
+export PANEL_UI="${PANEL_UI:-node}"
+export PANEL_NODE_URL="${PANEL_NODE_URL:-http://127.0.0.1:${PORT:-5000}}"
 
 # shellcheck source=/dev/null
 . /ensure-app-user.sh

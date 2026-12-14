@@ -2373,6 +2373,18 @@ function Setup-Services {
     # queued for operator approval. Existing installs are left untouched.
     if ($script:FRESH_INSTALL) { $serverEnvExtra += "ENROLLMENT_MODE=managed" }
     $serverEnvExtra += "MESH_ENABLED=Y"
+    # Console rollout: the Go console listens on CONSOLE_UI_PORT (5001) so the
+    # Node console keeps 5000 — it owns the browser client (/remote) and every
+    # WebSocket path, and the Go console proxies those to it. PANEL_UI=node
+    # keeps Node serving the remaining pages while they migrate.
+    $consoleUi = if ($env:CONSOLE_UI) { $env:CONSOLE_UI } else { "node" }
+    $consoleUiPort = if ($env:CONSOLE_UI_PORT) { $env:CONSOLE_UI_PORT } else { "5001" }
+    $panelUi = if ($env:PANEL_UI) { $env:PANEL_UI } else { "node" }
+    $panelNodeUrl = if ($env:PANEL_NODE_URL) { $env:PANEL_NODE_URL } else { "http://127.0.0.1:5000" }
+    $serverEnvExtra += "CONSOLE_UI=$consoleUi"
+    $serverEnvExtra += "CONSOLE_UI_PORT=$consoleUiPort"
+    $serverEnvExtra += "PANEL_UI=$panelUi"
+    $serverEnvExtra += "PANEL_NODE_URL=$panelNodeUrl"
     # Panel trust bridge: Go must see the same secret as the Node console (#567).
     $panelTrustEnvFile = Join-Path $script:CONSOLE_PATH ".env"
     if (Test-Path $panelTrustEnvFile) {

@@ -262,7 +262,7 @@ var catalogDefinitions = []Definition{
 	envSetting("API_PORT", KindInt, fmt.Sprint(DefaultAPIPort), "Legacy alias for GO_API_PORT."),
 	withEnum(envSetting("MODE", KindString, "all", "Server mode: all, signal or relay."), "all", "signal", "relay"),
 	withEnum(envSetting("CONSOLE_UI", KindString, "node", "Console rollout: node (Node panel) or go (Go console)."), "node", "go"),
-	envSetting("CONSOLE_UI_PORT", KindInt, "5000", "Go console listener port."),
+	envSetting("CONSOLE_UI_PORT", KindInt, "5001", "Go console listener port (Node keeps 5000)."),
 	withEnum(envSetting("PANEL_UI", KindString, "node", "Page layer behind the Go console: node proxy or go SSR."), "node", "go"),
 	envSetting("PANEL_NODE_URL", KindString, "", "Upstream Node console URL when PANEL_UI=node."),
 	envSetting("PPROF_PORT", KindInt, "0", "Loopback-only Go profiler port (0 = disabled)."),

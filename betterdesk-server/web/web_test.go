@@ -235,18 +235,29 @@ func TestAPIProxyAndNodeProxy(t *testing.T) {
 	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("node-page"))
 	})
-	handler := NewHandler(api, node, renderer, HandlerOptions{})
+
+	// PANEL_UI=node: the Go API still answers /api/*, every other page goes to
+	// the Node console.
+	proxyHandler := NewHandler(api, node, renderer, HandlerOptions{ProxyPages: true})
 
 	apiRec := httptest.NewRecorder()
-	handler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	proxyHandler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
 	if !strings.Contains(apiRec.Body.String(), "go-api") {
 		t.Fatalf("API traffic did not reach the Go handler: %q", apiRec.Body.String())
 	}
 
 	pageRec := httptest.NewRecorder()
-	handler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	proxyHandler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/login", nil))
 	if !strings.Contains(pageRec.Body.String(), "node-page") {
 		t.Fatalf("PANEL_UI=node did not proxy pages: %q", pageRec.Body.String())
+	}
+
+	// PANEL_UI=go: the Go console renders the page itself.
+	goHandler := NewHandler(api, node, renderer, HandlerOptions{})
+	goRec := httptest.NewRecorder()
+	goHandler.ServeHTTP(goRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if goRec.Code != http.StatusOK || strings.Contains(goRec.Body.String(), "node-page") {
+		t.Fatalf("PANEL_UI=go did not render the page locally: %d", goRec.Code)
 	}
 }
 

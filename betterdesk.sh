@@ -6124,6 +6124,16 @@ setup_services() {
     # password must never be written into a world-readable unit file or into
     # argv (/proc/<pid>/cmdline). The Go server reads DB_URL from the 0600
     # EnvironmentFile alongside the console.
+    #
+    # Console rollout: the Go console listens on CONSOLE_UI_PORT (5001) so the
+    # Node console keeps 5000 — it owns the browser client (/remote) and every
+    # WebSocket path, and the Go console proxies those to it. PANEL_UI=node
+    # keeps Node serving the remaining pages while they migrate.
+    local console_http_port=5000
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        console_http_port=$(grep -m1 '^PORT=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
+    fi
+    [ -n "$console_http_port" ] || console_http_port=5000
     cat > /etc/systemd/system/betterdesk-server.service << EOF
 [Unit]
 Description=BetterDesk Go Server v$VERSION (Signal + Relay + API)
@@ -6140,6 +6150,10 @@ Environment=MESH_ENABLED=Y
 Environment=SIGNAL_PORT=21116
 Environment=RELAY_PORT=21117
 Environment=GO_API_PORT=${GO_API_PORT:-21114}
+Environment=CONSOLE_UI=${CONSOLE_UI:-node}
+Environment=CONSOLE_UI_PORT=${CONSOLE_UI_PORT:-5001}
+Environment=PANEL_UI=${PANEL_UI:-node}
+Environment=PANEL_NODE_URL=${PANEL_NODE_URL:-http://127.0.0.1:${console_http_port:-5000}}
 $CONNECTION_MODE_ENV_BLOCK
 ExecStart=$SERVER_BINARY_INSTALL_PATH -mode all -relay-servers $server_ip -key-file $RUSTDESK_PATH/id_ed25519 -api-port $API_PORT -signal-rate-limit-per-ip $signal_rate_limit $tls_arg
 Restart=always

@@ -44,7 +44,6 @@ import (
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
 	"github.com/unitronix/betterdesk-server/web"
-	"github.com/unitronix/betterdesk-server/web/wsbridge"
 )
 
 var (
@@ -673,18 +672,11 @@ func main() {
 			apiSrv.SetMeshGateway(meshGw)
 		}
 
-		wsBridge := newConsoleWSBridge(cfg, apiSrv)
 		if err := apiSrv.Start(ctx); err != nil {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, web.RemoteProviders{
-			Viewer:     apiSrv.PanelRemoteView,
-			GuestPeers: apiSrv.GuestPeersPayload,
-			GuestView:  apiSrv.GuestRemoteView,
-			MeshShare:  apiSrv.MeshShareRemoteView,
-			Bridge:     wsBridge,
-		})
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -749,18 +741,11 @@ func main() {
 		}
 		apiSrv.InitLDAP()
 		apiSrv.InitOIDC()
-		wsBridge := newConsoleWSBridge(cfg, apiSrv)
 		if err := apiSrv.Start(ctx); err != nil {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, web.RemoteProviders{
-			Viewer:     apiSrv.PanelRemoteView,
-			GuestPeers: apiSrv.GuestPeersPayload,
-			GuestView:  apiSrv.GuestRemoteView,
-			MeshShare:  apiSrv.MeshShareRemoteView,
-			Bridge:     wsBridge,
-		})
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -802,10 +787,10 @@ func main() {
 
 // startConsoleWeb is opt-in (CONSOLE_UI=go). The SSR console and its
 // same-origin API proxy run on CONSOLE_UI_PORT, independently from the Go API
-// listener. PANEL_UI=node proxies page requests to the Node console at
-// PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
-// (the default) serves the Go pages.
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, remote web.RemoteProviders) (func(), error) {
+// listener. The browser client (/remote), every WebSocket path and the assets
+// those pages load stay on the Node console whatever PANEL_UI says; PANEL_UI
+// only decides who serves the remaining panel pages.
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -834,6 +819,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 	}
 
 	var nodeProxy http.Handler
+	proxyPages := false
 	if strings.EqualFold(strings.TrimSpace(cfg.PanelUI), "node") {
 		target := strings.TrimSpace(cfg.PanelNodeURL)
 		parsed, parseErr := url.Parse(target)
@@ -846,6 +832,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 				http.Error(w, "console unavailable", http.StatusBadGateway)
 			}
 			nodeProxy = proxy
+			proxyPages = true
 			log.Printf("[console-web] proxying pages to Node console at %s", parsed.Redacted())
 		}
 	}
@@ -861,11 +848,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			Identity:   identity,
 			NodeURL:    cfg.PanelNodeURL,
 			Branding:   branding,
-			RemoteView: remote.Viewer,
-			GuestPeers: remote.GuestPeers,
-			GuestView:  remote.GuestView,
-			MeshShare:  remote.MeshShare,
-			Bridge:     remote.Bridge,
+			ProxyPages: proxyPages,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -892,27 +875,6 @@ func envOr(key, fallback string) string {
 		return value
 	}
 	return fallback
-}
-
-// newConsoleWSBridge builds the browser client's WebSocket bridge for the Go
-// console. Both paths dial the local Go signal and relay TCP listeners, the
-// same host in every supported all-in-one deployment; the Node console did the
-// same through its wsRelay proxy. It also registers the revocation hook so
-// deleting a Guest Access Link closes live sessions immediately.
-func newConsoleWSBridge(cfg *config.Config, apiSrv *api.Server) *wsbridge.Bridge {
-	if cfg == nil || apiSrv == nil || !strings.EqualFold(strings.TrimSpace(cfg.ConsoleUI), "go") {
-		return nil
-	}
-	bridge := wsbridge.New(wsbridge.Options{
-		SignalAddr:     fmt.Sprintf("127.0.0.1:%d", cfg.SignalPort),
-		RelayAddr:      fmt.Sprintf("127.0.0.1:%d", cfg.RelayPort),
-		AllowedOrigins: cfg.GetAllowedWSOrigins(),
-		Principal:      apiSrv.PanelRemoteWSPrincipal,
-		Guests:         apiSrv.PanelGuestService(),
-		ClientIP:       apiSrv.RemoteIP,
-	})
-	apiSrv.SetGuestGrantRevoked(func(grantID string) { bridge.InvalidateGrant(grantID) })
-	return bridge
 }
 
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {

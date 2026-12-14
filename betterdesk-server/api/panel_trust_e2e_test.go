@@ -19,7 +19,7 @@ func panelTrustRequest(t *testing.T, method, url, path, subject, role, nonce str
 	claim.Subject = subject
 	claim.Role = role
 	claim.Nonce = nonce
-	header := claim.signFor([]byte(testPanelSecret), method, path)
+	header := claim.Sign([]byte(testPanelSecret), method, path)
 
 	req, err := http.NewRequest(method, url, bytes.NewReader(body))
 	if err != nil {

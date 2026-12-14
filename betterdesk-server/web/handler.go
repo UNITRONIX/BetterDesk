@@ -9,52 +9,41 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
-	"os"
 	"path"
 	"strings"
 	"time"
 
 	"github.com/unitronix/betterdesk-server/web/i18n"
-	"github.com/unitronix/betterdesk-server/web/wsbridge"
 )
 
 // Handler serves the SSR console pages and embedded assets. API traffic is
-// always delegated to the Go API handler; when node is non-nil (PANEL_UI=node)
-// every non-API request is proxied to the Node console instead, giving the
-// operator a single URL during the migration.
+// always delegated to the Go API handler. The Node console keeps the browser
+// client (/remote), every WebSocket path and the assets those pages load; when
+// PANEL_UI=node it also serves every other page, giving the operator a single
+// URL during the migration.
 type Handler struct {
-	api           http.Handler
-	node          http.Handler
-	renderer      *Renderer
-	assets        fs.FS
-	reg           *i18n.Registry
-	identity      IdentityFunc
-	branding      BrandingFunc
-	remoteView    RemoteViewFunc
-	guestPeers    GuestPeersFunc
-	guestView     GuestViewFunc
-	meshShare     MeshShareViewFunc
-	bridge        *wsbridge.Bridge
-	nodeURL       string
-	rdLimiter     *rdPageLimiter
-	secureCookies bool
+	api        http.Handler
+	node       http.Handler
+	proxyPages bool
+	renderer   *Renderer
+	assets     fs.FS
+	reg        *i18n.Registry
+	identity   IdentityFunc
+	branding   BrandingFunc
+	nodeURL    string
+	rdLimiter  *rdPageLimiter
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
-// renderer: session resolution, console branding, the browser viewer state
-// provider, the guest and mesh-share grants, and the address of the Node
+// renderer: session resolution, console branding and the address of the Node
 // console used by the migration placeholder.
 type HandlerOptions struct {
-	Identity   IdentityFunc
-	NodeURL    string
-	Branding   BrandingFunc
-	RemoteView RemoteViewFunc
-	GuestPeers GuestPeersFunc
-	GuestView  GuestViewFunc
-	MeshShare  MeshShareViewFunc
-	// Bridge carries the browser client's /ws/rendezvous and /ws/relay
-	// sessions to the local signal and relay TCP ports.
-	Bridge *wsbridge.Bridge
+	Identity IdentityFunc
+	NodeURL  string
+	Branding BrandingFunc
+	// ProxyPages is true under PANEL_UI=node: every non-API request that the
+	// Node carve-out does not already own is proxied to the Node console.
+	ProxyPages bool
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -66,22 +55,46 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 	return &Handler{
 		api:        api,
 		node:       node,
+		proxyPages: opts.ProxyPages,
 		renderer:   renderer,
 		assets:     Assets(),
 		reg:        renderer.reg,
 		identity:   opts.Identity,
 		branding:   opts.Branding,
-		remoteView: opts.RemoteView,
-		guestPeers: opts.GuestPeers,
-		guestView:  opts.GuestView,
-		meshShare:  opts.MeshShare,
-		bridge:     opts.Bridge,
 		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 		rdLimiter:  newRDClientPageLimiter(),
-		// Node names the guest cookie differently for TLS deployments and
-		// decides it at boot from HTTPS_ENABLED, not per request.
-		secureCookies: strings.EqualFold(strings.TrimSpace(os.Getenv("HTTPS_ENABLED")), "true"),
 	}
+}
+
+// nodeOwnedPath reports whether the Node console owns this path whatever
+// PANEL_UI says. The browser client (/remote), every WebSocket path and the
+// MeshCentral .ashx endpoints stay on Node permanently: they are not a
+// migration stage, and the Go console has no implementation for them.
+func nodeOwnedPath(path string) bool {
+	switch path {
+	case "/meshrelay.ashx", "/agent.ashx", "/control.ashx":
+		return true
+	case "/remote-dashboard", "/remote-dashboard/":
+		// Node owns the permanent redirect into /remote.
+		return true
+	}
+	if strings.HasPrefix(path, "/ws/") {
+		return true
+	}
+	// /api/remote/* is the browser client's session API. The Go API keeps
+	// /api/remote-targets, which this prefix deliberately does not match.
+	if strings.HasPrefix(path, "/api/remote/") {
+		return true
+	}
+	return remotePagePath(path)
+}
+
+// proxyToNode forwards a request to the Node console, attaching the signed
+// handoff statement so Node can mint a session from the Go one.
+func (h *Handler) proxyToNode(w http.ResponseWriter, r *http.Request) {
+	viewer, _ := h.viewer(r)
+	attachPanelHandoff(r, viewer)
+	h.node.ServeHTTP(w, r)
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +102,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setSecurityHeaders(w, r, nonce)
 
 	requestPath := r.URL.Path
+	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 
 	if r.Method == http.MethodGet && requestPath == "/healthz" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -115,6 +129,33 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Node-owned carve-out. This runs before the Go API proxy so /api/remote/*
+	// reaches Node, and before the page dispatch so /remote and /ws/* do too.
+	if nodeOwnedPath(requestPath) {
+		if h.node == nil {
+			// The browser client and the WebSocket paths have no Go
+			// implementation; without PANEL_NODE_URL there is nothing to serve
+			// them. Say so instead of returning a confusing 404.
+			log.Printf("[console-web] %s needs the Node console; set PANEL_NODE_URL", requestPath)
+			http.Error(w, "browser client unavailable: PANEL_NODE_URL is not configured", http.StatusBadGateway)
+			return
+		}
+		// Browser client pages share one per-IP budget, like the Node
+		// rdClientPageLimiter mounted on every /remote route.
+		if remotePagePath(requestPath) {
+			if !isRead {
+				h.methodNotAllowed(w)
+				return
+			}
+			if h.rdLimiter != nil && !h.rdLimiter.allow(clientIP(r), time.Now()) {
+				writeRateLimited(w)
+				return
+			}
+		}
+		h.proxyToNode(w, r)
+		return
+	}
+
 	if requestPath == "/api" || strings.HasPrefix(requestPath, "/api/") {
 		if h.api == nil {
 			http.Error(w, "api unavailable", http.StatusBadGateway)
@@ -124,33 +165,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.node != nil {
-		h.node.ServeHTTP(w, r)
+	// PANEL_UI=node: the Node console still serves every remaining page.
+	if h.proxyPages && h.node != nil {
+		h.proxyToNode(w, r)
 		return
 	}
 
-	// Browser client WebSocket paths. The Node console owned them; the Go
-	// console bridges them to the local signal and relay TCP listeners.
-	if h.bridge != nil && (requestPath == "/ws/rendezvous" || requestPath == "/ws/relay") {
-		h.bridge.ServeHTTP(w, r)
-		return
-	}
-
-	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 	viewer, authenticated := h.viewer(r)
-
-	// Browser client pages share one per-IP budget, like the Node
-	// rdClientPageLimiter mounted on every /remote route.
-	if remotePagePath(requestPath) {
-		if !isRead {
-			h.methodNotAllowed(w)
-			return
-		}
-		if h.rdLimiter != nil && !h.rdLimiter.allow(clientIP(r), time.Now()) {
-			writeRateLimited(w)
-			return
-		}
-	}
 
 	// Login is the only public page; the shell handles its locale and nonce.
 	if requestPath == "/login" {
@@ -164,80 +185,6 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		h.handleLogin(w, r, nonce)
 		return
-	}
-
-	// Browser client sign-in. Operators already holding a device.connect grant
-	// bounce straight to their return URL, mirroring the Node guest-only guard.
-	if requestPath == "/remote/login" || requestPath == "/remote/login/" {
-		if !isRead {
-			h.methodNotAllowed(w)
-			return
-		}
-		h.handleRemoteLogin(w, r, nonce, viewer, authenticated)
-		return
-	}
-
-	// Browser client dashboard: a standalone full-screen document rather than a
-	// page inside the console shell, because the Node dashboard renders its own
-	// layout and the address book expects the viewport to be its own.
-	if requestPath == "/remote" || requestPath == "/remote/" {
-		if !isRead {
-			h.methodNotAllowed(w)
-			return
-		}
-		h.handleRemoteDashboard(w, r, nonce, viewer, authenticated)
-		return
-	}
-
-	// Legacy bookmarks from the bottom navigation used this path.
-	if requestPath == "/remote-dashboard" || requestPath == "/remote-dashboard/" {
-		if !isRead {
-			h.methodNotAllowed(w)
-			return
-		}
-		http.Redirect(w, r, "/remote", http.StatusMovedPermanently)
-		return
-	}
-
-	// Guest Access Link entry: a public mini dashboard limited to the grant's
-	// allowlist, rendered before /remote/{deviceId} can claim the segment.
-	if requestPath == "/remote/guest" || requestPath == "/remote/guest/" {
-		h.handleRemoteGuest(w, r, nonce)
-		return
-	}
-
-	// Legacy viewer aliases redirect into the unified entry. Node kept them
-	// behind the operator device.connect guard, so they are authenticated
-	// before the redirect.
-	for _, legacy := range []struct {
-		prefix    string
-		transport string
-	}{
-		{prefix: "/remote-cdap/", transport: "cdap"},
-		{prefix: "/remote-desktop/", transport: ""},
-	} {
-		if strings.HasPrefix(requestPath, legacy.prefix) {
-			deviceID := strings.TrimSuffix(strings.TrimPrefix(requestPath, legacy.prefix), "/")
-			if deviceID == "" || strings.Contains(deviceID, "/") {
-				break
-			}
-			h.handleLegacyRemoteAlias(w, r, nonce, viewer, authenticated, deviceID, legacy.transport)
-			return
-		}
-	}
-
-	// Unified remote desktop viewer: /remote/{deviceId}. The reserved console
-	// routes above win; any other single segment is a device id.
-	if strings.HasPrefix(requestPath, "/remote/") {
-		deviceID := strings.TrimSuffix(strings.TrimPrefix(requestPath, "/remote/"), "/")
-		if deviceID != "" && !strings.Contains(deviceID, "/") {
-			if !isRead {
-				h.methodNotAllowed(w)
-				return
-			}
-			h.handleRemoteViewer(w, r, nonce, viewer, authenticated, deviceID)
-			return
-		}
 	}
 
 	// Public identity pages: a visitor following an email link has no session
@@ -288,7 +235,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case isRead && requestPath == "/branding/console-logo":
 		h.handleConsoleLogo(w, r)
 	case isRead && (strings.HasPrefix(requestPath, "/css/") || strings.HasPrefix(requestPath, "/fonts/") || strings.HasPrefix(requestPath, "/js/")):
-		h.serveAsset(w, r, strings.TrimPrefix(requestPath, "/"))
+		h.serveAssetOrProxy(w, r, strings.TrimPrefix(requestPath, "/"))
 	default:
 		h.renderError(w, r, nonce, http.StatusNotFound)
 	}
@@ -526,6 +473,25 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, name string
 		return
 	}
 	http.ServeContent(w, r, clean, info.ModTime(), seeker)
+}
+
+// serveAssetOrProxy serves an embedded asset, falling back to the Node console
+// for the assets only the browser client uses. After the /remote carve-out the
+// viewer's JavaScript and CSS live in one place — web-nodejs/public — and the
+// Go console proxies them instead of keeping a second, drifting copy.
+func (h *Handler) serveAssetOrProxy(w http.ResponseWriter, r *http.Request, name string) {
+	clean := strings.TrimPrefix(path.Clean("/"+name), "/")
+	if clean != "" && clean != "." {
+		if info, err := fs.Stat(h.assets, clean); err == nil && !info.IsDir() {
+			h.serveAsset(w, r, clean)
+			return
+		}
+	}
+	if h.node != nil {
+		h.node.ServeHTTP(w, r)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 func setSecurityHeaders(w http.ResponseWriter, r *http.Request, nonce string) {

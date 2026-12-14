@@ -16,7 +16,7 @@ close, and the plan to reduce the endpoint count and the attack surface.
 |---|---|---|
 | `/api/*` HTTP endpoints | **406** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 405 method-qualified patterns (405 OpenAPI operations in `docs/api/openapi.json`) + the method-agnostic catch-all + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
 | `/api/panel/*` family | **94** routes | — (Go panel) |
-| Panel pages (registry `web/pages.go`) | **22 of 36** (61%) | 57 EJS views, including login, remote preview, download portals |
+| Panel pages (registry `web/pages.go`) | **21 of 35** (60%) | 57 EJS views, including login, remote preview, download portals |
 | Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
 | Domains without a Go backend | — | inventory, languages, toolkit, scaling, resource-control, attestation, agent bundles, panel-access policies, update install, restore, PTY |
 | Browser session | `bd_console_session` cookie + CSRF + `go_console_sessions` | own session store + CSRF |
@@ -28,12 +28,11 @@ keeps its own session store, its copy of the permission catalog and the host-lev
 
 ### Panel pages
 
-Served by Go (22):
+Served by Go (21):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
 `/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
-`/organizations`, `/policies`, `/remote` (standalone document with `/remote/login` and
-`/remote/{deviceId}`).
+`/organizations`, `/policies`.
 
 Delegated to Node (14):
 `/agents`, `/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
@@ -44,34 +43,15 @@ A delegated page does not pretend to be finished: Go renders the header, checks 
 permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
 `/tickets?tab=help-requests`.
 
-`/remote`, `/remote/login` and `/remote/{deviceId}` are the browser client (BDclient). They keep
-the UX 3.6 document shell and the `rdclient-*` DOM hooks the reused islands expect, so they are
-rendered as standalone documents instead of inside the console shell. The address book
-island is reused verbatim; a thin adapter (`bdclient_dashboard_api.js`) maps its four
-Node endpoints onto `/api/peers`, `/api/remote-targets`, `/api/panel/folders` and
-`/api/panel/device-groups` (membership and tags included). The viewer reuses the ~30
-`bdclient/*` modules byte-identically from the Node tree (copied under `assets/js/bdclient/`
-and embedded in the binary); the server state it needs (device, negotiated transport, scope
-ACL, rendezvous key, connection policy) arrives from `PanelRemoteView`. Three more Node
-console aliases back the islands the viewer reuses: `GET /api/devices/{id}/connect-password`
-(org-vault auto-fill) and the billing report trio `GET /api/panel/billing/check`,
-`GET /api/panel/billing/sessions/pending`, `POST /api/panel/billing/sessions/{id}/report`
-(same handlers and guards as the `/api/billing/*` originals). The session picker also loads
-`bdclient_dashboard_api.js`, so the address book reads `/api/peers` and `/api/panel/*`. The
-Guest Access Link dashboard `/remote/guest` is a Go document too, fed by `GuestPeersPayload`;
-`/remote/{deviceId}` honours guest grants (`GuestRemoteView`) and legacy `?mesh_share=`
-tokens (`MeshShareRemoteView`), and `/remote-cdap/{id}` + `/remote-desktop/{id}` redirect into
-it behind the same operator guard. Every browser client page shares the Node-equivalent
-120/min/IP limiter (`RDCLIENT_PAGE_RATE_LIMIT_MAX`, `TRUST_PROXY`). User-visible copy in the
-27 Go locale files says BetterDesk Client; the frozen `rdclient_*` keys and `rdclient-*` DOM
-hooks are unchanged. The WebSocket session bridge (stage A6) runs in Go too: `/ws/rendezvous`
-is a raw byte pipe and `/ws/relay?transport=message` carries one unframed payload per message,
-both bridging to the local signal (21116) and relay (21117) TCP listeners exactly like
-`services/wsRelay.js` did. Upgrade auth is the same gate: a console session with
-`device.connect` (plus device scope when `?peer_id=` is set) or a Guest Access Link whose first
-frame names the granted peer, with consume-once per (grant, session), 15-second revalidation,
-revocation closing live sockets, five connections per IP and a 120-second idle timeout. Under
-`PANEL_UI=node` the Node proxy keeps owning `/ws/*`.
+`/remote`, `/remote/login`, `/remote/guest`, `/remote/{deviceId}` and the legacy
+`/remote-cdap/*` + `/remote-desktop/*` aliases are the browser client (BDclient) and stay on
+the Node console permanently — they are not a migration stage. The Go console carves them out
+to the Node proxy in both `PANEL_UI` modes, together with every `/ws/*` path and the
+MeshCentral `.ashx` endpoints, and mints a signed handoff statement
+(`web/panel_handoff.go`, shared format in `panelauth/`) that Node verifies
+(`middleware/panelHandoff.js`) to mint its own session. The Go console therefore keeps no
+viewer code, no `bdclient/*` assets and no WebSocket bridge; the Node console owns port 5000
+and the Go console listens on `CONSOLE_UI_PORT` (5001).
 
 ---
 
@@ -163,6 +143,9 @@ Pure UI move + contract tests, no new tables:
 - remote targets (11) — without live preview,
 - CDAP — list/actions, without live studio.
 
+The browser client (`/remote*`) is **not** on this list: it stays on Node permanently, and the
+Go console proxies it there (see §1).
+
 ### P3 — New backends for Node-only domains  *(L together)*
 - inventory (software/hardware), languages (translation catalogs), toolkit (bulk actions),
 - scaling, resource-control, attestation/server-attestation,
@@ -179,7 +162,9 @@ Pure UI move + contract tests, no new tables:
 - one i18n catalog generating both `web/i18n` and the Node locales,
 - one audit stream (today Node and Go can log independently),
 - one owner of backups and migrations (Go),
-- remove the `PANEL_TRUST_SECRET` bridge once Node is disabled (less HMAC/replay surface).
+- the `PANEL_TRUST_SECRET` bridge stays: it now carries both directions (Node→Go for panel
+  API calls, Go→Node for the `/remote` handoff), so it is retired only when the Node console
+  itself is retired — which the `/remote` split rules out.
 
 ### P5 — Quality and CI gates  *(S/M)*
 - ~~route manifest generated from registration + CI test: every route has an auth class and a test~~ ✅ **E0**

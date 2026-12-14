@@ -39,7 +39,7 @@ services:
     container_name: betterdesk
     hostname: betterdesk
     ports:
-      - "${CONSOLE_UI_HOST_PORT:-5000}:${CONSOLE_UI_PORT:-5000}" # Web Console (LAN)
+      - "${CONSOLE_UI_HOST_PORT:-5000}:5000" # Web Console (LAN, Node console)
       - "21115:21115"           # NAT type test
       - "21116:21116/tcp"       # Signal TCP
       - "21116:21116/udp"       # Signal UDP
@@ -55,7 +55,12 @@ services:
       # Set TRUST_PROXY=1 when the panel is behind one reverse proxy.
       - TRUST_PROXY=${TRUST_PROXY:-}
       - CONSOLE_UI=${CONSOLE_UI:-node}
-      - CONSOLE_UI_PORT=${CONSOLE_UI_PORT:-5000}
+      # Go console listener. Node keeps 5000: it owns the browser client
+      # (/remote) and every WebSocket path, and the Go console proxies those.
+      - CONSOLE_UI_PORT=${CONSOLE_UI_PORT:-5001}
+      - PANEL_UI=${PANEL_UI:-node}
+      - PANEL_NODE_URL=${PANEL_NODE_URL:-http://127.0.0.1:5000}
+      - PANEL_TRUST_SECRET=${PANEL_TRUST_SECRET:-}
       - PORT=5000
       - HOST=0.0.0.0
       - API_HOST=0.0.0.0
@@ -136,7 +141,7 @@ services:
       - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
       - "traefik.http.routers.bd-console-secure.tls=true"
       - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
-      - "traefik.http.services.bd-console.loadbalancer.server.port=${CONSOLE_UI_PORT:-5000}"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
       - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     security_opt:
@@ -149,7 +154,7 @@ services:
       - CHOWN
       - FOWNER
     healthcheck:
-      test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:${CONSOLE_UI_PORT:-5000}/health"]
+      test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health"]
       interval: 30s
       timeout: 10s
       retries: 3

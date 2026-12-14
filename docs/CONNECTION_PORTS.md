@@ -19,7 +19,8 @@ Applies to: host + short-code pairing, desktop clients, Web Remote, and the cons
 | **21121** | TCP | Node proxy to Go | **WAN only for legacy fleets** | Compatibility path for clients configured with `:21121` | New deployments do not need it. |
 | **21118** | TCP | `betterdesk-server` | via proxy `/ws/id` | WSS signal (WebSocket Mode) | WebSocket Mode clients cannot connect; native TCP/UDP still works. |
 | **21119** | TCP | `betterdesk-server` | via proxy `/ws/relay` | WSS relay | WebSocket Mode relay fails; direct connections still work. |
-| **5000** | TCP | `betterdesk-console` | **localhost only** | Panel UI (HTTP) | Nothing, as long as a reverse proxy reaches it on `127.0.0.1`. **Never expose to WAN.** |
+| **5000** | TCP | `betterdesk-console` | **localhost only** | Panel UI (HTTP) and the browser client (`/remote*`, `/ws/*`) | Nothing, as long as a reverse proxy reaches it on `127.0.0.1`. **Never expose to WAN.** |
+| **5001** | TCP | `betterdesk-server` | **localhost only** | Go console listener (`CONSOLE_UI=go` only) | Nothing; the Go console proxies the Node-owned paths to `:5000`. |
 | **5443** | TCP | `betterdesk-console` | localhost / LAN | Panel UI (native HTTPS) | Only used without an external proxy. |
 | **21115** | TCP | `betterdesk-server` | optional WAN | NAT type test | Clients fall back to a slower connection strategy. |
 | **21122** | TCP | `betterdesk-server` | optional | CDAP gateway (WebSocket) | CDAP agents and tooling cannot connect. |
@@ -152,10 +153,12 @@ device still goes through enrollment (bans, pending approval, key proof all appl
 | `initiator_not_registered` behind a proxy | `TRUST_PROXY` off | `TRUST_PROXY=Y` plus `TRUSTED_PROXIES=<proxy CIDR>`. |
 | UDP 21116 "open" but no connections | Cloudflare orange-cloud | Cloudflare cannot proxy UDP; use DNS-only for the ID hostname. |
 
-Under `CONSOLE_UI=go` the Go console answers the same `/ws/rendezvous` and `/ws/relay`
-paths on its own listener (default `:5000`) and bridges them to the local TCP `21116` and
-`21117` ports, so reverse-proxy targets do not change. `CONSOLE_UI=node` keeps the Node
-bridge.
+Under `CONSOLE_UI=go` the Go console serves the panel pages on its own listener
+(default `:5001`). The Node console keeps `:5000` permanently: it owns the browser
+client (`/remote*`), every `/ws/*` path and the MeshCentral `.ashx` endpoints, and
+the Go console proxies those to it. Reverse-proxy targets therefore do not change —
+point the proxy at `:5000` and it reaches both consoles. `CONSOLE_UI=node` keeps
+the Node console serving every page.
 
 ---
 

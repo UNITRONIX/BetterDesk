@@ -5,6 +5,8 @@ on:
     branches: [main, dev]
     paths:
       - 'web-nodejs/**'
+      - 'betterdesk-server/web/assets/**'
+      - 'scripts/check-console-asset-drift.js'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/**'
@@ -12,6 +14,8 @@ on:
     branches: [main, dev]
     paths:
       - 'web-nodejs/**'
+      - 'betterdesk-server/web/assets/**'
+      - 'scripts/check-console-asset-drift.js'
       - 'package.json'
       - 'package-lock.json'
       - '.github/workflows/**'
@@ -60,6 +64,12 @@ jobs:
       # fail the step, so the historical backlog does not block this job.
       - name: Verify i18n parity across console locales
         run: npm run i18n:check
+
+      # The Go console embeds its own copy of the shared panel assets; a change
+      # to one copy must not leave the other stale (D3).
+      - name: Verify console asset parity with the Go console
+        working-directory: .
+        run: node scripts/check-console-asset-drift.js
 
   # Root tooling dependencies (i18n/local-gate scripts) are a separate lockfile
   # from the console; audit them whenever either package tree changes.

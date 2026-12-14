@@ -79,8 +79,8 @@ func TestLoadEnv_ConsoleUIOptIn(t *testing.T) {
 	t.Setenv("CONSOLE_UI_PORT", "5050")
 
 	cfg := DefaultConfig()
-	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5000 {
-		t.Fatalf("console defaults = %q:%d, want node:5000", cfg.ConsoleUI, cfg.ConsoleUIPort)
+	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5001 {
+		t.Fatalf("console defaults = %q:%d, want node:5001", cfg.ConsoleUI, cfg.ConsoleUIPort)
 	}
 	cfg.LoadEnv()
 	if cfg.ConsoleUI != "go" || cfg.ConsoleUIPort != 5050 {
@@ -94,7 +94,7 @@ func TestLoadEnv_InvalidConsoleUIValuesKeepDefaults(t *testing.T) {
 
 	cfg := DefaultConfig()
 	cfg.LoadEnv()
-	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5000 {
+	if cfg.ConsoleUI != "node" || cfg.ConsoleUIPort != 5001 {
 		t.Fatalf("invalid env changed console config to %q:%d", cfg.ConsoleUI, cfg.ConsoleUIPort)
 	}
 }

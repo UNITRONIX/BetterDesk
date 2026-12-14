@@ -37,6 +37,7 @@ import (
 	"github.com/unitronix/betterdesk-server/hostexec"
 	"github.com/unitronix/betterdesk-server/meshcentral"
 	"github.com/unitronix/betterdesk-server/metrics"
+	"github.com/unitronix/betterdesk-server/panelauth"
 	"github.com/unitronix/betterdesk-server/peer"
 	"github.com/unitronix/betterdesk-server/ratelimit"
 	"github.com/unitronix/betterdesk-server/relay"
@@ -117,8 +118,8 @@ type Server struct {
 	panelAutomationConfigured  bool
 	panelReportsStore          db.PanelReportsStore
 	panelReportsConfigured     bool
-	panelTrustSecret           []byte           // HMAC key for panel-originated requests (nil = bridge off)
-	panelNonces                *panelNonceCache // replay window for verified panel statements
+	panelTrustSecret           []byte                // HMAC key for panel-originated requests (nil = bridge off)
+	panelNonces                *panelauth.NonceCache // replay window for verified panel statements
 	// Per-instance Quick Support signing keys, generated on first use and stored
 	// beside the server key with 0600. Never shared between instances: an agent
 	// built here must trust only this server.
@@ -201,7 +202,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		browserSessions:   newBrowserSessionStore(panelSessionStore(database)),
 		wsTickets:         newWSTicketStore(),
 		secureClientKeys:  make(map[string][32]byte),
-		panelNonces:       newPanelNonceCache(),
+		panelNonces:       panelauth.NewNonceCache(),
 	}
 }
 
