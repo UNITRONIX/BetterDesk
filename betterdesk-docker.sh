@@ -1,7 +1,7 @@
 #!/bin/bash
 #===============================================================================
 #
-#   BetterDesk Console Manager v3.6.61
+#   BetterDesk Console Manager v3.6.62
 #   All-in-One Interactive Tool for Docker
 #
 #   Features:
@@ -30,7 +30,7 @@
 set -e
 
 # Version
-VERSION="3.6.61"
+VERSION="3.6.62"
 _resolve_script_source() {
     local src="$1" dir
     while [ -L "$src" ]; do
