@@ -174,13 +174,49 @@
         });
     }
 
+    function loadCommands () {
+        var body = document.getElementById('automation-commands-body');
+        if (!body) return;
+        var error = document.getElementById('automation-commands-error');
+        if (error) error.hidden = true;
+        api('/api/panel/automation/commands?limit=100').then(function (payload) {
+            var commands = (payload && payload.commands) || [];
+            body.innerHTML = '';
+            if (!commands.length) {
+                body.appendChild(emptyRow(4, 'No remote commands queued.'));
+                return;
+            }
+            commands.forEach(function (command) {
+                var row = el('tr');
+                row.appendChild(el('td', null, command.device_id || '-'));
+                row.appendChild(el('td', null, command.kind || command.command || '-'));
+                var statusCell = el('td');
+                statusCell.appendChild(el('span', 'badge ' + (command.status === 'delivered' || command.status === 'applied' ? 'badge-success' : 'badge-muted'),
+                    command.status || 'queued'));
+                row.appendChild(statusCell);
+                row.appendChild(el('td', null, formatDate(command.created_at)));
+                body.appendChild(row);
+            });
+        }).catch(function (err) {
+            body.innerHTML = '';
+            body.appendChild(emptyRow(4, err.status === 403 ? 'No automation permission.' : 'Remote commands are unavailable.'));
+        });
+    }
+
     function removeRule (rule) {
-        if (!window.confirm('Delete alert rule "' + (rule.name || rule.id) + '"?')) return;
-        api('/api/panel/automation/rules/' + rule.id, { method: 'DELETE' }).then(function () {
-            toast('Rule deleted');
-            loadRules();
-        }).catch(function (error) {
-            toast(error.message || 'Could not delete rule', 'error');
+        window.UI.modal.confirm({
+            title: 'Delete alert rule',
+            message: 'Delete alert rule "' + (rule.name || rule.id) + '"?',
+            confirmLabel: 'Delete',
+            danger: true
+        }).then(function (ok) {
+            if (!ok) return;
+            return api('/api/panel/automation/rules/' + rule.id, { method: 'DELETE' }).then(function () {
+                toast('Rule deleted');
+                loadRules();
+            }).catch(function (error) {
+                toast(error.message || 'Could not delete rule', 'error');
+            });
         });
     }
 
@@ -265,6 +301,8 @@
         if (add) add.addEventListener('click', function () { openModal(null); });
         var refresh = document.getElementById('automation-refresh');
         if (refresh) refresh.addEventListener('click', function () { loadRules(); loadAlerts(); });
+        var commandsRefresh = document.getElementById('automation-commands-refresh');
+        if (commandsRefresh) commandsRefresh.addEventListener('click', loadCommands);
         var close = document.getElementById('automation-rule-close');
         if (close) close.addEventListener('click', closeModal);
         var cancel = document.getElementById('automation-rule-cancel');
@@ -285,4 +323,5 @@
     bind();
     loadRules();
     loadAlerts();
+    loadCommands();
 })();
