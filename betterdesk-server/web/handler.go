@@ -129,6 +129,13 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Supporter catalogue for the Help panel. Served from the embedded copy so
+	// the panel works without the Node console.
+	if r.Method == http.MethodGet && requestPath == "/api/panel/supporters" {
+		h.handleSupporters(w, r)
+		return
+	}
+
 	// Node-owned carve-out. This runs before the Go API proxy so /api/remote/*
 	// reaches Node, and before the page dispatch so /remote and /ws/* do too.
 	if nodeOwnedPath(requestPath) {
@@ -391,10 +398,22 @@ func (h *Handler) handleSetLanguage(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, `{"success":true}`)
 }
 
+// handleSupporters serves the supporter catalogue for the Help panel.
+// Route: GET /api/panel/supporters
+func (h *Handler) handleSupporters(w http.ResponseWriter, r *http.Request) {
+	body, err := Supporters()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "supporters unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(body)
+}
+
 // handleI18nCatalogue serves the merged translation tree for one locale.
 // Route: GET /api/panel/i18n/{lang}
-func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {
-	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
+func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
 	if code == "" || !i18n.Has(code) {
 		writeJSONError(w, http.StatusNotFound, "unknown language")
 		return

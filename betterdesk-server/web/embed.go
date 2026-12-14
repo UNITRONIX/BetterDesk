@@ -13,7 +13,7 @@ import (
 // Templates and assets are compiled into the binary. Page islands (the
 // existing vanilla JS) are added to assets/ as pages migrate.
 //
-//go:embed templates/*/*.html assets/css/*.css assets/js/*.js assets/fonts/*.woff2 assets/favicon.svg
+//go:embed templates/*/*.html assets/css/*.css assets/js/*.js assets/fonts/*.woff2 assets/favicon.svg data/supporters.json
 var embeddedFS embed.FS
 
 func templateSources() fs.FS {
@@ -30,6 +30,13 @@ func Assets() fs.FS {
 		panic("web: assets sub FS: " + err.Error())
 	}
 	return sub
+}
+
+// Supporters returns the supporter catalogue the Help panel renders. It is the
+// same file the Node console serves (web-nodejs/config/supporters.json), copied
+// here so the Go console does not depend on the Node tree at runtime.
+func Supporters() ([]byte, error) {
+	return fs.ReadFile(embeddedFS, "data/supporters.json")
 }
 
 func init() {
