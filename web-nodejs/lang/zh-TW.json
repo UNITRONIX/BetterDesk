@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "請求支援",
+    "revoke_menu": "撤銷瀏覽器憑證",
+    "enroll_title": "建立瀏覽器支援連結",
+    "enroll_hint": "一次性連結，將接收端瀏覽器註冊為僅供檢視的支援代理。螢幕分享一律需要使用者在瀏覽器中核准。",
+    "label": "標籤（選填）",
+    "ttl": "有效期（分鐘）",
+    "share_url": "分享 URL",
+    "copied": "已複製連結",
+    "copy_manual": "請選取連結並手動複製",
+    "create_link": "建立連結",
+    "create_failed": "建立連結失敗",
+    "link_created": "已建立瀏覽器支援連結",
+    "notify_title": "請求支援",
+    "notify_hint": "將待處理請求排入佇列，並在瀏覽器啟用通知時傳送 Web Push 通知。使用者必須開啟支援頁面並核准螢幕分享。",
+    "notify_message": "訊息（選填）",
+    "send_request": "傳送請求",
+    "notify_pushed": "請求已排入佇列並已傳送推播通知",
+    "notify_queued": "請求已排入佇列；瀏覽器開啟支援頁面後即可看到",
+    "notify_unavailable": "無法投遞請求",
+    "revoke_title": "撤銷瀏覽器憑證",
+    "revoke_confirm": "要撤銷此瀏覽器支援憑證嗎？瀏覽器將被中斷連線，且必須使用新連結重新註冊。",
+    "revoke_action": "撤銷",
+    "revoked": "已撤銷瀏覽器憑證"
   }
 }

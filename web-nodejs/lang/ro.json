@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Solicită asistență",
+    "revoke_menu": "Revocă acreditarea browserului",
+    "enroll_title": "Creează link de asistență pentru browser",
+    "enroll_hint": "Link de unică folosință care înregistrează browserul destinatarului ca agent de asistență doar pentru vizualizare. Partajarea ecranului necesită întotdeauna aprobarea utilizatorului în browser.",
+    "label": "Etichetă (opțional)",
+    "ttl": "Valabil timp de (minute)",
+    "share_url": "URL de partajare",
+    "copied": "Link copiat",
+    "copy_manual": "Selectează linkul și copiază-l manual",
+    "create_link": "Creează link",
+    "create_failed": "Crearea linkului a eșuat",
+    "link_created": "Link de asistență pentru browser creat",
+    "notify_title": "Solicită asistență",
+    "notify_hint": "Pune o solicitare în așteptare în coadă și trimite o notificare Web Push dacă browserul are notificările activate. Utilizatorul trebuie să deschidă pagina de asistență și să aprobe partajarea ecranului.",
+    "notify_message": "Mesaj (opțional)",
+    "send_request": "Trimite solicitarea",
+    "notify_pushed": "Solicitare în coadă și notificare push trimisă",
+    "notify_queued": "Solicitare în coadă; browserul o va vedea la deschiderea paginii de asistență",
+    "notify_unavailable": "Solicitarea nu a putut fi livrată",
+    "revoke_title": "Revocă acreditarea browserului",
+    "revoke_confirm": "Revoci această acreditare de asistență a browserului? Browserul va fi deconectat și va trebui înregistrat din nou cu un link nou.",
+    "revoke_action": "Revocă",
+    "revoked": "Acreditare a browserului revocată"
   }
 }

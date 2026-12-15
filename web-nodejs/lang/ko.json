@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "지원 요청",
+    "revoke_menu": "브라우저 자격 증명 취소",
+    "enroll_title": "브라우저 지원 링크 만들기",
+    "enroll_hint": "수신자의 브라우저를 보기 전용 지원 에이전트로 등록하는 일회용 링크입니다. 화면 공유는 항상 브라우저에서 사용자가 승인해야 합니다.",
+    "label": "레이블(선택 사항)",
+    "ttl": "유효 기간(분)",
+    "share_url": "공유 URL",
+    "copied": "링크가 복사되었습니다",
+    "copy_manual": "링크를 선택하여 직접 복사하세요",
+    "create_link": "링크 만들기",
+    "create_failed": "링크를 만들지 못했습니다",
+    "link_created": "브라우저 지원 링크가 생성되었습니다",
+    "notify_title": "지원 요청",
+    "notify_hint": "대기 중인 요청을 대기열에 넣고 브라우저에서 알림이 켜져 있으면 Web Push 알림을 보냅니다. 사용자가 지원 페이지를 열고 화면 공유를 승인해야 합니다.",
+    "notify_message": "메시지(선택 사항)",
+    "send_request": "요청 보내기",
+    "notify_pushed": "요청이 대기열에 등록되고 푸시 알림이 전송되었습니다",
+    "notify_queued": "요청이 대기열에 등록되었습니다. 브라우저가 지원 페이지를 열면 표시됩니다",
+    "notify_unavailable": "요청을 전달하지 못했습니다",
+    "revoke_title": "브라우저 자격 증명 취소",
+    "revoke_confirm": "이 브라우저 지원 자격 증명을 취소할까요? 브라우저 연결이 끊기고 새 링크로 다시 등록해야 합니다.",
+    "revoke_action": "취소",
+    "revoked": "브라우저 자격 증명이 취소되었습니다"
   }
 }

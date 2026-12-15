@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Be om støtte",
+    "revoke_menu": "Tilbakekall nettleserlegitimasjon",
+    "enroll_title": "Opprett støttelenke for nettleser",
+    "enroll_hint": "Engangslink som registrerer mottakerens nettleser som en støtteagent med kun visning. Skjermdeling krever alltid at brukeren godkjenner det i nettleseren.",
+    "label": "Etikett (valgfritt)",
+    "ttl": "Gyldig i (minutter)",
+    "share_url": "Delings-URL",
+    "copied": "Lenke kopiert",
+    "copy_manual": "Merk lenken og kopier den manuelt",
+    "create_link": "Opprett lenke",
+    "create_failed": "Kunne ikke opprette lenken",
+    "link_created": "Støttelenke for nettleser opprettet",
+    "notify_title": "Be om støtte",
+    "notify_hint": "Setter en ventende forespørsel i kø og sender et Web Push-varsel hvis nettleseren har varsler aktivert. Brukeren må åpne støttesiden og godkjenne skjermdeling.",
+    "notify_message": "Melding (valgfritt)",
+    "send_request": "Send forespørsel",
+    "notify_pushed": "Forespørsel satt i kø og push-varsel sendt",
+    "notify_queued": "Forespørsel satt i kø; nettleseren ser den når støttesiden åpnes",
+    "notify_unavailable": "Forespørselen kunne ikke leveres",
+    "revoke_title": "Tilbakekall nettleserlegitimasjon",
+    "revoke_confirm": "Tilbakekalle denne støttelegitimasjonen for nettleseren? Nettleseren blir frakoblet og må registreres på nytt med en ny lenke.",
+    "revoke_action": "Tilbakekall",
+    "revoked": "Nettleserlegitimasjon tilbakekalt"
   }
 }

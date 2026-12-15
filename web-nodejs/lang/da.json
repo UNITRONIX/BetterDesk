@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Anmod om support",
+    "revoke_menu": "Tilbagekald browserlegitimationsoplysning",
+    "enroll_title": "Opret supportlink til browser",
+    "enroll_hint": "Engangslink, der registrerer modtagerens browser som en supportagent med kun visning. Skærmdeling kræver altid, at brugeren godkender det i browseren.",
+    "label": "Etiket (valgfrit)",
+    "ttl": "Gyldig i (minutter)",
+    "share_url": "Delings-URL",
+    "copied": "Link kopieret",
+    "copy_manual": "Markér linket, og kopiér det manuelt",
+    "create_link": "Opret link",
+    "create_failed": "Linket kunne ikke oprettes",
+    "link_created": "Supportlink til browser oprettet",
+    "notify_title": "Anmod om support",
+    "notify_hint": "Sætter en afventende anmodning i kø og sender en Web Push-notifikation, hvis browseren har notifikationer aktiveret. Brugeren skal åbne supportsiden og godkende skærmdeling.",
+    "notify_message": "Besked (valgfrit)",
+    "send_request": "Send anmodning",
+    "notify_pushed": "Anmodning sat i kø og push-notifikation sendt",
+    "notify_queued": "Anmodning sat i kø; browseren ser den, når supportsiden åbnes",
+    "notify_unavailable": "Anmodningen kunne ikke leveres",
+    "revoke_title": "Tilbagekald browserlegitimationsoplysning",
+    "revoke_confirm": "Tilbagekald denne supportlegitimationsoplysning til browseren? Browseren bliver afbrudt og skal registreres igen med et nyt link.",
+    "revoke_action": "Tilbagekald",
+    "revoked": "Browserlegitimationsoplysning tilbagekaldt"
   }
 }

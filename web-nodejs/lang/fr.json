@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Demander une assistance",
+    "revoke_menu": "Révoquer l'identifiant du navigateur",
+    "enroll_title": "Créer un lien d'assistance navigateur",
+    "enroll_hint": "Lien à usage unique qui enregistre le navigateur du destinataire comme agent d'assistance en lecture seule. Le partage d'écran exige toujours l'accord de l'utilisateur dans le navigateur.",
+    "label": "Libellé (facultatif)",
+    "ttl": "Valable pendant (minutes)",
+    "share_url": "URL de partage",
+    "copied": "Lien copié",
+    "copy_manual": "Sélectionnez le lien et copiez-le manuellement",
+    "create_link": "Créer le lien",
+    "create_failed": "Échec de la création du lien",
+    "link_created": "Lien d'assistance navigateur créé",
+    "notify_title": "Demander une assistance",
+    "notify_hint": "Met une demande en attente dans la file et envoie une notification Web Push si le navigateur autorise les notifications. L'utilisateur doit ouvrir la page d'assistance et approuver le partage d'écran.",
+    "notify_message": "Message (facultatif)",
+    "send_request": "Envoyer la demande",
+    "notify_pushed": "Demande mise en file et notification push envoyée",
+    "notify_queued": "Demande mise en file ; le navigateur la verra à l'ouverture de la page d'assistance",
+    "notify_unavailable": "La demande n'a pas pu être délivrée",
+    "revoke_title": "Révoquer l'identifiant du navigateur",
+    "revoke_confirm": "Révoquer cet identifiant d'assistance navigateur ? Le navigateur sera déconnecté et devra être réenregistré avec un nouveau lien.",
+    "revoke_action": "Révoquer",
+    "revoked": "Identifiant du navigateur révoqué"
   }
 }

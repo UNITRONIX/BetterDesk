@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Richiedi assistenza",
+    "revoke_menu": "Revoca credenziale del browser",
+    "enroll_title": "Crea link di assistenza browser",
+    "enroll_hint": "Link monouso che registra il browser del destinatario come agente di assistenza in sola visualizzazione. La condivisione dello schermo richiede sempre l'approvazione dell'utente nel browser.",
+    "label": "Etichetta (facoltativa)",
+    "ttl": "Valido per (minuti)",
+    "share_url": "URL da condividere",
+    "copied": "Link copiato",
+    "copy_manual": "Seleziona il link e copialo manualmente",
+    "create_link": "Crea link",
+    "create_failed": "Impossibile creare il link",
+    "link_created": "Link di assistenza browser creato",
+    "notify_title": "Richiedi assistenza",
+    "notify_hint": "Accoda una richiesta in sospeso e invia una notifica Web Push se il browser ha le notifiche attive. L'utente deve aprire la pagina di assistenza e approvare la condivisione dello schermo.",
+    "notify_message": "Messaggio (facoltativo)",
+    "send_request": "Invia richiesta",
+    "notify_pushed": "Richiesta accodata e notifica push inviata",
+    "notify_queued": "Richiesta accodata; il browser la vedrà all'apertura della pagina di assistenza",
+    "notify_unavailable": "Impossibile consegnare la richiesta",
+    "revoke_title": "Revoca credenziale del browser",
+    "revoke_confirm": "Revocare questa credenziale di assistenza browser? Il browser verrà disconnesso e dovrà essere registrato di nuovo con un nuovo link.",
+    "revoke_action": "Revoca",
+    "revoked": "Credenziale del browser revocata"
   }
 }

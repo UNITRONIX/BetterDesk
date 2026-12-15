@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Request support",
+    "revoke_menu": "Revoke browser credential",
+    "enroll_title": "Create browser support link",
+    "enroll_hint": "One-time link that registers a recipient browser as a view-only support agent. Screen sharing always requires the user to approve it in the browser.",
+    "label": "Label (optional)",
+    "ttl": "Valid for (minutes)",
+    "share_url": "Share URL",
+    "copied": "Link copied",
+    "copy_manual": "Select the link and copy it manually",
+    "create_link": "Create link",
+    "create_failed": "Failed to create link",
+    "link_created": "Browser support link created",
+    "notify_title": "Request support",
+    "notify_hint": "Queues a pending request and sends a Web Push notification if the browser has notifications enabled. The user must open the support page and approve screen sharing.",
+    "notify_message": "Message (optional)",
+    "send_request": "Send request",
+    "notify_pushed": "Request queued and push notification sent",
+    "notify_queued": "Request queued; the browser will see it when it opens the support page",
+    "notify_unavailable": "Request could not be delivered",
+    "revoke_title": "Revoke browser credential",
+    "revoke_confirm": "Revoke this browser support credential? The browser will be disconnected and must be enrolled again with a new link.",
+    "revoke_action": "Revoke",
+    "revoked": "Browser credential revoked"
   }
 }

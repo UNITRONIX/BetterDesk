@@ -11,6 +11,7 @@
 - _(none yet)_
 
 ### Fixed
+- **Browser support agent UI shipped untranslated:** the device menu entries and the enrollment/request/revoke dialogs referenced 23 `browser_agent.*` keys that existed in no locale file, so every language fell back to the English literals compiled into `devices.js`. A `browser_agent` section with all 23 keys is now present in all 27 locales, translated rather than copied from English — the i18n audit reports no new English fallbacks.
 - **"Desktop Client" failed with "ID does not exist" (#583):** the device kebab action passed `device.id` straight to `rustdesk://`, but for a CDAP, Mesh or browser agent that id is the record's own internal identifier, not a RustDesk peer ID, so the native client rejected it. The action is now offered only for a RustDesk peer or a device that has a `linked_peer_id`, and it opens the linked peer ID instead of the internal one; with no usable peer ID it reports instead of launching a broken URL. Covered by `web-nodejs/tests/devicesNativeClientAction.test.js`.
 
 ---

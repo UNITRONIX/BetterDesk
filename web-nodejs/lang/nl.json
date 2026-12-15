@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Ondersteuning aanvragen",
+    "revoke_menu": "Browserreferentie intrekken",
+    "enroll_title": "Ondersteuningslink voor browser maken",
+    "enroll_hint": "Eenmalige link die de browser van de ontvanger registreert als een ondersteuningsagent met alleen weergave. Schermdeling moet de gebruiker altijd in de browser goedkeuren.",
+    "label": "Label (optioneel)",
+    "ttl": "Geldig gedurende (minuten)",
+    "share_url": "Deel-URL",
+    "copied": "Link gekopieerd",
+    "copy_manual": "Selecteer de link en kopieer deze handmatig",
+    "create_link": "Link maken",
+    "create_failed": "Link maken mislukt",
+    "link_created": "Ondersteuningslink voor browser gemaakt",
+    "notify_title": "Ondersteuning aanvragen",
+    "notify_hint": "Zet een openstaand verzoek in de wachtrij en stuurt een Web Push-melding als de browser meldingen toestaat. De gebruiker moet de ondersteuningspagina openen en schermdeling goedkeuren.",
+    "notify_message": "Bericht (optioneel)",
+    "send_request": "Verzoek versturen",
+    "notify_pushed": "Verzoek in wachtrij en pushmelding verzonden",
+    "notify_queued": "Verzoek in wachtrij; de browser ziet het bij het openen van de ondersteuningspagina",
+    "notify_unavailable": "Verzoek kon niet worden afgeleverd",
+    "revoke_title": "Browserreferentie intrekken",
+    "revoke_confirm": "Deze ondersteuningsreferentie van de browser intrekken? De browser wordt losgekoppeld en moet opnieuw worden geregistreerd met een nieuwe link.",
+    "revoke_action": "Intrekken",
+    "revoked": "Browserreferentie ingetrokken"
   }
 }

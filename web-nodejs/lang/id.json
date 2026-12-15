@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Minta dukungan",
+    "revoke_menu": "Cabut kredensial browser",
+    "enroll_title": "Buat tautan dukungan browser",
+    "enroll_hint": "Tautan sekali pakai yang mendaftarkan browser penerima sebagai agen dukungan hanya-lihat. Berbagi layar selalu memerlukan persetujuan pengguna di browser.",
+    "label": "Label (opsional)",
+    "ttl": "Berlaku selama (menit)",
+    "share_url": "URL berbagi",
+    "copied": "Tautan disalin",
+    "copy_manual": "Pilih tautan dan salin secara manual",
+    "create_link": "Buat tautan",
+    "create_failed": "Gagal membuat tautan",
+    "link_created": "Tautan dukungan browser dibuat",
+    "notify_title": "Minta dukungan",
+    "notify_hint": "Mengantrekan permintaan tertunda dan mengirim notifikasi Web Push jika browser mengaktifkan notifikasi. Pengguna harus membuka halaman dukungan dan menyetujui berbagi layar.",
+    "notify_message": "Pesan (opsional)",
+    "send_request": "Kirim permintaan",
+    "notify_pushed": "Permintaan diantrekan dan notifikasi push dikirim",
+    "notify_queued": "Permintaan diantrekan; browser akan melihatnya saat membuka halaman dukungan",
+    "notify_unavailable": "Permintaan tidak dapat dikirim",
+    "revoke_title": "Cabut kredensial browser",
+    "revoke_confirm": "Cabut kredensial dukungan browser ini? Browser akan terputus dan harus didaftarkan ulang dengan tautan baru.",
+    "revoke_action": "Cabut",
+    "revoked": "Kredensial browser dicabut"
   }
 }

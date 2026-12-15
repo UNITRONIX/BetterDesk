@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Poproś o wsparcie",
+    "revoke_menu": "Unieważnij poświadczenie przeglądarki",
+    "enroll_title": "Utwórz link wsparcia w przeglądarce",
+    "enroll_hint": "Jednorazowy link, który rejestruje przeglądarkę odbiorcy jako agenta wsparcia tylko do podglądu. Udostępnianie ekranu zawsze wymaga zatwierdzenia przez użytkownika w przeglądarce.",
+    "label": "Etykieta (opcjonalnie)",
+    "ttl": "Ważny przez (minuty)",
+    "share_url": "URL do udostępnienia",
+    "copied": "Link skopiowany",
+    "copy_manual": "Zaznacz link i skopiuj go ręcznie",
+    "create_link": "Utwórz link",
+    "create_failed": "Nie udało się utworzyć linku",
+    "link_created": "Utworzono link wsparcia w przeglądarce",
+    "notify_title": "Poproś o wsparcie",
+    "notify_hint": "Kolejkuje oczekujące żądanie i wysyła powiadomienie Web Push, jeśli przeglądarka ma włączone powiadomienia. Użytkownik musi otworzyć stronę wsparcia i zatwierdzić udostępnianie ekranu.",
+    "notify_message": "Wiadomość (opcjonalnie)",
+    "send_request": "Wyślij żądanie",
+    "notify_pushed": "Żądanie zakolejkowane i powiadomienie push wysłane",
+    "notify_queued": "Żądanie zakolejkowane; przeglądarka zobaczy je po otwarciu strony wsparcia",
+    "notify_unavailable": "Nie udało się dostarczyć żądania",
+    "revoke_title": "Unieważnij poświadczenie przeglądarki",
+    "revoke_confirm": "Unieważnić to poświadczenie wsparcia w przeglądarce? Przeglądarka zostanie rozłączona i będzie wymagać ponownej rejestracji nowym linkiem.",
+    "revoke_action": "Unieważnij",
+    "revoked": "Poświadczenie przeglądarki unieważnione"
   }
 }

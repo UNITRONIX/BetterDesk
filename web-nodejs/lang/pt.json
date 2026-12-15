@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Solicitar suporte",
+    "revoke_menu": "Revogar credencial do navegador",
+    "enroll_title": "Criar link de suporte do navegador",
+    "enroll_hint": "Link de uso único que registra o navegador do destinatário como agente de suporte somente visualização. O compartilhamento de tela sempre exige aprovação do usuário no navegador.",
+    "label": "Rótulo (opcional)",
+    "ttl": "Válido por (minutos)",
+    "share_url": "URL para compartilhar",
+    "copied": "Link copiado",
+    "copy_manual": "Selecione o link e copie manualmente",
+    "create_link": "Criar link",
+    "create_failed": "Falha ao criar o link",
+    "link_created": "Link de suporte do navegador criado",
+    "notify_title": "Solicitar suporte",
+    "notify_hint": "Coloca uma solicitação pendente na fila e envia uma notificação Web Push se o navegador tiver notificações ativadas. O usuário deve abrir a página de suporte e aprovar o compartilhamento de tela.",
+    "notify_message": "Mensagem (opcional)",
+    "send_request": "Enviar solicitação",
+    "notify_pushed": "Solicitação enfileirada e notificação push enviada",
+    "notify_queued": "Solicitação enfileirada; o navegador verá ao abrir a página de suporte",
+    "notify_unavailable": "Não foi possível entregar a solicitação",
+    "revoke_title": "Revogar credencial do navegador",
+    "revoke_confirm": "Revogar esta credencial de suporte do navegador? O navegador será desconectado e precisará ser registrado novamente com um novo link.",
+    "revoke_action": "Revogar",
+    "revoked": "Credencial do navegador revogada"
   }
 }

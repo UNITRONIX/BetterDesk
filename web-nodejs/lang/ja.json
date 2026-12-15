@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "サポートを依頼",
+    "revoke_menu": "ブラウザの認証情報を取り消す",
+    "enroll_title": "ブラウザサポートリンクを作成",
+    "enroll_hint": "受け取り側のブラウザを閲覧専用のサポートエージェントとして登録する一回限りのリンクです。画面共有は常にブラウザ上でユーザーの承認が必要です。",
+    "label": "ラベル（任意）",
+    "ttl": "有効期間（分）",
+    "share_url": "共有 URL",
+    "copied": "リンクをコピーしました",
+    "copy_manual": "リンクを選択して手動でコピーしてください",
+    "create_link": "リンクを作成",
+    "create_failed": "リンクを作成できませんでした",
+    "link_created": "ブラウザサポートリンクを作成しました",
+    "notify_title": "サポートを依頼",
+    "notify_hint": "保留中のリクエストをキューに登録し、ブラウザで通知が有効なら Web Push 通知を送信します。ユーザーはサポートページを開いて画面共有を承認する必要があります。",
+    "notify_message": "メッセージ（任意）",
+    "send_request": "リクエストを送信",
+    "notify_pushed": "リクエストをキューに登録し、プッシュ通知を送信しました",
+    "notify_queued": "リクエストをキューに登録しました。ブラウザがサポートページを開くと表示されます",
+    "notify_unavailable": "リクエストを配信できませんでした",
+    "revoke_title": "ブラウザの認証情報を取り消す",
+    "revoke_confirm": "このブラウザサポート認証情報を取り消しますか？ブラウザは切断され、新しいリンクで再登録が必要になります。",
+    "revoke_action": "取り消す",
+    "revoked": "ブラウザの認証情報を取り消しました"
   }
 }

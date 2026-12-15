@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Begär support",
+    "revoke_menu": "Återkalla webbläsarens autentiseringsuppgift",
+    "enroll_title": "Skapa supportlänk för webbläsare",
+    "enroll_hint": "Engångslänk som registrerar mottagarens webbläsare som en supportagent med endast visning. Skärmdelning kräver alltid att användaren godkänner det i webbläsaren.",
+    "label": "Etikett (valfritt)",
+    "ttl": "Giltig i (minuter)",
+    "share_url": "Delnings-URL",
+    "copied": "Länk kopierad",
+    "copy_manual": "Markera länken och kopiera den manuellt",
+    "create_link": "Skapa länk",
+    "create_failed": "Det gick inte att skapa länken",
+    "link_created": "Supportlänk för webbläsare skapad",
+    "notify_title": "Begär support",
+    "notify_hint": "Lägger en väntande begäran i kö och skickar en Web Push-avisering om webbläsaren har aviseringar aktiverade. Användaren måste öppna supportsidan och godkänna skärmdelning.",
+    "notify_message": "Meddelande (valfritt)",
+    "send_request": "Skicka begäran",
+    "notify_pushed": "Begäran i kö och push-avisering skickad",
+    "notify_queued": "Begäran i kö; webbläsaren ser den när supportsidan öppnas",
+    "notify_unavailable": "Begäran kunde inte levereras",
+    "revoke_title": "Återkalla webbläsarens autentiseringsuppgift",
+    "revoke_confirm": "Återkalla denna supportautentiseringsuppgift för webbläsaren? Webbläsaren kopplas från och måste registreras igen med en ny länk.",
+    "revoke_action": "Återkalla",
+    "revoked": "Webbläsarens autentiseringsuppgift återkallad"
   }
 }

@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Support anfordern",
+    "revoke_menu": "Browser-Anmeldedaten widerrufen",
+    "enroll_title": "Browser-Support-Link erstellen",
+    "enroll_hint": "Einmaliger Link, der den Browser eines Empfängers als reinen Anzeige-Support-Agenten registriert. Die Bildschirmfreigabe muss der Benutzer immer im Browser bestätigen.",
+    "label": "Bezeichnung (optional)",
+    "ttl": "Gültig für (Minuten)",
+    "share_url": "Freigabe-URL",
+    "copied": "Link kopiert",
+    "copy_manual": "Link markieren und manuell kopieren",
+    "create_link": "Link erstellen",
+    "create_failed": "Link konnte nicht erstellt werden",
+    "link_created": "Browser-Support-Link erstellt",
+    "notify_title": "Support anfordern",
+    "notify_hint": "Stellt eine ausstehende Anfrage in die Warteschlange und sendet eine Web-Push-Benachrichtigung, wenn im Browser Benachrichtigungen aktiviert sind. Der Benutzer muss die Support-Seite öffnen und die Bildschirmfreigabe bestätigen.",
+    "notify_message": "Nachricht (optional)",
+    "send_request": "Anfrage senden",
+    "notify_pushed": "Anfrage eingereiht und Push-Benachrichtigung gesendet",
+    "notify_queued": "Anfrage eingereiht; der Browser sieht sie beim Öffnen der Support-Seite",
+    "notify_unavailable": "Anfrage konnte nicht zugestellt werden",
+    "revoke_title": "Browser-Anmeldedaten widerrufen",
+    "revoke_confirm": "Diese Browser-Support-Anmeldedaten widerrufen? Der Browser wird getrennt und muss mit einem neuen Link erneut registriert werden.",
+    "revoke_action": "Widerrufen",
+    "revoked": "Browser-Anmeldedaten widerrufen"
   }
 }

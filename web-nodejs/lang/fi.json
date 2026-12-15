@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Pyydä tukea",
+    "revoke_menu": "Peru selaimen tunnistetiedot",
+    "enroll_title": "Luo selaimen tukilinkki",
+    "enroll_hint": "Kertakäyttöinen linkki, joka rekisteröi vastaanottajan selaimen vain katselua varten olevaksi tukiedustajaksi. Käyttäjän on aina hyväksyttävä näytön jakaminen selaimessa.",
+    "label": "Nimike (valinnainen)",
+    "ttl": "Voimassa (minuuttia)",
+    "share_url": "Jakamis-URL",
+    "copied": "Linkki kopioitu",
+    "copy_manual": "Valitse linkki ja kopioi se käsin",
+    "create_link": "Luo linkki",
+    "create_failed": "Linkin luonti epäonnistui",
+    "link_created": "Selaimen tukilinkki luotu",
+    "notify_title": "Pyydä tukea",
+    "notify_hint": "Asettaa odottavan pyynnön jonoon ja lähettää Web Push -ilmoituksen, jos selaimessa on ilmoitukset käytössä. Käyttäjän on avattava tukisivu ja hyväksyttävä näytön jakaminen.",
+    "notify_message": "Viesti (valinnainen)",
+    "send_request": "Lähetä pyyntö",
+    "notify_pushed": "Pyyntö jonossa ja push-ilmoitus lähetetty",
+    "notify_queued": "Pyyntö jonossa; selain näkee sen avatessaan tukisivun",
+    "notify_unavailable": "Pyyntöä ei voitu toimittaa",
+    "revoke_title": "Peru selaimen tunnistetiedot",
+    "revoke_confirm": "Perutaanko nämä selaimen tukitunnistetiedot? Selain katkaistaan, ja se on rekisteröitävä uudelleen uudella linkillä.",
+    "revoke_action": "Peru",
+    "revoked": "Selaimen tunnistetiedot peruttu"
   }
 }

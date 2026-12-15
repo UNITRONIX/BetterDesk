@@ -5297,5 +5297,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "请求支持",
+    "revoke_menu": "撤销浏览器凭据",
+    "enroll_title": "创建浏览器支持链接",
+    "enroll_hint": "一次性链接，将接收方浏览器注册为仅查看的支持代理。屏幕共享始终需要用户在浏览器中批准。",
+    "label": "标签（可选）",
+    "ttl": "有效期（分钟）",
+    "share_url": "共享 URL",
+    "copied": "链接已复制",
+    "copy_manual": "请选中链接并手动复制",
+    "create_link": "创建链接",
+    "create_failed": "创建链接失败",
+    "link_created": "浏览器支持链接已创建",
+    "notify_title": "请求支持",
+    "notify_hint": "将待处理请求加入队列，并在浏览器启用通知时发送 Web Push 通知。用户必须打开支持页面并批准屏幕共享。",
+    "notify_message": "消息（可选）",
+    "send_request": "发送请求",
+    "notify_pushed": "请求已排队并已发送推送通知",
+    "notify_queued": "请求已排队；浏览器打开支持页面后即可看到",
+    "notify_unavailable": "无法投递请求",
+    "revoke_title": "撤销浏览器凭据",
+    "revoke_confirm": "撤销此浏览器支持凭据？浏览器将被断开连接，并且必须使用新链接重新注册。",
+    "revoke_action": "撤销",
+    "revoked": "浏览器凭据已撤销"
   }
 }

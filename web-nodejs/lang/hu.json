@@ -5303,5 +5303,30 @@
       "api_port_invalid": "The API port must be between 1 and 65535",
       "public_key_required": "Enter the server public key"
     }
+  },
+  "browser_agent": {
+    "notify_menu": "Támogatás kérése",
+    "revoke_menu": "Böngésző hitelesítő adatának visszavonása",
+    "enroll_title": "Böngészős támogatási hivatkozás létrehozása",
+    "enroll_hint": "Egyszer használatos hivatkozás, amely a címzett böngészőjét csak megtekintésre jogosult támogató ügynökként regisztrálja. A képernyőmegosztást a felhasználónak mindig jóvá kell hagynia a böngészőben.",
+    "label": "Címke (nem kötelező)",
+    "ttl": "Érvényes (perc)",
+    "share_url": "Megosztási URL",
+    "copied": "Hivatkozás kimásolva",
+    "copy_manual": "Jelölje ki a hivatkozást, és másolja ki kézzel",
+    "create_link": "Hivatkozás létrehozása",
+    "create_failed": "Nem sikerült létrehozni a hivatkozást",
+    "link_created": "Böngészős támogatási hivatkozás létrehozva",
+    "notify_title": "Támogatás kérése",
+    "notify_hint": "Sorba állít egy függőben lévő kérést, és Web Push értesítést küld, ha a böngészőben engedélyezve vannak az értesítések. A felhasználónak meg kell nyitnia a támogatási oldalt, és jóvá kell hagynia a képernyőmegosztást.",
+    "notify_message": "Üzenet (nem kötelező)",
+    "send_request": "Kérés küldése",
+    "notify_pushed": "Kérés sorba állítva és push értesítés elküldve",
+    "notify_queued": "Kérés sorba állítva; a böngésző a támogatási oldal megnyitásakor látja",
+    "notify_unavailable": "A kérést nem sikerült kézbesíteni",
+    "revoke_title": "Böngésző hitelesítő adatának visszavonása",
+    "revoke_confirm": "Visszavonja ezt a böngészős támogatási hitelesítő adatot? A böngésző kapcsolata megszakad, és új hivatkozással kell újraregisztrálni.",
+    "revoke_action": "Visszavonás",
+    "revoked": "Böngésző hitelesítő adata visszavonva"
   }
 }
