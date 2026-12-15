@@ -125,13 +125,14 @@ type AlertDef struct {
 
 // Allowed device types.
 var allowedDeviceTypes = map[string]bool{
-	"scada":    true,
-	"iot":      true,
-	"os_agent": true,
-	"network":  true,
-	"camera":   true,
-	"desktop":  true,
-	"custom":   true,
+	"scada":         true,
+	"iot":           true,
+	"os_agent":      true,
+	"network":       true,
+	"camera":        true,
+	"desktop":       true,
+	"custom":        true,
+	"browser_agent": true,
 }
 
 // Allowed widget types.
@@ -167,6 +168,7 @@ var allowedCapabilities = map[string]bool{
 	"mouse_input":       true,
 	"multi_monitor":     true,
 	"unattended_access": true,
+	"webrtc_media":      true,
 }
 
 // maxWidgets is the hard limit on widget count per device.

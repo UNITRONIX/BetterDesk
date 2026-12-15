@@ -103,6 +103,15 @@ var publicRoutes = []publicRule{
 	{path: "/api/pairing/redeem", methods: []string{"POST"}, why: "pairing with a short code"},
 	{path: "/api/pairing/config", methods: []string{"POST"}, why: "pairing offers the client config"},
 
+	// Browser support agent page: enrollment links and device credentials are
+	// validated inside the handlers; the page has no panel session.
+	{path: "/api/browser-agents/enroll", methods: []string{"POST"}, why: "public support page redeems a one-time enrollment link"},
+	{path: "/api/browser-agents/push/key", methods: []string{"GET"}, why: "public support page subscribes to Web Push"},
+	{path: "/api/browser-agents/push/subscribe", methods: []string{"POST"}, why: "public support page registers a push subscription"},
+	{path: "/api/browser-agents/push/unsubscribe", methods: []string{"POST"}, why: "public support page removes a push subscription"},
+	{path: "/api/browser-agents/pending", methods: []string{"POST"}, why: "public support page polls for operator requests"},
+	{path: "/api/browser-agents/pending/ack", methods: []string{"POST"}, why: "public support page acknowledges an operator request"},
+
 	// Guest access links are the credential: the token in the body is what is validated.
 	{path: "/api/guest/access-links/validate", why: "guest accepts an access link"},
 	{path: "/api/guest/access-links/peers", why: "guest lists what its link permits"},

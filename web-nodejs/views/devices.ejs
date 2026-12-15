@@ -12,6 +12,11 @@
                     <h1>${_('devices.title')}</h1>
                     <span class="devices-count" id="devices-count">0</span>
                 </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="browser-agent-enroll-btn"
+                        title="${_('browser_agent.enroll_title') || 'Create browser support link'}">
+                    <span class="material-icons" aria-hidden="true">support_agent</span>
+                    ${_('browser_agent.enroll_button') || 'Browser support link'}
+                </button>
             </div>
             <div id="address-book-alias-warning" class="form-hint" role="status" hidden></div>
 

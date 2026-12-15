@@ -8,6 +8,7 @@ DELETE /api/account/peer-passwords/{peerId}
 DELETE /api/billing/contracts/{id}
 DELETE /api/billing/packages/{id}
 DELETE /api/blocklist/{entry}
+DELETE /api/browser-agents/enrollments/{id}
 DELETE /api/cdap/delegate/{id}
 DELETE /api/chat/groups/
 DELETE /api/guest/access-links/{id}
@@ -68,6 +69,9 @@ GET /api/billing/sessions/pending
 GET /api/billing/stats
 GET /api/blocklist
 GET /api/branding
+GET /api/browser-agents/devices/{id}
+GET /api/browser-agents/enrollments
+GET /api/browser-agents/push/key
 GET /api/cdap/alerts
 GET /api/cdap/delegations
 GET /api/cdap/devices
@@ -267,6 +271,14 @@ POST /api/billing/packages
 POST /api/billing/sessions/{id}/report
 POST /api/blocklist
 POST /api/branding
+POST /api/browser-agents/devices/{id}/notify
+POST /api/browser-agents/devices/{id}/revoke
+POST /api/browser-agents/enroll
+POST /api/browser-agents/enrollments
+POST /api/browser-agents/pending
+POST /api/browser-agents/pending/ack
+POST /api/browser-agents/push/subscribe
+POST /api/browser-agents/push/unsubscribe
 POST /api/cdap/delegate
 POST /api/cdap/devices/{id}/command
 POST /api/cdap/toggle

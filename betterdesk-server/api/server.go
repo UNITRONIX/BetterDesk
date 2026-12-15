@@ -91,6 +91,8 @@ type Server struct {
 	// Short-code pairing: redeem is public and guessable, so it gets its own budget
 	// separate from enrollment (a paired device must not consume the enrollment budget).
 	pairingLimiter             *ratelimit.IPLimiter
+	browserAgentLimiter        *ratelimit.IPLimiter
+	vapidMu                    sync.Mutex
 	keyPair                    *crypto.KeyPair // Ed25519 keypair for signing
 	telemetryPrivate           [32]byte        // X25519 private key for telemetry envelopes
 	telemetryPublic            [32]byte        // X25519 public key for telemetry envelopes
@@ -107,9 +109,9 @@ type Server struct {
 	guestGrantRevoked          func(string) // closes live WS bridges for a revoked grant
 	dbMigrateMu                sync.Mutex
 	dbMigrateJob               *databaseMigrateJob
-	runCancel                  context.CancelFunc // stops server-owned background loops
+	runCancel                  context.CancelFunc                      // stops server-owned background loops
 	consoleBranding            atomic.Pointer[consoleBrandingSnapshot] // SSR shell branding cache
-	panelStore                 db.PanelSyncStore  // device groups, folders, ACL (PostgreSQL or legacy auth.db)
+	panelStore                 db.PanelSyncStore                       // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
 	panelActivityStore         db.PanelActivityStore
@@ -197,12 +199,13 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		auditWriteLimiter:    ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M6: public audit writes
 		// 10/min per IP: a person redeems once; a script brute-forcing 30 bits would
 		// need ~10^7 minutes at this rate.
-		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
-		clientTFASessions: newTFASessionStore(),
-		browserSessions:   newBrowserSessionStore(panelSessionStore(database)),
-		wsTickets:         newWSTicketStore(),
-		secureClientKeys:  make(map[string][32]byte),
-		panelNonces:       panelauth.NewNonceCache(),
+		pairingLimiter:      ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
+		browserAgentLimiter: ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
+		clientTFASessions:   newTFASessionStore(),
+		browserSessions:     newBrowserSessionStore(panelSessionStore(database)),
+		wsTickets:           newWSTicketStore(),
+		secureClientKeys:    make(map[string][32]byte),
+		panelNonces:         panelauth.NewNonceCache(),
 	}
 }
 
@@ -831,6 +834,20 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/pairing/codes", "role:operator", s.requireRole(auth.RoleOperator, s.handleListPairingCodes))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/pairing/codes/{id}", "role:operator", s.requireRole(auth.RoleOperator, s.handleDeletePairingCode))
 
+	// Browser support agents: public page endpoints are token-gated and rate-limited.
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/enroll", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentEnroll))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "GET /api/browser-agents/push/key", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushKey))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/push/subscribe", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushSubscribe))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/push/unsubscribe", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushUnsubscribe))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/pending", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPending))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/pending/ack", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPendingAck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/enrollments", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentEnrollmentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/browser-agents/enrollments", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBrowserAgentEnrollmentList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/browser-agents/enrollments/{id}", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentEnrollmentRevoke))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/browser-agents/devices/{id}", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBrowserAgentDeviceInfo))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/devices/{id}/notify", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBrowserAgentNotify))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/devices/{id}/revoke", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentRevoke))
+
 	// CDAP device management (requires CDAP gateway to be enabled)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/status", "none", s.handleCDAPStatus)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices", "none", s.handleCDAPListDevices)
@@ -851,8 +868,10 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// CDAP terminal WebSocket (admin only, upgraded inside handler)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "GET /api/cdap/devices/{id}/terminal", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPTerminal))
 
-	// CDAP remote desktop WebSocket (admin only)
-	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "GET /api/cdap/devices/{id}/desktop", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPDesktop))
+	// CDAP remote desktop WebSocket. Browser support agents are view-only and
+	// available to operators; non-browser CDAP desktops remain admin-only inside
+	// the handler.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/desktop", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPDesktop))
 
 	// CDAP video stream WebSocket (operator+)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/video", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPVideo))
@@ -1504,7 +1523,7 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 		// BetterDesk clients may be reachable through the HTTP heartbeat API
 		// without a UDP/WebSocket signal entry. Use the recent DB heartbeat as
 		// the liveness source in that case.
-		if !liveOnline && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+		if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 			liveOnline = true
 			liveStatus = peer.StatusOnline
 		}
@@ -1619,7 +1638,7 @@ func (s *Server) handleGetPeer(w http.ResponseWriter, r *http.Request) {
 	if snap, ok := s.peers.GetSnapshot(p.ID, config.DegradedThreshold, config.CriticalThreshold); ok {
 		liveStatus = snap.Status
 	}
-	if !liveOnline && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+	if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 		liveOnline = true
 		liveStatus = peer.StatusOnline
 	}

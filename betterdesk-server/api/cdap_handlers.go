@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/cdap"
 )
 
@@ -717,7 +718,15 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
-	if effectiveRole != "admin" {
+	browserAgent := s.cdapGw.IsBrowserAgentDevice(id)
+	if browserAgent {
+		// Browser support agents are view-only: operators may monitor a shared
+		// end-user screen without receiving input or control authority.
+		if auth.RoleLevel(effectiveRole) < auth.RoleLevel(auth.RoleOperator) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Desktop access requires operator role"})
+			return
+		}
+	} else if effectiveRole != auth.RoleAdmin && !auth.IsSuperAdminRole(effectiveRole) {
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Desktop access requires admin role"})
 		return
 	}
@@ -749,6 +758,7 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 		FpsMode    string   `json:"fps_mode"`
 		Codecs     []string `json:"codecs"`
 		VideoCodec string   `json:"video_codec"`
+		Media      string   `json:"media"`
 	}
 	if err := json.Unmarshal(initData, &initMsg); err != nil {
 		wsConn.Close(websocket.StatusProtocolError, "invalid init message")
@@ -760,8 +770,14 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 	// writes server-side (GHSA-452p-g8mh-rmvm adjacent hardening).
 	viewOnlyParam := r.URL.Query().Get("view_only")
 	viewOnly := viewOnlyParam == "1" || strings.EqualFold(viewOnlyParam, "true")
+	if browserAgent {
+		viewOnly = true
+	}
 
-	session, err := s.cdapGw.StartDesktopSession(ctx, wsConn, id, username, role, viewOnly, initMsg.Width, initMsg.Height, initMsg.Quality, initMsg.FPS, initMsg.FpsMode, initMsg.Codecs, initMsg.VideoCodec)
+	session, err := s.cdapGw.StartDesktopSessionWithOptions(ctx, wsConn, id, username, role, viewOnly, initMsg.Width, initMsg.Height, initMsg.Quality, initMsg.FPS, initMsg.FpsMode, initMsg.Codecs, initMsg.VideoCodec, cdap.DesktopSessionOptions{
+		Media:        initMsg.Media,
+		BrowserAgent: browserAgent,
+	})
 	if err != nil {
 		errMsg, _ := json.Marshal(map[string]string{"type": "error", "error": fmt.Sprintf("Failed to start desktop: %v", err)})
 		wsConn.Write(ctx, websocket.MessageText, errMsg)
@@ -769,7 +785,14 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	readyMsg, _ := json.Marshal(map[string]string{"type": "ready", "session_id": session.ID})
+	readyMsg, _ := json.Marshal(map[string]any{
+		"type":          "ready",
+		"session_id":    session.ID,
+		"view_only":     session.ViewOnly,
+		"media":         session.Media,
+		"browser_agent": session.BrowserAgent,
+		"ice_servers":   session.ICEServers,
+	})
 	if err := wsConn.Write(ctx, websocket.MessageText, readyMsg); err != nil {
 		s.cdapGw.EndDesktopSession(ctx, session.ID, "browser write failed")
 		return
@@ -805,6 +828,12 @@ func (s *Server) handleCDAPDesktop(w http.ResponseWriter, r *http.Request) {
 		case "presence_ping":
 			// Read deadline already reset above — nothing else to do.
 			continue
+		case "webrtc_offer", "webrtc_answer", "webrtc_ice", "webrtc_end":
+			// WebRTC signaling is transport setup and stays allowed in view-only
+			// sessions. Device input/control remains blocked server-side.
+			if err := s.cdapGw.RelayDesktopSignalToDevice(ctx, session.ID, msg.Type, msg.Raw); err != nil {
+				log.Printf("[cdap] desktop webrtc %s relay failed: %v", msg.Type, err)
+			}
 		case "input":
 			input := buildDesktopInputPayload(&msg)
 			if input == nil {

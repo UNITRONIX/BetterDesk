@@ -35,6 +35,7 @@ Longer runbooks in this tree:
 | Build from source | [setup/BUILD_GUIDE.md](setup/BUILD_GUIDE.md) |
 | Project layout | [architecture/PROJECT_STRUCTURE.md](architecture/PROJECT_STRUCTURE.md) |
 | CDAP | [cdap/](cdap/), [architecture/CDAP_PROTOCOL.md](architecture/CDAP_PROTOCOL.md) |
+| Browser remote desktop | [architecture/WEB_REMOTE_DESKTOP.md](architecture/WEB_REMOTE_DESKTOP.md) — viewer, transports, session flow, Guacamole comparison |
 | SDKs | [sdks/](../sdks/) |
 | Threat model / encryption | [security/THREAT_MODEL.md](security/THREAT_MODEL.md), [security/ENCRYPTION_SPEC.md](security/ENCRYPTION_SPEC.md) |
 | Port notes | ~~[architecture/PORT_SECURITY.md](architecture/PORT_SECURITY.md)~~ **historical** — use [CONNECTION_PORTS.md](CONNECTION_PORTS.md) |

@@ -51,6 +51,7 @@ const { initRemoteRelay } = require('./services/remoteRelay');
 const { initCdapTerminalProxy } = require('./services/cdapTerminalProxy');
 const { initServerTerminalProxy } = require('./services/serverTerminalProxy');
 const { initCdapMediaProxies } = require('./services/cdapMediaProxy');
+const { initBrowserAgentProxy } = require('./services/browserAgentProxy');
 const { initMeshAshxProxy } = require('./services/meshAshxProxy');
 const { initRemoteTargetGateway } = require('./services/remoteTargetGateway');
 const { loadEffectivePolicy, accessAllows } = require('./services/panelAccessPolicyService');
@@ -375,8 +376,22 @@ app.use((req, res, next) => {
 // non-browser HTTP client, so it is unsafe as a CSRF-bypass signal. Tauri
 // desktop clients receive the CSRF token via `csrfTokenProvider` and must
 // echo it back in the `X-CSRF-Token` header (csrf-csrf double-submit).
+const BROWSER_AGENT_PUBLIC_POST_PATHS = new Set([
+    '/api/browser-agents/enroll',
+    '/api/browser-agents/push/subscribe',
+    '/api/browser-agents/push/unsubscribe',
+    '/api/browser-agents/pending',
+    '/api/browser-agents/pending/ack',
+]);
+
 app.use((req, res, next) => {
     if (req.path.startsWith('/api/bd/')) {
+        return next();
+    }
+    // Public browser-agent endpoints authenticate with the one-time enrollment
+    // token or the bound device credential, never with panel cookies. Operator
+    // browser-agent routes stay CSRF-protected.
+    if (req.method === 'POST' && BROWSER_AGENT_PUBLIC_POST_PATHS.has(req.path)) {
         return next();
     }
     doubleCsrfProtection(req, res, next);
@@ -730,6 +745,9 @@ async function startServer() {
 
         // Initialize CDAP Media WebSocket proxies (desktop, video, file browser)
         initCdapMediaProxies(server, sessionMiddleware);
+
+        // Public browser support agent relay (browser page ↔ Go CDAP gateway)
+        initBrowserAgentProxy(server);
 
         initMeshAshxProxy(server, sessionMiddleware);
         initRemoteTargetGateway(server, sessionMiddleware);

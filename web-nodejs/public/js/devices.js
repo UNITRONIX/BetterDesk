@@ -52,6 +52,9 @@
         if (t === 'os_agent') {
             return { kind: 'os_agent', label: 'OS Agent', icon: 'terminal' };
         }
+        if (t === 'browser_agent') {
+            return { kind: 'browser_agent', label: 'Browser', icon: 'web' };
+        }
         if (t === 'rdp') {
             return { kind: 'rdp', label: 'RDP', icon: 'desktop_windows' };
         }
@@ -172,6 +175,7 @@
         initManageTags();
         initSorting();
         document.getElementById('add-remote-target-btn')?.addEventListener('click', () => showRemoteTargetModal());
+        document.getElementById('browser-agent-enroll-btn')?.addEventListener('click', () => showBrowserAgentEnrollmentModal());
         initFolders();
         initDeviceGroups();
         initDragDrop();
@@ -481,6 +485,16 @@
             </button>`;
         }
         const isMesh = String(device.device_type || '').toLowerCase() === 'mesh_agent';
+        const isBrowserAgent = String(device.device_type || '').toLowerCase() === 'browser_agent';
+        const browserAgentActions = isBrowserAgent ? `
+            <button type="button" class="kebab-menu-item" data-action="browser-agent-notify" data-id="${eid}">
+                <span class="material-icons">notifications_active</span>
+                <span>${_('browser_agent.notify_menu') || 'Request support'}</span>
+            </button>
+            <button type="button" class="kebab-menu-item danger" data-action="browser-agent-revoke" data-id="${eid}">
+                <span class="material-icons">link_off</span>
+                <span>${_('browser_agent.revoke_menu') || 'Revoke browser credential'}</span>
+            </button>` : '';
         const meshOnline = isMesh && (device.mesh_connected || device.online);
         const meshOfflineWake = isMesh && !meshOnline ? `
             <button type="button" class="kebab-menu-item" data-action="mesh-power-wake" data-id="${eid}">
@@ -539,20 +553,21 @@
                 <span class="material-icons">screen_share</span>
                 <span>${_('actions.web_remote') || 'Web Remote'}</span>
             </button>
-            <button type="button" class="kebab-menu-item" data-action="guest-access" data-id="${eid}">
+            ${browserAgentActions}
+            ${isBrowserAgent ? '' : `<button type="button" class="kebab-menu-item" data-action="guest-access" data-id="${eid}">
                 <span class="material-icons">share</span>
                 <span>${_('guest_access.menu') || 'Guest access link'}</span>
-            </button>
-            ${meshActions}
-            ${meshOfflineWake}
-            <button type="button" class="kebab-menu-item" data-action="cdap-viewer" data-id="${eid}">
+            </button>`}
+            ${isBrowserAgent ? '' : meshActions}
+            ${isBrowserAgent ? '' : meshOfflineWake}
+            ${isBrowserAgent ? '' : `<button type="button" class="kebab-menu-item" data-action="cdap-viewer" data-id="${eid}">
                 <span class="material-icons">photo_camera</span>
                 <span>${_('actions.cdap_viewer') || 'CDAP Snapshot Viewer'}</span>
             </button>
             <button type="button" class="kebab-menu-item" data-action="connect-desktop" data-id="${eid}">
                 <span class="material-icons">computer</span>
                 <span>${_('actions.connect_desktop') || 'Desktop Client'}</span>
-            </button>
+            </button>`}
             <div class="kebab-divider"></div>
             <button type="button" class="kebab-menu-item info" data-action="details" data-id="${eid}">
                 <span class="material-icons">info</span>
@@ -1488,6 +1503,14 @@
                 showGuestAccessModal([deviceId]);
                 break;
 
+            case 'browser-agent-notify':
+                showBrowserAgentNotifyModal(deviceId);
+                break;
+
+            case 'browser-agent-revoke':
+                await revokeBrowserAgent(deviceId);
+                break;
+
             case 'mesh-port-tcp':
                 if (typeof openMeshPortForward === 'function') {
                     openMeshPortForward(deviceId, false);
@@ -2015,6 +2038,148 @@
                 body: { action },
             });
             Notifications.success(_('mesh.power_sent') || 'Power command sent');
+        } catch (err) {
+            Notifications.error(err.message || _('errors.server_error'));
+        }
+    }
+
+    async function showBrowserAgentEnrollmentModal() {
+        Modal.show({
+            title: _('browser_agent.enroll_title') || 'Create browser support link',
+            content: `
+                <p class="form-hint">${_('browser_agent.enroll_hint') || 'One-time link that registers a recipient browser as a view-only support agent. Screen sharing always requires the user to approve it in the browser.'}</p>
+                <div class="form-group">
+                    <label for="ba-enroll-label">${_('browser_agent.label') || 'Label (optional)'}</label>
+                    <input type="text" id="ba-enroll-label" class="form-input" maxlength="120" placeholder="">
+                </div>
+                <div class="form-group">
+                    <label for="ba-enroll-ttl">${_('browser_agent.ttl') || 'Valid for (minutes)'}</label>
+                    <input type="number" id="ba-enroll-ttl" class="form-input" min="5" max="1440" value="60">
+                </div>
+                <div class="form-group" id="ba-enroll-result" style="display:none;">
+                    <label>${_('browser_agent.share_url') || 'Share URL'}</label>
+                    <div style="display:flex;gap:8px;">
+                        <input type="text" id="ba-enroll-url" class="form-input" readonly>
+                        <button type="button" class="btn btn-secondary" id="ba-enroll-copy">
+                            <span class="material-icons">content_copy</span>
+                            ${_('actions.copy') || 'Copy'}
+                        </button>
+                    </div>
+                </div>`,
+            size: 'medium',
+            onOpen: () => {
+                const copyBtn = document.getElementById('ba-enroll-copy');
+                const urlInput = document.getElementById('ba-enroll-url');
+                if (!copyBtn || !urlInput) return;
+                copyBtn.addEventListener('click', async () => {
+                    const value = urlInput.value || '';
+                    if (!value) return;
+                    try {
+                        if (navigator.clipboard && navigator.clipboard.writeText) {
+                            await navigator.clipboard.writeText(value);
+                        } else {
+                            urlInput.select();
+                            document.execCommand('copy');
+                        }
+                        Notifications.success(_('browser_agent.copied') || 'Link copied');
+                    } catch (_) {
+                        urlInput.select();
+                        Notifications.info(_('browser_agent.copy_manual') || 'Select the link and copy it manually');
+                    }
+                });
+            },
+            buttons: [
+                { label: _('actions.close') || 'Close', class: 'btn-secondary', onClick: () => Modal.close() },
+                {
+                    label: _('browser_agent.create_link') || 'Create link',
+                    class: 'btn-primary',
+                    onClick: async () => {
+                        const label = (document.getElementById('ba-enroll-label') || {}).value || '';
+                        const ttl = parseInt((document.getElementById('ba-enroll-ttl') || {}).value, 10) || 60;
+                        try {
+                            const resp = await Utils.api('/api/browser-agents/enrollments', {
+                                method: 'POST',
+                                body: { label, ttl_minutes: ttl },
+                            });
+                            const data = (resp && resp.data) || resp || {};
+                            const path = data.path || '';
+                            if (!path) throw new Error(_('browser_agent.create_failed') || 'Failed to create link');
+                            const full = window.location.origin + path;
+                            const result = document.getElementById('ba-enroll-result');
+                            const urlInput = document.getElementById('ba-enroll-url');
+                            if (result && urlInput) {
+                                urlInput.value = full;
+                                result.style.display = 'block';
+                                urlInput.select();
+                            }
+                            Notifications.success(_('browser_agent.link_created') || 'Browser support link created');
+                        } catch (err) {
+                            Notifications.error(err.message || _('errors.server_error'));
+                        }
+                    },
+                },
+            ],
+        });
+    }
+
+    async function showBrowserAgentNotifyModal(deviceId) {
+        const device = devices.find(d => String(d.id) === String(deviceId));
+        const name = device ? (device.display_name || device.hostname || device.id) : deviceId;
+        Modal.show({
+            title: (_('browser_agent.notify_title') || 'Request support') + ' — ' + Utils.escapeHtml(name),
+            content: `
+                <p class="form-hint">${_('browser_agent.notify_hint') || 'Queues a pending request and sends a Web Push notification if the browser has notifications enabled. The user must open the support page and approve screen sharing.'}</p>
+                <div class="form-group">
+                    <label for="ba-notify-message">${_('browser_agent.notify_message') || 'Message (optional)'}</label>
+                    <input type="text" id="ba-notify-message" class="form-input" maxlength="300" value="Support is requesting a screen sharing session.">
+                </div>`,
+            size: 'medium',
+            buttons: [
+                { label: _('actions.cancel'), class: 'btn-secondary', onClick: () => Modal.close() },
+                {
+                    label: _('browser_agent.send_request') || 'Send request',
+                    class: 'btn-primary',
+                    onClick: async () => {
+                        const message = (document.getElementById('ba-notify-message') || {}).value || '';
+                        try {
+                            const resp = await Utils.api(
+                                '/api/browser-agents/devices/' + encodeURIComponent(deviceId) + '/notify',
+                                { method: 'POST', body: { message } }
+                            );
+                            const data = (resp && resp.data) || resp || {};
+                            Modal.close();
+                            if (data.pushed || data.queued) {
+                                const detail = data.pushed
+                                    ? (_('browser_agent.notify_pushed') || 'Request queued and push notification sent')
+                                    : (_('browser_agent.notify_queued') || 'Request queued; the browser will see it when it opens the support page');
+                                Notifications.success(detail);
+                            } else {
+                                Notifications.warning(data.reason || (_('browser_agent.notify_unavailable') || 'Request could not be delivered'));
+                            }
+                        } catch (err) {
+                            Notifications.error(err.message || _('errors.server_error'));
+                        }
+                    },
+                },
+            ],
+        });
+    }
+
+    async function revokeBrowserAgent(deviceId) {
+        const confirmed = await Modal.confirm({
+            title: _('browser_agent.revoke_title') || 'Revoke browser credential',
+            message: _('browser_agent.revoke_confirm') || 'Revoke this browser support credential? The browser will be disconnected and must be enrolled again with a new link.',
+            confirmLabel: _('browser_agent.revoke_action') || 'Revoke',
+            danger: true,
+        });
+        if (!confirmed) return;
+        try {
+            await Utils.api('/api/browser-agents/devices/' + encodeURIComponent(deviceId) + '/revoke', {
+                method: 'POST',
+                body: {},
+            });
+            Notifications.success(_('browser_agent.revoked') || 'Browser credential revoked');
+            loadDevices();
         } catch (err) {
             Notifications.error(err.message || _('errors.server_error'));
         }

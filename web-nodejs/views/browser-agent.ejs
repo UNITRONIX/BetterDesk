@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="<%= lang || 'en' %>">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title>Browser Support Agent - <%= appName %></title>
+    <link rel="icon" type="image/svg+xml" href="/branding/favicon.svg">
+    <link rel="stylesheet" href="/css/material-icons-local.css">
+    <style>
+        :root {
+            --ba-bg: <%= (branding && branding.background) || '#0f172a' %>;
+            --ba-accent: <%= (branding && branding.primary_color) || '#3b82f6' %>;
+            --ba-card: rgba(255, 255, 255, 0.08);
+            --ba-border: rgba(255, 255, 255, 0.16);
+            --ba-text: #f8fafc;
+            --ba-muted: #cbd5e1;
+            --ba-danger: #ef4444;
+            --ba-success: #22c55e;
+            --ba-warn: #f59e0b;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body {
+            min-height: 100vh;
+            background: var(--ba-bg);
+            color: var(--ba-text);
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+        }
+        .ba-page {
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 40px 20px 64px;
+            gap: 20px;
+        }
+        .ba-header {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            margin-bottom: 8px;
+        }
+        .ba-logo-icon {
+            width: 48px; height: 48px; border-radius: 12px;
+            background: var(--ba-accent); color: #fff;
+            display: flex; align-items: center; justify-content: center;
+        }
+        .ba-logo-img { max-width: 180px; max-height: 56px; }
+        .ba-title { font-size: 22px; font-weight: 700; }
+        .ba-subtitle { color: var(--ba-muted); font-size: 13px; }
+        .ba-card {
+            width: 100%;
+            max-width: 640px;
+            background: var(--ba-card);
+            border: 1px solid var(--ba-border);
+            border-radius: 16px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .ba-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .ba-status-row { justify-content: space-between; }
+        .ba-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            border: 1px solid var(--ba-border);
+            background: rgba(0, 0, 0, 0.2);
+        }
+        .ba-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: var(--ba-muted);
+        }
+        .ba-dot.online { background: var(--ba-success); box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.15); }
+        .ba-dot.connecting { background: var(--ba-warn); }
+        .ba-dot.error { background: var(--ba-danger); }
+        .ba-label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--ba-muted); }
+        .ba-value { font-size: 15px; word-break: break-word; }
+        .ba-muted { color: var(--ba-muted); font-size: 13px; line-height: 1.5; }
+        .ba-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        button {
+            font: inherit;
+            border: 1px solid var(--ba-border);
+            border-radius: 10px;
+            padding: 10px 16px;
+            background: rgba(255, 255, 255, 0.08);
+            color: var(--ba-text);
+            cursor: pointer;
+        }
+        button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.14); }
+        button:disabled { opacity: .5; cursor: not-allowed; }
+        button.primary { background: var(--ba-accent); border-color: var(--ba-accent); color: #fff; font-weight: 600; }
+        button.danger { border-color: rgba(239, 68, 68, .6); color: #fecaca; }
+        [hidden] { display: none !important; }
+        .ba-banner {
+            width: 100%;
+            max-width: 640px;
+            border-radius: 14px;
+            padding: 16px 20px;
+            background: rgba(245, 158, 11, 0.16);
+            border: 1px solid rgba(245, 158, 11, 0.5);
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        .ba-banner strong { font-size: 15px; }
+        .ba-banner .ba-muted { color: #fde68a; }
+        .ba-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            z-index: 1000;
+        }
+        .ba-modal {
+            width: 100%;
+            max-width: 460px;
+            background: #111827;
+            border: 1px solid var(--ba-border);
+            border-radius: 16px;
+            padding: 24px;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, .45);
+        }
+        .ba-modal h2 { font-size: 18px; }
+        .ba-icon-lg { font-size: 28px; color: var(--ba-accent); }
+        .ba-consent-head { display: flex; align-items: center; gap: 12px; }
+        .ba-preview { display: none; width: 100%; max-width: 640px; border-radius: 12px; background: #000; }
+        .ba-footer { color: var(--ba-muted); font-size: 12px; text-align: center; }
+    </style>
+</head>
+<body>
+    <main class="ba-page">
+        <header class="ba-header">
+            <% if (branding && branding.logoType === 'image' && branding.logoUrl) { %>
+                <img class="ba-logo-img" src="<%= branding.logoUrl %>" alt="<%= appName %>">
+            <% } else if (branding && branding.logoType === 'svg' && branding.logoSvg) { %>
+                <span><%- branding.logoSvg %></span>
+            <% } else { %>
+                <div class="ba-logo-icon">
+                    <span class="material-icons" aria-hidden="true"><%= (branding && branding.logoIcon) || 'support_agent' %></span>
+                </div>
+                <div>
+                    <div class="ba-title">Browser Support Agent</div>
+                    <div class="ba-subtitle"><%= appName %></div>
+                </div>
+            <% } %>
+        </header>
+
+        <section class="ba-card" id="ba-credential-section" hidden>
+            <div class="ba-row ba-status-row">
+                <div>
+                    <div class="ba-label">This browser</div>
+                    <div class="ba-value" id="ba-device-name">—</div>
+                    <div class="ba-muted" id="ba-device-id"></div>
+                </div>
+                <span class="ba-status" aria-live="polite">
+                    <span class="ba-dot" id="ba-status-dot"></span>
+                    <span id="ba-status-text">Connecting…</span>
+                </span>
+            </div>
+            <p class="ba-muted">
+                While this page is open, your support operator can request a <strong>view-only</strong> screen share.
+                Nothing is shared until you press <strong>Share screen</strong> and choose what to share in your browser.
+                Keyboard and mouse control is not available.
+            </p>
+            <div class="ba-label">Sharing</div>
+            <div class="ba-value" id="ba-stream-state">Not sharing</div>
+        </section>
+
+        <section class="ba-card" id="ba-no-credential" hidden>
+            <div class="ba-row">
+                <span class="material-icons ba-icon-lg" aria-hidden="true">link_off</span>
+                <div>
+                    <div class="ba-title">Enrollment link required</div>
+                    <div class="ba-muted">Open the one-time support link from your support operator in this browser to register it.</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="ba-banner" id="ba-request-banner" hidden>
+            <div class="ba-row">
+                <span class="material-icons" aria-hidden="true">support_agent</span>
+                <strong>Support is requesting your screen</strong>
+            </div>
+            <div class="ba-muted" id="ba-request-text"></div>
+            <div class="ba-actions">
+                <button type="button" class="primary" id="ba-request-ack">I'm ready</button>
+            </div>
+        </section>
+
+        <section class="ba-card" id="ba-notify-section" hidden>
+            <div class="ba-label">Offline notifications</div>
+            <p class="ba-muted">
+                Enable browser notifications so your operator can ask you to come back to this page when it is closed.
+                Screen sharing always needs your confirmation on this page.
+            </p>
+            <div class="ba-row">
+                <button type="button" id="ba-push-enable">Enable notifications</button>
+                <button type="button" id="ba-push-disable" hidden>Disable notifications</button>
+                <span class="ba-muted" id="ba-push-status"></span>
+            </div>
+        </section>
+
+        <section class="ba-card" id="ba-share-section" hidden>
+            <div class="ba-row ba-status-row">
+                <div>
+                    <div class="ba-label">Screen preview</div>
+                    <div class="ba-muted">Preview of the screen or window you are sharing.</div>
+                </div>
+                <button type="button" class="danger" id="ba-stop-share" hidden>Stop sharing</button>
+            </div>
+            <video class="ba-preview" id="ba-preview" autoplay playsinline muted></video>
+        </section>
+
+        <section class="ba-card" id="ba-danger-section" hidden>
+            <div class="ba-label">This browser</div>
+            <div class="ba-actions">
+                <button type="button" class="danger" id="ba-forget">Forget this browser</button>
+            </div>
+            <p class="ba-muted">Removes the saved credential from this browser only. Your operator can also revoke access from the console.</p>
+        </section>
+
+        <p class="ba-footer"><%= appName %> · Browser Support Agent</p>
+    </main>
+
+    <div class="ba-overlay" id="ba-consent" hidden role="dialog" aria-modal="true" aria-labelledby="ba-consent-title">
+        <div class="ba-modal">
+            <div class="ba-consent-head">
+                <span class="material-icons ba-icon-lg" aria-hidden="true">screen_share</span>
+                <h2 id="ba-consent-title">Share your screen?</h2>
+            </div>
+            <p class="ba-muted" id="ba-consent-message">A support operator wants to view your screen.</p>
+            <p class="ba-muted" id="ba-consent-operator"></p>
+            <p class="ba-muted">
+                The session is view-only. You choose which screen, window or tab to share in the next browser prompt.
+                You can stop sharing at any time.
+            </p>
+            <div class="ba-actions">
+                <button type="button" class="primary" id="ba-accept">Share screen</button>
+                <button type="button" id="ba-deny">Decline</button>
+            </div>
+        </div>
+    </div>
+
+    <script defer src="/js/browser-agent.js"></script>
+</body>
+</html>

@@ -30,7 +30,10 @@ type DesktopSession struct {
 	FpsMode  string
 	// ViewOnly sessions may receive frames but never relay input, control or
 	// clipboard writes. Enforced server-side on every relay call.
-	ViewOnly bool
+	ViewOnly     bool
+	Media        string
+	BrowserAgent bool
+	ICEServers   []ICEServer
 
 	browser    *websocket.Conn
 	deviceConn *DeviceConn
@@ -42,16 +45,19 @@ type DesktopSession struct {
 
 // DesktopStartPayload is sent to the device to initiate a desktop session.
 type DesktopStartPayload struct {
-	SessionID    string   `json:"session_id"`
-	Width        int      `json:"width"`
-	Height       int      `json:"height"`
-	Quality      int      `json:"quality"` // JPEG quality 1-100
-	FPS          int      `json:"fps"`     // target frames per second
-	FpsMode      string   `json:"fps_mode,omitempty"`
-	OperatorName string   `json:"operator_name,omitempty"`
-	Codecs       []string `json:"codecs,omitempty"`      // codecs the operator can decode
-	VideoCodec   string   `json:"video_codec,omitempty"` // operator codec preference ("auto" = let agent choose)
-	ViewOnly     bool     `json:"view_only,omitempty"`
+	SessionID    string      `json:"session_id"`
+	Width        int         `json:"width"`
+	Height       int         `json:"height"`
+	Quality      int         `json:"quality"` // JPEG quality 1-100
+	FPS          int         `json:"fps"`     // target frames per second
+	FpsMode      string      `json:"fps_mode,omitempty"`
+	OperatorName string      `json:"operator_name,omitempty"`
+	Codecs       []string    `json:"codecs,omitempty"`      // codecs the operator can decode
+	VideoCodec   string      `json:"video_codec,omitempty"` // operator codec preference ("auto" = let agent choose)
+	ViewOnly     bool        `json:"view_only,omitempty"`
+	Media        string      `json:"media,omitempty"`
+	BrowserAgent bool        `json:"browser_agent,omitempty"`
+	ICEServers   []ICEServer `json:"ice_servers,omitempty"`
 	// SessionGrant is present only for passive Support Agent targets. It is
 	// signed by the BetterDesk server and verified locally before consent.
 	SessionGrant string   `json:"session_grant,omitempty"`
@@ -103,27 +109,68 @@ type DesktopEndPayload struct {
 // changes device state (input, control, clipboard write).
 var ErrViewOnly = fmt.Errorf("desktop session is view-only")
 
+// DesktopSessionOptions controls optional transport capabilities for a
+// desktop session. Zero values preserve the classic frame relay behavior.
+type DesktopSessionOptions struct {
+	Media        string
+	BrowserAgent bool
+	ICEServers   []ICEServer
+}
+
 // StartDesktopSession creates a new remote desktop session between the
 // browser and a CDAP device for screen capture and input relay. A viewOnly
 // session relays frames but rejects every input/control/clipboard write.
 func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocket.Conn, deviceID, username, role string, viewOnly bool, width, height, quality, fps int, fpsMode string, codecs []string, videoCodec string) (*DesktopSession, error) {
+	return g.StartDesktopSessionWithOptions(ctx, browserConn, deviceID, username, role, viewOnly, width, height, quality, fps, fpsMode, codecs, videoCodec, DesktopSessionOptions{})
+}
+
+// StartDesktopSessionWithOptions creates a desktop session with explicit
+// transport options. Browser agents are always forced view-only and default to
+// WebRTC media.
+func (g *Gateway) StartDesktopSessionWithOptions(ctx context.Context, browserConn *websocket.Conn, deviceID, username, role string, viewOnly bool, width, height, quality, fps int, fpsMode string, codecs []string, videoCodec string, opts DesktopSessionOptions) (*DesktopSession, error) {
 	dc := g.GetDeviceConn(deviceID)
 	if dc == nil {
 		return nil, fmt.Errorf("device %s not connected", deviceID)
 	}
 
-	// Check that device supports remote_desktop capability
+	// Check that device supports remote_desktop capability.
+	hasDesktop := false
+	hasWebRTC := false
+	manifestBrowserAgent := false
 	if dc.Manifest != nil {
-		hasDesktop := false
-		for _, cap := range dc.Manifest.Capabilities {
-			if cap == "remote_desktop" {
+		manifestBrowserAgent = isBrowserAgentType(dc.Manifest.Device.Type)
+		for _, capability := range dc.Manifest.Capabilities {
+			switch strings.ToLower(capability) {
+			case "remote_desktop":
 				hasDesktop = true
-				break
+			case "webrtc_media":
+				hasWebRTC = true
 			}
 		}
 		if !hasDesktop {
 			return nil, fmt.Errorf("device %s does not support remote_desktop", deviceID)
 		}
+	}
+
+	browserAgent := opts.BrowserAgent || manifestBrowserAgent
+	if !browserAgent {
+		browserAgent = g.IsBrowserAgentDevice(deviceID)
+	}
+	if browserAgent {
+		// Browser-based support agents are strictly view-only.
+		viewOnly = true
+	}
+
+	media := strings.ToLower(strings.TrimSpace(opts.Media))
+	if media != "webrtc" {
+		media = "frames"
+	}
+	if browserAgent || (hasWebRTC && media == "webrtc") {
+		media = "webrtc"
+	}
+	iceServers := opts.ICEServers
+	if iceServers == nil {
+		iceServers = WebRTCICEServers()
 	}
 
 	if quality <= 0 || quality > 100 {
@@ -157,15 +204,18 @@ func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocke
 	}
 
 	ds := &DesktopSession{
-		ID:         sessionID,
-		DeviceID:   deviceID,
-		Username:   username,
-		Role:       role,
-		FpsMode:    fpsMode,
-		ViewOnly:   viewOnly,
-		browser:    browserConn,
-		deviceConn: dc,
-		createdAt:  time.Now(),
+		ID:           sessionID,
+		DeviceID:     deviceID,
+		Username:     username,
+		Role:         role,
+		FpsMode:      fpsMode,
+		ViewOnly:     viewOnly,
+		Media:        media,
+		BrowserAgent: browserAgent,
+		ICEServers:   append([]ICEServer(nil), iceServers...),
+		browser:      browserConn,
+		deviceConn:   dc,
+		createdAt:    time.Now(),
 	}
 
 	startPayload := DesktopStartPayload{
@@ -179,6 +229,9 @@ func (g *Gateway) StartDesktopSession(ctx context.Context, browserConn *websocke
 		Codecs:       codecs,
 		VideoCodec:   videoCodec,
 		ViewOnly:     viewOnly,
+		Media:        media,
+		BrowserAgent: browserAgent,
+		ICEServers:   append([]ICEServer(nil), iceServers...),
 		SessionGrant: grant,
 		Capabilities: capabilities,
 	}

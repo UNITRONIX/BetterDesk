@@ -115,6 +115,7 @@ router.use('/', settingsRoutes);
 router.use('/', databaseMigrationRoutes);
 router.use('/', generatorRoutes);
 router.use('/', require('./quick-support.routes'));  // Quick Support agents: /quick-support, /api/quick-support/*, /qs/:id/*
+router.use('/', require('./browserAgent.routes'));  // Browser support agents: /browser-agent, /api/browser-agents/*
 router.use('/', require('./client-branding.routes'));
 router.use('/', usersRoutes);
 router.use('/', panelAccessRoutes);

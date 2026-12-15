@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Added
+- **Browser support agents:** a target machine can be enrolled as a support agent that lives entirely in a web browser — no native client install. Operators mint a one-time, hash-only enrollment link (`browseragent.Store`, TTL capped at 24 h, single use, revocable) that the person on the other end opens at the new public `/browser-agent` page; the page presents a device credential to the Go CDAP gateway and streams its desktop through the console relay. Includes Web Push notifications for incoming support requests (`webpush`, VAPID + RFC 8291 aes128gcm), device notify/revoke endpoints (`api/browser_agent_handlers.go`), and a `cdap` transport extended with WebRTC signaling (`cdap/webrtc.go`, configurable STUN/TURN). Browser agents are always view-only: input, clipboard and control UI are disabled client-side rather than left to the operator. PostgreSQL `UpsertPeer` now persists `device_type`, `linked_peer_id` and `display_name` so a browser agent can be linked to its RustDesk peer. Covered by `betterdesk-server/browseragent`, `betterdesk-server/webpush` and three console suites; design and security boundaries documented in `docs/architecture/WEB_REMOTE_DESKTOP.md`.
+
 ### Changed
 - _(none yet)_
 
