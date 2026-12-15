@@ -623,6 +623,54 @@ func TestAssetsAreCached(t *testing.T) {
 	}
 }
 
+// Fonts must revalidate: the Go console serves a ?v= asset as immutable, and a
+// stale cache-buster would pin a mismatched font for a year — the console then
+// paints raw ligature text instead of icons (#583).
+func TestFontsRevalidateInsteadOfImmutable(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2?v=c2c43a6f15ec", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	cache := rec.Header().Get("Cache-Control")
+	if strings.Contains(cache, "immutable") {
+		t.Fatalf("font cache = %q, want a revalidating policy", cache)
+	}
+	if !strings.Contains(cache, "must-revalidate") {
+		t.Fatalf("font cache = %q, want must-revalidate", cache)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "woff2") {
+		t.Fatalf("font content-type = %q", ct)
+	}
+	if rec.Body.Len() == 0 {
+		t.Fatal("font body is empty")
+	}
+}
+
+func TestFontsServeNotModifiedForMatchingETag(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2", nil))
+	etag := first.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("font response has no ETag")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2", nil)
+	req.Header.Set("If-None-Match", etag)
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, req)
+
+	if second.Code != http.StatusNotModified {
+		t.Fatalf("status = %d, want 304 for a matching ETag", second.Code)
+	}
+	if second.Body.Len() != 0 {
+		t.Fatalf("304 carried %d body bytes", second.Body.Len())
+	}
+}
+
 func TestLocalizedErrorPage(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()

@@ -1,8 +1,11 @@
 package web
 
 import (
+	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -496,17 +499,44 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, name string
 	}
 	defer file.Close()
 
-	if r.URL.Query().Get("v") != "" {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-	}
 	seeker, ok := file.(io.ReadSeeker)
 	if !ok {
 		http.Error(w, "asset is not seekable", http.StatusInternalServerError)
 		return
 	}
+
+	// Fonts are the one asset class where `?v=` cannot be trusted as immutable.
+	// The stylesheet pins the font's own hash, but a stale or mismatched ?v=
+	// would otherwise be cached for a year and the console keeps painting raw
+	// ligature text after an update (#583). They get a validating ETag instead,
+	// so a wrong copy heals on the next load.
+	if strings.HasPrefix(clean, "fonts/") {
+		serveValidated(w, r, seeker, clean)
+		return
+	}
+
+	if r.URL.Query().Get("v") != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
 	http.ServeContent(w, r, clean, info.ModTime(), seeker)
+}
+
+// serveValidated serves an embedded asset with a content-derived ETag and a
+// revalidating cache policy. The embedded FS reports a zero mod time, so without
+// our own ETag http.ServeContent cannot answer If-None-Match and every request
+// would re-download the file.
+func serveValidated(w http.ResponseWriter, r *http.Request, seeker io.ReadSeeker, name string) {
+	data, err := io.ReadAll(seeker)
+	if err != nil {
+		http.Error(w, "asset read failed", http.StatusInternalServerError)
+		return
+	}
+	sum := sha256.Sum256(data)
+	w.Header().Set("ETag", fmt.Sprintf("%q", hex.EncodeToString(sum[:12])))
+	w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
 }
 
 // serveAssetOrProxy serves an embedded asset, falling back to the Node console
