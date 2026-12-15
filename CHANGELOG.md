@@ -3,6 +3,13 @@
 ### Changed
 - _(none yet)_
 
+---
+
+## [3.6.68] — 2026-12-15
+
+### Changed
+- _(none yet)_
+
 ### Fixed
 - **"Desktop Client" failed with "ID does not exist" (#583):** the device kebab action passed `device.id` straight to `rustdesk://`, but for a CDAP, Mesh or browser agent that id is the record's own internal identifier, not a RustDesk peer ID, so the native client rejected it. The action is now offered only for a RustDesk peer or a device that has a `linked_peer_id`, and it opens the linked peer ID instead of the internal one; with no usable peer ID it reports instead of launching a broken URL. Covered by `web-nodejs/tests/devicesNativeClientAction.test.js`.
 
@@ -6730,3 +6737,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.65]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.64...v3.6.65
 [3.6.66]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.65...v3.6.66
 [3.6.67]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.66...v3.6.67
+[3.6.68]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.67...v3.6.68
