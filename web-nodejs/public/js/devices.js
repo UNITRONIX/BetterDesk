@@ -486,6 +486,14 @@
         }
         const isMesh = String(device.device_type || '').toLowerCase() === 'mesh_agent';
         const isBrowserAgent = String(device.device_type || '').toLowerCase() === 'browser_agent';
+        // A CDAP/Mesh/browser agent's own `id` is not a RustDesk peer ID, so
+        // handing it to rustdesk:// failed in the client with "ID does not
+        // exist" (#583). Only open the native client for a real RustDesk peer,
+        // and prefer the linked peer ID when the record has one.
+        const isRustDeskPeer =
+            resolveDeviceTypeDisplay(device.device_type).kind === 'rustdesk';
+        const nativePeerId = device.linked_peer_id
+            || (isRustDeskPeer ? device.id : '');
         const browserAgentActions = isBrowserAgent ? `
             <button type="button" class="kebab-menu-item" data-action="browser-agent-notify" data-id="${eid}">
                 <span class="material-icons">notifications_active</span>
@@ -563,11 +571,11 @@
             ${isBrowserAgent ? '' : `<button type="button" class="kebab-menu-item" data-action="cdap-viewer" data-id="${eid}">
                 <span class="material-icons">photo_camera</span>
                 <span>${_('actions.cdap_viewer') || 'CDAP Snapshot Viewer'}</span>
-            </button>
-            <button type="button" class="kebab-menu-item" data-action="connect-desktop" data-id="${eid}">
+            </button>`}
+            ${nativePeerId ? `<button type="button" class="kebab-menu-item" data-action="connect-desktop" data-id="${eid}" data-peer-id="${Utils.escapeHtml(nativePeerId)}">
                 <span class="material-icons">computer</span>
                 <span>${_('actions.connect_desktop') || 'Desktop Client'}</span>
-            </button>`}
+            </button>` : ''}
             <div class="kebab-divider"></div>
             <button type="button" class="kebab-menu-item info" data-action="details" data-id="${eid}">
                 <span class="material-icons">info</span>
@@ -1473,7 +1481,11 @@
                 break;
 
             case 'connect-desktop':
-                connectDesktopClient(deviceId);
+                connectDesktopClient(
+                    (data && data.peerId)
+                    || (data && data.linked_peer_id)
+                    || deviceId
+                );
                 break;
 
             case 'mesh-terminal':
@@ -1791,8 +1803,15 @@
     /**
      * Connect to device via RustDesk desktop client (rustdesk:// protocol)
      */
-    function connectDesktopClient(deviceId) {
-        window.open('rustdesk://' + encodeURIComponent(deviceId), '_blank');
+    function connectDesktopClient(peerId) {
+        const id = String(peerId == null ? '' : peerId).trim();
+        if (!id) {
+            // Reachable only if a caller bypasses the menu guard; reusing the
+            // shared key keeps all 27 locales translated without a new string.
+            Notifications.error(_('common.not_available') || 'Not available');
+            return;
+        }
+        window.open('rustdesk://' + encodeURIComponent(id), '_blank');
     }
 
     async function showDeviceGroupModal(group = null) {
