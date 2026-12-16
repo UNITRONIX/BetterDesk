@@ -75,7 +75,7 @@ From `src/rendezvous_mediator.rs` (tag 1.5.3):
 | Mechanism | Location | Behaviour |
 |-----------|----------|-----------|
 | Verbatim store of peer relay | `handlePunchHoleSent` → `peer.Entry.RelayServer` | Does **not** sanitize before store |
-| Target-bound RequestRelay | `relayAdvertisedToTarget` | Prefers stored peer value; else bare host so `check_port` matches |
+| Target-bound RequestRelay | `relayAdvertisedToTarget` | Prefers stored peer value; else bare host so `check_port` matches, but only when the port is the default 21117 — a non-default `host:port` is forwarded verbatim (#585) |
 | Tests | `signal/relay_identity_test.go` | Documents rewrite → peer drop |
 
 ### 3.3 What breaks under 1.5.3
