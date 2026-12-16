@@ -3,6 +3,13 @@
 ### Changed
 - _(none yet)_
 
+---
+
+## [3.6.72] — 2026-12-16
+
+### Changed
+- _(none yet)_
+
 ### Fixed
 - **Same-LAN connections by ID timed out ("the peer never dialed") when the relay ran on a non-default port (#585):** `relayAdvertisedToTarget` stripped the port from the server-computed relay before putting it in the target-bound `RequestRelay`, so the controlled peer received a bare host. Every client generation normalises a portless relay to `RELAY_PORT` (21117), so with the relay published on a different host port (e.g. `41117` mapped to container `21117`) the target resolved `:21117`, failed its `relay server … was not offered by this peer` check and silently dropped the request — the initiator leg reached the relay and the session timed out. The port is now stripped only when it is the default 21117, and a non-default `host:port` is forwarded verbatim; deployments on the default port behave exactly as before, and the peer-reported relay path is untouched. This affected hairpin paths where BetterDesk forces relay (`SameNATRelay`): same-LAN connections by ID failed while mobile-data hole-punching and direct LAN IP connections still worked. Covered by `betterdesk-server/signal/relay_identity_test.go`. **Verify:** with the relay on a non-default host port, two clients behind the same NAT connect by ID through the relay instead of ending in `Pair timeout … the peer never dialed`.
 
@@ -6769,3 +6776,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.69]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.68...v3.6.69
 [3.6.70]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.69...v3.6.70
 [3.6.71]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.70...v3.6.71
+[3.6.72]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.71...v3.6.72
