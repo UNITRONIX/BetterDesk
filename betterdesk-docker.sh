@@ -4021,17 +4021,17 @@ CREATE TABLE IF NOT EXISTS id_history (
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id BIGSERIAL PRIMARY KEY,
-    timestamp TIMESTAMPTZ DEFAULT NOW(),
-    event_type TEXT NOT NULL,
-    actor TEXT,
-    target TEXT,
+    user_id INTEGER,
+    action TEXT NOT NULL,
     details TEXT,
-    ip_address TEXT
+    ip_address TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_peers_id ON peers(id);
 CREATE INDEX IF NOT EXISTS idx_peers_last_online ON peers(last_online);
-CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, created_at);
 EOSQL
 
     print_success "PostgreSQL schema created"

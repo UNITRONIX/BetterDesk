@@ -299,9 +299,8 @@ function createSqliteAdapter(config) {
 
     // ---- Schema bootstrap ----
 
-    function ensurePeerTable(db) {
-        db.exec(`
-            CREATE TABLE IF NOT EXISTS peer (
+    const PEER_TABLE_DDL = (name) => `
+            CREATE TABLE IF NOT EXISTS ${name} (
                 id TEXT PRIMARY KEY,
                 uuid TEXT DEFAULT '',
                 pk BLOB,
@@ -316,9 +315,56 @@ function createSqliteAdapter(config) {
                 is_banned INTEGER DEFAULT 0,
                 banned_at TEXT,
                 banned_reason TEXT DEFAULT '',
-                folder_id INTEGER DEFAULT NULL
+                folder_id INTEGER DEFAULT NULL,
+                tags TEXT DEFAULT ''
             )
-        `);
+        `;
+
+    // Old installers created `peer` for the retired Flask console, keyed by
+    // `guid NOT NULL`. Node inserts omit guid, so the table has to be rebuilt.
+    function migrateLegacyPeerTable(db, cols) {
+        const has = (name) => cols.some((c) => c.name === name);
+        const pick = (name, fallback) => (has(name) ? name : fallback);
+        const insertSql = `
+            INSERT OR REPLACE INTO peer_migrated
+                (id, uuid, pk, note, created_at, status_online, last_online, is_deleted,
+                 info, ip, "user", is_banned, banned_at, banned_reason, folder_id, tags)
+            SELECT
+                ${has('id') ? "COALESCE(id, '')" : "''"},
+                ${has('uuid') ? "COALESCE(uuid, '')" : "''"},
+                ${has('pk') ? 'pk' : 'NULL'},
+                ${has('note') ? "COALESCE(note, '')" : "''"},
+                ${has('created_at') ? "COALESCE(created_at, datetime('now'))" : "datetime('now')"},
+                ${has('status_online') ? "COALESCE(status_online, 0)" : has('status') ? "COALESCE(status, 0)" : '0'},
+                ${pick('last_online', 'NULL')},
+                ${has('is_deleted') ? "COALESCE(is_deleted, 0)" : '0'},
+                ${has('info') ? "COALESCE(info, '')" : "''"},
+                ${has('ip') ? "COALESCE(ip, '')" : "''"},
+                ${has('user') ? "COALESCE(\"user\", '')" : "''"},
+                ${has('is_banned') ? "COALESCE(is_banned, 0)" : '0'},
+                ${pick('banned_at', 'NULL')},
+                ${has('banned_reason') ? "COALESCE(banned_reason, '')" : "''"},
+                ${pick('folder_id', 'NULL')},
+                ${has('tags') ? "COALESCE(tags, '')" : "''"}
+            FROM peer
+            ${has('id') ? "WHERE id IS NOT NULL AND id != ''" : 'WHERE 0'}
+        `;
+        db.transaction(() => {
+            db.exec(PEER_TABLE_DDL('peer_migrated'));
+            db.exec(insertSql);
+            db.exec('DROP TABLE peer');
+            db.exec('ALTER TABLE peer_migrated RENAME TO peer');
+        })();
+        console.log('[DB] Migration: rebuilt legacy peer table');
+    }
+
+    function ensurePeerTable(db) {
+        const existingCols = db.prepare('PRAGMA table_info(peer)').all();
+        const isLegacy = existingCols.length > 0
+            && existingCols.some((c) => c.name === 'guid')
+            && !existingCols.some((c) => c.name === 'id' && c.pk === 1);
+        if (isLegacy) migrateLegacyPeerTable(db, existingCols);
+        db.exec(PEER_TABLE_DDL('peer'));
         const cols = [
             { name: 'status_online', sql: 'INTEGER DEFAULT 0' },
             { name: 'last_online', sql: 'TEXT' },
@@ -358,7 +404,57 @@ function createSqliteAdapter(config) {
         }
     }
 
+    // Old installers (and legacy auth stores) created audit_log with
+    // `timestamp NOT NULL` and no `created_at`; CREATE TABLE IF NOT EXISTS left
+    // it in place and the created_at index failed at startup (#586). Rebuild
+    // into the canonical schema, preserving existing rows.
+    function migrateLegacyAuditLogSqlite(db) {
+        const tbl = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='audit_log'").get();
+        if (!tbl) return;
+        const cols = new Set(db.prepare('PRAGMA table_info(audit_log)').all().map((c) => c.name));
+        const isCanonical = cols.has('id') && cols.has('user_id') && cols.has('action')
+            && cols.has('details') && cols.has('ip_address') && cols.has('created_at')
+            && !cols.has('timestamp') && !cols.has('event_type');
+        if (isCanonical) return;
+        const createdExpr = cols.has('created_at') && cols.has('timestamp')
+            ? "COALESCE(created_at, timestamp, datetime('now'))"
+            : cols.has('created_at') ? "COALESCE(created_at, datetime('now'))"
+                : cols.has('timestamp') ? "COALESCE(timestamp, datetime('now'))" : "datetime('now')";
+        const actionExpr = cols.has('action') ? "COALESCE(action, '')"
+            : cols.has('event_type') ? "COALESCE(event_type, '')" : "''";
+        const selectSql = `
+            SELECT
+                ${cols.has('id') ? 'id' : 'NULL'},
+                ${cols.has('user_id') ? 'user_id' : 'NULL'},
+                ${actionExpr},
+                ${cols.has('details') ? 'details' : 'NULL'},
+                ${cols.has('ip_address') ? 'ip_address' : 'NULL'},
+                ${createdExpr}
+            FROM audit_log
+        `;
+        db.transaction(() => {
+            db.exec(`
+                CREATE TABLE audit_log_migrated (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER,
+                    action TEXT NOT NULL,
+                    details TEXT,
+                    ip_address TEXT,
+                    created_at TEXT DEFAULT (datetime('now'))
+                )
+            `);
+            db.exec(`
+                INSERT INTO audit_log_migrated (id, user_id, action, details, ip_address, created_at)
+                ${selectSql}
+            `);
+            db.exec('DROP TABLE audit_log');
+            db.exec('ALTER TABLE audit_log_migrated RENAME TO audit_log');
+        })();
+        console.log('[DB] Migration: rebuilt legacy audit_log table');
+    }
+
     function ensureAuthTables(db) {
+        migrateLegacyAuditLogSqlite(db);
         db.exec(`
             CREATE TABLE IF NOT EXISTS users (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -4554,6 +4650,27 @@ function createPostgresAdapter() {
                 created_at TIMESTAMPTZ DEFAULT NOW()
             )
         `);
+        // Legacy docker/migration schemas (timestamp/event_type, no action) must
+        // be upgraded before the created_at indexes are created (#586).
+        const auditCols = new Set((await all(`
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = current_schema() AND table_name = 'audit_log'
+        `)).map((r) => r.column_name));
+        if (!auditCols.has('created_at')) {
+            await q('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ DEFAULT NOW()');
+            if (auditCols.has('timestamp')) {
+                await q('UPDATE audit_log SET created_at = COALESCE(timestamp, NOW()) WHERE created_at IS NULL');
+            }
+        }
+        if (!auditCols.has('action')) {
+            await q("ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS action TEXT NOT NULL DEFAULT ''");
+            if (auditCols.has('event_type')) {
+                await q("UPDATE audit_log SET action = event_type WHERE action = ''");
+            }
+        }
+        if (!auditCols.has('details')) await q('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS details TEXT');
+        if (!auditCols.has('ip_address')) await q('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS ip_address TEXT');
+        if (!auditCols.has('user_id')) await q('ALTER TABLE audit_log ADD COLUMN IF NOT EXISTS user_id INTEGER');
         await q('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log (created_at)');
         await q('CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log (action, created_at)');
 

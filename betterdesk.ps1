@@ -2634,33 +2634,31 @@ os.makedirs(os.path.dirname(db_path), exist_ok=True)
 conn = sqlite3.connect(db_path)
 cursor = conn.cursor()
 
-# Create peer table if not exists
+# Create peer table (matches web-nodejs ensurePeerTable schema)
 cursor.execute('''
     CREATE TABLE IF NOT EXISTS peer (
-        guid BLOB PRIMARY KEY NOT NULL,
-        id VARCHAR(100) NOT NULL,
-        uuid BLOB NOT NULL,
-        pk BLOB NOT NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        user BLOB,
-        status INTEGER DEFAULT 0,
-        note VARCHAR(300),
-        info TEXT NOT NULL,
+        id TEXT PRIMARY KEY,
+        uuid TEXT DEFAULT '',
+        pk BLOB,
+        note TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now')),
+        status_online INTEGER DEFAULT 0,
         last_online TEXT,
         is_deleted INTEGER DEFAULT 0,
-        deleted_at TEXT,
-        updated_at TEXT,
-        previous_ids TEXT,
-        id_changed_at TEXT,
-        is_banned INTEGER DEFAULT 0
+        info TEXT DEFAULT '',
+        ip TEXT DEFAULT '',
+        "user" TEXT DEFAULT '',
+        is_banned INTEGER DEFAULT 0,
+        banned_at TEXT,
+        banned_reason TEXT DEFAULT '',
+        folder_id INTEGER DEFAULT NULL,
+        tags TEXT DEFAULT ''
     )
 ''')
 
 # Create indexes
-cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS index_peer_id ON peer (id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_user ON peer (user)')
 cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_created_at ON peer (created_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_status ON peer (status)')
+cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_status ON peer (status_online)')
 
 # Create users table
 cursor.execute('''
@@ -2687,26 +2685,23 @@ cursor.execute('''
     )
 ''')
 
-# Create audit_log table
+# Create audit_log table (matches web-nodejs ensureAuthTables schema)
 cursor.execute('''
     CREATE TABLE IF NOT EXISTS audit_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
-        action VARCHAR(50) NOT NULL,
-        device_id VARCHAR(100),
+        action TEXT NOT NULL,
         details TEXT,
-        ip_address VARCHAR(50),
-        timestamp DATETIME NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        ip_address TEXT,
+        created_at TEXT DEFAULT (datetime('now'))
     )
 ''')
 
 # Create indexes for auth tables
 cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
 cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_device ON audit_log(device_id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp)')
+cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at)')
+cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, created_at)')
 
 # Add missing columns to peer table
 columns_to_add = [
