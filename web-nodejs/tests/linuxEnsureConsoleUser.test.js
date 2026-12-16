@@ -268,6 +268,29 @@ describe('linux-ensure-console-user helpers', () => {
         }
     });
 
+    test('reports a non-writable console code tree only when asked', () => {
+        const base = {
+            userExistsCheck: () => true,
+            consolePath: '/opt/BetterDeskConsole',
+            rustdeskPath: '/opt/rustdesk',
+            sharedFiles: [],
+            fileExists: () => true,
+            consoleWritableTargets: ['server.js', 'lang'],
+            verifyAccess: (targetPath, mode, label, verb) => (label === 'console code tree'
+                ? { ok: false, error: `${SVC_USER} cannot ${verb} ${label} (${targetPath})` }
+                : { ok: true }),
+        };
+        // Default check stays about data/shared files: the tree is not fatal.
+        expect(verifyConsoleUserAccess(base)).toEqual({ ok: true });
+        const withTree = verifyConsoleUserAccess({ ...base, includeConsoleTree: true });
+        expect(withTree.ok).toBe(false);
+        expect(withTree.error).toMatch(/console code tree is not writable by betterdesk/);
+        expect(withTree.consoleTree.blocked).toEqual([
+            path.join('/opt/BetterDeskConsole', 'server.js'),
+            path.join('/opt/BetterDeskConsole', 'lang'),
+        ]);
+    });
+
     test('resolveLetsEncryptLiveDir prefers LE_CERT_LIVE_DIR then cert path (#219)', () => {
         expect(resolveLetsEncryptLiveDir({
             leCertLiveDir: '/etc/letsencrypt/live/desk.example.com',

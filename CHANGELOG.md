@@ -3,6 +3,9 @@
 ### Changed
 - _(none yet)_
 
+### Fixed
+- **Panel update failed with 47 `EACCES` errors on a console tree owned by a foreign uid:** when the console directory (or one of `lang/`, `public/`, `routes/`, `services/`, `views/`, `lib/`, `middleware/`, `config/`, `themes/`, `protos/`, `scripts/`) belongs to a numeric uid/gid that does not exist on the host — typically a snapshot taken on Windows or copied as root with `tar`/`cp -a` — the `betterdesk` account can read those files but cannot replace them. The update downloaded 42 files, failed the remaining 47 one by one, could not roll back for the same reason and left the tree half-applied. Settings → Updates now checks the deploy targets before downloading anything (`lib/consoleTreeWritable.js`) and blocks with a paste-ready `sudo node …/linux-ensure-console-user.js` command naming the blocked paths, so nothing is written until ownership is repaired. `linux-ensure-console-user.js` also reports `consoleTreeWritable` in its output without making a root-owned installer artifact fatal for the restart gate. **Verify:** the preflight banner lists the unwritable paths; after the root command the banner clears and the update applies every file.
+
 ---
 
 ## [3.6.69] — 2026-12-15

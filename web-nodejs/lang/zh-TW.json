@@ -4437,6 +4437,7 @@
     "preflight_warnings_title": "安裝前",
     "preflight_server_binary_protected": "伺服器二進位目錄受保護，面板無法寫入：{dir} — 對於 root 擁有的伺服器二進位檔，這是預期行為；建置可以繼續，但部署需要以 root 執行文件中的 Go 伺服器部署小幫手",
     "preflight_server_binary_broker_deploy": "伺服器二進位檔屬於 root；面板會透過固定的 root 代理進行部署",
+    "preflight_console_tree_not_writable": "面板使用者無權寫入控制台的程式碼目錄：{paths}。檔案取代將會失敗。請以 root 身分執行一次：{command}",
     "install_blocked_hint": "在上方的問題解決之前，安裝已停用。",
     "preflight_info_title": "安裝前",
     "preflight_info_note": "您可以安裝更新 — 這些只是提示資訊。",

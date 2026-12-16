@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Telepítés előtt",
     "preflight_server_binary_protected": "A szerverbájt könyvtára védett a panel írásaival szemben: {dir} — ez elvárható egy root tulajdonú binárisnál; a fordítás folytatódhat, de a telepítéshez a dokumentált Go szerver deploy helper rootként szükséges",
     "preflight_server_binary_broker_deploy": "A szerverbájt root tulajdonában van; a panel a rögzített root brokeren keresztül telepíti",
+    "preflight_console_tree_not_writable": "A panel felhasználója nem írhat a konzol kódfájába: {paths}. A fájlok cseréje sikertelen lesz. Futtassa egyszer rootként: {command}",
     "install_blocked_hint": "A telepítés letiltva, amíg a fenti problémák meg nem oldódnak.",
     "preflight_info_title": "Telepítés előtt",
     "preflight_info_note": "Telepítheti a frissítést — ezek csak tájékoztató üzenetek.",

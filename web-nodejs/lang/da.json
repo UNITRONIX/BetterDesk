@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Før installation",
     "preflight_server_binary_protected": "Serverbinærens mappe er beskyttet mod panel-skrivning: {dir} — det er forventet for en root-ejet serverbinær; build kan fortsætte, men udrulning kræver den dokumenterede Go-server deploy-helper som root",
     "preflight_server_binary_broker_deploy": "Serverbinæren ejes af root; panelet udruller den via den faste root-broker",
+    "preflight_console_tree_not_writable": "Konsollens kodetræ er ikke skrivbart for panelbrugeren: {paths}. Erstatning af filer mislykkes. Kør én gang som root: {command}",
     "install_blocked_hint": "Installation er deaktiveret, indtil problemerne ovenfor er løst.",
     "preflight_info_title": "Før installation",
     "preflight_info_note": "Du kan installere opdateringen — dette er kun informationsmeddelelser.",

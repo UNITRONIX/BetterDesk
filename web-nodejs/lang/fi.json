@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Ennen asennusta",
     "preflight_server_binary_protected": "Palvelimen binäärikansio on suojattu paneelin kirjoituksilta: {dir} — tämä on odotettua root-omisteiselle binäärille; käännös voi jatkua, mutta käyttöönotto vaatii dokumentoidun Go-palvelimen deploy-helperin root-oikeuksilla",
     "preflight_server_binary_broker_deploy": "Palvelimen binääri on rootin omistama; paneeli ottaa sen käyttöön kiinteän root-brokerin kautta",
+    "preflight_console_tree_not_writable": "Paneelin käyttäjällä ei ole kirjoitusoikeutta konsolin koodipuuhun: {paths}. Tiedostojen korvaaminen epäonnistuu. Suorita kerran root-käyttäjänä: {command}",
     "install_blocked_hint": "Asennus on poistettu käytöstä, kunnes yllä olevat ongelmat on ratkaistu.",
     "preflight_info_title": "Ennen asennusta",
     "preflight_info_note": "Voit asentaa päivityksen — nämä ovat vain tiedoksi.",

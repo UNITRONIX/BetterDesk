@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "Vor der Installation",
     "preflight_server_binary_protected": "Das Server-Binary-Verzeichnis ist vor Panel-Schreibzugriff geschützt: {dir} — das ist für ein root-eigenes Server-Binary erwartet; die Kompilierung kann fortgesetzt werden, die Bereitstellung erfordert jedoch den dokumentierten Go-Server-Deploy-Helper als root",
     "preflight_server_binary_broker_deploy": "Das Server-Binary gehört root; das Panel stellt es über den festen Root-Update-Broker bereit",
+    "preflight_console_tree_not_writable": "Der Panel-Benutzer darf den Code-Baum der Konsole nicht beschreiben: {paths}. Das Ersetzen von Dateien schlägt fehl. Einmal als root ausführen: {command}",
     "install_blocked_hint": "Die Installation ist deaktiviert, bis die oben genannten Probleme behoben sind.",
     "preflight_info_title": "Vor der Installation",
     "preflight_info_note": "Sie können das Update installieren — dies sind nur Hinweise.",

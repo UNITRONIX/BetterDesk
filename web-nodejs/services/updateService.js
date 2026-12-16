@@ -67,6 +67,7 @@ const {
     isUpdatePermissionError,
 } = require('../lib/updateProjectRoot');
 const managementCapabilities = require('../lib/managementCapabilities');
+const { findUnwritableConsoleTargets } = require('../lib/consoleTreeWritable');
 
 const GITHUB_OWNER  = process.env.UPDATE_GITHUB_OWNER  || 'UNITRONIX';
 const GITHUB_REPO   = process.env.UPDATE_GITHUB_REPO   || 'BetterDesk';
@@ -3884,6 +3885,23 @@ async function runUpdatePreflight(opts = {}) {
             }
         }
     }
+
+    // Console code tree: the panel replaces files in these paths during the
+    // update. A target it cannot write (typically a foreign uid/gid left by a
+    // snapshot copied as root) fails per file, so block before downloading
+    // anything instead of leaving a half-applied tree behind.
+    let consoleTree = null;
+    if (process.platform !== 'win32') {
+        consoleTree = findUnwritableConsoleTargets(ROOT_DIR);
+        if (!consoleTree.ok) {
+            issues.push(
+                `Console code tree is not writable by the panel user (`
+                + consoleTree.blocked.map((entry) => entry.path).join(', ')
+                + `). File replacement will fail. Run once as root: `
+                + buildEnsureConsoleUserCommand(ROOT_DIR)
+            );
+        }
+    }
     const binaryPath = detectServerBinaryPath();
     if (binaryPath) {
         const capability = assessServerBinaryDeployCapability(binaryPath, { consoleRoot: ROOT_DIR });
@@ -3952,6 +3970,7 @@ async function runUpdatePreflight(opts = {}) {
         issues,
         warnings,
         brokerMaintenance,
+        consoleTree,
         capabilities: managementCapabilities.getCapabilityReport(),
         go: goInfo,
         canBuildServer,

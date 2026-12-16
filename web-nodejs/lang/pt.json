@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "Antes de instalar",
     "preflight_server_binary_protected": "O diretório do binário do servidor está protegido contra gravações do painel: {dir} — isso é esperado para um binário pertencente ao root; a compilação pode continuar, mas a implantação exige o auxiliar documentado de implantação do servidor Go como root",
     "preflight_server_binary_broker_deploy": "O binário do servidor pertence ao root; o painel o implantará pelo broker root fixo",
+    "preflight_console_tree_not_writable": "O usuário do painel não pode gravar na árvore de código do console: {paths}. A substituição de arquivos falhará. Execute uma vez como root: {command}",
     "install_blocked_hint": "A instalação está desativada até que os problemas acima sejam resolvidos.",
     "preflight_info_title": "Antes de instalar",
     "preflight_info_note": "Pode instalar a atualização — estes avisos são informativos.",

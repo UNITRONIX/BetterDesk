@@ -4437,6 +4437,7 @@
     "preflight_warnings_title": "Avant l’installation",
     "preflight_server_binary_protected": "Le répertoire du binaire serveur est protégé contre les écritures du panneau : {dir} — c’est attendu pour un binaire appartenant à root ; la compilation peut continuer, mais le déploiement nécessite l’assistant documenté de déploiement du serveur Go en tant que root",
     "preflight_server_binary_broker_deploy": "Le binaire serveur appartient à root ; le panneau le déploiera via le broker root fixe",
+    "preflight_console_tree_not_writable": "L'utilisateur du panneau ne peut pas écrire dans l'arborescence du code de la console : {paths}. Le remplacement des fichiers échouera. Exécutez une fois en root : {command}",
     "install_blocked_hint": "L’installation est désactivée tant que les problèmes ci-dessus ne sont pas résolus.",
     "preflight_info_title": "Avant l’installation",
     "preflight_info_note": "Vous pouvez installer la mise à jour — ces messages sont informatifs.",

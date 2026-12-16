@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "Voor installatie",
     "preflight_server_binary_protected": "De serverbinary-map is beschermd tegen schrijven vanaf het paneel: {dir} — dat is verwacht voor een root-eigendom binary; de build kan doorgaan, maar de deploy vereist de gedocumenteerde Go-server deploy-helper als root",
     "preflight_server_binary_broker_deploy": "De serverbinary is eigendom van root; het paneel deployt deze via de vaste root-broker",
+    "preflight_console_tree_not_writable": "De paneelgebruiker kan de codemap van de console niet schrijven: {paths}. Bestanden vervangen mislukt. Voer één keer uit als root: {command}",
     "install_blocked_hint": "Installatie is uitgeschakeld totdat de bovenstaande problemen zijn opgelost.",
     "preflight_info_title": "Voor installatie",
     "preflight_info_note": "U kunt de update installeren — dit zijn alleen informatieve meldingen.",

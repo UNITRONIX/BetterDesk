@@ -4437,6 +4437,7 @@
     "preflight_warnings_title": "Przed instalacją",
     "preflight_server_binary_protected": "Katalog binariów serwera jest chroniony przed zapisem z panelu: {dir} — to oczekiwane dla binarki serwera należącej do roota; kompilacja może trwać dalej, ale wdrożenie wymaga uruchomienia udokumentowanego helpera wdrożenia serwera Go jako root",
     "preflight_server_binary_broker_deploy": "Binarka serwera należy do roota; panel wdroży ją przez stały root broker aktualizacji",
+    "preflight_console_tree_not_writable": "Użytkownik panelu nie może zapisywać w drzewie kodu konsoli: {paths}. Zamiana plików się nie powiedzie. Uruchom raz jako root: {command}",
     "install_blocked_hint": "Instalacja jest wyłączona, dopóki nie rozwiążesz problemów wymienionych powyżej.",
     "preflight_info_title": "Przed instalacją",
     "preflight_info_note": "Możesz zainstalować aktualizację — to tylko informacja, nie błąd.",

@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Kurulumdan önce",
     "preflight_server_binary_protected": "Sunucu ikili dizini panel yazmalarına karşı korunuyor: {dir} — root’a ait bir sunucu ikilisi için beklenen durumdur; derleme sürebilir ancak dağıtım, belgelenmiş Go sunucu deploy yardımcısının root olarak çalıştırılmasını gerektirir",
     "preflight_server_binary_broker_deploy": "Sunucu ikilisi root’a aittir; panel onu sabit root broker üzerinden dağıtır",
+    "preflight_console_tree_not_writable": "Panel kullanıcısı konsol kod ağacına yazamıyor: {paths}. Dosya değiştirme başarısız olur. Bir kez root olarak çalıştırın: {command}",
     "install_blocked_hint": "Yukarıdaki sorunlar çözülene kadar kurulum devre dışıdır.",
     "preflight_info_title": "Kurulumdan önce",
     "preflight_info_note": "Güncellemeyi yükleyebilirsiniz — bunlar yalnızca bilgilendirme notlarıdır.",

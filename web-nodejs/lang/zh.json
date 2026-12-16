@@ -4424,6 +4424,7 @@
     "preflight_warnings_title": "安装前",
     "preflight_server_binary_protected": "服务器二进制目录受保护，面板无法写入：{dir} — 对于 root 拥有的服务器二进制文件，这是预期行为；构建可以继续，但部署需要以 root 运行文档中的 Go 服务器部署助手",
     "preflight_server_binary_broker_deploy": "服务器二进制归 root 所有；面板将通过固定的 root 代理进行部署",
+    "preflight_console_tree_not_writable": "面板用户无权写入控制台代码目录：{paths}。文件替换将会失败。请以 root 身份运行一次：{command}",
     "install_blocked_hint": "在上面的问题解决之前，安装已禁用。",
     "preflight_info_title": "安装前",
     "preflight_info_note": "您可以安装更新 — 这些只是提示信息。",

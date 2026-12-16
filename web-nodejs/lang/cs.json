@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "Před instalací",
     "preflight_server_binary_protected": "Adresář binárky serveru je chráněn před zápisem z panelu: {dir} — to je očekávané u binárky vlastněné rootem; kompilace může pokračovat, ale nasazení vyžaduje zdokumentovaný deploy helper serveru Go jako root",
     "preflight_server_binary_broker_deploy": "Binárka serveru patří rootovi; panel ji nasadí přes pevný root broker",
+    "preflight_console_tree_not_writable": "Do stromu kódu konzole nemá uživatel panelu právo zápisu: {paths}. Nahrazení souborů selže. Spusťte jednou jako root: {command}",
     "install_blocked_hint": "Instalace je zakázána, dokud nejsou vyřešeny problémy výše.",
     "preflight_info_title": "Před instalací",
     "preflight_info_note": "Aktualizaci můžete nainstalovat — jde jen o informační upozornění.",

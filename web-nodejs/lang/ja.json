@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "インストール前",
     "preflight_server_binary_protected": "サーバーバイナリのディレクトリはパネルからの書き込みから保護されています: {dir} — root 所有のサーバーバイナリでは想定どおりです。ビルドは続行できますが、展開にはドキュメント記載の Go サーバー deploy helper を root で実行する必要があります",
     "preflight_server_binary_broker_deploy": "サーバーバイナリは root 所有です。パネルは固定の root ブローカー経由でデプロイします",
+    "preflight_console_tree_not_writable": "パネルユーザーにはコンソールのコードツリーへの書き込み権限がありません: {paths}。ファイルの置き換えは失敗します。root で一度実行してください: {command}",
     "install_blocked_hint": "上記の問題が解決するまでインストールは無効です。",
     "preflight_info_title": "インストール前",
     "preflight_info_note": "更新をインストールできます — これらは参考情報です。",

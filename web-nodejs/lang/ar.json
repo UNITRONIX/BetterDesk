@@ -4358,6 +4358,7 @@
     "preflight_warnings_title": "قبل التثبيت",
     "preflight_server_binary_protected": "دليل ثنائي الخادم محمي من الكتابة من اللوحة: {dir} — هذا متوقع لثنائي مملوك لـ root؛ يمكن أن تستمر عملية البناء، لكن النشر يتطلب مساعد نشر خادم Go الموثّق كـ root",
     "preflight_server_binary_broker_deploy": "الملف التنفيذي للخادم مملوك لـ root؛ ستنشره اللوحة عبر وسيط root الثابت",
+    "preflight_console_tree_not_writable": "شجرة أكواد الطرفية غير قابلة للكتابة بواسطة مستخدم اللوحة: {paths}. سيفشل استبدال الملفات. شغّل مرة واحدة كمسؤول: {command}",
     "install_blocked_hint": "التثبيت معطّل حتى يتم حل المشكلات أعلاه.",
     "preflight_info_title": "قبل التثبيت",
     "preflight_info_note": "يمكنك تثبيت التحديث — هذه الإشعارات للمعلومات فقط.",

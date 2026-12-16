@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Sebelum memasang",
     "preflight_server_binary_protected": "Direktori biner server dilindungi dari penulisan panel: {dir} — ini diharapkan untuk biner milik root; build dapat dilanjutkan, tetapi penerapan memerlukan helper deploy server Go yang didokumentasikan sebagai root",
     "preflight_server_binary_broker_deploy": "Biner server dimiliki root; panel akan menerapkannya melalui broker root tetap",
+    "preflight_console_tree_not_writable": "Pohon kode konsol tidak dapat ditulis oleh pengguna panel: {paths}. Penggantian file akan gagal. Jalankan sekali sebagai root: {command}",
     "install_blocked_hint": "Pemasangan dinonaktifkan hingga masalah di atas diselesaikan.",
     "preflight_info_title": "Sebelum memasang",
     "preflight_info_note": "Anda dapat memasang pembaruan — ini hanya pemberitahuan informasi.",

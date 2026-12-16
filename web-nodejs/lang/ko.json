@@ -4351,6 +4351,7 @@
     "preflight_warnings_title": "설치 전",
     "preflight_server_binary_protected": "서버 바이너리 디렉터리는 패널 쓰기로부터 보호됩니다: {dir} — root 소유의 서버 바이너리에서는 정상입니다. 빌드는 계속할 수 있지만, 배포에는 문서화된 Go 서버 deploy helper를 root로 실행해야 합니다",
     "preflight_server_binary_broker_deploy": "서버 바이너리는 root 소유입니다. 패널이 고정 root 브로커를 통해 배포합니다",
+    "preflight_console_tree_not_writable": "패널 사용자에게 콘솔 코드 트리 쓰기 권한이 없습니다: {paths}. 파일 교체가 실패합니다. root로 한 번 실행하세요: {command}",
     "install_blocked_hint": "위의 문제가 해결될 때까지 설치가 비활성화됩니다.",
     "preflight_info_title": "설치 전",
     "preflight_info_note": "업데이트를 설치할 수 있습니다 — 안내 메시지입니다.",

@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Trước khi cài đặt",
     "preflight_server_binary_protected": "Thư mục nhị phân máy chủ được bảo vệ khỏi ghi từ bảng điều khiển: {dir} — điều này là mong đợi với nhị phân thuộc về root; biên dịch có thể tiếp tục, nhưng triển khai cần helper triển khai máy chủ Go đã được tài liệu hóa với quyền root",
     "preflight_server_binary_broker_deploy": "Binary máy chủ thuộc về root; bảng điều khiển sẽ triển khai qua broker root cố định",
+    "preflight_console_tree_not_writable": "Người dùng bảng điều khiển không thể ghi vào cây mã của bảng điều khiển: {paths}. Việc thay thế tệp sẽ thất bại. Chạy một lần với quyền root: {command}",
     "install_blocked_hint": "Cài đặt bị vô hiệu cho đến khi các vấn đề ở trên được giải quyết.",
     "preflight_info_title": "Trước khi cài đặt",
     "preflight_info_note": "Bạn có thể cài đặt bản cập nhật — đây chỉ là thông báo mang tính thông tin.",

@@ -4357,6 +4357,7 @@
     "preflight_warnings_title": "Înainte de instalare",
     "preflight_server_binary_protected": "Directorul binarului serverului este protejat împotriva scrierii din panou: {dir} — este de așteptat pentru un binar deținut de root; compilarea poate continua, dar implementarea necesită helperul documentat de deploy al serverului Go ca root",
     "preflight_server_binary_broker_deploy": "Binarul serverului aparține lui root; panoul îl va implementa prin brokerul root fix",
+    "preflight_console_tree_not_writable": "Utilizatorul panoului nu poate scrie în arborele de cod al consolei: {paths}. Înlocuirea fișierelor va eșua. Rulați o dată ca root: {command}",
     "install_blocked_hint": "Instalarea este dezactivată până când problemele de mai sus sunt rezolvate.",
     "preflight_info_title": "Înainte de instalare",
     "preflight_info_note": "Puteți instala actualizarea — acestea sunt doar notificări informative.",

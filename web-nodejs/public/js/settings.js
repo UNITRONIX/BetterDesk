@@ -3993,6 +3993,17 @@
                 'The fixed root update broker is not installed. Panel updates that restart services or deploy the Go server binary cannot finish until it is installed.'
             );
         }
+        const treeMatch = text.match(
+            /Console code tree is not writable by the panel user\s*\(([^)]+)\)[\s\S]*?Run once as root:\s*(\S.*)$/i
+        );
+        if (treeMatch) {
+            return updateI18n(
+                'updates.preflight_console_tree_not_writable',
+                'The console code tree is not writable by the panel user: {paths}. File replacement will fail. Run once as root: {command}'
+            )
+                .replace('{paths}', treeMatch[1])
+                .replace('{command}', treeMatch[2]);
+        }
         return text;
     }
 
