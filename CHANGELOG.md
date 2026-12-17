@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Security
+- **Go dependency patched:** `golang.org/x/crypto` is updated to v0.62.0, clearing GO-2026-5932 in the server and all-in-one container binaries.
+
 ### Changed
 - _(none yet)_
 
