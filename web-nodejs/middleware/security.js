@@ -57,7 +57,7 @@ function buildHelmetMiddleware(req, res) {
                 styleSrc: ["'self'", "'unsafe-inline'", "https://fonts.googleapis.com", "https://cdn.jsdelivr.net"],
                 fontSrc: ["'self'", "https://fonts.gstatic.com"],
                 imgSrc: ["'self'", "data:", "blob:"],
-                mediaSrc: ["'self'", "blob:"],
+                mediaSrc: ["'self'", "blob:", "mediastream:"],
                 connectSrc: connectSources,
                 frameSrc: ["'self'"],
                 objectSrc: ["'none'"],
@@ -98,7 +98,7 @@ function customSecurityHeaders(req, res, next) {
     // Only use standardized features; non-standard ones (browsing-topics,
     // attribution-reporting, private-state-token-*, etc.) cause console warnings.
     res.setHeader('Permissions-Policy',
-        'geolocation=(), microphone=(self), camera=(), ' +
+        'geolocation=(), microphone=(self), camera=(), display-capture=(self), ' +
         'payment=(), usb=(), ' +
         'accelerometer=(), gyroscope=(), magnetometer=()');
 

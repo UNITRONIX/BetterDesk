@@ -574,7 +574,14 @@
     "remote_test": "Testaa yhteys",
     "remote_test_success": "Yhteystesti onnistui",
     "remote_test_failed": "Yhteystesti epäonnistui",
-    "remote_saved": "Etäkohde tallennettu"
+    "remote_saved": "Etäkohde tallennettu",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Palvelimen avaimet",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Rekisteröinti",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk-asiakkaat",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Käynnistetäänkö palvelut uudelleen?",
     "device_scope_restart_message": "Oletusnäkyvyys on tallennettu. Käynnistä BetterDesk-palvelut uudelleen, jotta kaikki komponentit lataavat sen, tai jatka myöhemmin ilman uudelleenkäynnistystä.",
     "device_scope_restart_later": "Myöhemmin",
-    "public_endpoints_relay_hint": "Vain isäntänimi tai host:port. Pelkkä isäntänimi mainostetaan Dashboardissa ja deploy-merkkijonoissa muodossa host:21117 (tarvitaan RustDesk 1.4.8/1.4.9). Explicit-portti säilytetään."
+    "public_endpoints_relay_hint": "Vain isäntänimi tai host:port. Pelkkä isäntänimi mainostetaan Dashboardissa ja deploy-merkkijonoissa muodossa host:21117 (tarvitaan RustDesk 1.4.8/1.4.9). Explicit-portti säilytetään.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Saa tukea",
     "preview_receive_hint": "Pyydä apua tai keskustele tuen kanssa. Voit myös jakaa ID:si ja salasanasi alla.",
     "preview_or_share": "Tai jaa ID-tunnuksesi",
-    "rdclient_tab": "RdClient-työpöytä",
-    "rdclient_new_bundle": "Uusi RdClient-paketti",
-    "rdclient_subtitle": "Rakenna RdClient-asentajat upotetulla paneelin URL:llä",
+    "rdclient_tab": "BetterDesk Client-työpöytä",
+    "rdclient_new_bundle": "Uusi BetterDesk Client-paketti",
+    "rdclient_subtitle": "Rakenna BetterDesk Client-asentajat upotetulla paneelin URL:llä",
     "rdclient_server_url_hint": "BetterDesk-konsolin julkinen URL (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Uusi Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Yritä uudelleen",
     "retry_queued": "Alustan käännös jonossa",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Kaikki laitteet",
     "drag_hint": "Järjestä ne vetämällä laitteet kansioihin",
     "move_to": "Siirrä kohteeseen",
-    "toggle_sidebar": "Vaihda sivupalkki"
+    "toggle_sidebar": "Vaihda sivupalkki",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Pääsy kielletty",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Etätyöpöytä vaatii suuremman näytön",
     "phone_unsupported_body": "Käytä tablettia, avattua taittopuhelinta tai työpöytää. Laitteiden hallinta toimii konsolissa.",
     "phone_unsupported_back_devices": "Takaisin laitteisiin",
-    "phone_unsupported_get_desktop": "Hae RdClient desktop",
+    "phone_unsupported_get_desktop": "Hae BetterDesk Client desktop",
     "file_local": "Paikallinen tietokone",
     "file_remote": "Etätietokone",
     "file_side_local": "Paikallinen tietokone",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Kansio ladattu",
     "file_status_folder_downloaded": "Kansio ladattu",
     "file_status_current_file": "Nykyinen: {name}",
-    "file_folder_download_desktop_only": "Kansion lataus edellyttää RdClient desktopia. Lataa tiedostot yksitellen tai käytä RdClient desktopia.",
+    "file_folder_download_desktop_only": "Kansion lataus edellyttää BetterDesk Client desktopia. Lataa tiedostot yksitellen tai käytä BetterDesk Client desktopia.",
     "clipboard_paste_hint": "Synkronoi vain leikepöydän — ei toimi Windowsin kirjautumisessa. Käytä Kirjoita teksti salasanoille.",
     "type_text": "Kirjoita teksti",
     "type_text_placeholder": "Liitä tai kirjoita teksti (esim. salasana). Se kirjoitetaan etäkoneelle kuin näppäimistöllä.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Ei lokirivejä saatavilla"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Organisaatiokäytännöt",
     "subtitle": "Hallinnoi organisaatioidesi suojaus-, yhteys- ja ominaisuuskäytäntöjä",
     "select_org": "Organisaatio",
@@ -4593,7 +4616,7 @@
     "powered_by": "Voimanlähteenä",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Palvelintodistus",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Virheellinen koodi"
   },
   "rdclient_settings": {
-    "title": "RdClient-asetukset",
+    "title": "BetterDesk Client-asetukset",
     "open": "Asetukset",
     "server_url": "Paneelin URL",
     "tls_strict": "Tiukka TLS",
@@ -5014,7 +5037,7 @@
     "subtitle": "Tilapäinen pääsy — vain jaetut laitteet",
     "menu": "Vieraspääsylinkki",
     "create_title": "Luo vieraspääsylinkki",
-    "create_hint": "Aikarajoitettu RdClient-linkki. Vastaanottaja voi yhdistää vain valittuihin laitteisiin — ei Console-kirjautumista eikä täyttä listaa.",
+    "create_hint": "Aikarajoitettu BetterDesk Client-linkki. Vastaanottaja voi yhdistää vain valittuihin laitteisiin — ei Console-kirjautumista eikä täyttä listaa.",
     "devices": "Laitteet",
     "ttl": "Voimassa (minuuttia)",
     "label": "Nimike (valinnainen)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Kysy järjestelmänvalvojalta",
     "unavailable": "Koodia ei saatavilla",
     "actor_console": "Konsoli",
-    "actor_api_key": "API-avain: {{name}}"
+    "actor_api_key": "API-avain: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Tallennetut salasanat",
-    "intro": "Tänne tallennetut salasanat salataan palvelimen tietokantaan ja kuuluvat vain tälle tilille. RdClient täyttää ne seuraavassa istunnossa. Kirjautunut RustDesk-työpöytäasiakas lukee ne osoitekirjasta Saved passwords.",
+    "intro": "Tänne tallennetut salasanat salataan palvelimen tietokantaan ja kuuluvat vain tälle tilille. BetterDesk Client täyttää ne seuraavassa istunnossa. Kirjautunut RustDesk-työpöytäasiakas lukee ne osoitekirjasta Saved passwords.",
     "device_id": "Laitteen tunnus",
     "password": "Salasana",
     "set": "Tallenna salasana",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

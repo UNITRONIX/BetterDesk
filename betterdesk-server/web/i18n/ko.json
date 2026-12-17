@@ -568,7 +568,14 @@
     "remote_test": "연결 테스트",
     "remote_test_success": "연결 테스트 성공",
     "remote_test_failed": "연결 테스트 실패",
-    "remote_saved": "원격 대상이 저장됨"
+    "remote_saved": "원격 대상이 저장됨",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "서버 키",
@@ -873,7 +880,7 @@
       "auth_sub_enrollment": "등록",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk 클라이언트",
@@ -1002,7 +1009,14 @@
     "device_scope_restart_title": "서비스를 다시 시작할까요?",
     "device_scope_restart_message": "기본 가시성이 저장되었습니다. 모든 구성 요소가 다시 로드되도록 BetterDesk 서비스를 지금 다시 시작하거나, 다시 시작 없이 나중에 계속하세요.",
     "device_scope_restart_later": "나중에",
-    "public_endpoints_relay_hint": "호스트명만, 또는 host:port. 포트 없는 호스트명은 Dashboard와 deploy 문자열에서 host:21117로 표시됩니다(RustDesk 1.4.8/1.4.9에 필요). 명시적 포트는 유지됩니다."
+    "public_endpoints_relay_hint": "호스트명만, 또는 host:port. 포트 없는 호스트명은 Dashboard와 deploy 문자열에서 host:21117로 표시됩니다(RustDesk 1.4.8/1.4.9에 필요). 명시적 포트는 유지됩니다.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1221,9 +1235,9 @@
     "preview_receive_support": "지원 받기",
     "preview_receive_hint": "도움을 요청하거나 지원과 채팅하세요. 아래에서 ID와 비밀번호를 공유할 수도 있습니다.",
     "preview_or_share": "또는 ID 공유",
-    "rdclient_tab": "RdClient 데스크톱",
-    "rdclient_new_bundle": "새 RdClient 번들",
-    "rdclient_subtitle": "패널 URL이 포함된 RdClient 설치 프로그램 빌드",
+    "rdclient_tab": "BetterDesk Client 데스크톱",
+    "rdclient_new_bundle": "새 BetterDesk Client 번들",
+    "rdclient_subtitle": "패널 URL이 포함된 BetterDesk Client 설치 프로그램 빌드",
     "rdclient_server_url_hint": "BetterDesk 콘솔 공개 URL (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1231,7 +1245,7 @@
     "support_agent_new_bundle": "새 Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "다시 시도",
     "retry_queued": "플랫폼 빌드가 대기열에 추가됨",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1535,7 +1549,8 @@
     "all_devices": "모든 장치",
     "drag_hint": "기기를 폴더로 드래그하여 정리하세요.",
     "move_to": "다음으로 이동",
-    "toggle_sidebar": "사이드바 전환"
+    "toggle_sidebar": "사이드바 전환",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "액세스가 거부되었습니다.",
@@ -1702,7 +1717,7 @@
     "phone_unsupported_title": "원격 데스크톱은 더 큰 화면이 필요합니다",
     "phone_unsupported_body": "태블릿, 펼친 폴더블 또는 데스크톱을 사용하세요. 장치 관리는 콘솔에서 계속 가능합니다.",
     "phone_unsupported_back_devices": "장치로 돌아가기",
-    "phone_unsupported_get_desktop": "RdClient desktop 받기",
+    "phone_unsupported_get_desktop": "BetterDesk Client desktop 받기",
     "file_local": "로컬 컴퓨터",
     "file_remote": "원격 컴퓨터",
     "file_side_local": "로컬 컴퓨터",
@@ -1755,7 +1770,7 @@
     "file_status_folder_uploaded": "폴더 업로드됨",
     "file_status_folder_downloaded": "폴더 다운로드됨",
     "file_status_current_file": "현재: {name}",
-    "file_folder_download_desktop_only": "폴더 다운로드에는 RdClient 데스크톱이 필요합니다. 파일을 개별적으로 다운로드하거나 RdClient 데스크톱을 사용하세요.",
+    "file_folder_download_desktop_only": "폴더 다운로드에는 BetterDesk Client 데스크톱이 필요합니다. 파일을 개별적으로 다운로드하거나 BetterDesk Client 데스크톱을 사용하세요.",
     "clipboard_paste_hint": "클립보드 동기화만 — Windows 로그인 화면에서는 작동하지 않습니다. 비밀번호는 텍스트 입력을 사용하세요.",
     "type_text": "텍스트 입력",
     "type_text_placeholder": "텍스트를 붙여넣거나 입력하세요(예: 비밀번호). 원격에서 키보드처럼 입력됩니다.",
@@ -3453,6 +3468,14 @@
     "no_logs": "사용 가능한 로그 줄이 없습니다."
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "조직 정책",
     "subtitle": "조직의 보안, 연결 및 기능 정책 관리",
     "select_org": "조직",
@@ -4587,7 +4610,7 @@
     "powered_by": "제공:",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "서버 성능 인증",
@@ -4904,7 +4927,7 @@
     "invalid_code": "잘못된 코드"
   },
   "rdclient_settings": {
-    "title": "RdClient 설정",
+    "title": "BetterDesk Client 설정",
     "open": "설정",
     "server_url": "패널 URL",
     "tls_strict": "엄격 TLS",
@@ -5008,7 +5031,7 @@
     "subtitle": "임시 접근 — 공유된 장치만",
     "menu": "게스트 액세스 링크",
     "create_title": "게스트 액세스 링크 만들기",
-    "create_hint": "시간 제한 RdClient 링크. 수신자는 선택한 장치에만 연결할 수 있습니다 — Console 로그인 및 전체 목록 없음.",
+    "create_hint": "시간 제한 BetterDesk Client 링크. 수신자는 선택한 장치에만 연결할 수 있습니다 — Console 로그인 및 전체 목록 없음.",
     "devices": "장치",
     "ttl": "유효 시간(분)",
     "label": "라벨(선택)",
@@ -5073,7 +5096,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5164,7 +5188,8 @@
     "host_unknown": "관리자에게 문의하세요",
     "unavailable": "사용 가능한 코드 없음",
     "actor_console": "콘솔",
-    "actor_api_key": "API 키: {{name}}"
+    "actor_api_key": "API 키: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5194,7 +5219,7 @@
   },
   "passwords": {
     "title": "저장된 비밀번호",
-    "intro": "여기에 저장한 비밀번호는 서버 데이터베이스에 암호화되며 이 계정에만 속합니다. RdClient가 다음 세션에서 채웁니다. 로그인한 데스크톱 RustDesk 클라이언트는 Saved passwords 주소록에서 읽습니다.",
+    "intro": "여기에 저장한 비밀번호는 서버 데이터베이스에 암호화되며 이 계정에만 속합니다. BetterDesk Client가 다음 세션에서 채웁니다. 로그인한 데스크톱 RustDesk 클라이언트는 Saved passwords 주소록에서 읽습니다.",
     "device_id": "장치 ID",
     "password": "비밀번호",
     "set": "비밀번호 저장",
@@ -5327,5 +5352,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

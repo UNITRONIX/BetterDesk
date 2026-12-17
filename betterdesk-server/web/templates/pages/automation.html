@@ -68,6 +68,34 @@
         </div>
     </section>
 
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">terminal</span>
+            <span class="console-card-title">{{.TOr "automation.commands" "Remote commands"}}</span>
+            <button type="button" class="btn btn-secondary btn-sm console-card-action" id="automation-commands-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "actions.refresh" "Refresh"}}
+            </button>
+        </div>
+        <p class="settings-hint">{{.TOr "automation.commands_subtitle" "Commands queued for devices, with their delivery status. The Go API exposes the list and the detail; creating a command is still done by the Node console."}}</p>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "automation.command_type" "Device"}}</th>
+                        <th>{{.TOr "automation.command_payload" "Command"}}</th>
+                        <th>{{.TOr "automation.command_status" "Status"}}</th>
+                        <th>{{.TOr "automation.command_result" "Created"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="automation-commands-body">
+                    <tr><td colspan="4" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="form-error" id="automation-commands-error" hidden></p>
+    </section>
+
     <div class="modal-overlay" id="automation-rule-modal" role="dialog" aria-modal="true" aria-labelledby="automation-rule-title" hidden>
         <div class="modal">
             <div class="modal-header">

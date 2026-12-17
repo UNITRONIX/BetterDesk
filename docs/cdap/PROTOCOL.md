@@ -152,9 +152,24 @@ After auth, the device sends a `register` message containing its manifest:
 
 `desktop_start` is sent to the authenticated device and includes
 `session_id`, `width`, `height`, `quality`, `fps`, optional `fps_mode`
-(`30`, `60`, or `adaptive`), `codecs`, and optional
-`view_only`. The device returns `desktop_frame` JSON messages with a base64
-JPEG for compatibility clients, or the binary fast path described above.
+(`30`, `60`, or `adaptive`), `codecs`, optional `view_only`, optional
+`media` (`frames` or `webrtc`), `browser_agent`, `ice_servers`, optional
+`session_grant`, and `capabilities`. The device returns `desktop_frame` JSON
+messages with a base64 JPEG for compatibility clients, or the binary fast path
+described above.
+
+Device type `browser_agent` (capabilities `remote_desktop` and `webrtc_media`)
+is supported for view-only browser support sessions. The gateway forces
+`view_only=true` and `media="webrtc"` for that device type. WebRTC signaling is
+relayed through the desktop session: the operator sends `webrtc_offer`,
+`webrtc_answer`, `webrtc_ice` or `webrtc_end` as flat JSON; the gateway wraps
+it in a CDAP envelope of the same type with `session_id`, `type` and
+`source: "operator"`. The device replies with CDAP envelopes
+`webrtc_answer` / `webrtc_ice` carrying `session_id`, which the gateway
+forwards flat to the operator browser. A device may end the session with
+`desktop_end` or decline it with `desktop_consent_denied`
+(`payload: {session_id}`), which closes both sides with reason
+`consent_denied`.
 
 The server forwards `desktop_input`, `desktop_resize`, `clipboard_set`,
 `file_*`, and `audio_input` to the device. The device may return

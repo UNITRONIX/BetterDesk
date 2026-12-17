@@ -101,7 +101,7 @@ function createCdapMediaProxy(server, sessionMiddleware, opts) {
         const goWsUrl = goApiBase
             .replace(/^http/, 'ws')
             .replace(/\/api\/?$/, '') +
-            `/api/cdap/devices/${encodeURIComponent(deviceId)}/${channel}`;
+            `/api/cdap/devices/${encodeURIComponent(deviceId)}/${channel}${url.search || ''}`;
 
         const goWs = new WebSocket(goWsUrl, [subprotocol], {
             headers: {
@@ -189,7 +189,10 @@ function initCdapMediaProxies(server, sessionMiddleware) {
     createCdapMediaProxy(server, sessionMiddleware, {
         channel: 'desktop',
         subprotocol: 'cdap-desktop',
-        minRole: 'admin',
+        // Operators may open browser-support-agent sessions (enforced
+        // view-only); the Go handler still requires admin for ordinary CDAP
+        // desktops, so widening this gate does not widen device control.
+        minRole: 'operator',
         label: 'Desktop'
     });
 

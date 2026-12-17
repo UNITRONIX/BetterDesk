@@ -131,6 +131,24 @@ const _betterdeskApiUrlRaw = process.env.BETTERDESK_API_URL || process.env.HBBS_
 const goApiPort = parseInt(process.env.GO_API_PORT, 10)
     || parseApiUrlPort(_betterdeskApiUrlRaw, GO_API_PORT_DEFAULT);
 
+// Public browser support agents connect through the console WS relay, which
+// forwards to the Go CDAP gateway (/cdap). Defaults to the standard CDAP port
+// on the same host as BETTERDESK_API_URL.
+const _cdapUrl = (() => {
+    const explicit = String(process.env.BETTERDESK_CDAP_URL || '').trim();
+    if (explicit) return explicit.replace(/^http(s?):\/\//i, (_, s) => `ws${s}://`);
+    const truthy = (name) => ['Y', 'YES', 'TRUE', '1'].includes(String(process.env[name] || '').trim().toUpperCase());
+    const cdapTls = truthy('CDAP_TLS') || truthy('CDAP_TLS_REQUIRED');
+    try {
+        const api = new URL(_betterdeskApiUrlRaw);
+        const scheme = (cdapTls || api.protocol === 'https:') ? 'wss:' : 'ws:';
+        const cdapPort = parseInt(process.env.CDAP_PORT, 10) || 21122;
+        return `${scheme}//${api.hostname}:${cdapPort}/cdap`;
+    } catch (_) {
+        return `${cdapTls ? 'wss' : 'ws'}://127.0.0.1:21122/cdap`;
+    }
+})();
+
 module.exports = {
     // Environment
     nodeEnv: NODE_ENV,
@@ -226,6 +244,9 @@ module.exports = {
     hbbsApiUrl: _betterdeskApiUrlRaw,
     hbbsApiKey: apiKey,
     hbbsApiTimeout: parseInt(process.env.BETTERDESK_API_TIMEOUT || process.env.HBBS_API_TIMEOUT, 10) || 3000,
+
+    // CDAP gateway WebSocket endpoint used by the browser-agent WS relay.
+    cdapUrl: _cdapUrl,
 
     // BetterDesk Go Server API (preferred names)
     betterdeskApiUrl: _betterdeskApiUrlRaw,

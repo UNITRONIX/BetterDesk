@@ -80,7 +80,25 @@ Clients (RustDesk native) ──► TCP/UDP :21116, TCP :21117  (direct to host 
 Client API                ──► TCP :21114 (split) or :21121 (single / compat) — see below
 ```
 
-> **Web Remote vs native WSS:** Never route `/ws/rendezvous` to Go `:21118`. The browser client sends **TCP-framed** protobufs and the panel bridges them to hbbs TCP. Go WSS expects **raw** protobuf — a wrong upstream closes the socket immediately with code **1000** (see [#329](https://github.com/UNITRONIX/BetterDesk/issues/329)). `/ws/relay` is owned by **both** Web Remote (panel `:5000`) and optional native WebSocket Mode (Go `:21119`); on one hostname prefer the panel catch-all for Web Remote, or put native WSS on a separate host/port.
+> **Web Remote vs native WSS:** Never route `/ws/rendezvous` to Go `:21118`. The browser client sends **TCP-framed** protobufs and the panel bridges them to hbbs TCP. Go WSS expects **raw** protobuf — a wrong upstream closes the socket immediately with code **1000** (see [#329](https://github.com/UNITRONIX/BetterDesk/issues/329)). `/ws/relay` is owned by **both** Web Remote (panel `:5000`) and optional native WebSocket Mode (Go `:21119`); on one hostname prefer the panel catch-all for Web Remote, or put native WSS on a separate host/port. The panel `:5000` owns `/remote*`, every `/ws/*` path and the `.ashx` endpoints in **both** console modes: under `CONSOLE_UI=go` the Go console proxies them to the Node console, so the proxy rules below stay identical.
+
+### Console split under `CONSOLE_UI=go`
+
+The Go console serves the panel pages; the Node console keeps the browser client
+and every WebSocket path. Both listen on the same host, so one proxy target
+(`:5000`) reaches both — the Go console proxies the Node-owned paths onward.
+
+| Path | Owner | Notes |
+|------|-------|-------|
+| `/remote`, `/remote/*`, `/remote-cdap/*`, `/remote-desktop/*` | Node `:5000` | Browser client pages |
+| `/api/remote/*` | Node `:5000` | Browser client session API |
+| `/ws/*` | Node `:5000` | Rendezvous, relay, chat, device status, CDAP, terminal |
+| `/meshrelay.ashx`, `/agent.ashx`, `/control.ashx` | Node `:5000` | MeshCentral compatibility |
+| `/api/*` (everything else) | Go `:21114` | REST API and RustDesk client handlers |
+| Panel pages (`/`, `/devices`, `/settings`, …) | Go `:5001` | `PANEL_UI=go`; `PANEL_UI=node` proxies them to Node |
+
+`/api/remote-targets` belongs to Go even though it shares a prefix with
+`/api/remote/`; the split matches on the trailing slash.
 
 ### Client API vs panel on the same hostname
 
@@ -236,7 +254,7 @@ console.example.com {
 
 ### Panel + Web Remote (same hostname)
 
-Web Remote needs `/ws/rendezvous` and `/ws/relay` on the **panel**. Do not add `/ws/rendezvous` to any Go `:21118` matcher.
+Web Remote needs `/ws/rendezvous` and `/ws/relay` on the **panel**. Do not add `/ws/rendezvous` to any Go `:21118` matcher. With `CONSOLE_UI=go` the Go console owns the same paths on the panel port and bridges them to local TCP `21116`/`21117` itself.
 
 ```caddy
 desk.example.com {

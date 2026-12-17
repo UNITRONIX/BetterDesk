@@ -64,6 +64,9 @@ func hashPanelToken(token string) string {
 // consoleBaseURL is the externally visible origin of the console, used to
 // build the links in identity emails.
 func (s *Server) consoleBaseURL(r *http.Request) string {
+	if base := resolvePanelBaseURL(s.loadOIDCConfigFromDB()); base != "" {
+		return base
+	}
 	scheme := "http"
 	if requestIsHTTPS(r) {
 		scheme = "https"
@@ -454,7 +457,7 @@ func (s *Server) handlePanelUserInvite(w http.ResponseWriter, r *http.Request) {
 	}
 	link := s.consoleBaseURL(r) + "/accept-invite?token=" + token
 	text := "You have been invited to the BetterDesk console.\r\n\r\n" +
-		"Open this link to activate the account " + body.Username + " and choose a password (valid for three days):\r\n\r\n" +
+		"Open this link to activate your account and choose a password (valid for three days):\r\n\r\n" +
 		link + "\r\n\r\nIf you were not expecting this invitation, you can ignore this message."
 	if err := s.sendPanelMail(body.Email, "Your BetterDesk console invitation", text); err != nil {
 		_ = store.DeleteAuthTokensForUsername(body.Username, db.AuthTokenPurposeInvite)

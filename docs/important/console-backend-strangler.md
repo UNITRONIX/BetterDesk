@@ -14,7 +14,7 @@
 | P3 — users, roles, permissions catalog | **partly done** (catalog + user CRUD flag; shared-store backfill skipped when `BACKEND_PANEL_USERS=go`) | `betterdesk-server/api/panel_catalog.go`, `web-nodejs/services/userSync.js` |
 | P4 — branding | **done behind flag** (`BACKEND_PANEL_BRANDING=go`) | branding handlers |
 | P5 — support/operations domains | **done behind flags** for tickets, activity, automation, reports, network, DataGuard | `api/panel_ops_handlers.go`, `api/panel_network_handlers.go` |
-| P6 — UI serving model | **in progress** — W1 SSR foundation: login/dashboard/errors, embedded assets, 27 locales, CSP; `CONSOLE_UI=go` + `PANEL_UI=go\|node`. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
+| P6 — UI serving model | **in progress** — the Go console serves 22 of 36 pages (login, dashboard, errors, devices incl. groups/folders, client-branding, pairing, organizations, policies, settings incl. console branding); `CONSOLE_UI=go` + `PANEL_UI=go\|node`. The browser client (`/remote*`), every `/ws/*` path and the `.ashx` endpoints stay on Node permanently and the Go console proxies them to it. Production console stays Node | `betterdesk-server/web`, `api/panel_browser_session.go` |
 
 ## Why
 
@@ -254,6 +254,26 @@ throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
   (dashboard shell with session/health/catalog islands), and the 404/403/500
   pages. The login form posts to the existing `/api/panel/session` and
   `/api/panel/session/totp` JSON routes, so no second auth path exists.
+- **Progress (2026-12-13, parity pass 1):** 22 of 36 registry pages render in Go.
+  Added device groups/folders on `/devices`, `/client-branding`, `/pairing`,
+  `/organizations` (members, groups, devices) and `/policies` (five policy
+  categories, audit, effective-policy preview), plus the console-branding form
+  on `/settings?tab=branding` (logo, four zone colours, micro-texts, live
+preview) backed by `GET/PUT /api/panel/settings/branding`. The remaining 14
+pages stay deferred to Node and say so, with a link to `NodeURL`.
+- **Progress (2026-12-14, `/remote` split):** the browser client moved back to
+Node permanently. The Go console no longer renders `/remote`, `/remote/login`,
+`/remote/guest`, `/remote/{deviceId}` or the legacy aliases, and no longer
+bridges `/ws/rendezvous` / `/ws/relay`; `web/remote_routes.go`,
+`web/wsbridge/`, `api/panel_remote_view.go`, `api/panel_guest_service.go`,
+`api/panel_ws_principal.go` and the ~45 duplicated viewer assets were removed.
+`web/handler.go` now carves `/remote*`, `/api/remote/*`, `/ws/*` and
+`/meshrelay.ashx` / `/agent.ashx` / `/control.ashx` out to the Node proxy
+before the page dispatch, in both `PANEL_UI` modes. The Go console mints a
+signed handoff statement (`web/panel_handoff.go`, shared format in
+`panelauth/`) that Node verifies (`middleware/panelHandoff.js`) to mint its own
+session, so the operator is not asked to sign in twice. The Go console listens
+on `CONSOLE_UI_PORT` (5001) so Node keeps 5000.
 - `GET /api/panel/i18n/{lang}` serves the merged catalogue to page islands.
 - Security headers mirror `middleware/security.js`: per-request CSP nonce,
   `script-src-attr 'none'`, `nosniff`, `Referrer-Policy`, HSTS only over TLS,
@@ -263,7 +283,9 @@ throwaway `ui/` shell to the `web/` package (W1 of the Go-centralisation plan):
   then `PANEL_UI=node` (default) proxies every non-API request to the Node
   console at `PANEL_NODE_URL`, so the operator keeps using Node while pages
   migrate. `PANEL_UI=go` renders pages in Go instead. Without a valid Node URL
-  the Go pages are served and a warning is logged.
+  the Go pages are served and a warning is logged. In both modes the browser
+  client (`/remote*`), every `/ws/*` path and the `.ashx` endpoints go to Node:
+  they are not a migration stage.
 
 Rollback stays `CONSOLE_UI=node` (no Go listener at all). The production
 console, its updater, and privileged host operations stay on Node. PostgreSQL
@@ -277,7 +299,7 @@ the Node backup path remains.
 | Updater | Builds the Go binary from the selected SHA, merges `.env`, patches units, rolls back | `services/updateService.js`, `lib/privilegedUpdateHelper.js`, `lib/envMerge.js` |
 | Backup / restore | Full DB copy semantics differ per engine | `services/backupService.js`, `services/scheduledBackupService.js` |
 | Privileged broker | Fixed root-owned script, allowlisted operations | `scripts/linux-ensure-console-user.js`, `lib/privilegedPorts.js` |
-| WebSocket proxies | Origin checks, session checks, loopback relay tricks | `services/wsRelay.js`, `bdRelay.js`, `chatRelay.js`, `remoteRelay.js`, `serverTerminalProxy.js` |
+| WebSocket proxies | Origin checks, session checks, loopback relay tricks (all of them stay on Node; the Go console proxies `/ws/*` to it) | `services/wsRelay.js`, `bdRelay.js`, `chatRelay.js`, `remoteRelay.js`, `serverTerminalProxy.js` |
 | Agent build workers | Host toolchains and artifact verification | `services/clientBuilderService.js`, `localClientBuilder.js`, `agentClientBuildWorker.js` |
 
 ## Verification per stage

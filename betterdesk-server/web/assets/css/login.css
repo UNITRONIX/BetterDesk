@@ -873,3 +873,25 @@ body.login-layout-slides {
     gap: 8px;
     text-decoration: none;
 }
+
+/* Console branding: operator logo and the two editable micro-texts. */
+.login-logo-img {
+    width: auto;
+    height: 48px;
+    max-height: 48px;
+    object-fit: contain;
+}
+
+.login-brand-tagline {
+    margin-top: var(--space-sm);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}
+
+.login-footer-text {
+    margin-top: var(--space-sm);
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: center;
+}

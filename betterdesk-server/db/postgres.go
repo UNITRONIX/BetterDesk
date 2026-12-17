@@ -24,7 +24,15 @@ type PostgresDB struct {
 	notifyFunc func(channel, payload string)
 
 	gate *availabilityGate
+
+	// codec encrypts configuration values at rest. Set once at startup
+	// (SetConfigCodec) before the store is shared; nil keeps plaintext rows.
+	codec ConfigCodec
 }
+
+// SetConfigCodec installs the configuration codec used by config and settings
+// stores. It must be called before the database is shared with other goroutines.
+func (pg *PostgresDB) SetConfigCodec(codec ConfigCodec) { pg.codec = codec }
 
 // OpenPostgres connects to a PostgreSQL server. The dsn must use the
 // postgres:// or postgresql:// scheme, for example:
@@ -113,6 +121,16 @@ func (pg *PostgresDB) Migrate() error {
 		`CREATE TABLE IF NOT EXISTS server_config (
 			key   TEXT PRIMARY KEY,
 			value TEXT NOT NULL DEFAULT ''
+		)`,
+
+		// Shared migration ledger, mirroring the SQLite schema. Later encryption
+		// and consolidation phases record their markers here.
+		`CREATE TABLE IF NOT EXISTS betterdesk_migrations (
+			name          TEXT PRIMARY KEY,
+			status        TEXT NOT NULL,
+			source_sha256 TEXT NOT NULL DEFAULT '',
+			completed_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			details       TEXT NOT NULL DEFAULT ''
 		)`,
 
 		// Manually configured RDP/VNC endpoints. Secrets are encrypted by the API
@@ -973,8 +991,9 @@ func (pg *PostgresDB) UpsertPeer(p *Peer) error {
 
 	_, err := pg.pool.Exec(pg.ctx, `
 		INSERT INTO peers (id, uuid, pk, ip, "user", hostname, os, version,
-		                    status, nat_type, last_online, disabled, note, tags, heartbeat_seq)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+		                    status, nat_type, last_online, disabled, note, tags, heartbeat_seq,
+		                    device_type, linked_peer_id, display_name)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
 		ON CONFLICT (id) DO UPDATE SET
 			uuid          = COALESCE(NULLIF(EXCLUDED.uuid, ''), peers.uuid),
 			pk            = COALESCE(EXCLUDED.pk, peers.pk),
@@ -989,12 +1008,16 @@ func (pg *PostgresDB) UpsertPeer(p *Peer) error {
 			disabled      = EXCLUDED.disabled,
 			note          = COALESCE(NULLIF(EXCLUDED.note, ''), peers.note),
 			tags          = COALESCE(NULLIF(EXCLUDED.tags, ''), peers.tags),
-			heartbeat_seq = EXCLUDED.heartbeat_seq`,
+			heartbeat_seq = EXCLUDED.heartbeat_seq,
+			device_type   = COALESCE(NULLIF(EXCLUDED.device_type, ''), peers.device_type),
+			linked_peer_id = COALESCE(NULLIF(EXCLUDED.linked_peer_id, ''), peers.linked_peer_id),
+			display_name  = COALESCE(NULLIF(EXCLUDED.display_name, ''), peers.display_name)`,
 		/* SECURITY (GHSA-3v82-3gf8-fxx8): UpsertPeer MUST NOT silently clear
 		   soft_deleted/deleted_at on conflict. Restoration is now an explicit
 		   operation — see RestorePeer. */
 		p.ID, p.UUID, p.PK, p.IP, p.User, p.Hostname, p.OS, p.Version,
 		p.Status, p.NATType, lastOnline, p.Disabled, p.Note, p.Tags, p.HeartbeatSeq,
+		p.DeviceType, p.LinkedPeerID, p.DisplayName,
 	)
 	if err != nil {
 		return fmt.Errorf("db: UpsertPeer(%q): %w", p.ID, err)
@@ -1172,12 +1195,11 @@ func (pg *PostgresDB) gateEnabled() bool {
 		return false
 	}
 	enabled, _ := pg.gate.refresh(func(key string) (string, error) {
-		var v string
-		err := pg.pool.QueryRow(pg.ctx, `SELECT value FROM server_config WHERE key = $1`, key).Scan(&v)
-		if err == pgx.ErrNoRows {
-			return "", nil
+		raw, err := pg.getConfigRaw(key)
+		if err != nil {
+			return "", err
 		}
-		return v, err
+		return openConfigValue(pg.codec, ConfigStoreServerConfig, key, raw)
 	})
 	return enabled
 }
@@ -1205,12 +1227,11 @@ func (pg *PostgresDB) AvailabilityHistoryRetentionDays() int {
 		return DefaultAvailabilityHistoryRetention
 	}
 	_, days := pg.gate.refresh(func(key string) (string, error) {
-		var v string
-		err := pg.pool.QueryRow(pg.ctx, `SELECT value FROM server_config WHERE key = $1`, key).Scan(&v)
-		if err == pgx.ErrNoRows {
-			return "", nil
+		raw, err := pg.getConfigRaw(key)
+		if err != nil {
+			return "", err
 		}
-		return v, err
+		return openConfigValue(pg.codec, ConfigStoreServerConfig, key, raw)
 	})
 	return days
 }
@@ -1708,6 +1729,14 @@ func (pg *PostgresDB) ListPeersByTag(tag string) ([]*Peer, error) {
 
 // GetConfig retrieves a configuration value by key.
 func (pg *PostgresDB) GetConfig(key string) (string, error) {
+	raw, err := pg.getConfigRaw(key)
+	if err != nil {
+		return "", err
+	}
+	return openConfigValue(pg.codec, ConfigStoreServerConfig, key, raw)
+}
+
+func (pg *PostgresDB) getConfigRaw(key string) (string, error) {
 	var value string
 	err := pg.pool.QueryRow(pg.ctx,
 		`SELECT value FROM server_config WHERE key = $1`, key).Scan(&value)
@@ -1719,9 +1748,13 @@ func (pg *PostgresDB) GetConfig(key string) (string, error) {
 
 // SetConfig sets a configuration key-value pair using UPSERT.
 func (pg *PostgresDB) SetConfig(key, value string) error {
-	_, err := pg.pool.Exec(pg.ctx,
+	stored, err := sealConfigValue(pg.codec, ConfigStoreServerConfig, key, value)
+	if err != nil {
+		return err
+	}
+	_, err = pg.pool.Exec(pg.ctx,
 		`INSERT INTO server_config (key, value) VALUES ($1, $2)
-		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, value)
+		 ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, key, stored)
 	if err == nil && (key == ConfigAvailabilityHistoryEnabled || key == ConfigAvailabilityHistoryRetentionDays) {
 		if pg.gate != nil {
 			pg.gate.invalidate()
@@ -1733,10 +1766,28 @@ func (pg *PostgresDB) SetConfig(key, value string) error {
 // CompareAndSwapConfig updates a configuration value only when it still
 // matches expected. It is used for atomic counters stored as JSON payloads.
 func (pg *PostgresDB) CompareAndSwapConfig(key, expected, replacement string) (bool, error) {
+	raw, err := pg.getConfigRaw(key)
+	if err != nil {
+		return false, err
+	}
+	if raw == "" {
+		return false, nil
+	}
+	current, err := openConfigValue(pg.codec, ConfigStoreServerConfig, key, raw)
+	if err != nil {
+		return false, err
+	}
+	if current != expected {
+		return false, nil
+	}
+	stored, err := sealConfigValue(pg.codec, ConfigStoreServerConfig, key, replacement)
+	if err != nil {
+		return false, err
+	}
 	result, err := pg.pool.Exec(pg.ctx,
 		`UPDATE server_config SET value = $1
 		 WHERE key = $2 AND value = $3`,
-		replacement, key, expected,
+		stored, key, raw,
 	)
 	if err != nil {
 		return false, err
@@ -1766,6 +1817,11 @@ func (pg *PostgresDB) ListConfigByPrefix(prefix string) ([]ServerConfig, error) 
 		if err := rows.Scan(&c.Key, &c.Value); err != nil {
 			return nil, err
 		}
+		plain, err := openConfigValue(pg.codec, ConfigStoreServerConfig, c.Key, c.Value)
+		if err != nil {
+			return nil, err
+		}
+		c.Value = plain
 		configs = append(configs, c)
 	}
 	return configs, rows.Err()

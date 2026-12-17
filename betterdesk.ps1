@@ -1,7 +1,7 @@
-﻿#Requires -RunAsAdministrator
+﻿# Read-only status and diagnostics run without elevation; Main enforces admin otherwise.
 <#
 .SYNOPSIS
-    BetterDesk Console Manager v3.6.55 - All-in-One Interactive Tool for Windows
+    BetterDesk Console Manager v3.6.79 - All-in-One Interactive Tool for Windows
 
 .DESCRIPTION
     Features:
@@ -14,6 +14,7 @@
       - Reset admin password
       - Build & deploy server (rebuild Go binary with rollback)
       - Full diagnostics
+      - Read-only status (JSON) and local redacted diagnostics bundles
       - SHA256 binary verification
       - Auto mode (non-interactive)
       - Enhanced service management with health verification
@@ -72,9 +73,50 @@
 .PARAMETER SetConfig
     Apply one or more allowlisted .env settings as KEY=VALUE.
 
+.PARAMETER Branch
+    Persist the update channel: main (stable) or dev (development).
+
+.PARAMETER Update
+    Update an installed instance without the interactive menu.
+
+.PARAMETER SelfUpdate
+    Replace betterdesk.ps1 with the latest script from the selected channel.
+
+.PARAMETER Status
+    Report installation state without changing anything.
+
+.PARAMETER Json
+    With -Status: single-line JSON. With -DiagnosticsBundle: print only the archive path.
+
+.PARAMETER DiagnosticsBundle
+    Build a local, redacted archive (status, services, paths, redacted .env) for GitHub issues.
+    The archive is never uploaded automatically.
+
+.PARAMETER Out
+    Directory for -DiagnosticsBundle (default: BETTERDESK_LOG_DIR or ProgramData\BetterDesk\logs).
+
+.EXAMPLE
+    .\betterdesk.ps1 -Update -Branch dev
+    Update from the development channel without prompts
+
+.EXAMPLE
+    .\betterdesk.ps1 -SelfUpdate
+    Update only the manager script
+
+.PARAMETER EncryptConfig
+    Seal configuration and secrets in the primary database (AES-256-GCM) and exit.
+    Creates master.key beside the server key; keep it with every database backup.
+
+.PARAMETER DecryptConfig
+    Rewrite encrypted configuration values back to plaintext (rollback) and exit.
+
 .EXAMPLE
     .\betterdesk.ps1
     Interactive mode
+
+.EXAMPLE
+    .\betterdesk.ps1 -EncryptConfig
+    Encrypt configuration and secrets in the primary database
 
 .EXAMPLE
     .\betterdesk.ps1 -Auto
@@ -115,6 +157,16 @@ param(
     [switch]$CheckPermissions,
     [switch]$RepairPermissions,
     [string[]]$SetConfig = @(),
+    [ValidateSet('main', 'dev', '')]
+    [string]$Branch = "",
+    [switch]$Update,
+    [switch]$SelfUpdate,
+    [switch]$Status,
+    [switch]$Json,
+    [switch]$DiagnosticsBundle,
+    [string]$Out = "",
+    [switch]$EncryptConfig,
+    [switch]$DecryptConfig,
     [switch]$Flask  # Deprecated, kept for backward compatibility
 )
 
@@ -122,7 +174,7 @@ param(
 # Configuration
 #===============================================================================
 
-$script:VERSION = "3.6.55"
+$script:VERSION = "3.6.79"
 $script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # Auto mode flags
@@ -133,7 +185,16 @@ $script:SKIP_VERIFY = $SkipVerify
 $script:MINIMAL_MODE = $Minimal
 $script:CHECK_PERMISSIONS = $CheckPermissions
 $script:REPAIR_PERMISSIONS = $RepairPermissions
+$script:SELF_UPDATE_MODE = [bool]$SelfUpdate
+$script:UPDATE_MODE = [bool]$Update
+$script:REQUESTED_BRANCH = $Branch
+$script:STATUS_MODE = [bool]$Status
+$script:STATUS_JSON = [bool]$Json
+$script:DIAG_BUNDLE = [bool]$DiagnosticsBundle
+$script:DIAG_OUT = $Out
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
+$script:ENCRYPT_CONFIG = $EncryptConfig
+$script:DECRYPT_CONFIG = $DecryptConfig
 
 # Privilege separation (default). The installer needs Administrator, but the
 # services run under low-privilege per-service virtual accounts (NT SERVICE\...)
@@ -224,7 +285,7 @@ $script:SERVER_TYPE = "none"    # none, go, rust
 # stays $false for UPDATE/REPAIR so existing installs keep their current policy.
 $script:FRESH_INSTALL = $false
 # Logging
-$script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
+$script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss')_$PID.log"
 
 #===============================================================================
 # Helper Functions
@@ -233,7 +294,7 @@ $script:LOG_FILE = "$env:TEMP\betterdesk_$(Get-Date -Format 'yyyyMMdd_HHmmss').l
 function Write-Log {
     param([string]$Message)
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
-    "[$timestamp] $Message" | Out-File -FilePath $script:LOG_FILE -Append -Encoding UTF8
+    "[$timestamp] $Message" | Out-File -FilePath $script:LOG_FILE -Append -Encoding UTF8 -ErrorAction SilentlyContinue
 }
 
 function Print-Header {
@@ -886,6 +947,11 @@ function Merge-ConsoleEnv {
 
     if ($FreshInstall) {
         Print-Info "Created .env configuration file (fresh install)"
+        # Fresh consoles keep panel users in the primary database (no auth.db).
+        $writtenEnv = Join-Path $script:CONSOLE_PATH ".env"
+        if ((Test-Path $writtenEnv) -and -not (Select-String -Path $writtenEnv -Pattern '^SQLITE_AUTH_DB_MODE=' -SimpleMatch)) {
+            Add-Content -Path $writtenEnv -Value "`n# Panel users live in the primary database (no separate auth.db).`nSQLITE_AUTH_DB_MODE=consolidated"
+        }
     } else {
         Print-Info "Merged new .env keys (existing settings preserved)"
     }
@@ -2307,6 +2373,18 @@ function Setup-Services {
     # queued for operator approval. Existing installs are left untouched.
     if ($script:FRESH_INSTALL) { $serverEnvExtra += "ENROLLMENT_MODE=managed" }
     $serverEnvExtra += "MESH_ENABLED=Y"
+    # Console rollout: the Go console listens on CONSOLE_UI_PORT (5001) so the
+    # Node console keeps 5000 — it owns the browser client (/remote) and every
+    # WebSocket path, and the Go console proxies those to it. PANEL_UI=node
+    # keeps Node serving the remaining pages while they migrate.
+    $consoleUi = if ($env:CONSOLE_UI) { $env:CONSOLE_UI } else { "node" }
+    $consoleUiPort = if ($env:CONSOLE_UI_PORT) { $env:CONSOLE_UI_PORT } else { "5001" }
+    $panelUi = if ($env:PANEL_UI) { $env:PANEL_UI } else { "node" }
+    $panelNodeUrl = if ($env:PANEL_NODE_URL) { $env:PANEL_NODE_URL } else { "http://127.0.0.1:5000" }
+    $serverEnvExtra += "CONSOLE_UI=$consoleUi"
+    $serverEnvExtra += "CONSOLE_UI_PORT=$consoleUiPort"
+    $serverEnvExtra += "PANEL_UI=$panelUi"
+    $serverEnvExtra += "PANEL_NODE_URL=$panelNodeUrl"
     # Panel trust bridge: Go must see the same secret as the Node console (#567).
     $panelTrustEnvFile = Join-Path $script:CONSOLE_PATH ".env"
     if (Test-Path $panelTrustEnvFile) {
@@ -2556,33 +2634,31 @@ os.makedirs(os.path.dirname(db_path), exist_ok=True)
 conn = sqlite3.connect(db_path)
 cursor = conn.cursor()
 
-# Create peer table if not exists
+# Create peer table (matches web-nodejs ensurePeerTable schema)
 cursor.execute('''
     CREATE TABLE IF NOT EXISTS peer (
-        guid BLOB PRIMARY KEY NOT NULL,
-        id VARCHAR(100) NOT NULL,
-        uuid BLOB NOT NULL,
-        pk BLOB NOT NULL,
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        user BLOB,
-        status INTEGER DEFAULT 0,
-        note VARCHAR(300),
-        info TEXT NOT NULL,
+        id TEXT PRIMARY KEY,
+        uuid TEXT DEFAULT '',
+        pk BLOB,
+        note TEXT DEFAULT '',
+        created_at TEXT DEFAULT (datetime('now')),
+        status_online INTEGER DEFAULT 0,
         last_online TEXT,
         is_deleted INTEGER DEFAULT 0,
-        deleted_at TEXT,
-        updated_at TEXT,
-        previous_ids TEXT,
-        id_changed_at TEXT,
-        is_banned INTEGER DEFAULT 0
+        info TEXT DEFAULT '',
+        ip TEXT DEFAULT '',
+        "user" TEXT DEFAULT '',
+        is_banned INTEGER DEFAULT 0,
+        banned_at TEXT,
+        banned_reason TEXT DEFAULT '',
+        folder_id INTEGER DEFAULT NULL,
+        tags TEXT DEFAULT ''
     )
 ''')
 
 # Create indexes
-cursor.execute('CREATE UNIQUE INDEX IF NOT EXISTS index_peer_id ON peer (id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_user ON peer (user)')
 cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_created_at ON peer (created_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_status ON peer (status)')
+cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_status ON peer (status_online)')
 
 # Create users table
 cursor.execute('''
@@ -2609,26 +2685,23 @@ cursor.execute('''
     )
 ''')
 
-# Create audit_log table
+# Create audit_log table (matches web-nodejs ensureAuthTables schema)
 cursor.execute('''
     CREATE TABLE IF NOT EXISTS audit_log (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         user_id INTEGER,
-        action VARCHAR(50) NOT NULL,
-        device_id VARCHAR(100),
+        action TEXT NOT NULL,
         details TEXT,
-        ip_address VARCHAR(50),
-        timestamp DATETIME NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE SET NULL
+        ip_address TEXT,
+        created_at TEXT DEFAULT (datetime('now'))
     )
 ''')
 
 # Create indexes for auth tables
 cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
 cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_user ON audit_log(user_id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_device ON audit_log(device_id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp)')
+cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at)')
+cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, created_at)')
 
 # Add missing columns to peer table
 columns_to_add = [
@@ -3898,6 +3971,245 @@ function Do-Update {
 # Repair Functions
 #===============================================================================
 
+# Go server DSN, mirroring betterdesk.sh resolve_go_db_url: the console .env
+# owns DB_URL/DATABASE_URL, and SQLite is the default.
+function Get-GoDbUrl {
+    $url = ""
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        foreach ($name in @("DB_URL", "DATABASE_URL")) {
+            $line = Select-String -Path $envFile -Pattern ('^' + $name + '=') | Select-Object -First 1
+            if ($line) {
+                $url = ($line.Line -split '=', 2)[1].Trim()
+                if ($url) { break }
+            }
+        }
+    }
+    if (-not $url) { $url = $script:DB_PATH }
+    return $url
+}
+
+function Get-GoServerBinary {
+    $path = Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe"
+    if (Test-Path $path) { return $path }
+    return ""
+}
+
+# master.key lives beside the server key (matching -key-file below).
+function Get-ConfigCryptoKeyFile {
+    return (Join-Path $script:RUSTDESK_PATH "id_ed25519")
+}
+
+function Get-ConfigCryptoMasterKey {
+    return (Join-Path $script:RUSTDESK_PATH "master.key")
+}
+
+# Verify an admin password against the running Go API.
+# Returns 0 on success, 1 on rejected credentials, 2 on unreachable API.
+function Test-AdminLoginApi {
+    param([string]$Username, [string]$Password)
+    $port = if ($script:GO_API_PORT) { $script:GO_API_PORT } else { "21114" }
+    $body = @{ username = $Username; password = $Password } | ConvertTo-Json -Compress
+    try {
+        $response = Invoke-WebRequest -Uri "http://127.0.0.1:$port/api/auth/login" -Method Post `
+            -ContentType "application/json" -Body $body -UseBasicParsing -TimeoutSec 10
+        if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 300) { return 0 }
+        return 1
+    } catch {
+        $status = 0
+        if ($_.Exception.Response) {
+            try { $status = [int]$_.Exception.Response.StatusCode } catch {}
+        }
+        if ($status -eq 401 -or $status -eq 403) { return 1 }
+        return 2
+    }
+}
+
+# Copy the database, .env and master.key into a fresh backup directory before
+# any change. Returns the directory, or $null when the backup could not start.
+function Backup-ConfigCrypto {
+    $dir = Join-Path $script:BACKUP_DIR ("config-encryption_" + (Get-Date -Format "yyyyMMdd_HHmmss"))
+    try {
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+    } catch {
+        Print-Error "Cannot create backup directory $dir`: $($_.Exception.Message)"
+        return $null
+    }
+
+    $dbUrl = Get-GoDbUrl
+    if ($dbUrl -match '^postgres(ql)?://') {
+        $pgDump = Get-Command pg_dump -ErrorAction SilentlyContinue
+        if ($pgDump) {
+            & $pgDump.Source $dbUrl -f (Join-Path $dir "postgres.sql") 2>$null | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                Print-Info "  - PostgreSQL dump"
+            } else {
+                Print-Warning "pg_dump failed — continuing without a database dump"
+            }
+        } else {
+            Print-Warning "pg_dump is not installed — back up PostgreSQL separately"
+        }
+    } else {
+        $sqliteFile = $dbUrl -replace '^file:', ''
+        if (Test-Path $sqliteFile) {
+            Copy-Item $sqliteFile $dir -ErrorAction SilentlyContinue
+            foreach ($suffix in @("-wal", "-shm")) {
+                if (Test-Path ($sqliteFile + $suffix)) {
+                    Copy-Item ($sqliteFile + $suffix) $dir -ErrorAction SilentlyContinue
+                }
+            }
+            Print-Info "  - SQLite database"
+        }
+    }
+
+    $masterKey = Get-ConfigCryptoMasterKey
+    if (Test-Path $masterKey) {
+        try {
+            Copy-Item $masterKey $dir -ErrorAction Stop
+            Print-Info "  - master.key"
+        } catch {
+            Print-Error "Cannot back up master.key: $($_.Exception.Message)"
+            return $null
+        }
+    }
+
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        Copy-Item $envFile (Join-Path $dir "env.backup") -ErrorAction SilentlyContinue
+        Print-Info "  - .env"
+    }
+
+    return $dir
+}
+
+function Test-ConfigCryptoLogin {
+    $attempts = 5
+    $apiRc = 2
+    $password = $env:BETTERDESK_VERIFY_PASSWORD
+    Print-Step "Verifying admin login against the restarted API..."
+
+    if (-not $password -and -not $script:AUTO_MODE) {
+        $secure = Read-Host "Admin password for login verification (Enter to skip)" -AsSecureString
+        if ($secure -and $secure.Length -gt 0) {
+            $bstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+            try {
+                $password = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($bstr)
+            } finally {
+                [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($bstr)
+            }
+        }
+    }
+
+    if (-not $password) {
+        Print-Warning "Login verification skipped (set BETTERDESK_VERIFY_PASSWORD to automate it)"
+        return
+    }
+
+    while ($attempts -gt 0) {
+        $apiRc = Test-AdminLoginApi -Username "admin" -Password $password
+        if ($apiRc -eq 0) { break }
+        $attempts--
+        if ($attempts -gt 0) { Start-Sleep -Seconds 2 }
+    }
+
+    if ($apiRc -eq 0) {
+        Print-Success "Admin login verified"
+    } else {
+        Print-Warning "Admin login was not verified — check the console admin password and service logs"
+    }
+}
+
+# Seal (encrypt) or restore plaintext (decrypt) configuration in the primary
+# database: dry-run, confirm, backup, stop, rewrite, start, verify login.
+function Invoke-ConfigEncryption {
+    param(
+        [ValidateSet("encrypt", "decrypt")][string]$Action,
+        [switch]$SkipConfirm
+    )
+
+    $serverBin = Get-GoServerBinary
+    if (-not $serverBin) {
+        Print-Error "betterdesk-server.exe not found — run Repair → Repair binaries first"
+        return $false
+    }
+    $dbUrl = Get-GoDbUrl
+    $keyFile = Get-ConfigCryptoKeyFile
+    if (-not (Test-Path $keyFile)) {
+        Print-Error "Server key $keyFile is missing — cannot locate the key directory"
+        return $false
+    }
+
+    $actionFlag = if ($Action -eq "encrypt") { "-encrypt-config" } else { "-decrypt-config" }
+    $common = @("-db", $dbUrl, "-key-file", $keyFile, $actionFlag)
+
+    Print-Step "Encrypted configuration: $Action"
+    $dryOut = & $serverBin @common -dry-run 2>&1
+    $dryRc = $LASTEXITCODE
+    if ($dryRc -ne 0) {
+        Print-Error ("Dry run failed: " + ($dryOut -join "`n"))
+        return $false
+    }
+    Print-Info ($dryOut -join "`n")
+
+    if (-not $SkipConfirm) {
+        if (-not (Confirm-Action "Apply '$Action' to the configuration in the primary database now?")) {
+            Print-Info "Cancelled"
+            return $false
+        }
+    }
+
+    $backupDir = Backup-ConfigCrypto
+    if (-not $backupDir) {
+        Print-Error "Backup failed — aborting without changes"
+        return $false
+    }
+    Print-Success "Backup: $backupDir"
+
+    Stop-AllServices
+
+    $out = & $serverBin @common -backup-dir $backupDir 2>&1
+    $rc = $LASTEXITCODE
+    if ($rc -ne 0) {
+        Print-Error ("Configuration encryption failed: " + ($out -join "`n"))
+        if (-not (Start-ServicesWithVerification)) {
+            Print-Error "Services did not restart — restore from $backupDir"
+        }
+        return $false
+    }
+    Print-Success ($out -join "`n")
+
+    # The first encryption creates master.key; keep it with the backup.
+    $masterKey = Get-ConfigCryptoMasterKey
+    if (Test-Path $masterKey) {
+        Copy-Item $masterKey $backupDir -Force -ErrorAction SilentlyContinue
+    }
+
+    if (-not (Start-ServicesWithVerification)) {
+        Print-Error "Services failed to start after the configuration change"
+        Print-Warning "Restore the database and master.key from $backupDir, then rerun Repair"
+        return $false
+    }
+    Test-ConfigCryptoLogin
+    return $true
+}
+
+function Repair-ConfigEncryption {
+    Print-Step "Encrypted configuration"
+    Print-Info "Seals configuration and secrets in the primary database (AES-256-GCM)."
+    Print-Info "Keep master.key together with database backups — without it data cannot be recovered."
+
+    $items = @(
+        "Encrypt configuration`tSeal server_config/server_settings values",
+        "Decrypt configuration`tRestore plaintext (rollback)",
+        "Back`tReturn to the repair menu"
+    )
+    Invoke-MenuChoose -Title "Encrypted configuration" -Subtitle "Choose an action (a backup is created automatically)" -Items $items -Returns @("1", "2", "0")
+    switch ($script:MENU_CHOICE) {
+        "1" { Invoke-ConfigEncryption -Action encrypt | Out-Null }
+        "2" { Invoke-ConfigEncryption -Action decrypt | Out-Null }
+    }
+}
+
 function Do-Repair {
     Print-Header
     Write-Host "========== REPAIR INSTALLATION ==========" -ForegroundColor White
@@ -3917,9 +4229,11 @@ function Do-Repair {
         "Repair database`tAdd any missing columns",
         "Repair services`tRecreate the Windows services",
         "Full repair`tDo everything above",
+        "Encrypted configuration`tSeal or restore configuration secrets",
+        "Repair + update`tRun all repairs, then update from the selected GitHub channel",
         "Back`tReturn to the main menu"
     )
-    $returns = @("1", "2", "3", "4", "0")
+    $returns = @("1", "2", "3", "4", "5", "6", "0")
     Invoke-MenuChoose -Title "Repair Installation" -Subtitle "Choose what to repair" -Items $items -Returns $returns
     $choice = $script:MENU_CHOICE
     
@@ -3933,6 +4247,8 @@ function Do-Repair {
             Repair-Services
             Print-Success "Full repair completed!"
         }
+        "5" { Repair-ConfigEncryption }
+        "6" { Repair-AndUpdate }
         "0" { return }
     }
     
@@ -4273,17 +4589,86 @@ function Do-BackupSilent {
         Print-Info "  - Login credentials"
     }
     
+    # Configuration and secrets needed to restore a working instance
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        Copy-Item -Path $envFile -Destination (Join-Path $backupPath "console.env")
+        Print-Info "  - Console .env"
+    }
+    foreach ($authDb in @("auth.db", "auth.db-wal", "auth.db-shm")) {
+        $authPath = Join-Path (Join-Path $script:CONSOLE_PATH "data") $authDb
+        if (Test-Path $authPath) { Copy-Item -Path $authPath -Destination $backupPath }
+    }
+    if (Test-Path (Join-Path $script:CONSOLE_PATH "data\auth.db")) { Print-Info "  - auth.db" }
+    $masterKey = Join-Path $script:RUSTDESK_PATH "master.key"
+    if (Test-Path $masterKey) {
+        Copy-Item -Path $masterKey -Destination $backupPath
+        Print-Info "  - Configuration master key"
+    }
+    Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
+        Select-Object Name, Status, StartType |
+        ConvertTo-Json | ForEach-Object { Write-Utf8File (Join-Path $backupPath "services.json") $_ }
+
     # Create zip archive
     $zipPath = "$backupPath.zip"
     Compress-Archive -Path $backupPath -DestinationPath $zipPath -Force
     Remove-Item -Path $backupPath -Recurse -Force
-    
+
     Print-Success "Backup saved: $zipPath"
 }
 
 #===============================================================================
 # Password Reset Function
 #===============================================================================
+
+function Test-PanelAuthConsolidated {
+    # Mirrors the console's SQLITE_AUTH_DB_MODE resolution.
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        $envContent = Get-Content $envFile -Raw -ErrorAction SilentlyContinue
+        if ($envContent -match '(?m)^\s*SQLITE_AUTH_DB_MODE\s*=\s*consolidated\s*$') { return $true }
+        if ($envContent -match '(?m)^\s*SQLITE_AUTH_DB_MODE\s*=\s*legacy\s*$') { return $false }
+    }
+    if ((Test-Path (Join-Path $script:CONSOLE_PATH "data\auth.db")) -or
+        (Test-Path (Join-Path $script:RUSTDESK_PATH "auth.db"))) {
+        return $false
+    }
+    return $true
+}
+
+function Get-ConsoleDbUrl {
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    $dbUrl = ""
+    if (Test-Path $envFile) {
+        $envContent = Get-Content $envFile -Raw -ErrorAction SilentlyContinue
+        if ($envContent -match '(?m)^DB_URL=(.+)$') {
+            $dbUrl = $Matches[1].Trim()
+        } elseif ($envContent -match '(?m)^DATABASE_URL=(.+)$') {
+            $dbUrl = $Matches[1].Trim()
+        }
+    }
+    if (-not $dbUrl) { $dbUrl = Join-Path $script:RUSTDESK_PATH "db_v2.sqlite3" }
+    return $dbUrl
+}
+
+function Set-AdminPasswordViaGo {
+    param([string]$Password, [string]$Username = "admin")
+    $serverExe = Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe"
+    if (-not (Test-Path $serverExe)) { return $false }
+    $dbUrl = Get-ConsoleDbUrl
+    $previousUser = $env:BETTERDESK_ADMIN_USER
+    $env:BETTERDESK_ADMIN_USER = $Username
+    try {
+        ($Password + "`n") | & $serverExe -ensure-console-admin -db $dbUrl
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        if ($null -eq $previousUser) {
+            Remove-Item Env:BETTERDESK_ADMIN_USER -ErrorAction SilentlyContinue
+        } else {
+            $env:BETTERDESK_ADMIN_USER = $previousUser
+        }
+    }
+}
 
 function Do-ResetPassword {
     Print-Header
@@ -4337,7 +4722,7 @@ function Do-ResetPassword {
             if ($authContent -match 'const health = await checkGoServerHealth') {
                 Print-Warning "Detected broken authentication flow (Go-first delegation bug)"
                 Print-Info "Downloading fixed authService.js from GitHub..."
-                $fixUrl = "https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/web-nodejs/services/authService.js"
+                $fixUrl = "https://raw.githubusercontent.com/UNITRONIX/BetterDesk/$($script:UPDATE_GITHUB_BRANCH)/web-nodejs/services/authService.js"
                 $tmpPath = "$authServicePath.tmp"
                 try {
                     Invoke-WebRequest -Uri $fixUrl -OutFile $tmpPath -UseBasicParsing -ErrorAction Stop
@@ -4368,10 +4753,21 @@ function Do-ResetPassword {
         }
         
         Print-Info "Database type: $dbType"
-        
+
+        # Consolidated installs: the admin lives in the primary database, so the
+        # Go binary can reset it directly on SQLite and PostgreSQL alike.
+        if (Test-PanelAuthConsolidated) {
+            Print-Info "Updating the admin in the primary database via betterdesk-server.exe..."
+            if (Set-AdminPasswordViaGo -Password $newPassword -Username "admin") {
+                $success = $true
+            } else {
+                Print-Warning "betterdesk-server.exe reset failed - falling back to the console scripts"
+            }
+        }
+
         # Use Node.js reset-password script (supports both SQLite and PostgreSQL)
         $resetScript = Join-Path $script:CONSOLE_PATH "scripts\reset-password.js"
-        if (Test-Path $resetScript) {
+        if (-not $success -and (Test-Path $resetScript)) {
             Print-Info "Using reset-password.js script..."
             $nodeExe = Get-Command "node" -ErrorAction SilentlyContinue
             if ($nodeExe) {
@@ -4397,6 +4793,10 @@ function Do-ResetPassword {
                 # PostgreSQL mode -- need psycopg2 or pg module
                 Print-Warning "PostgreSQL password reset requires Node.js. Please ensure node is installed."
                 Print-Info "Alternatively, run: psql DATABASE_URL -c `"UPDATE users SET password_hash='...' WHERE username='admin'`""
+            } elseif (Test-PanelAuthConsolidated) {
+                # Users live in the primary database; writing auth.db would create
+                # a second identity store the console never reads.
+                Print-Warning "Panel users live in the primary database - check that betterdesk-server.exe is present and retry."
             } else {
                 # SQLite mode -- update auth.db directly
                 $authDbPath = Join-Path $script:CONSOLE_PATH "data\auth.db"
@@ -6238,6 +6638,340 @@ function Do-MigrateDatabase {
 # Main Menu
 #===============================================================================
 
+function Install-BetterDeskConfigCommand {
+    $source = Join-Path $script:ScriptDir 'betterdesk.ps1'
+    if (-not (Test-Path $source)) { return }
+    $shimDir = Join-Path $env:ProgramData 'BetterDesk\bin'
+    try {
+        New-Item -ItemType Directory -Force -Path $shimDir | Out-Null
+        $shim = Join-Path $shimDir 'betterdesk-config.cmd'
+        $content = "@echo off`r`npowershell.exe -NoProfile -ExecutionPolicy Bypass -File `"$source`" %*`r`n"
+        $existing = if (Test-Path $shim) { Get-Content -Path $shim -Raw } else { "" }
+        if ($existing -ne $content) {
+            Set-Content -Path $shim -Value $content -Encoding ASCII
+        }
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        $parts = @($machinePath -split ';' | Where-Object { $_ })
+        if ($parts -notcontains $shimDir) {
+            [Environment]::SetEnvironmentVariable('Path', (($parts + $shimDir) -join ';'), 'Machine')
+            Print-Info "Added $shimDir to the machine PATH (new shells only)"
+        }
+        Print-Success "Installed command: betterdesk-config -> $shim"
+    } catch {
+        Print-Warning "Could not register betterdesk-config: $($_.Exception.Message)"
+    }
+}
+
+function Invoke-InstallerSelfUpdate {
+    param([switch]$SkipConfirm)
+
+    Print-Header
+    Write-Host "========== INSTALLER SELF-UPDATE ==========" -ForegroundColor White
+    Write-Host ""
+    Read-UpdateGitHubBranchFromEnv
+    $branch = if ($script:REQUESTED_BRANCH) { $script:REQUESTED_BRANCH } else { $script:UPDATE_GITHUB_BRANCH }
+    $self = Join-Path $script:ScriptDir 'betterdesk.ps1'
+    if (-not (Test-Path $self)) {
+        Print-Error "betterdesk.ps1 not found at $self"
+        Press-Enter
+        return $false
+    }
+    if (-not $SkipConfirm -and -not (Confirm-Action "Replace this script with the latest $branch build?")) {
+        return $false
+    }
+
+    $sha = $null
+    try { $sha = Resolve-UpdateRemoteSha -CloneDir (Join-Path $env:TEMP "betterdesk-self-$PID") } catch { }
+    $ref = if ($sha) { $sha } else { $branch }
+    $url = "https://raw.githubusercontent.com/$($script:UPDATE_GITHUB_OWNER)/$($script:UPDATE_GITHUB_REPO)/$ref/betterdesk.ps1"
+    Print-Info "Channel: $branch"
+    if ($sha) { Print-Info "Remote commit: $sha" }
+    Print-Info "Source: $url"
+
+    $tmp = "$self.new.$PID"
+    try {
+        Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $tmp -TimeoutSec 120
+    } catch {
+        Print-Error "Download failed: $($_.Exception.Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    if (-not (Test-Path $tmp) -or (Get-Item $tmp).Length -eq 0) {
+        Print-Error "Downloaded script is empty"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    $tokens = $null
+    $parseErrors = $null
+    [System.Management.Automation.Language.Parser]::ParseFile($tmp, [ref]$tokens, [ref]$parseErrors) | Out-Null
+    if ($parseErrors.Count -gt 0) {
+        Print-Error "Downloaded script failed the PowerShell parser: $($parseErrors[0].Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    try {
+        Move-Item -Force -Path $tmp -Destination $self
+    } catch {
+        Print-Error "Could not replace ${self}: $($_.Exception.Message)"
+        Remove-Item -Force $tmp -ErrorAction SilentlyContinue
+        Press-Enter
+        return $false
+    }
+    @(
+        "branch=$branch"
+        "commit=$sha"
+        "updated_at=$((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+    ) | Set-Content -Path "$self.update-meta" -Encoding ASCII
+    if ($script:REQUESTED_BRANCH) {
+        Write-UpdateGitHubBranchToEnv -Branch $script:REQUESTED_BRANCH | Out-Null
+    }
+    Print-Success "Installer updated ($branch)"
+    if (-not $script:AUTO_MODE -and -not $SkipConfirm) {
+        Print-Info "Restarting the manager with the updated script..."
+        Start-Process -FilePath "powershell.exe" -ArgumentList @(
+            '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$self`""
+        )
+        exit 0
+    }
+    return $true
+}
+
+function Repair-AndUpdate {
+    Print-Warning "All repair steps run first; the update starts only if they succeed."
+    if (-not (Confirm-Action "Continue with repair + update?")) { return }
+    try {
+        Repair-Binaries
+        Repair-Database
+        Repair-Services
+    } catch {
+        Print-Error "A repair step failed: $($_.Exception.Message)"
+        return
+    }
+    Print-Success "Repair steps completed; starting update"
+    $script:AUTO_MODE = $true
+    Do-Update
+}
+
+function Get-ConsoleDatabaseType {
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (Test-Path $envFile) {
+        $line = Select-String -Path $envFile -Pattern '^DB_TYPE=' -SimpleMatch | Select-Object -First 1
+        if ($line) {
+            $value = ($line.Line -split '=', 2)[1].Trim().Trim('"')
+            if ($value) { return $value }
+        }
+    }
+    return "sqlite"
+}
+
+function Get-MasterKeyState {
+    if ($env:BETTERDESK_MASTER_KEY) { return "env" }
+    if (Test-Path (Join-Path $script:RUSTDESK_PATH "master.key")) { return "file" }
+    return "none"
+}
+
+function Get-InstallerStatusObject {
+    Detect-Installation *> $null
+
+    $problems = New-Object System.Collections.Generic.List[string]
+    if ($script:INSTALL_STATUS -eq "none") { $problems.Add("installation is none") }
+    if ($script:INSTALL_STATUS -eq "partial") { $problems.Add("installation is partial") }
+    if (-not $script:BINARIES_OK) { $problems.Add("server binary missing") }
+    if (-not $script:DATABASE_OK) { $problems.Add("database not reachable") }
+    if (-not $script:SERVER_RUNNING) { $problems.Add("betterdesk-server is not running") }
+    if (-not $script:CONSOLE_RUNNING) { $problems.Add("console is not running") }
+
+    $updateSha = ""
+    $shaFile = Join-Path $script:CONSOLE_PATH "data\.update_sha"
+    if (Test-Path $shaFile) {
+        $updateSha = (Get-Content $shaFile -ErrorAction SilentlyContinue | Select-Object -First 1)
+    }
+
+    [pscustomobject][ordered]@{
+        schema          = "betterdesk.installer.status.v1"
+        manager         = "betterdesk.ps1"
+        version         = $script:VERSION
+        branch          = $script:UPDATE_GITHUB_BRANCH
+        install_status  = $script:INSTALL_STATUS
+        server_type     = $script:SERVER_TYPE
+        binaries_ok     = [bool]$script:BINARIES_OK
+        database_ok     = [bool]$script:DATABASE_OK
+        server_running  = [bool]$script:SERVER_RUNNING
+        console_running = [bool]$script:CONSOLE_RUNNING
+        database        = (Get-ConsoleDatabaseType)
+        rustdesk_path   = $script:RUSTDESK_PATH
+        console_path    = $script:CONSOLE_PATH
+        master_key      = (Get-MasterKeyState)
+        update_sha      = "$updateSha".Trim()
+        problems        = @($problems)
+    }
+}
+
+function Write-StatusReport {
+    param([switch]$Json)
+    Auto-DetectPaths *> $null
+    $status = Get-InstallerStatusObject
+
+    if ($Json) {
+        $status | ConvertTo-Json -Compress
+        return
+    }
+
+    if ($status.problems.Count -eq 0) {
+        Print-Success "BetterDesk is healthy"
+    } else {
+        Print-Warning "Problems detected:"
+        foreach ($problem in $status.problems) { Write-Host "  - $problem" }
+    }
+    Write-Host ""
+    Write-Host "========== STATUS ==========" -ForegroundColor White
+    Write-Host "  Manager:          betterdesk.ps1 v$($status.version)"
+    Write-Host "  Branch:           $($status.branch)"
+    Write-Host "  Installation:     $($status.install_status)"
+    Write-Host "  Server type:      $($status.server_type)"
+    Write-Host "  Binaries OK:      $($status.binaries_ok)"
+    Write-Host "  Database OK:      $($status.database_ok)"
+    Write-Host "  Server running:   $($status.server_running)"
+    Write-Host "  Console running:  $($status.console_running)"
+    Write-Host "  Database type:    $($status.database)"
+    Write-Host "  RustDesk path:    $($status.rustdesk_path)"
+    Write-Host "  Console path:     $($status.console_path)"
+    Write-Host "  Master key:       $($status.master_key)"
+    Write-Host "  Update SHA:       $($status.update_sha)"
+}
+
+function Invoke-RedactText {
+    param([string]$Text)
+    if (-not $Text) { return $Text }
+    $rules = @(
+        @{ Pattern = '(?im)^(\s*[A-Za-z0-9_.-]*(?:PASSWORD|SECRET|TOKEN|API_KEY)[A-Za-z0-9_.-]*\s*=).*$'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = '(?im)^(\s*[A-Za-z0-9_.-]*KEY\s*=).*$'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = '(postgres(?:ql)?://)[^\s@/]+@'; Replacement = '$1[REDACTED]@' },
+        @{ Pattern = '(?i)(Bearer\s+)[A-Za-z0-9._~+/=-]+'; Replacement = '$1[REDACTED]' },
+        @{ Pattern = 'enc:v1:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+:[A-Za-z0-9_=-]+'; Replacement = 'enc:v1:[REDACTED]' },
+        @{ Pattern = '(?s)(-----BEGIN [A-Z ]*PRIVATE KEY-----).*?(-----END [A-Z ]*PRIVATE KEY-----)'; Replacement = '$1[REDACTED]$2' }
+    )
+    foreach ($rule in $rules) {
+        $Text = [regex]::Replace($Text, $rule.Pattern, $rule.Replacement)
+    }
+    return $Text
+}
+
+function Write-Utf8File {
+    param([string]$Path, [string]$Text)
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+function New-DiagnosticsBundle {
+    Auto-DetectPaths *> $null
+
+    $outDir = $script:DIAG_OUT
+    if (-not $outDir) {
+        if ($env:BETTERDESK_LOG_DIR) { $outDir = $env:BETTERDESK_LOG_DIR }
+        else { $outDir = Join-Path $env:ProgramData "BetterDesk\logs" }
+    }
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+    $work = Join-Path $env:TEMP ("betterdesk-diag-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Path $work -Force | Out-Null
+
+    try {
+        Write-Utf8File (Join-Path $work "README.txt") (@(
+            "BetterDesk diagnostics bundle (Windows)"
+            "Created: $((Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'))"
+            ""
+            "This archive is created locally and is not uploaded anywhere."
+            "Review it before attaching it to a GitHub issue; secrets are"
+            "redacted by pattern, not by proof."
+        ) -join "`r`n")
+
+        Write-Utf8File (Join-Path $work "status.json") (Get-InstallerStatusObject | ConvertTo-Json -Compress)
+
+        $system = New-Object System.Collections.Generic.List[string]
+        $system.Add("Captured: $((Get-Date).ToUniversalTime().ToString('o'))")
+        $system.Add("OS: $([System.Environment]::OSVersion.VersionString)")
+        $system.Add("PowerShell: $($PSVersionTable.PSVersion)")
+        foreach ($tool in @("go", "node", "docker", "git", "nssm")) {
+            $cmd = Get-Command $tool -ErrorAction SilentlyContinue
+            if ($cmd) { $system.Add("${tool}: $($cmd.Source)") }
+        }
+        foreach ($drive in (Get-PSDrive -PSProvider FileSystem -ErrorAction SilentlyContinue)) {
+            $system.Add("drive $($drive.Name): used=$($drive.Used) free=$($drive.Free)")
+        }
+        Write-Utf8File (Join-Path $work "system.txt") (($system) -join "`r`n")
+
+        $services = Get-Service -Name "BetterDesk*" -ErrorAction SilentlyContinue |
+            Select-Object Name, Status, StartType | Format-Table -AutoSize | Out-String
+        $events = ""
+        try {
+            $events = Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddDays(-2) } -MaxEvents 300 -ErrorAction Stop |
+                Where-Object { $_.ProviderName -match 'BetterDesk' -or $_.Message -match 'betterdesk' } |
+                Select-Object -First 100 TimeCreated, ProviderName, Id, LevelDisplayName, Message |
+                Format-List | Out-String
+        } catch { $events = "Event log unavailable: $($_.Exception.Message)" }
+        Write-Utf8File (Join-Path $work "services.txt") (Invoke-RedactText ($services + "`r`n" + $events))
+
+        $paths = New-Object System.Collections.Generic.List[string]
+        foreach ($path in @($script:RUSTDESK_PATH, $script:CONSOLE_PATH, (Join-Path $script:CONSOLE_PATH "data"))) {
+            $paths.Add("=== $path ===")
+            if (Test-Path $path) {
+                $paths.Add((Get-ChildItem -Path $path -Force -ErrorAction SilentlyContinue |
+                    Select-Object Mode, Length, LastWriteTime, Name | Format-Table -AutoSize | Out-String))
+            } else {
+                $paths.Add("missing")
+            }
+        }
+        Write-Utf8File (Join-Path $work "paths.txt") (($paths) -join "`r`n")
+
+        $envFile = Join-Path $script:CONSOLE_PATH ".env"
+        if (Test-Path $envFile) {
+            Write-Utf8File (Join-Path $work "env.txt") (Invoke-RedactText (Get-Content $envFile -Raw -ErrorAction SilentlyContinue))
+        }
+
+        $versions = New-Object System.Collections.Generic.List[string]
+        foreach ($file in @((Join-Path $script:ScriptDir "VERSION"), (Join-Path $script:CONSOLE_PATH "VERSION"),
+                (Join-Path $script:CONSOLE_PATH "data\.update_sha"), (Join-Path $script:ScriptDir "betterdesk.ps1.update-meta"))) {
+            if (Test-Path $file) {
+                $versions.Add("=== $file ===")
+                $versions.Add((Get-Content $file -ErrorAction SilentlyContinue | Out-String).Trim())
+            }
+        }
+        Write-Utf8File (Join-Path $work "versions.txt") (($versions) -join "`r`n")
+
+        $log = Get-ChildItem -Path $env:TEMP -Filter "betterdesk_*.log" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($log) {
+            Write-Utf8File (Join-Path $work "installer-log.txt") (Invoke-RedactText ((Get-Content $log.FullName -Tail 200 -ErrorAction SilentlyContinue) -join "`r`n"))
+        }
+
+        $archive = Join-Path $outDir ("betterdesk-diagnostics-" + (Get-Date -Format "yyyyMMdd-HHmmss") + ".zip")
+        Compress-Archive -Path (Join-Path $work "*") -DestinationPath $archive -Force
+        return $archive
+    } finally {
+        Remove-Item -Path $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+function Do-DiagnosticsBundle {
+    Print-Header
+    Write-Host "========== DIAGNOSTICS BUNDLE ==========" -ForegroundColor White
+    Write-Host ""
+    Print-Info "Collecting a local archive with status, services, paths and redacted configuration."
+    Write-Host ""
+    try {
+        $archive = New-DiagnosticsBundle
+        Print-Success "Diagnostics bundle: $archive"
+        Print-Info "The archive was created locally and never uploaded automatically."
+        Print-Info "Review it before attaching it to a GitHub issue."
+    } catch {
+        Print-Error "Could not create the diagnostics bundle: $($_.Exception.Message)"
+    }
+    Press-Enter
+}
+
 function Show-Menu {
     Print-Header
     Print-Status
@@ -6260,16 +6994,81 @@ function Show-Menu {
     Write-Host "  M. Database migration"
     Write-Host "  S. Settings (paths)"
     Write-Host "  P. Management capabilities and server settings"
+    Write-Host "  G. Diagnostics bundle (local, redacted)"
+    Write-Host "  U. Self-update installer (betterdesk.ps1 only)"
     Write-Host "  0. Exit"
     Write-Host ""
 }
 
 function Main {
+    if ($script:STATUS_MODE) {
+        Write-StatusReport -Json:$script:STATUS_JSON
+        exit 0
+    }
+
+    if ($script:DIAG_BUNDLE) {
+        try {
+            $archive = New-DiagnosticsBundle
+        } catch {
+            Write-Error "Could not create the diagnostics bundle: $($_.Exception.Message)"
+            exit 1
+        }
+        if ($script:STATUS_JSON) {
+            Write-Output $archive
+        } else {
+            Write-Host "Diagnostics bundle: $archive"
+            Write-Host "Created locally; review it before attaching it to a GitHub issue."
+        }
+        exit 0
+    }
+
+    $principal = New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())
+    if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        Write-Host "This script requires administrator privileges!" -ForegroundColor Red
+        Write-Host "Start PowerShell as Administrator and run: .\betterdesk.ps1"
+        exit 1
+    }
+
     # Auto-detect paths on startup
     Write-Host "Detecting installation..." -ForegroundColor Cyan
     Auto-DetectPaths
     Write-Host ""
     Start-Sleep -Seconds 1
+
+    Install-BetterDeskConfigCommand
+
+    if ($script:REQUESTED_BRANCH) {
+        $script:UPDATE_GITHUB_BRANCH = $script:REQUESTED_BRANCH
+        $env:UPDATE_GITHUB_BRANCH = $script:REQUESTED_BRANCH
+        Detect-Installation
+        if ($script:CONSOLE_PATH -and (Test-Path (Join-Path $script:CONSOLE_PATH ".env"))) {
+            Write-UpdateGitHubBranchToEnv -Branch $script:REQUESTED_BRANCH | Out-Null
+        } else {
+            Print-Info "Update channel $($script:REQUESTED_BRANCH) will be saved during installation"
+        }
+    }
+
+    if ($script:SELF_UPDATE_MODE) {
+        if (Invoke-InstallerSelfUpdate -SkipConfirm) { exit 0 } else { exit 1 }
+    }
+
+    if ($script:UPDATE_MODE) {
+        $script:AUTO_MODE = $true
+        Do-Update
+        exit 0
+    }
+
+    if ($script:ENCRYPT_CONFIG -or $script:DECRYPT_CONFIG) {
+        if ($script:ENCRYPT_CONFIG -and $script:DECRYPT_CONFIG) {
+            Print-Error "Use either -EncryptConfig or -DecryptConfig, not both"
+            exit 1
+        }
+        Detect-Installation
+        if ($script:DECRYPT_CONFIG) {
+            if (Invoke-ConfigEncryption -Action decrypt -SkipConfirm) { exit 0 } else { exit 1 }
+        }
+        if (Invoke-ConfigEncryption -Action encrypt -SkipConfirm) { exit 0 } else { exit 1 }
+    }
 
     if ($script:CHECK_PERMISSIONS -or $script:REPAIR_PERMISSIONS -or
         ($script:MANAGED_CONFIG_CHANGES -and $script:MANAGED_CONFIG_CHANGES.Count -gt 0)) {
@@ -6316,9 +7115,11 @@ function Main {
             "Database migration`tMigrate between backends",
             "Settings (paths)`tConfigure install paths",
             "Management capabilities`tCheck permissions and change allowlisted server settings",
+            "Diagnostics bundle`tCollect a local, redacted archive for GitHub issues",
+            "Self-update installer`tDownload the latest betterdesk.ps1 from the selected channel",
             "Exit`tQuit the manager"
         )
-        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "0")
+        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "G", "U", "0")
 
         $choice = ""
         if (Test-TuiAvailable) {
@@ -6371,6 +7172,10 @@ function Main {
                 Test-ManagementCapabilities | Out-Null
                 Press-Enter
             }
+            "U" { Invoke-InstallerSelfUpdate | Out-Null }
+            "u" { Invoke-InstallerSelfUpdate | Out-Null }
+            "G" { Do-DiagnosticsBundle }
+            "g" { Do-DiagnosticsBundle }
             "0" {
                 Write-Host ""
                 Print-Info "Goodbye!"

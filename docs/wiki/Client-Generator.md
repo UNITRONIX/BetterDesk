@@ -18,6 +18,91 @@ client loads branding at runtime from the Console **Client Branding API**.
 
 ---
 
+## Preconfigured Windows QuickSupport
+
+### Prepare named packages from the console
+
+In **BetterDesk Agents → Import for this server**, enter the suffix after
+`BetterDesk -` and select **Prepare packages**. The suffix is optional
+and limited to 30 characters. The console queues one build and returns a
+download page for the Windows, Linux and macOS installers and portable
+packages. All six OS and architecture pairs use the same name and profile.
+The public `/portal` continues to use the
+imported release stream. A named build uses the configured client-facing
+ID, relay and API endpoints of the instance that requested it.
+
+For an OCI test console, enable the existing embedded provider and have it
+run the build in GitHub Actions. Pass these values into the `console` service.
+
+```dotenv
+BETTERDESK_CLIENT_GENERATOR_MODE=embedded
+AGENT_BUILD_WORKER=on
+BETTERDESK_CLIENT_GITHUB_ACTIONS=on
+BETTERDESK_CLIENT_REPO=UNITRONIX/BetterDesk-Client
+BETTERDESK_CLIENT_REF=feat/repair-agents
+```
+
+Set `BETTERDESK_CLIENT_REF` to the branch carrying the matching
+`support-build.yml` workflow. Provide `BETTERDESK_GITHUB_TOKEN` to the
+console with permission to dispatch the build and read its artifacts.
+After the builder synchronizes the configured ref, the matching workflow
+supplies all 12 named targets by default. If the branch advances between
+synchronization and dispatch, synchronize the builder before retrying.
+Remove a previous Windows-only `BETTERDESK_CLIENT_PROVIDER_TARGETS_JSON` or
+`BETTERDESK_CLIENT_PROVIDER_TARGETS_FILE` override to use that default.
+The profile signing public key in the GitHub repository variable
+`BETTERDESK_EMBEDDED_SUPPORT_SIGNING_PUBLIC_KEY` must match this console's
+signing key. Keep the signing seed in the console.
+
+Initialize the builder for that instance through the authenticated
+Generator admin API. After accepting the build terms, use
+`POST /api/generator/module/accept-terms` followed by
+`POST /api/generator/module/install`. Requests use the admin session and
+CSRF token. With a synchronized client revision, the panel can queue
+named package requests without asking operators to use GitHub.
+
+### Build or publish a configured release manually
+
+Build the **BetterDesk embedded Support build** workflow in BetterDesk-Client
+with your signed incoming-only server profile. Use the public ID server,
+relay, HTTPS client API and rendezvous public key for your instance.
+
+Extract the EXE files from the `betterdesk-support-configured-windows-<generation_id>`
+artifact and mount the directory read-only into the console. Set the
+console environment variable `BETTERDESK_PORTAL_WINDOWS_QS_DIR` to that
+absolute path inside the console container. Share the HTTPS `/portal` URL.
+
+On Windows, the portal displays **Portable EXE** and **Installer EXE** from
+that directory. Both use the embedded profile on first launch, including
+after a browser renames the downloaded file. Device enrollment procedures
+still apply. Store only the EXEs in the download directory and keep
+signing keys in the build environment.
+
+For GitHub distribution from your own BetterDesk-Client repository, run
+**BetterDesk embedded Support build** with a signed profile, the workflow
+commit as `client_commit`, and a tag such as `support-qs-v1.0.0`.
+Set `approve-mode=both`, `verification-method=use-both-passwords`,
+`allow-quick-support-password=Y` and `allow-logon-screen-password=N` in
+`override-settings`. Set the repository
+variable `BETTERDESK_EMBEDDED_SUPPORT_SIGNING_PUBLIC_KEY` to the profile's
+public signing key. The Actions secret `BETTERDESK_SUPPORT_RELEASE_SIGNING_SEED`
+signs the release manifest. Keep both signing seeds out of the repository.
+
+On the console host, remove the test override for
+`BETTERDESK_PORTAL_WINDOWS_QS_DIR` and configure:
+
+```dotenv
+BETTERDESK_SUPPORT_RELEASE_KIND=configured-windows
+BETTERDESK_SUPPORT_RELEASE_REPO=your-organisation/BetterDesk-Client
+BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY=<public key matching the release signing seed>
+```
+
+For a private repository, set `BETTERDESK_GITHUB_TOKEN` to a token with read
+access to its contents. Recreate the console container with these settings.
+**BetterDesk Agents → Import latest release** then imports the verified
+`support-qs-v*` release into the instance cache and exposes both EXE variants
+in `/portal`.
+
 ## Quick start (production — download-only)
 
 1. Log in as **admin**.

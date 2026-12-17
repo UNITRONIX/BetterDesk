@@ -812,7 +812,7 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 	// Prefer same-TCP-session bind (tcpSessionPeerID) when RegisterPk keep-alive
 	// leaves the connection open for a following PunchHole.
 	if addrStr != "" {
-		entry.IP = addrStr
+		s.peers.SetIP(id, addrStr)
 		if entry.UDPAddr == nil && entry.ConnType != peer.ConnWS {
 			entry.ConnType = peer.ConnTCP
 		}
@@ -2239,10 +2239,18 @@ func relayAdvertisedToTarget(target *peer.Entry, fallback string, hint relayShap
 	if hint.shape == relayShapeServicePort && hint.host != "" && hint.port > 0 {
 		return net.JoinHostPort(hint.host, strconv.Itoa(hint.port))
 	}
-	// Drop the port so the peer's own check_port() decides, which is what a
-	// portless `relay-server` in its config produces.
-	if host, _, err := net.SplitHostPort(fallback); err == nil && host != "" {
-		return host
+	// Drop the port only when it is the client's default RELAY_PORT: a bare
+	// host is normalised back to 21117 by every client generation, which
+	// matches a relay on the default port. With a non-default relay port
+	// (e.g. host 41117 -> container 21117) the bare host makes the target
+	// resolve to :21117, mismatch its configured relay and drop the request
+	// ("relay server ... was not offered by this peer") — so keep the real
+	// host:port in that case.
+	if host, port, err := net.SplitHostPort(fallback); err == nil && host != "" {
+		if port == strconv.Itoa(config.DefaultRelayPort) {
+			return host
+		}
+		return fallback
 	}
 	return fallback
 }

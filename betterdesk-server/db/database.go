@@ -852,6 +852,9 @@ type Database interface {
 	// Pro-style direct strategy assignments (device / user / device group)
 	AssignStrategy(strategyGUID string, peerKeys, userKeys, groupKeys []string) error
 	GetStrategyAssignmentSummary(strategyGUID string) (*StrategyAssignmentSummary, error)
+	// GetStrategyAssignmentDisplayRefs resolves the same assignments to the
+	// identifiers the console renders (peer IDs, usernames, group GUIDs).
+	GetStrategyAssignmentDisplayRefs(strategyGUID string) (*StrategyAssignmentDisplayRefs, error)
 	ResolvePeerAssignmentKey(ref string) (string, error)
 	ResolveUserAssignmentKey(ref string) (string, error)
 	ResolveDeviceGroupAssignmentKey(ref string) (string, error)

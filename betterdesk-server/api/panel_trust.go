@@ -8,12 +8,16 @@
 //
 // The bridge is deliberately narrow:
 //
-//   - Node signs a short-lived statement with HMAC-SHA256 over
+//   - the peer signs a short-lived statement with HMAC-SHA256 over
 //     method, path, subject, role, org, issued-at, expiry and a nonce;
 //   - Go verifies the signature, the time window and replays;
 //   - the claimed role is never trusted above the session's real role, and the
 //     existing permission middleware still runs afterwards;
 //   - the header never reaches the browser: it is added on the loopback hop.
+//
+// The statement format and its crypto live in package panelauth, shared with
+// the Go console's own handoff to Node (web/panel_handoff.go). One
+// implementation, two directions.
 //
 // The secret lives in the installer-managed .env (appended, never overwritten
 // by updates). With no secret configured the bridge is off and behaviour is
@@ -21,206 +25,23 @@
 package api
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"crypto/subtle"
-	"encoding/base64"
-	"encoding/hex"
-	"errors"
-	"fmt"
 	"log"
 	"net"
 	"net/http"
 	"os"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/panelauth"
 )
 
 const (
 	// PanelTrustHeader carries the signed panel identity.
-	PanelTrustHeader = "X-BetterDesk-Panel"
+	PanelTrustHeader = panelauth.Header
 	// PanelTrustSecretEnv names the shared secret in the environment.
-	PanelTrustSecretEnv = "PANEL_TRUST_SECRET"
-	// panelTrustVersion prefixes every statement so a future format can be
-	// rejected instead of misread.
-	panelTrustVersion = "v1"
-	// panelTrustMaxTTL bounds how long a statement may live, whatever the
-	// signer asks for.
-	panelTrustMaxTTL = 120 * time.Second
-	// panelTrustClockSkew allows for small clock differences between the two
-	// processes on the same host.
-	panelTrustClockSkew = 30 * time.Second
-	// panelTrustNonceTTL is how long a used nonce is remembered.
-	panelTrustNonceTTL = 150 * time.Second
+	PanelTrustSecretEnv = panelauth.SecretEnv
 )
-
-var (
-	errPanelTrustMissing   = errors.New("panel trust header missing")
-	errPanelTrustMalformed = errors.New("panel trust header malformed")
-	errPanelTrustSignature = errors.New("panel trust signature invalid")
-	errPanelTrustExpired   = errors.New("panel trust statement expired")
-	errPanelTrustReplay    = errors.New("panel trust statement replayed")
-	errPanelTrustNoSecret  = errors.New("panel trust secret not configured")
-)
-
-// panelClaim is the verified identity of a panel-originated request.
-type panelClaim struct {
-	Subject string
-	Role    string
-	OrgID   string
-	Issued  time.Time
-	Expires time.Time
-	Nonce   string
-}
-
-// statement is the canonical string that gets signed. Field order and
-// separators are part of the format: both sides must produce it identically.
-func (c panelClaim) statement(method, path string) string {
-	return strings.Join([]string{
-		panelTrustVersion,
-		strings.ToUpper(method),
-		path,
-		c.Subject,
-		c.Role,
-		c.OrgID,
-		fmt.Sprintf("%d", c.Issued.Unix()),
-		fmt.Sprintf("%d", c.Expires.Unix()),
-		c.Nonce,
-	}, "\n")
-}
-
-// signFor is the only signing entry point: the signature always covers the
-// method and path, so a statement captured for one endpoint cannot be replayed
-// against another.
-func (c panelClaim) signFor(secret []byte, method, path string) string {
-	stmt := c.statement(method, path)
-	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte(stmt))
-	payload := base64.RawURLEncoding.EncodeToString([]byte(stmt))
-	return payload + "." + hex.EncodeToString(mac.Sum(nil))
-}
-
-// parsePanelClaim decodes and verifies the header value for this request.
-func parsePanelClaim(headerValue string, secret []byte, method, path string, now time.Time) (panelClaim, error) {
-	var claim panelClaim
-	if secret == nil || len(secret) == 0 {
-		return claim, errPanelTrustNoSecret
-	}
-	value := strings.TrimSpace(headerValue)
-	if value == "" {
-		return claim, errPanelTrustMissing
-	}
-	dot := strings.LastIndexByte(value, '.')
-	if dot <= 0 || dot == len(value)-1 {
-		return claim, errPanelTrustMalformed
-	}
-	stmtBytes, err := base64.RawURLEncoding.DecodeString(value[:dot])
-	if err != nil {
-		return claim, errPanelTrustMalformed
-	}
-	sig, err := hex.DecodeString(value[dot+1:])
-	if err != nil || len(sig) != sha256.Size {
-		return claim, errPanelTrustMalformed
-	}
-	stmt := string(stmtBytes)
-
-	mac := hmac.New(sha256.New, secret)
-	mac.Write([]byte(stmt))
-	if subtle.ConstantTimeCompare(mac.Sum(nil), sig) != 1 {
-		return claim, errPanelTrustSignature
-	}
-
-	parts := strings.Split(stmt, "\n")
-	if len(parts) != 9 || parts[0] != panelTrustVersion {
-		return claim, errPanelTrustMalformed
-	}
-	if !strings.EqualFold(parts[1], strings.ToUpper(method)) || parts[2] != path {
-		// The statement was signed for another method or endpoint.
-		return claim, errPanelTrustSignature
-	}
-
-	claim.Subject = parts[3]
-	claim.Role = parts[4]
-	claim.OrgID = parts[5]
-	if claim.Subject == "" || claim.Role == "" {
-		return claim, errPanelTrustMalformed
-	}
-	issuedUnix, err := parseInt64Strict(parts[6])
-	if err != nil {
-		return claim, errPanelTrustMalformed
-	}
-	expiresUnix, err := parseInt64Strict(parts[7])
-	if err != nil {
-		return claim, errPanelTrustMalformed
-	}
-	claim.Issued = time.Unix(issuedUnix, 0)
-	claim.Expires = time.Unix(expiresUnix, 0)
-	claim.Nonce = parts[8]
-	if claim.Nonce == "" {
-		return claim, errPanelTrustMalformed
-	}
-	if claim.Expires.Sub(claim.Issued) > panelTrustMaxTTL {
-		return claim, errPanelTrustMalformed
-	}
-	if now.Add(panelTrustClockSkew).Before(claim.Issued) {
-		return claim, errPanelTrustExpired
-	}
-	if now.After(claim.Expires) {
-		return claim, errPanelTrustExpired
-	}
-	return claim, nil
-}
-
-func parseInt64Strict(s string) (int64, error) {
-	if s == "" || len(s) > 20 {
-		return 0, errPanelTrustMalformed
-	}
-	var out int64
-	for _, ch := range s {
-		if ch < '0' || ch > '9' {
-			return 0, errPanelTrustMalformed
-		}
-		out = out*10 + int64(ch-'0')
-	}
-	return out, nil
-}
-
-// panelNonceCache remembers nonces for the statement window, so a captured
-// header cannot be replayed while it is still inside its TTL.
-type panelNonceCache struct {
-	mu    sync.Mutex
-	seen  map[string]time.Time
-	lastS time.Time
-}
-
-func newPanelNonceCache() *panelNonceCache {
-	return &panelNonceCache{seen: make(map[string]time.Time)}
-}
-
-// use records a nonce. It returns false when the nonce was already used.
-func (c *panelNonceCache) use(nonce string, now time.Time) bool {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if c.seen == nil {
-		c.seen = make(map[string]time.Time)
-	}
-	if now.Sub(c.lastS) > panelTrustNonceTTL {
-		for key, at := range c.seen {
-			if now.Sub(at) > panelTrustNonceTTL {
-				delete(c.seen, key)
-			}
-		}
-		c.lastS = now
-	}
-	if _, dup := c.seen[nonce]; dup {
-		return false
-	}
-	c.seen[nonce] = now
-	return true
-}
 
 // SetPanelTrustSecret enables the bridge. An empty secret leaves it disabled.
 func (s *Server) SetPanelTrustSecret(secret string) {
@@ -255,7 +76,7 @@ func (s *Server) panelTrustPeerAllowed(r *http.Request) bool {
 	if ip.IsLoopback() {
 		return true
 	}
-	allowed := strings.TrimSpace(os.Getenv("PANEL_TRUST_ALLOWED_HOSTS"))
+	allowed := strings.TrimSpace(os.Getenv(panelauth.AllowedHostsEnv))
 	if allowed == "" {
 		return false
 	}
@@ -281,7 +102,7 @@ func (s *Server) panelTrustPeerAllowed(r *http.Request) bool {
 // session was created with. When the account does not exist, the claim is used
 // only for a known role — never a device or pro role, which exist for other
 // transports.
-func (s *Server) resolvePanelRole(claim panelClaim) string {
+func (s *Server) resolvePanelRole(claim panelauth.Claim) string {
 	if s.db != nil {
 		if user, err := s.db.GetUser(claim.Subject); err == nil && user != nil {
 			if user.Role != "" && user.Role != claim.Role {
@@ -300,12 +121,12 @@ func (s *Server) resolvePanelRole(claim panelClaim) string {
 }
 
 // verifyPanelTrust reads and verifies the panel statement for this request.
-func (s *Server) verifyPanelTrust(r *http.Request) (panelClaim, error) {
-	var claim panelClaim
+func (s *Server) verifyPanelTrust(r *http.Request) (panelauth.Claim, error) {
+	var claim panelauth.Claim
 	if !s.panelTrustEnabled() {
-		return claim, errPanelTrustNoSecret
+		return claim, panelauth.ErrNoSecret
 	}
-	claim, err := parsePanelClaim(
+	claim, err := panelauth.Parse(
 		r.Header.Get(PanelTrustHeader),
 		s.panelTrustSecret,
 		r.Method,
@@ -316,10 +137,10 @@ func (s *Server) verifyPanelTrust(r *http.Request) (panelClaim, error) {
 		return claim, err
 	}
 	if s.panelNonces == nil {
-		s.panelNonces = newPanelNonceCache()
+		s.panelNonces = panelauth.NewNonceCache()
 	}
-	if !s.panelNonces.use(claim.Nonce, time.Now()) {
-		return claim, errPanelTrustReplay
+	if !s.panelNonces.Use(claim.Nonce, time.Now()) {
+		return claim, panelauth.ErrReplay
 	}
 	return claim, nil
 }

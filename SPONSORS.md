@@ -28,18 +28,20 @@ Thank you, INSOLVE, for backing free and open remote-desktop software. 🙏
 
 ---
 
-## 🏢 Bronze Sponsors
+## 🏢 Corporate Backers
+
+Companies that backed BetterDesk with a one-time corporate payment. Thank you for
+believing in open, self-hostable remote-management software.
 
 ### NeoDesk ([@neodeskapp](https://github.com/neodeskapp))
 
-**[NeoDesk](https://neode.sk)** is a **Bronze Sponsor** of BetterDesk via
-[GitHub Sponsors](https://github.com/sponsors/UNITRONIX) ($50 / month). We are
-grateful for the ongoing support and for believing in open, self-hostable
-remote-management software.
+**[NeoDesk](https://neode.sk)** backed BetterDesk with a one-time corporate
+sponsorship via [GitHub Sponsors](https://github.com/sponsors/UNITRONIX). We are
+grateful for the support.
 
 - **Website:** [neode.sk](https://neode.sk)
 - **GitHub:** [@neodeskapp](https://github.com/neodeskapp)
-- **Tier:** Bronze Sponsor (Backer)
+- **Support:** one-time corporate payment
 
 Thank you, NeoDesk! 🙏
 
@@ -130,18 +132,29 @@ Perks match the tiers configured on
 
 **Perks:** thank you, optional mention in this file (with permission).
 
+**A one-time payment does not count toward the monthly tiers.** Whether it arrives
+through [Buy Me a Coffee](https://buymeacoffee.com/unitronix) or as a single
+[GitHub Sponsors](https://github.com/sponsors/UNITRONIX) charge, it earns a name and
+link in this file, in the console Help panel, and on
+[betterdesk.eu](https://betterdesk.eu) — but **no README placement, no priority
+triage, and no Commercial Grant**. Those belong to an active monthly tier only.
+
 ### GitHub Sponsors — monthly tiers
 
 | Tier | Price | Perks | Commercial Grant |
 |------|-------|-------|------------------|
 | ☕ **Buy me a Coffee** | **$5 / month** | Sponsor badge on GitHub, gratitude | ❌ |
 | 🍕 **Pizza Fuel** | **$15 / month** | Badge + your name in the repo thanks section | ❌ |
-| 🏢 **Bronze Sponsor** (Backer) | **$50 / month** | Company link or small logo in README; priority triage (best-effort, no SLA) | ✅ |
-| 🚀 **Silver Sponsor** (Priority Support) | **$100 / month** | Medium logo + backlink in README/docs; priority triage; email for bugs/config; roadmap input; sponsor-funded upstream features stay open under **AGPL-3.0** | ✅ |
-| 👑 **Gold Sponsor** (Core Partner) | **$200 / month** | Large prominent logo in README/docs; all Silver perks | ✅ |
+| 🏢 **Bronze Sponsor** | **$50 / month** | Company link or small logo in README; priority triage (best-effort, no SLA) — *after two completed billing cycles* | ✅ |
+| 🚀 **Silver Sponsor** (Priority Support) | **$100 / month** | Medium logo + backlink in README/docs; priority triage; email for bugs/config; roadmap input; sponsor-funded upstream features stay open under **AGPL-3.0** — *after two completed billing cycles* | ✅ |
+| 👑 **Gold Sponsor** (Core Partner) | **$200 / month** | Large prominent logo in README/docs; all Silver perks — *after two completed billing cycles* | ✅ |
+
+**Tier perks and the Commercial Grant start after two completed billing cycles.**
+The first cycle of a new Bronze-or-higher subscription is acknowledged on the
+supporter list; the README block and the grant follow when the second cycle closes.
 
 Individual tiers ($5 / $15) fund tools and maintainer time. **Bronze and above**
-are corporate tiers — they include the self-service
+are corporate tiers — once qualified, they include the self-service
 [Commercial Grant](docs/COMMERCIAL-GRANT.md) (private deployment patches without
 copyleft, while sponsoring).
 
@@ -183,12 +196,51 @@ to publish private patches that exist only in their own deployment — that is
 what the optional [Commercial Grant](docs/COMMERCIAL-GRANT.md) covers for
 eligible tiers.
 
+### Recognition Reflects the Current Roster
+
+Every payment is recognised, including a one-time payment: it earns an entry in
+this file, the console Help panel, and the supporters page on betterdesk.eu.
+
+Tier **perks** (README placement or logo, priority triage, and the Commercial
+Grant) require an **active** subscription that has completed **two billing
+cycles**. Recognition and entitlement are therefore separate: a single paid cycle
+is acknowledged, but it does not purchase partner placement or a copyleft
+exception.
+
+The public list mirrors the **current** state. An entry is removed or reworded on
+the day a subscription stops being active, or while it has not completed two
+cycles. Starting and cancelling a subscription do not accumulate: each restart
+counts the two cycles from zero again, and no entry carries over from a previous
+engagement.
+
+### Grant Wind-Down (30 Days)
+
+When Commercial Grant eligibility ends — cancellation, lapse, or a tier that never
+reached two completed cycles — the former sponsor has **30 days** to either
+publish the private deployment patches accumulated during eligibility under
+**AGPL-3.0**, or remove them from the deployment. After that window, continued use
+of unpublished modifications is ordinary AGPL infringement.
+
+The grant is never retroactive: it does not cover patches that predate the first
+qualifying cycle. As everywhere in this project, the wind-down is self-assessed —
+there are no audits and no certificates.
+
+### Paid Commercial License
+
+Need the right to keep deployment patches private **without** an active
+subscription? That is a commercial license rather than a sponsorship tier. It is
+**quote-based** (open a GitHub Issue or send an email), priced per case with a
+**quarterly minimum**, and its prices are not published here. The license grants
+the private-patch right only — no logo, no README link, no priority triage.
+
+See [docs/COMMERCIAL-GRANT.md](docs/COMMERCIAL-GRANT.md).
+
 ### Best-Effort Model (No Guaranteed SLA)
 
 This is a **solo, spare-time project**. There is no guaranteed response time,
 no license audits, and no admin overhead for sponsor grants — GitHub Sponsors
-billing is the only check. Development, fixes, and replies happen when the
-maintainer has time.
+billing is the only check, applied against the two-cycle qualification above.
+Development, fixes, and replies happen when the maintainer has time.
 
 ### Communication
 
@@ -225,4 +277,4 @@ belongs to the creator.
 
 ---
 
-*Last updated: 2026-11-29*
+*Last updated: 2026-12-13*

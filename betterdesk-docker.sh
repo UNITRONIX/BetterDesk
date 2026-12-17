@@ -1,7 +1,7 @@
 #!/bin/bash
 #===============================================================================
 #
-#   BetterDesk Console Manager v3.6.55
+#   BetterDesk Console Manager v3.6.79
 #   All-in-One Interactive Tool for Docker
 #
 #   Features:
@@ -22,14 +22,33 @@
 #          ./betterdesk-docker.sh --rescue
 #          ./betterdesk-docker.sh --diagnose
 #          ./betterdesk-docker.sh --repair-permissions
+#          ./betterdesk-docker.sh --encrypt-config
+#          ./betterdesk-docker.sh --decrypt-config
 #
 #===============================================================================
 
 set -e
 
 # Version
-VERSION="3.6.55"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="3.6.79"
+_resolve_script_source() {
+    local src="$1" dir
+    while [ -L "$src" ]; do
+        dir=$(cd -P "$(dirname "$src")" && pwd)
+        src=$(readlink "$src")
+        case "$src" in
+            /*) ;;
+            *) src="$dir/$src" ;;
+        esac
+    done
+    printf '%s\n' "$src"
+}
+SCRIPT_DIR="$(cd -P "$(dirname "$(_resolve_script_source "${BASH_SOURCE[0]}")")" && pwd)"
+INSTALLER_LIB="$SCRIPT_DIR/scripts/installer-lib.sh"
+if [ -f "$INSTALLER_LIB" ]; then
+    # shellcheck disable=SC1090
+    . "$INSTALLER_LIB"
+fi
 
 # Installer scripts run as root. A git blob of mode 100644 is checked out as
 # 0666 when umask is 000 or core.sharedRepository forces world write, and
@@ -189,12 +208,19 @@ NC='\033[0m'
 BOLD='\033[1m'
 DIM='\033[2m'
 
-# Logging
-LOG_FILE="/tmp/betterdesk_docker_$(date +%Y%m%d_%H%M%S).log"
+# Logging (per-process: shared second-resolution names collide across users)
+LOG_FILE="${TMPDIR:-/tmp}/betterdesk_docker_$(date +%Y%m%d_%H%M%S)_$$.log"
 CLI_ACTION=""
 NONINTERACTIVE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
+SELF_UPDATE_MODE=false
+UPDATE_MODE=false
+REQUESTED_BRANCH=""
+STATUS_MODE=false
+STATUS_JSON=false
+DIAG_BUNDLE=false
+DIAG_OUT=""
 MANAGED_CONFIG_CHANGES=()
 
 #===============================================================================
@@ -233,7 +259,7 @@ create_data_directory() {
 #===============================================================================
 
 log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE"
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" >> "$LOG_FILE" 2>/dev/null || true
 }
 
 print_header() {
@@ -266,13 +292,21 @@ print_info() { echo -e "${BLUE}ℹ${NC} $1"; log "INFO: $1"; }
 print_step() { echo -e "${MAGENTA}▶${NC} $1"; log "STEP: $1"; }
 
 usage() {
-    sed -n '4,22p' "$0" | sed 's/^# \?//'
+    sed -n '4,27p' "$0" | sed 's/^# \?//'
     cat <<'EOF'
 
 Non-interactive rescue options:
   --rescue              Safe repair: permissions, restart containers, health checks
   --diagnose            Read-only diagnostics without interactive prompts
   --repair-permissions  Only repair Docker bind/volume permissions and SELinux context
+  --branch main|dev     Persist the update channel (stable or development)
+  --update              Update the Docker deployment without the menu
+  --self-update         Update only this manager script (betterdesk-docker.sh)
+  --status              Report Docker deployment state (read-only)
+  --json                With --status: single-line JSON; with --diagnostics-bundle: only the path
+  --diagnostics-bundle [--out DIR]  Local redacted archive for GitHub issues
+  --encrypt-config      Encrypt configuration and secrets in the primary database
+  --decrypt-config      Restore plaintext configuration (rollback)
   --help                Show this help
 EOF
 }
@@ -295,6 +329,16 @@ parse_cli_args() {
                 NONINTERACTIVE=true
                 shift
                 ;;
+            --encrypt-config)
+                CLI_ACTION="encrypt-config"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --decrypt-config)
+                CLI_ACTION="decrypt-config"
+                NONINTERACTIVE=true
+                shift
+                ;;
             --check-permissions|--check-capabilities)
                 CHECK_CAPABILITIES=true
                 NONINTERACTIVE=true
@@ -306,6 +350,48 @@ parse_cli_args() {
                     exit 1
                 fi
                 MANAGED_CONFIG_CHANGES+=("$2")
+                shift 2
+                ;;
+            --branch)
+                if [ $# -lt 2 ] || [[ "$2" != "main" && "$2" != "dev" ]]; then
+                    print_error "--branch requires 'main' (stable) or 'dev'"
+                    exit 1
+                fi
+                REQUESTED_BRANCH="$2"
+                UPDATE_GITHUB_BRANCH="$2"
+                export UPDATE_GITHUB_BRANCH
+                shift 2
+                ;;
+            --update)
+                UPDATE_MODE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --self-update)
+                SELF_UPDATE_MODE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --status)
+                STATUS_MODE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --json)
+                STATUS_JSON=true
+                shift
+                ;;
+            --diagnostics-bundle)
+                DIAG_BUNDLE=true
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --out)
+                if [ $# -lt 2 ] || [ -z "$2" ]; then
+                    print_error "--out requires a directory"
+                    exit 1
+                fi
+                DIAG_OUT="$2"
                 shift 2
                 ;;
             -h|--help)
@@ -1033,6 +1119,31 @@ preserve_compose_database_config() {
     fi
 }
 
+# Value for SQLITE_AUTH_DB_MODE in generated compose files, or empty to keep
+# auto mode. PostgreSQL always consolidates; fresh SQLite stacks (no
+# console_data volume yet) start consolidated; existing stacks keep their
+# current mode, and an explicit choice in the previous compose file is kept.
+compose_sqlite_auth_mode() {
+    if [ "$DB_TYPE" = "postgresql" ]; then
+        echo "consolidated"
+        return 0
+    fi
+    if [ -f "$COMPOSE_FILE" ]; then
+        local preserved
+        preserved=$(grep -E '^[[:space:]]*-[[:space:]]*SQLITE_AUTH_DB_MODE=(consolidated|legacy)[[:space:]]*$' "$COMPOSE_FILE" | head -1 \
+            | sed -E 's/^[[:space:]]*-[[:space:]]*SQLITE_AUTH_DB_MODE=//' | tr -d '[:space:]')
+        if [ -n "$preserved" ]; then
+            echo "$preserved"
+            return 0
+        fi
+    fi
+    if docker volume ls --format '{{.Name}}' 2>/dev/null | grep -qE '_console_data$'; then
+        echo ""
+        return 0
+    fi
+    echo "consolidated"
+}
+
 create_compose_file_single() {
         print_step "Creating docker-compose.yml (single container)..."
         load_https_edge_config
@@ -1049,6 +1160,9 @@ create_compose_file_single() {
         DOCKER_ADMIN_PASSWORD="$admin_password"
         server_ip=$(resolve_relay_ip)
         signal_rate_limit="${SIGNAL_RATE_LIMIT_PER_IP:-20}"
+
+        local auth_mode
+        auth_mode=$(compose_sqlite_auth_mode)
 
         cat > "$COMPOSE_FILE" << EOF
 version: '3.8'
@@ -1098,6 +1212,15 @@ services:
             - INIT_ADMIN_PASS=$admin_password
             - DEFAULT_ADMIN_USERNAME=admin
             - DEFAULT_ADMIN_PASSWORD=$admin_password
+EOF
+
+        if [ -n "$auth_mode" ]; then
+            cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
+
+        cat >> "$COMPOSE_FILE" << EOF
         healthcheck:
             test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health"]
             interval: 30s
@@ -1217,6 +1340,9 @@ create_compose_file() {
         print_step "Creating docker-compose.yml..."
         load_https_edge_config
 
+        local auth_mode
+        auth_mode=$(compose_sqlite_auth_mode)
+
         # Start composing docker-compose.yml
         cat > "$COMPOSE_FILE" << EOF
 version: '3.8'
@@ -1333,6 +1459,12 @@ EOF
             - SIGNAL_RATE_LIMIT_PER_IP=$signal_rate_limit
 EOF
 
+        if [ -n "$auth_mode" ]; then
+                cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
+
         if [ "$DB_TYPE" != "postgresql" ]; then
                 cat >> "$COMPOSE_FILE" << EOF
             - AUTH_DB_PATH=/app/data/auth.db
@@ -1368,7 +1500,7 @@ EOF
         ports:
             - "5000:5000"
         volumes:
-            - $DATA_DIR:/opt/rustdesk:ro
+            - $DATA_DIR:/opt/rustdesk
             - console_data:/app/data
         environment:
             - NODE_ENV=production
@@ -1393,6 +1525,12 @@ EOF
             - WS_HBBR_PORT=21117
             - DOCKER=true
 EOF
+
+        if [ -n "$auth_mode" ]; then
+                cat >> "$COMPOSE_FILE" << EOF
+            - SQLITE_AUTH_DB_MODE=$auth_mode
+EOF
+        fi
 
         if [ "$DB_TYPE" = "postgresql" ]; then
                 cat >> "$COMPOSE_FILE" << EOF
@@ -1548,6 +1686,58 @@ resolve_panel_container() {
     echo "$CONSOLE_CONTAINER"
 }
 
+# True when panel users live in the primary database (mirrors the console's
+# SQLITE_AUTH_DB_MODE resolution: explicit env, PostgreSQL, else auth.db checks).
+docker_panel_auth_is_consolidated() {
+    local panel_container mode db_type
+    panel_container=$(resolve_panel_container)
+    mode=$(docker exec "$panel_container" printenv SQLITE_AUTH_DB_MODE 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+    case "$mode" in
+        consolidated) return 0 ;;
+        legacy) return 1 ;;
+    esac
+    db_type=$(docker exec "$panel_container" printenv DB_TYPE 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+    case "$db_type" in
+        postgres|postgresql) return 0 ;;
+    esac
+    if docker exec "$panel_container" test -f /app/data/auth.db 2>/dev/null; then
+        return 1
+    fi
+    return 0
+}
+
+# Primary database DSN as seen inside the Go server container.
+docker_go_db_url() {
+    local target_container db_url
+    if [ "$DOCKER_LAYOUT" = "single" ]; then
+        target_container="$AIO_CONTAINER"
+    else
+        target_container="$SERVER_CONTAINER"
+    fi
+    db_url=$(docker exec "$target_container" printenv DB_URL 2>/dev/null | tr -d '\r')
+    if [ -z "$db_url" ]; then
+        db_url=$(docker exec "$target_container" printenv DATABASE_URL 2>/dev/null | tr -d '\r')
+    fi
+    if [ -z "$db_url" ]; then
+        db_url="/opt/rustdesk/db_v2.sqlite3"
+    fi
+    echo "$db_url"
+}
+
+# Create or reset the console admin through the Go binary inside its container.
+set_admin_password_via_go_docker() {
+    local password="$1" username="${2:-admin}"
+    local target_container db_url
+    if [ "$DOCKER_LAYOUT" = "single" ]; then
+        target_container="$AIO_CONTAINER"
+    else
+        target_container="$SERVER_CONTAINER"
+    fi
+    db_url=$(docker_go_db_url)
+    printf '%s\n' "$password" | docker exec -i -u betterdesk -e BETTERDESK_ADMIN_USER="$username" \
+        "$target_container" /usr/local/bin/betterdesk-server -ensure-console-admin -db "$db_url"
+}
+
 create_admin_user() {
     print_step "Creating admin user..."
     
@@ -1567,7 +1757,17 @@ create_admin_user() {
     local target_container
     target_container=$(resolve_panel_container)
 
-    if ! docker exec -u betterdesk "$target_container" \
+    local admin_set=false
+    if docker_panel_auth_is_consolidated; then
+        if set_admin_password_via_go_docker "$admin_password" admin; then
+            admin_set=true
+            print_success "Admin user stored in the primary database"
+        else
+            print_warning "Go server reset failed — falling back to reset-password.js"
+        fi
+    fi
+
+    if [ "$admin_set" = false ] && ! docker exec -u betterdesk "$target_container" \
         node /app/scripts/reset-password.js "$admin_password" admin 2>/dev/null; then
         print_error "Could not set the admin password safely"
         print_info "The installation is incomplete; inspect container logs before retrying"
@@ -1622,7 +1822,8 @@ do_install() {
     fi
     
     detect_installation
-    
+    choose_install_channel_docker
+
     if [ "$INSTALL_STATUS" = "complete" ]; then
         print_warning "BetterDesk Docker is already installed!"
         if ! confirm "Do you want to reinstall?"; then
@@ -1785,6 +1986,25 @@ write_update_github_branch_to_env() {
     UPDATE_GITHUB_BRANCH="$branch"
     export UPDATE_GITHUB_BRANCH
     print_success "Update channel saved (GitHub branch: $branch)"
+}
+
+choose_install_channel_docker() {
+    if [ "$NONINTERACTIVE" = true ] || [ -n "$REQUESTED_BRANCH" ]; then
+        return 0
+    fi
+    read_update_github_branch_from_env
+    print_info "Update channel: $UPDATE_GITHUB_BRANCH (main = stable, dev = development)"
+    local answer
+    read -rp "Keep this channel? [1=main stable, 2=dev, Enter=keep] " answer
+    case "$answer" in
+        1) REQUESTED_BRANCH="main" ;;
+        2)
+            print_warning "Development channel may include unstable changes"
+            REQUESTED_BRANCH="dev"
+            ;;
+        *) return 0 ;;
+    esac
+    write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
 }
 
 switch_update_channel() {
@@ -2043,6 +2263,225 @@ do_update() {
 # Repair Functions
 #===============================================================================
 
+#===============================================================================
+# Encrypted configuration (AES-256-GCM)
+#===============================================================================
+
+# The container that runs the Go server: AIO image or the split server service.
+config_crypto_server_container() {
+    if [ "$DOCKER_LAYOUT" = "single" ] || \
+        docker ps --format '{{.Names}}' 2>/dev/null | grep -q "^${AIO_CONTAINER}$"; then
+        echo "$AIO_CONTAINER"
+        return 0
+    fi
+    echo "$SERVER_CONTAINER"
+}
+
+# Database DSN configured for the server container (empty = SQLite default).
+config_crypto_container_db_url() {
+    local container="$1" value
+    value=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" 2>/dev/null \
+        | grep -m1 '^DB_URL=' | cut -d= -f2- || true)
+    if [ -z "$value" ]; then
+        value=$(docker inspect -f '{{range .Config.Env}}{{println .}}{{end}}' "$container" 2>/dev/null \
+            | grep -m1 '^DATABASE_URL=' | cut -d= -f2- || true)
+    fi
+    printf '%s' "$value"
+}
+
+# Run the server binary one-shot from the same image and data volume.
+# CONFIG_CRYPTO_BACKUP_MOUNT, when set, is mounted at /backup for -backup-dir.
+config_crypto_run_cli() {
+    local container="$1"
+    shift
+    local image db_url net
+    image=$(docker inspect -f '{{.Config.Image}}' "$container" 2>/dev/null || true)
+    if [ -z "$image" ]; then
+        print_error "Cannot resolve the server image for $container" >&2
+        return 1
+    fi
+    local run_args=(--rm --entrypoint /usr/local/bin/betterdesk-server -v "$DATA_DIR:/opt/rustdesk")
+    db_url=$(config_crypto_container_db_url "$container")
+    if [ -n "$db_url" ]; then
+        run_args+=(-e "DB_URL=$db_url" -e "DATABASE_URL=$db_url")
+    fi
+    net=$(docker inspect -f '{{range $k, $v := .NetworkSettings.Networks}}{{$k}}{{"\n"}}{{end}}' "$container" 2>/dev/null | sed -n 1p || true)
+    if [ -n "$net" ]; then
+        run_args+=(--network "$net")
+    fi
+    if [ -n "${CONFIG_CRYPTO_BACKUP_MOUNT:-}" ]; then
+        run_args+=(-v "$CONFIG_CRYPTO_BACKUP_MOUNT:/backup")
+    fi
+    docker run "${run_args[@]}" "$image" -mode all -api-port 21121 \
+        -key-file /opt/rustdesk/id_ed25519 "$@"
+}
+
+# Copy the data volume (SQLite database, master.key) and the server .env into a
+# fresh backup directory before any change. Progress goes to stderr.
+config_crypto_backup_docker() {
+    local dir="$BACKUP_DIR/config-encryption_$(date +%Y%m%d_%H%M%S)"
+    mkdir -p "$dir" || return 1
+    local container db_url env_file
+    container=$(config_crypto_server_container)
+    db_url=$(config_crypto_container_db_url "$container")
+    case "$db_url" in
+        postgres://*|postgresql://*)
+            print_warning "PostgreSQL: dump it inside the postgres container (backup skipped)" >&2
+            ;;
+        *)
+            if [ -f "$DATA_DIR/db_v2.sqlite3" ]; then
+                cp "$DATA_DIR/db_v2.sqlite3" "$dir/" 2>/dev/null || true
+                cp "$DATA_DIR/db_v2.sqlite3-wal" "$dir/" 2>/dev/null || true
+                cp "$DATA_DIR/db_v2.sqlite3-shm" "$dir/" 2>/dev/null || true
+                print_info "  - SQLite database" >&2
+            fi
+            ;;
+    esac
+    if [ -f "$DATA_DIR/master.key" ]; then
+        cp "$DATA_DIR/master.key" "$dir/" 2>/dev/null || return 1
+        chmod 600 "$dir/master.key" 2>/dev/null || true
+        print_info "  - master.key" >&2
+    fi
+    env_file=$(docker_update_env_file)
+    if [ -f "$env_file" ]; then
+        cp "$env_file" "$dir/env.backup" 2>/dev/null || true
+        chmod 600 "$dir/env.backup" 2>/dev/null || true
+        print_info "  - server .env" >&2
+    fi
+    echo "$dir"
+}
+
+config_crypto_verify_login_docker() {
+    local attempts=5 api_rc=2 password="${BETTERDESK_VERIFY_PASSWORD:-}"
+    print_step "Verifying admin login against the restarted API..."
+    if [ -z "$password" ] && [ "$NONINTERACTIVE" != true ] && [ -t 0 ]; then
+        read -r -s -p "Admin password for login verification (Enter to skip): " password
+        echo ""
+    fi
+    if [ -z "$password" ]; then
+        print_warning "Login verification skipped (set BETTERDESK_VERIFY_PASSWORD to automate it)"
+        return 0
+    fi
+    if ! command -v python3 &>/dev/null; then
+        print_warning "python3 is not installed — login verification skipped"
+        return 0
+    fi
+    local payload
+    payload=$(printf '%s\nadmin' "$password" | python3 -c '
+import json, sys
+password = sys.stdin.readline().rstrip("\n")
+username = sys.stdin.readline().rstrip("\n")
+print(json.dumps({"username": username, "password": password}))
+' 2>/dev/null) || return 0
+    while [ "$attempts" -gt 0 ]; do
+        local code
+        code=$(printf '%s' "$payload" | curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+            -H 'Content-Type: application/json' --data-binary @- \
+            "http://127.0.0.1:21121/api/auth/login" 2>/dev/null || true)
+        if [ "$code" = "200" ]; then
+            api_rc=0
+            break
+        fi
+        [ "$code" = "401" ] && api_rc=1 || api_rc=2
+        attempts=$((attempts - 1))
+        sleep 2
+    done
+    if [ "$api_rc" -eq 0 ]; then
+        print_success "Admin login verified"
+    else
+        print_warning "Admin login was not verified — check the console admin password and container logs"
+    fi
+    return 0
+}
+
+# Seal (encrypt) or restore plaintext (decrypt) configuration in the primary
+# database. The server container is stopped for the rewrite so SQLite locks are
+# released; the one-shot container reuses the same image and data volume.
+config_encryption_apply_docker() {
+    local action="$1"
+    detect_installation
+    local container
+    container=$(config_crypto_server_container)
+
+    local action_flag
+    case "$action" in
+        encrypt) action_flag=-encrypt-config ;;
+        decrypt) action_flag=-decrypt-config ;;
+        *) print_error "Unknown action: $action"; return 1 ;;
+    esac
+
+    print_step "Encrypted configuration: $action"
+    local dry_out dry_rc=0
+    dry_out=$(config_crypto_run_cli "$container" "$action_flag" -dry-run 2>&1) || dry_rc=$?
+    if [ "$dry_rc" -ne 0 ]; then
+        print_error "Dry run failed: $dry_out"
+        return 1
+    fi
+    print_info "$dry_out"
+
+    if [ "$NONINTERACTIVE" != true ]; then
+        if ! confirm "Apply '$action' to the configuration in the primary database now?"; then
+            print_info "Cancelled"
+            return 1
+        fi
+    fi
+
+    local backup_dir
+    if ! backup_dir=$(config_crypto_backup_docker); then
+        print_error "Backup failed — aborting without changes"
+        return 1
+    fi
+    print_success "Backup: $backup_dir"
+
+    print_step "Stopping $container..."
+    docker stop "$container" >/dev/null 2>&1 || true
+
+    local out rc=0
+    out=$(CONFIG_CRYPTO_BACKUP_MOUNT="$backup_dir" \
+        config_crypto_run_cli "$container" "$action_flag" -backup-dir /backup 2>&1) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        print_error "Configuration encryption failed: $out"
+        docker start "$container" >/dev/null 2>&1 || true
+        return 1
+    fi
+    print_success "$out"
+
+    # The first encryption creates master.key; keep it with the backup.
+    if [ -f "$DATA_DIR/master.key" ]; then
+        cp "$DATA_DIR/master.key" "$backup_dir/" 2>/dev/null || true
+        chmod 600 "$backup_dir/master.key" 2>/dev/null || true
+    fi
+
+    print_step "Starting $container..."
+    if ! docker start "$container" >/dev/null 2>&1; then
+        print_error "Container failed to start after the configuration change"
+        print_warning "Restore the data volume and master.key from $backup_dir, then rerun Repair"
+        return 1
+    fi
+    sleep 5
+    config_crypto_verify_login_docker
+    return 0
+}
+
+repair_config_encryption_docker() {
+    print_step "Encrypted configuration"
+    print_info "Seals configuration and secrets in the primary database (AES-256-GCM)."
+    print_info "Keep master.key together with database backups — without it data cannot be recovered."
+
+    local _menu_items=(
+        $'Encrypt configuration\tSeal server_config/server_settings values'
+        $'Decrypt configuration\tRestore plaintext (rollback)'
+        $'Back\tReturn to the repair menu'
+    )
+    local _menu_returns=( 1 2 0 )
+    menu_choose "Encrypted configuration" "Choose an action (a backup is created automatically)"
+    case "$MENU_CHOICE" in
+        1) config_encryption_apply_docker encrypt ;;
+        2) config_encryption_apply_docker decrypt ;;
+        *) return 0 ;;
+    esac
+}
+
 do_repair() {
     detect_installation
     check_management_capabilities || print_warning "Docker repair capability check reported blockers"
@@ -2054,9 +2493,11 @@ do_repair() {
         $'Repair permissions\tFix Docker bind/volume ownership and SELinux context'
         $'Clean Docker\tPrune images and volumes'
         $'Full repair\tDo everything above'
+        $'Encrypted configuration\tSeal or restore configuration secrets'
+        $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 0 )
+    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
     menu_choose "Docker Repair" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -2085,20 +2526,32 @@ do_repair() {
             fi
             ;;
         6)
-            preserve_compose_database_config
-            create_compose_file
-            stop_containers
-            docker system prune -f
-            build_images
-            start_containers
-            repair_database_docker
-            repair_docker_permissions
-            print_success "Full repair completed!"
+            repair_docker_full
+            ;;
+        7)
+            if repair_docker_full && confirm "Repair finished. Update from GitHub now?"; then
+                do_update
+            fi
+            ;;
+        8)
+            repair_config_encryption_docker
             ;;
         0) return ;;
     esac
     
     press_enter
+}
+
+repair_docker_full() {
+    preserve_compose_database_config
+    create_compose_file
+    stop_containers
+    docker system prune -f
+    build_images || return 1
+    start_containers || return 1
+    repair_database_docker
+    repair_docker_permissions
+    print_success "Full repair completed!"
 }
 
 repair_database_docker() {
@@ -2485,7 +2938,8 @@ do_backup_silent() {
     # Create archive
     cd "$BACKUP_DIR"
     tar -czf "$backup_name.tar.gz" "$backup_name"
-    rm -rf "$backup_name"
+    chmod 600 "$backup_name.tar.gz" 2>/dev/null || true
+    safe_rm_tree "$backup_path" 2>/dev/null || rm -rf "$backup_name"
     
     print_success "Backup saved: $BACKUP_DIR/$backup_name.tar.gz"
 }
@@ -2543,9 +2997,24 @@ do_reset_password() {
     local panel_container
     panel_container=$(resolve_panel_container)
     # Run as betterdesk: auth.db is mode 0600 / owned by PUID (default 10001); root lacks CAP_DAC_OVERRIDE (#299).
-    docker exec -u betterdesk "$panel_container" node /app/scripts/reset-password.js "$new_password" admin 2>/dev/null || {
-        print_warning "reset-password.js failed, trying inline fallback..."
-        docker exec -u betterdesk -e RESET_ADMIN_PASSWORD="$new_password" "$panel_container" node -e "
+    local admin_set=false
+    if docker_panel_auth_is_consolidated; then
+        if set_admin_password_via_go_docker "$new_password" admin; then
+            admin_set=true
+            print_success "Password updated in the primary database"
+        else
+            print_warning "Go server reset failed, trying reset-password.js..."
+        fi
+    fi
+
+    if [ "$admin_set" = false ] && ! docker exec -u betterdesk "$panel_container" \
+        node /app/scripts/reset-password.js "$new_password" admin 2>/dev/null; then
+        if docker_panel_auth_is_consolidated; then
+            print_warning "Could not reset the password automatically."
+            print_info "Panel users live in the primary database — make sure the server container is running and retry."
+        else
+            print_warning "reset-password.js failed, trying inline fallback..."
+            docker exec -u betterdesk -e RESET_ADMIN_PASSWORD="$new_password" "$panel_container" node -e "
 const bcrypt = require('bcrypt');
 const Database = require('better-sqlite3');
 const path = require('path');
@@ -2569,7 +3038,8 @@ if (result.changes === 0) {
 }
 db.close();
 "
-    }
+        fi
+    fi
 
     echo ""
     echo -e "${GREEN}╔════════════════════════════════════════════════════════╗${NC}"
@@ -3551,17 +4021,17 @@ CREATE TABLE IF NOT EXISTS id_history (
 
 CREATE TABLE IF NOT EXISTS audit_log (
     id BIGSERIAL PRIMARY KEY,
-    timestamp TIMESTAMPTZ DEFAULT NOW(),
-    event_type TEXT NOT NULL,
-    actor TEXT,
-    target TEXT,
+    user_id INTEGER,
+    action TEXT NOT NULL,
     details TEXT,
-    ip_address TEXT
+    ip_address TEXT,
+    created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_peers_id ON peers(id);
 CREATE INDEX IF NOT EXISTS idx_peers_last_online ON peers(last_online);
-CREATE INDEX IF NOT EXISTS idx_audit_timestamp ON audit_log(timestamp);
+CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, created_at);
 EOSQL
 
     print_success "PostgreSQL schema created"
@@ -3963,8 +4433,341 @@ configure_docker_ssl() {
 }
 
 #===============================================================================
+# Installer self-management
+#===============================================================================
+
+# Register the manager as a callable command (symlink keeps one copy in charge).
+ensure_betterdesk_docker_command() {
+    [ "$(id -u 2>/dev/null || printf 1)" = "0" ] || return 0
+    local source="$SCRIPT_DIR/betterdesk-docker.sh"
+    local link="/usr/local/bin/betterdesk-docker"
+    [ -f "$source" ] || return 0
+    chmod 0755 "$source" 2>/dev/null || true
+    mkdir -p /usr/local/bin 2>/dev/null || return 0
+    if [ -L "$link" ]; then
+        local current
+        current=$(readlink -f "$link" 2>/dev/null || readlink "$link" 2>/dev/null || true)
+        [ "$current" = "$source" ] && return 0
+        ln -sfn "$source" "$link" || return 1
+    elif [ -e "$link" ]; then
+        print_warning "$link exists and is not a symlink — leaving it untouched"
+        return 1
+    else
+        ln -s "$source" "$link" || return 1
+    fi
+    print_success "Installed command: betterdesk-docker -> $source"
+    return 0
+}
+
+docker_remote_branch_sha() {
+    local sha=""
+    if command -v git >/dev/null 2>&1; then
+        sha=$(git ls-remote \
+            "https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}.git" \
+            "refs/heads/${UPDATE_GITHUB_BRANCH}" 2>/dev/null | awk 'NR == 1 { print $1; exit }' || true)
+    fi
+    if ! [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] && command -v curl >/dev/null 2>&1; then
+        sha=$(curl -fsSL --connect-timeout 15 --max-time 30 \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/commits?sha=${UPDATE_GITHUB_BRANCH}&per_page=1" \
+            2>/dev/null | awk -F'"' '/"sha"[[:space:]]*:/ { print $4; exit }' || true)
+    fi
+    [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] && printf '%s\n' "$sha"
+}
+
+do_self_update_docker() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ INSTALLER SELF-UPDATE (DOCKER) ══════════${NC}"
+    echo ""
+    if [ ! -f "$INSTALLER_LIB" ]; then
+        print_error "scripts/installer-lib.sh is missing — cannot self-update"
+        press_enter
+        return 1
+    fi
+    read_update_github_branch_from_env
+    local branch="${REQUESTED_BRANCH:-${UPDATE_GITHUB_BRANCH:-main}}"
+    local self="$SCRIPT_DIR/betterdesk-docker.sh"
+    local url sha_before sha_after ref
+    print_info "Channel: $branch"
+
+    sha_before=$(docker_remote_branch_sha || true)
+    [ -n "$sha_before" ] && print_info "Remote commit: $sha_before"
+    # Pin the download to the resolved commit so a branch move cannot switch
+    # the file between the SHA check and the download.
+    ref="${sha_before:-$branch}"
+    url="https://raw.githubusercontent.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/${ref}/betterdesk-docker.sh"
+    print_info "Source: $url"
+    if ! installer_self_update "$self" "$url" --branch "$branch" --expect-sha "$sha_before"; then
+        print_error "Self-update failed; the current script was left in place"
+        press_enter
+        return 1
+    fi
+    sha_after=$(docker_remote_branch_sha || true)
+    if [ -n "$sha_before" ] && [ -n "$sha_after" ] && [ "$sha_before" != "$sha_after" ]; then
+        print_warning "Branch moved during download ($sha_before -> $sha_after); run self-update again"
+        press_enter
+        return 1
+    fi
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" >/dev/null || true
+    fi
+    print_success "Installer updated ($branch)"
+    if [ "${BETTERDESK_REEXECED:-}" = "1" ] || [ "$NONINTERACTIVE" = true ] || [ ! -t 0 ]; then
+        return 0
+    fi
+    print_info "Reloading the updated manager..."
+    sleep 1
+    exec env BETTERDESK_REEXECED=1 bash "$self"
+}
+
+# Non-interactive GitHub update: same steps as the first item of the Update
+# menu, minus the prompts.
+update_docker_one_shot() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ DOCKER UPDATE ══════════${NC}"
+    echo ""
+    detect_installation
+    if [ "$INSTALL_STATUS" = "none" ]; then
+        print_error "BetterDesk Docker is not installed!"
+        return 1
+    fi
+    read_update_github_branch_from_env
+    print_info "Channel: $UPDATE_GITHUB_BRANCH"
+    print_info "Creating backup before update..."
+    do_backup_silent
+    if ! update_docker_from_github; then
+        print_error "GitHub download failed"
+        return 1
+    fi
+    preserve_compose_database_config
+    create_compose_file
+    stop_containers
+    build_images
+    start_containers
+    sync_console_update_tracking_in_container "${LAST_UPDATE_REMOTE_SHA:-}"
+    print_success "Docker update completed!"
+    return 0
+}
+
+#===============================================================================
 # Main Menu
 #===============================================================================
+
+#===============================================================================
+# Read-only status and local diagnostics bundle
+#===============================================================================
+
+docker_compose_available() {
+    docker compose version >/dev/null 2>&1 || docker-compose --version >/dev/null 2>&1
+}
+
+docker_running_containers() {
+    local cmd="${COMPOSE_CMD:-docker compose}" count
+    [ -f "$COMPOSE_FILE" ] || { printf '0'; return 0; }
+    count=$($cmd -f "$COMPOSE_FILE" ps --status running -q 2>/dev/null | grep -c . || true)
+    printf '%s' "${count:-0}"
+}
+
+docker_status_report() {
+    local want_json="${1:-false}"
+    auto_detect_docker_paths >/dev/null 2>&1 || true
+    detect_installation >/dev/null 2>&1 || true
+    read_update_github_branch_from_env >/dev/null 2>&1 || true
+    if [ -z "${COMPOSE_CMD:-}" ] && docker_compose_available; then
+        docker compose version >/dev/null 2>&1 && COMPOSE_CMD="docker compose" || COMPOSE_CMD="docker-compose"
+    fi
+
+    local docker_ok=false compose_ok=false compose_file_state compose_db containers branch
+    docker info >/dev/null 2>&1 && docker_ok=true
+    docker_compose_available && compose_ok=true
+    [ -f "$COMPOSE_FILE" ] && compose_file_state="$COMPOSE_FILE" || compose_file_state="missing"
+    if [ -f "$COMPOSE_FILE" ] && grep -qE '^\s*-\s*DB_TYPE=postgresql|^\s*POSTGRES_USER:' "$COMPOSE_FILE" 2>/dev/null; then
+        compose_db="postgresql"
+    else
+        compose_db="sqlite"
+    fi
+    containers=$(docker_running_containers)
+    branch="${UPDATE_GITHUB_BRANCH:-main}"
+
+    local -a problems=()
+    [ "$INSTALL_STATUS" = "none" ] && problems+=("installation is none")
+    [ "$INSTALL_STATUS" = "partial" ] && problems+=("installation is partial")
+    [ "$docker_ok" = false ] && problems+=("docker is not available")
+    [ "$compose_ok" = false ] && problems+=("docker compose is not available")
+    [ "$compose_file_state" = "missing" ] && problems+=("compose file is missing")
+    [ -d "$DATA_DIR" ] || problems+=("data directory is missing")
+    if [ "$INSTALL_STATUS" = "complete" ] && [ "${containers:-0}" = "0" ]; then
+        problems+=("no containers are running")
+    fi
+
+    if [ "$want_json" = true ]; then
+        local -a args=(
+            "manager=betterdesk-docker.sh"
+            "version=$VERSION"
+            "branch=$branch"
+            "install_status=$INSTALL_STATUS"
+            "docker=$docker_ok"
+            "compose=$compose_ok"
+            "compose_file=$compose_file_state"
+            "containers_running=$containers"
+            "database=$compose_db"
+            "data_dir=$DATA_DIR"
+        )
+        local p
+        for p in "${problems[@]}"; do args+=("problem.$p"); done
+        installer_status_json "${args[@]}"
+        return 0
+    fi
+
+    if [ "${#problems[@]}" -eq 0 ]; then
+        print_success "Docker deployment is healthy"
+    else
+        print_warning "Problems detected:"
+        local p
+        for p in "${problems[@]}"; do echo "  - $p"; done
+    fi
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Docker status ═══${NC}"
+    echo "  Manager:          betterdesk-docker.sh v${VERSION}"
+    echo "  Branch:           $branch"
+    echo "  Installation:     $INSTALL_STATUS"
+    echo "  Docker:           $docker_ok"
+    echo "  Docker Compose:   $compose_ok (${COMPOSE_CMD:-unavailable})"
+    echo "  Compose file:     $compose_file_state"
+    echo "  Containers:       $containers running"
+    echo "  Database:         $compose_db"
+    echo "  Data directory:   $DATA_DIR"
+    return 0
+}
+
+docker_diag_file() {
+    local file="$1"
+    shift
+    if declare -F redact_stream >/dev/null 2>&1; then
+        { "$@" 2>&1 || true; } | redact_stream > "$file" 2>/dev/null || true
+    else
+        { "$@" 2>&1 || true; } > "$file" 2>/dev/null || true
+    fi
+}
+
+create_docker_diagnostics_bundle() {
+    local out_dir="${DIAG_OUT:-}"
+    auto_detect_docker_paths >/dev/null 2>&1 || true
+    detect_installation >/dev/null 2>&1 || true
+    if [ -z "$out_dir" ]; then
+        local log_dir="${BETTERDESK_LOG_DIR:-/var/log/betterdesk}"
+        if [ "$(id -u 2>/dev/null || printf 1)" = "0" ] && mkdir -p "$log_dir" 2>/dev/null; then
+            out_dir="$log_dir"
+        else
+            out_dir="${TMPDIR:-/tmp}"
+        fi
+    fi
+    if ! mkdir -p "$out_dir" 2>/dev/null; then
+        print_error "Cannot create diagnostics directory: $out_dir"
+        return 1
+    fi
+    if ! command -v tar >/dev/null 2>&1; then
+        print_error "tar is required to build the diagnostics bundle"
+        return 1
+    fi
+
+    local work archive ts cmd
+    work=$(mktemp -d "${TMPDIR:-/tmp}/betterdesk-diag.XXXXXX") || return 1
+    ts=$(date +%Y%m%d-%H%M%S)
+    archive="$out_dir/betterdesk-docker-diagnostics-$ts.tar.gz"
+    cmd="${COMPOSE_CMD:-docker compose}"
+
+    {
+        echo "BetterDesk Docker diagnostics bundle"
+        echo "Created: $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+        echo ""
+        echo "This archive is created locally and is not uploaded anywhere."
+        echo "Review it before attaching it to a GitHub issue; secrets are"
+        echo "redacted by pattern, not by proof."
+    } > "$work/README.txt"
+
+    docker_status_report true > "$work/status.json"
+
+    docker_diag_file "$work/system.txt" bash -c '
+        date -u
+        uname -a
+        ([ -f /etc/os-release ] && cat /etc/os-release) 2>/dev/null
+        for tool in docker tar curl git; do
+            command -v "$tool" >/dev/null 2>&1 && printf "%s: %s\n" "$tool" "$(command -v "$tool")"
+        done
+        (docker version) 2>/dev/null
+        (docker compose version || docker-compose --version) 2>/dev/null
+        df -h "'"$DATA_DIR"'" 2>/dev/null
+    '
+
+    docker_diag_file "$work/paths.txt" bash -c '
+        echo "=== '"$DATA_DIR"' ==="
+        ls -la "'"$DATA_DIR"'" 2>&1 | head -n 60
+        echo "=== '"$COMPOSE_FILE"' ==="
+        ls -la "'"$COMPOSE_FILE"'" 2>&1
+        cat "'"$DATA_DIR"'/.update_sha" 2>/dev/null
+    '
+
+    docker_diag_file "$work/containers.txt" bash -c '
+        docker ps -a --format "table {{.Names}}\t{{.Image}}\t{{.Status}}" 2>&1
+        echo "=== images ==="
+        docker images 2>&1 | grep -E "betterdesk|ghcr.io/unitronix" || true
+        echo "=== compose ps ==="
+        '"$cmd"' -f "'"$COMPOSE_FILE"'" ps 2>&1 || true
+    '
+
+    if [ -f "$COMPOSE_FILE" ]; then
+        docker_diag_file "$work/compose.txt" cat "$COMPOSE_FILE"
+    fi
+    if [ -d "$DATA_DIR" ]; then
+        local env_file
+        for env_file in "$DATA_DIR"/*.env; do
+            [ -f "$env_file" ] || continue
+            { echo "=== $env_file ==="; redact_stream "$env_file" 2>/dev/null || cat "$env_file"; } >> "$work/env.txt"
+        done
+    fi
+
+    docker_diag_file "$work/logs.txt" bash -c '
+        '"$cmd"' -f "'"$COMPOSE_FILE"'" logs --tail=200 --no-color 2>&1 || docker logs --tail 200 "${AIO_CONTAINER:-betterdesk}" 2>&1 || true
+    '
+
+    docker_diag_file "$work/versions.txt" bash -c '
+        cat "'"$SCRIPT_DIR"'/web-nodejs/VERSION" "'"$SCRIPT_DIR"'/VERSION" 2>/dev/null
+        cat "'"$DATA_DIR"'/.update_sha" 2>/dev/null
+        cat "'"$SCRIPT_DIR"'/betterdesk-docker.sh.update-meta" 2>/dev/null
+    '
+
+    if ! tar -czf "$archive" -C "$work" . 2>/dev/null; then
+        safe_rm_tree "$work" 2>/dev/null || rm -rf "$work" 2>/dev/null || true
+        print_error "Failed to create $archive"
+        return 1
+    fi
+    chmod 600 "$archive" 2>/dev/null || true
+    safe_rm_tree "$work" 2>/dev/null || rm -rf "$work" 2>/dev/null || true
+    printf '%s\n' "$archive"
+    return 0
+}
+
+do_diagnostics_bundle() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ DIAGNOSTICS BUNDLE (Docker) ══════════${NC}"
+    echo ""
+    print_info "Collecting a local archive with status, container state and redacted configuration."
+    echo ""
+
+    local archive rc
+    archive=$(create_docker_diagnostics_bundle)
+    rc=$?
+    if [ "$rc" -ne 0 ]; then
+        print_error "Could not create the diagnostics bundle (exit $rc)."
+        press_enter
+        return "$rc"
+    fi
+    print_success "Diagnostics bundle: $archive"
+    print_info "The archive was created locally and never uploaded automatically."
+    print_info "Review it before attaching it to a GitHub issue."
+    press_enter
+}
 
 show_menu() {
     print_header
@@ -3987,6 +4790,8 @@ show_menu() {
     echo "  P. 🐘 Migrate SQLite → PostgreSQL"
     echo "  S. ⚙️  Settings (paths)"
     echo "  A. 🛡️  Management capabilities and server settings"
+    echo "  G. 🧾 Diagnostics bundle (local, redacted)"
+    echo "  U. 🔄 Self-update installer (betterdesk-docker.sh only)"
     echo "  0. ❌ Exit"
     echo ""
 }
@@ -3994,7 +4799,9 @@ show_menu() {
 main() {
     # Check root for some operations
     if [ "$EUID" -ne 0 ]; then
-        print_warning "Some operations may require root privileges (sudo)"
+        if [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
+            print_warning "Some operations may require root privileges (sudo)"
+        fi
     elif [ "$CHECK_CAPABILITIES" != true ] || [ "$CLI_ACTION" = "repair-permissions" ]; then
         # --check-permissions reports script modes and does not change them (#575).
         harden_root_executed_scripts
@@ -4003,13 +4810,36 @@ main() {
     # Check docker compose. Diagnostics can still return useful evidence without
     # Compose, but repair actions need it for safe stack restarts.
     if ! check_docker_compose; then
-        if [ "$CLI_ACTION" = "diagnose" ] || [ "$CHECK_CAPABILITIES" = true ]; then
+        if [ "$STATUS_MODE" = true ] || [ "$DIAG_BUNDLE" = true ]; then
+            COMPOSE_CMD="docker compose"
+        elif [ "$CLI_ACTION" = "diagnose" ] || [ "$CHECK_CAPABILITIES" = true ]; then
             print_warning "Docker Compose is not available; diagnostics will be partial"
             COMPOSE_CMD="docker compose"
         else
             print_error "Docker Compose is not available!"
             exit 1
         fi
+    fi
+
+    if [ "$STATUS_MODE" = true ]; then
+        docker_status_report "$STATUS_JSON"
+        exit $?
+    fi
+
+    if [ "$DIAG_BUNDLE" = true ]; then
+        local diag_archive diag_rc
+        diag_archive=$(create_docker_diagnostics_bundle)
+        diag_rc=$?
+        if [ "$diag_rc" -ne 0 ]; then
+            exit "$diag_rc"
+        fi
+        if [ "$STATUS_JSON" = true ]; then
+            printf '%s\n' "$diag_archive"
+        else
+            print_success "Diagnostics bundle: $diag_archive"
+            print_info "Created locally; review it before attaching it to a GitHub issue."
+        fi
+        exit 0
     fi
     
     # Auto-detect paths on startup
@@ -4019,6 +4849,23 @@ main() {
 
     if [ "$NONINTERACTIVE" != true ]; then
         sleep 1
+    fi
+
+    ensure_betterdesk_docker_command || true
+
+    if [ -n "$REQUESTED_BRANCH" ]; then
+        detect_installation 2>/dev/null || true
+        write_update_github_branch_to_env "$REQUESTED_BRANCH" || exit 1
+    fi
+
+    if [ "$SELF_UPDATE_MODE" = true ]; then
+        do_self_update_docker
+        exit $?
+    fi
+
+    if [ "$UPDATE_MODE" = true ]; then
+        update_docker_one_shot
+        exit $?
     fi
 
     case "$CLI_ACTION" in
@@ -4035,6 +4882,10 @@ main() {
             repair_management_permissions
             check_root_executed_script_modes || exit $?
             exit 0
+            ;;
+        encrypt-config|decrypt-config)
+            config_encryption_apply_docker "${CLI_ACTION%%-*}"
+            exit $?
             ;;
     esac
 
@@ -4069,9 +4920,11 @@ main() {
         $'SQLite -> PostgreSQL\tMigrate the database backend'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Diagnostics bundle\tCollect a local, redacted archive for GitHub issues'
+        $'Self-update installer\tDownload the latest betterdesk-docker.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A G U 0 )
 
     while true; do
         local choice=""
@@ -4107,6 +4960,8 @@ main() {
                 repair_management_permissions
                 press_enter
                 ;;
+            [Uu]) do_self_update_docker ;;
+            [Gg]) do_diagnostics_bundle ;;
             0) 
                 echo ""
                 print_info "Goodbye!"

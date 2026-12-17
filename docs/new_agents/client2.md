@@ -1,245 +1,245 @@
 # Prompt: BetterDesk Agent Client
 
-## Cel
-Na bazie istniejącego projektu `UNITRONIX/BetterDesk` utwórz nowy, wydzielony typ klienta o nazwie **BetterDesk Agent Client** — klient instalowany na komputerze docelowym użytkownika końcowego, którego zadaniem jest umożliwienie administratorom bezpiecznego zdalnego dostępu, zbieranie informacji o urządzeniu, wykonywanie zadań automatyzacyjnych oraz zapewnienie lekkiego i możliwie dyskretnego działania.
+## Purpose
+Based on the existing `UNITRONIX/BetterDesk` project, create a new, separate client type named **BetterDesk Agent Client** — a client installed on the end user's target computer, whose task is to enable secure remote access for administrators, collect device information, perform automation tasks, and provide lightweight and as discreet an operation as possible.
 
-Klient Agent ma być zoptymalizowany pod kątem:
-- bezpieczeństwa,
-- niezawodności,
-- pracy cross-platform,
-- małej ingerencji w system,
-- prostoty po stronie użytkownika końcowego,
-- łatwej rejestracji do serwera BetterDesk,
-- zdalnego zarządzania przez klienta MGMT,
-- przyszłej skalowalności i automatyzacji.
+The Agent client must be optimized for:
+- security,
+- reliability,
+- cross-platform operation,
+- minimal interference with the system,
+- simplicity on the end-user side,
+- easy registration to the BetterDesk server,
+- remote management via the MGMT client,
+- future scalability and automation.
 
-## Główna rola klienta Agent
-Klient Agent ma działać jako instalowany na urządzeniu końcowym komponent, który:
-1. rejestruje urządzenie w serwerze BetterDesk,
-2. umożliwia administratorom zdalny dostęp do urządzenia,
-3. zbiera podstawowe i rozszerzone informacje o systemie,
-4. przyjmuje polecenia automatyzacji od administratorów,
-5. zapewnia prosty kanał czatu z operatorem,
-6. oferuje minimalistyczny interfejs użytkownika,
-7. po instalacji przeprowadza bezpieczny proces konfiguracji połączenia z serwerem.
+## Main role of the Agent client
+The Agent client must act as a component installed on the end device that:
+1. registers the device with the BetterDesk server,
+2. enables remote access to the device for administrators,
+3. collects basic and extended information about the system,
+4. accepts automation commands from administrators,
+5. provides a simple chat channel with the operator,
+6. offers a minimalist user interface,
+7. after installation, runs a secure process of configuring the connection to the server.
 
-## Kluczowe założenie UX
-Ten klient ma być prosty dla użytkownika końcowego. Użytkownik nie powinien mieć dostępu do rozbudowanego panelu administracyjnego. Interfejs powinien być ograniczony do minimum i skupiony na:
-- statusie połączenia,
-- podstawowych ustawieniach,
-- czacie,
-- informacji o aktywnej pomocy,
-- ewentualnej zgodzie na połączenie, jeśli polityka wdrożenia tego wymaga.
+## Key UX assumption
+This client must be simple for the end user. The user should not have access to an elaborate administration panel. The interface should be limited to a minimum and focused on:
+- connection status,
+- basic settings,
+- chat,
+- information about active assistance,
+- possible consent for a connection, if the deployment policy requires it.
 
-Jednocześnie architektura ma pozwalać, aby klient działał:
-- jako aplikacja z prostym UI,
-- jako usługa/system service działająca w tle,
-- opcjonalnie jako tryb bardziej ukryty/managed deployment w środowiskach firmowych, **ale wyłącznie z zachowaniem zgodności z prawem, politykami bezpieczeństwa i transparentnością wymaganą w danym środowisku**.
+At the same time, the architecture must allow the client to run:
+- as an application with a simple UI,
+- as a service/system service running in the background,
+- optionally as a more hidden/managed deployment mode in corporate environments, **but only while preserving compliance with the law, security policies, and the transparency required in a given environment**.
 
-## Proces instalacji i rejestracji
-Podczas instalacji klienta Agent ma pojawić się monit o wpisanie adresu serwera BetterDesk.
+## Installation and registration process
+During Agent client installation, a prompt must appear asking for the BetterDesk server address to be entered.
 
-Wymagany przebieg:
-1. użytkownik wpisuje adres serwera,
-2. klient waliduje format adresu,
-3. klient wykonuje test połączenia,
-4. klient sprawdza:
-   - dostępność serwera,
-   - zgodność wersji/protokołu,
-   - możliwość rejestracji,
-   - poprawność certyfikatu / zaufania,
-5. jeśli test przejdzie, klient przechodzi do bezpiecznej rejestracji,
-6. po rejestracji wykonywana jest selektywna synchronizacja konfiguracji,
-7. dopiero po poprawnej synchronizacji klient odblokowuje pełną funkcję zarządzania zdalnego.
+Required flow:
+1. the user enters the server address,
+2. the client validates the address format,
+3. the client performs a connection test,
+4. the client checks:
+   - server availability,
+   - version/protocol compatibility,
+   - the possibility of registration,
+   - certificate / trust correctness,
+5. if the test passes, the client proceeds to secure registration,
+6. after registration, a selective configuration synchronization is performed,
+7. only after a successful synchronization does the client unlock the full remote management function.
 
-Jeśli serwer nie przejdzie walidacji:
-- instalacja nie powinna włączać pełnej funkcjonalności,
-- użytkownik powinien dostać czytelny komunikat,
-- logika ma uniemożliwiać nieautoryzowane lub błędne połączenie.
+If the server fails validation:
+- the installation should not enable full functionality,
+- the user should receive a clear message,
+- the logic must prevent unauthorized or incorrect connections.
 
-## Funkcje klienta Agent
+## Agent client features
 
-### 1. Rejestracja i tożsamość urządzenia
-Klient Agent ma:
-- generować lub otrzymywać unikalny identyfikator urządzenia,
-- bezpiecznie rejestrować się do serwera,
-- utrzymywać trwałą, ale rotowalną tożsamość kryptograficzną,
-- obsługiwać odnowienie rejestracji,
-- wspierać przypisanie do grup, tenantów, polityk lub lokalizacji.
+### 1. Device registration and identity
+The Agent client must:
+- generate or receive a unique device identifier,
+- register securely with the server,
+- maintain a persistent but rotatable cryptographic identity,
+- support registration renewal,
+- support assignment to groups, tenants, policies, or locations.
 
-### 2. Zdalny dostęp
-Klient ma pozwalać administratorom na:
-- zdalny podgląd ekranu,
-- zdalne sterowanie,
-- przesyłanie plików, jeśli projekt to wspiera,
-- czat z użytkownikiem,
-- wielosesyjne scenariusze zgodnie z polityką uprawnień,
-- raportowanie jakości połączenia i możliwości sprzętowych.
+### 2. Remote access
+The client must allow administrators to:
+- remotely view the screen,
+- remotely control the device,
+- transfer files, if the project supports it,
+- chat with the user,
+- run multi-session scenarios in accordance with the permission policy,
+- report connection quality and hardware capabilities.
 
-Agent ma wspierać:
-- adaptację jakości,
-- dopasowanie do słabszego łącza,
-- selektywną aktywację zaawansowanych funkcji tylko po poprawnej synchronizacji z serwerem.
+The Agent must support:
+- quality adaptation,
+- adjustment to a weaker link,
+- selective activation of advanced features only after a successful synchronization with the server.
 
-### 3. Zbieranie informacji o systemie
-Klient Agent ma raportować – zgodnie z polityką prywatności i zakresem uprawnień – informacje takie jak:
-- nazwa hosta,
-- system operacyjny,
-- wersja systemu,
-- architektura CPU,
-- pamięć RAM,
-- podstawowe informacje o procesorze,
-- adresy sieciowe,
-- nazwa urządzenia,
-- status online/offline,
-- wersja klienta,
-- stan usług klienckich,
-- metryki diagnostyczne,
-- opcjonalnie informacje o monitorach, możliwościach kodeków i akceleracji.
+### 3. System information collection
+The Agent client must report — in accordance with the privacy policy and the permission scope — information such as:
+- host name,
+- operating system,
+- system version,
+- CPU architecture,
+- RAM,
+- basic processor information,
+- network addresses,
+- device name,
+- online/offline status,
+- client version,
+- state of the client services,
+- diagnostic metrics,
+- optionally information about monitors, codec capabilities, and acceleration.
 
-Nie zbieraj danych niepotrzebnych. Stosuj zasadę minimalizacji danych.
+Do not collect unnecessary data. Apply the data minimization principle.
 
-### 4. Automatyzacja administracyjna
-Klient Agent ma wspierać wykonywanie zdalnie zlecanych zadań administracyjnych i automatyzacyjnych, takich jak:
-- uruchamianie zatwierdzonych skryptów,
-- wykonywanie poleceń administracyjnych,
-- wdrażanie polityk,
-- zbieranie diagnostyki,
-- reagowanie na zadania zlecane przez operatorów.
+### 4. Administrative automation
+The Agent client must support the execution of remotely assigned administrative and automation tasks, such as:
+- running approved scripts,
+- executing administrative commands,
+- deploying policies,
+- collecting diagnostics,
+- responding to tasks assigned by operators.
 
-Wymagania bezpieczeństwa dla automatyzacji:
-- podpisywanie zadań lub bezpieczny model autoryzacji,
-- walidacja źródła polecenia,
-- ścisły model uprawnień,
-- audyt wszystkich wykonanych działań,
-- ograniczenia zakresu poleceń,
-- odporność na nadużycia,
-- możliwość wyłączenia lub ograniczenia funkcji przez politykę serwera.
+Security requirements for automation:
+- task signing or a secure authorization model,
+- validation of the command source,
+- a strict permission model,
+- an audit of all executed actions,
+- command scope restrictions,
+- resistance to abuse,
+- the possibility of disabling or restricting the feature via server policy.
 
-### 5. Czat
-Klient Agent ma umożliwiać prosty kontakt użytkownika z operatorem:
-- wysyłanie i odbieranie wiadomości,
-- powiadomienia o nowej wiadomości,
-- informacja o aktywnej sesji,
-- historia podstawowa lub ograniczona polityką.
+### 5. Chat
+The Agent client must enable simple contact between the user and the operator:
+- sending and receiving messages,
+- notifications about new messages,
+- information about the active session,
+- basic history or history limited by policy.
 
-### 6. Ustawienia minimalne
-Interfejs użytkownika końcowego powinien udostępniać tylko podstawowe opcje:
-- status połączenia,
-- adres serwera,
-- test połączenia,
-- informacje o wersji,
-- podstawowe ustawienia prywatności i zgody,
-- uruchom ponownie usługę,
-- wyślij diagnostykę / zgłoszenie pomocy.
+### 6. Minimal settings
+The end-user interface should expose only the basic options:
+- connection status,
+- server address,
+- connection test,
+- version information,
+- basic privacy and consent settings,
+- restart the service,
+- send diagnostics / submit a help request.
 
-Bez rozbudowanych ustawień technicznych dla użytkownika.
+No elaborate technical settings for the user.
 
-## Tryb działania w tle
-Klient Agent powinien wspierać:
-- uruchamianie jako usługa systemowa,
+## Background operation mode
+The Agent client should support:
+- running as a system service,
 - autostart,
-- odporność na restart systemu,
-- mechanizm self-healing / watchdog jeśli architektura projektu to umożliwia,
-- bezpieczne aktualizacje,
-- tryb cichy dla wdrożeń firmowych.
+- resilience to system restarts,
+- a self-healing / watchdog mechanism if the project architecture allows it,
+- secure updates,
+- silent mode for corporate deployments.
 
-Wszystkie funkcje “ukrytego działania” muszą być projektowane zgodnie z:
-- legalnością,
-- zasadami transparentności wdrożenia,
-- politykami organizacji,
-- wymaganiami bezpieczeństwa i zgodą administratora środowiska.
+All "hidden operation" features must be designed in accordance with:
+- legality,
+- deployment transparency rules,
+- the organization's policies,
+- security requirements and the consent of the environment administrator.
 
-## Bezpieczeństwo — wymagania krytyczne
-To ma być komponent wysokiego zaufania, więc bezpieczeństwo jest kluczowe.
+## Security — critical requirements
+This must be a high-trust component, so security is essential.
 
-Wymagania:
-- bezpieczna rejestracja urządzenia,
-- wzajemna autoryzacja z serwerem,
-- bezpieczne przechowywanie sekretów,
-- szyfrowanie komunikacji,
-- pinning certyfikatów lub bezpieczny model zaufania,
-- ochrona przed podszyciem się pod serwer,
-- ochrona przed nieautoryzowanym sterowaniem urządzeniem,
-- rotacja tokenów i sesji,
-- lokalny hardening procesu,
-- ograniczenie uprawnień do niezbędnego minimum,
-- jawne rozróżnienie trybów attended/unattended jeśli projekt to wspiera,
-- pełne logowanie audytowe działań administracyjnych,
-- bezpieczny mechanizm aktualizacji,
-- walidacja konfiguracji pobieranej z serwera,
-- sandboxing lub ograniczanie ryzyka dla zadań automatyzacji tam, gdzie to możliwe.
+Requirements:
+- secure device registration,
+- mutual authorization with the server,
+- secure secret storage,
+- communication encryption,
+- certificate pinning or a secure trust model,
+- protection against impersonation of the server,
+- protection against unauthorized control of the device,
+- token and session rotation,
+- local process hardening,
+- restriction of permissions to the necessary minimum,
+- an explicit distinction of attended/unattended modes if the project supports it,
+- full audit logging of administrative actions,
+- a secure update mechanism,
+- validation of configuration fetched from the server,
+- sandboxing or risk limitation for automation tasks where possible.
 
-## Kompatybilność systemowa
-Klient Agent ma działać możliwie szeroko na:
+## System compatibility
+The Agent client must run as widely as possible on:
 - Windows,
 - Linux,
 - macOS.
 
-Uwzględnij:
-- instalatory per platforma,
-- usługi systemowe,
-- różnice uprawnień i UAC,
-- przechwytywanie obrazu i wejścia,
-- różnice w firewallu i sieci,
-- różnice w autostarcie,
-- przechowywanie sekretów,
-- różnice w uruchamianiu skryptów PowerShell/Shell.
+Account for:
+- installers per platform,
+- system services,
+- differences in permissions and UAC,
+- screen and input capture,
+- differences in the firewall and networking,
+- differences in autostart,
+- secret storage,
+- differences in running PowerShell/Shell scripts.
 
-## Wymagania implementacyjne
-Na bazie aktualnego projektu `BetterDesk`:
-1. przeanalizuj istniejące moduły klienta i serwera,
-2. wykorzystaj maksymalnie to, co już istnieje,
-3. zaprojektuj klienta Agent jako komponent lekki i stabilny,
-4. rozdziel część UI od części service/daemon,
-5. wykorzystaj Go tam, gdzie potrzebna jest stabilna warstwa systemowa, komunikacyjna i serwisowa,
-6. wykorzystaj JavaScript/HTML/CSS tam, gdzie obecna architektura projektu już to wspiera,
-7. przygotuj strukturę modułów odpowiednią do długiego utrzymania.
+## Implementation requirements
+Based on the current `BetterDesk` project:
+1. analyze the existing client and server modules,
+2. reuse as much as possible of what already exists,
+3. design the Agent client as a lightweight and stable component,
+4. separate the UI part from the service/daemon part,
+5. use Go wherever a stable system, communication, and service layer is needed,
+6. use JavaScript/HTML/CSS wherever the current project architecture already supports it,
+7. prepare a module structure suitable for long-term maintenance.
 
-## Synchronizacja po rejestracji
-Po pierwszym połączeniu klient nie powinien od razu aktywować wszystkich funkcji. Ma działać etapowo:
-- etap 1: walidacja serwera,
-- etap 2: rejestracja,
-- etap 3: podstawowa synchronizacja konfiguracji,
-- etap 4: weryfikacja polityk i uprawnień,
-- etap 5: aktywacja funkcji zdalnego zarządzania,
-- etap 6: okresowa synchronizacja selektywna.
+## Synchronization after registration
+After the first connection, the client should not activate all features right away. It must work in stages:
+- stage 1: server validation,
+- stage 2: registration,
+- stage 3: basic configuration synchronization,
+- stage 4: verification of policies and permissions,
+- stage 5: activation of the remote management features,
+- stage 6: periodic selective synchronization.
 
-Synchronizacja ma być:
-- odporna na błędy,
-- wznawialna,
-- bezpieczna,
-- audytowalna,
-- minimalna pod względem ilości przesyłanych danych.
+The synchronization must be:
+- fault-tolerant,
+- resumable,
+- secure,
+- auditable,
+- minimal in terms of the amount of data transferred.
 
-## Testy i jakość
-Przygotuj rozwiązanie wraz z planem:
-- testów jednostkowych,
-- testów integracyjnych,
-- testów rejestracji klienta,
-- testów bezpieczeństwa,
-- testów automatyzacji,
-- testów kompatybilności systemowej,
-- testów aktualizacji,
-- testów odporności na utratę połączenia,
-- testów rekonfiguracji po zmianie serwera lub certyfikatu.
+## Testing and quality
+Prepare the solution together with a plan for:
+- unit tests,
+- integration tests,
+- client registration tests,
+- security tests,
+- automation tests,
+- system compatibility tests,
+- update tests,
+- tests of resilience to connection loss,
+- reconfiguration tests after a change of server or certificate.
 
-## Oczekiwany rezultat
-Wygeneruj kompletną koncepcję i implementację **BetterDesk Agent Client**, obejmującą:
-- architekturę,
-- strukturę katalogów,
-- proces instalacji,
-- onboarding serwera,
-- walidację połączenia,
-- bezpieczną rejestrację,
-- mechanizm synchronizacji,
-- zdalny dostęp,
-- moduł zbierania informacji o systemie,
-- moduł automatyzacji,
-- moduł czatu,
-- minimalny interfejs użytkownika,
-- tryb usługi/system daemon,
-- mechanizmy bezpieczeństwa,
-- strategię budowania i wdrożenia cross-platform.
+## Expected result
+Generate a complete concept and implementation of the **BetterDesk Agent Client**, including:
+- architecture,
+- directory structure,
+- installation process,
+- server onboarding,
+- connection validation,
+- secure registration,
+- synchronization mechanism,
+- remote access,
+- system information collection module,
+- automation module,
+- chat module,
+- minimal user interface,
+- service/system daemon mode,
+- security mechanisms,
+- cross-platform build and deployment strategy.
 
-Jeżeli repozytorium posiada ograniczenia uniemożliwiające pełną realizację któregoś elementu, opisz je uczciwie i zaproponuj najlepszą możliwą architekturę pośrednią zgodną z obecnym stanem projektu.
+If the repository has limitations that prevent the full realization of any element, describe them honestly and propose the best possible intermediate architecture consistent with the current state of the project.

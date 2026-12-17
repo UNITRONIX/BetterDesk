@@ -568,7 +568,14 @@
     "remote_test": "測試連線",
     "remote_test_success": "連線測試成功",
     "remote_test_failed": "連線測試失敗",
-    "remote_saved": "遠端目標已儲存"
+    "remote_saved": "遠端目標已儲存",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "服務器密鑰",
@@ -873,7 +880,7 @@
       "auth_sub_enrollment": "註冊",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk 用戶端",
@@ -1002,7 +1009,14 @@
     "device_scope_restart_title": "重新啟動服務？",
     "device_scope_restart_message": "預設可見性已儲存。立即重新啟動 BetterDesk 服務，讓所有元件重新載入，或稍後不重新啟動繼續。",
     "device_scope_restart_later": "稍後",
-    "public_endpoints_relay_hint": "僅主機名，或 host:port。無連接埠的主機名在 Dashboard 與部署字串中顯示為 host:21117（RustDesk 1.4.8/1.4.9 需要）。明確連接埠會保留。"
+    "public_endpoints_relay_hint": "僅主機名，或 host:port。無連接埠的主機名在 Dashboard 與部署字串中顯示為 host:21117（RustDesk 1.4.8/1.4.9 需要）。明確連接埠會保留。",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "時間",
@@ -1221,9 +1235,9 @@
     "generated": "配置已生成",
     "server_required": "服務器地址爲必填項",
     "nothing_to_copy": "請先生成配置",
-    "rdclient_tab": "RdClient 桌面版",
-    "rdclient_new_bundle": "新增 RdClient 套件",
-    "rdclient_subtitle": "建置內嵌面板 URL 的 RdClient 安裝程式",
+    "rdclient_tab": "BetterDesk Client 桌面版",
+    "rdclient_new_bundle": "新增 BetterDesk Client 套件",
+    "rdclient_subtitle": "建置內嵌面板 URL 的 BetterDesk Client 安裝程式",
     "rdclient_server_url_hint": "BetterDesk 主控台的公開 URL (/remote)。",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1231,7 +1245,7 @@
     "support_agent_new_bundle": "新增 Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "重試",
     "retry_queued": "已將平台組建加入佇列",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1271,7 +1285,7 @@
     "powered_by": "技術支持",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server": {
     "port": "端口",
@@ -1548,7 +1562,8 @@
     "all_devices": "所有設備",
     "drag_hint": "將設備拖拽到文件夾中進行分組",
     "move_to": "移動到",
-    "toggle_sidebar": "切換側邊欄"
+    "toggle_sidebar": "切換側邊欄",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "訪問被拒絕",
@@ -1715,7 +1730,7 @@
     "phone_unsupported_title": "遠端桌面需要更大的螢幕",
     "phone_unsupported_body": "請使用平板、展開的折疊裝置或桌面。仍可在主控台管理裝置。",
     "phone_unsupported_back_devices": "返回裝置",
-    "phone_unsupported_get_desktop": "取得 RdClient 桌面版",
+    "phone_unsupported_get_desktop": "取得 BetterDesk Client 桌面版",
     "file_local": "本機電腦",
     "file_remote": "遠端電腦",
     "file_side_local": "本機電腦",
@@ -1768,7 +1783,7 @@
     "file_status_folder_uploaded": "資料夾已上傳",
     "file_status_folder_downloaded": "資料夾已下載",
     "file_status_current_file": "目前：{name}",
-    "file_folder_download_desktop_only": "資料夾下載需要 RdClient 桌面版。請逐一下載檔案，或使用 RdClient 桌面版。",
+    "file_folder_download_desktop_only": "資料夾下載需要 BetterDesk Client 桌面版。請逐一下載檔案，或使用 BetterDesk Client 桌面版。",
     "clipboard_paste_hint": "僅同步剪貼簿 — 在 Windows 登入畫面無效。密碼請使用「輸入文字」。",
     "type_text": "輸入文字",
     "type_text_placeholder": "貼上或輸入文字（例如密碼）。會在遠端像鍵盤一樣輸入。",
@@ -3539,6 +3554,14 @@
     "no_logs": "無可用日誌條目"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "組織策略",
     "subtitle": "管理組織的安全、連接和功能策略",
     "select_org": "組織",
@@ -4904,7 +4927,7 @@
     "invalid_code": "代碼無效"
   },
   "rdclient_settings": {
-    "title": "RdClient 設定",
+    "title": "BetterDesk Client 設定",
     "open": "設定",
     "server_url": "面板 URL",
     "tls_strict": "嚴格 TLS",
@@ -5008,7 +5031,7 @@
     "subtitle": "暫時存取 — 僅限共用的裝置",
     "menu": "訪客存取連結",
     "create_title": "建立訪客存取連結",
-    "create_hint": "限時 RdClient 連結。收件者只能連線到所選裝置 — 無需 Console 登入，也無完整裝置清單。",
+    "create_hint": "限時 BetterDesk Client 連結。收件者只能連線到所選裝置 — 無需 Console 登入，也無完整裝置清單。",
     "devices": "裝置",
     "ttl": "有效時間（分鐘）",
     "label": "標籤（選填）",
@@ -5073,7 +5096,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5164,7 +5188,8 @@
     "host_unknown": "請詢問管理員",
     "unavailable": "沒有可用代碼",
     "actor_console": "主控台",
-    "actor_api_key": "API 金鑰：{{name}}"
+    "actor_api_key": "API 金鑰：{{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5194,7 +5219,7 @@
   },
   "passwords": {
     "title": "已儲存的密碼",
-    "intro": "在此儲存的密碼會加密存放在伺服器資料庫中，而且只屬於此帳戶。RdClient 會在下一次工作階段填入。已登入的 RustDesk 桌面用戶端會從通訊錄 Saved passwords 讀取。",
+    "intro": "在此儲存的密碼會加密存放在伺服器資料庫中，而且只屬於此帳戶。BetterDesk Client 會在下一次工作階段填入。已登入的 RustDesk 桌面用戶端會從通訊錄 Saved passwords 讀取。",
     "device_id": "裝置 ID",
     "password": "密碼",
     "set": "儲存密碼",
@@ -5327,5 +5352,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

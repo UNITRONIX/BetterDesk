@@ -89,7 +89,7 @@
             <div class="client-config-header">
                 <div>
                     <h2 class="section-title"><span class="material-icons" aria-hidden="true">settings</span>{{.TOr "server_management.advanced_settings" "Advanced settings"}}</h2>
-                    <p class="client-config-subtitle">{{.TOr "server_management.advanced_settings_hint" "Authentication, branding, network and migration settings are still served by the Node console during the transition."}}</p>
+                    <p class="client-config-subtitle">{{.TOr "server_management.advanced_settings_hint" "Binary updates and raw configuration tooling are still served by the Node console during the transition."}}</p>
                 </div>
                 <div class="client-config-links">
                     <a class="btn btn-secondary btn-sm" href="{{.NodeURL}}/settings" target="_blank" rel="noopener noreferrer">
@@ -99,6 +99,73 @@
                 </div>
             </div>
         </div>
+    </section>
+    <section class="console-card" id="sm-terminal-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">terminal</span>
+            <span class="console-card-title">{{.TOr "server_mgmt.tab_terminal" "Terminal"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-primary btn-sm" id="sm-terminal-connect">
+                    <span class="material-icons" aria-hidden="true">play_arrow</span>
+                    {{.TOr "server_mgmt.term_connect" "Open session"}}
+                </button>
+                <button type="button" class="btn btn-secondary btn-sm" id="sm-terminal-disconnect" hidden>
+                    <span class="material-icons" aria-hidden="true">stop</span>
+                    {{.TOr "server_mgmt.term_disconnect" "Close session"}}
+                </button>
+            </div>
+        </div>
+        <p class="settings-hint">{{.TOr "server_mgmt.term_hint" "A shell on the server host. Only super admins and server admins may open one; every session is audited."}}</p>
+        <div class="sm-terminal" id="sm-terminal" hidden>
+            <div class="sm-terminal-output" id="sm-terminal-output" role="log" aria-live="polite"></div>
+            <form class="sm-terminal-input-row" id="sm-terminal-form">
+                <span class="sm-terminal-prompt" aria-hidden="true">$</span>
+                <input class="form-input sm-terminal-input" id="sm-terminal-input" type="text" autocomplete="off" spellcheck="false" aria-label="{{.TOr "server_mgmt.term_status" "Command"}}">
+            </form>
+        </div>
+        <p class="form-error" id="sm-terminal-error" hidden></p>
+    </section>
+
+    <section class="console-card" id="sm-files-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">folder_open</span>
+            <span class="console-card-title">{{.TOr "server_mgmt.tab_files" "Files"}}</span>
+        </div>
+        <p class="settings-hint">{{.TOr "server_mgmt.files_error" "Browse the server's data and log directories. Reading and writing arbitrary paths needs the privileged host daemon, which is not part of this release yet."}}</p>
+        <div class="sm-files" id="sm-files">
+            <div class="sm-files-path" id="sm-files-path">/</div>
+            <ul class="sm-files-list" id="sm-files-list"></ul>
+        </div>
+        <p class="form-error" id="sm-files-error" hidden></p>
+    </section>
+
+    <section class="console-card" id="sm-services-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">home_repair_service</span>
+            <span class="console-card-title">{{.TOr "server_mgmt.tab_services" "Services"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" id="sm-services-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "server_mgmt.svc_name" "Service"}}</th>
+                        <th>{{.TOr "server_mgmt.svc_state" "State"}}</th>
+                        <th>{{.TOr "server_mgmt.svc_description" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="sm-services-body">
+                    <tr><td colspan="3" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="settings-hint">{{.TOr "server_mgmt.svc_load_failed" "Restart and stop go through the privileged host daemon when it is installed; otherwise the buttons report that the action is unavailable."}}</p>
+        <p class="form-error" id="sm-services-error" hidden></p>
     </section>
     {{end}}
 </div>{{end}}

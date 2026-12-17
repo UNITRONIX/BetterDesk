@@ -5,6 +5,208 @@
 
 ---
 
+## [3.6.79] — 2026-12-17
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.78] — 2026-12-17
+
+### Security
+- **Go dependency patched:** `golang.org/x/crypto` is updated to v0.62.0, clearing GO-2026-5932 in the server and all-in-one container binaries.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.77] — 2026-12-17
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.76] — 2026-12-17
+
+### Security
+- **Container runtime packages refreshed:** the server, console and all-in-one images run `apk upgrade --no-cache` before installing runtime packages, and the server runtime stage moves to Alpine 3.24, picking up patched curl, OpenSSL, SQLite and related Alpine packages reported by Trivy on the previous images.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.75] — 2026-12-17
+
+### Security
+- **Dev-branch CodeQL scan findings remediated (17 alerts):** Go console chat, commercialization and CDAP device pages now escape translated labels before inserting them into `innerHTML` (the translations are read from DOM text) and escape contact names, initials, presence classes, message timestamps, file sizes and reaction lists, with a pure-string `Utils.escapeHtml` (`js/xss-through-dom`, `js/xss`); the signed panel-handoff middleware now runs behind a dedicated `panelHandoffLimiter` that only counts requests carrying the handoff header (`js/missing-rate-limiting`).
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.74] — 2026-12-17
+
+### Security
+- **All open CodeQL code-scanning alerts remediated (18 findings):** compressed responses now carry an explicit `Content-Type` before the wrapper writes to the client (`go/reflected-xss`), browser-session cookies cleared on logout keep `Secure`/`SameSite` matching the request scheme (`go/cookie-secure-not-set`), quick-support signing and hostd framing no longer compute allocation sizes with unchecked additions (`go/allocation-size-overflow`), and the email sender puts recipients only in the SMTP envelope with a fixed header block while console links prefer the configured public URL (`go/email-injection`). Console path handling resolves ticket attachments by random storage name, looks up themes through the directory listing, uses the persisted agent id for quick-support downloads and validates confined paths with an inline root-prefix check (`js/path-injection`); logging uses a static format string (`js/tainted-format-string`); the login redirect accepts only server-returned relative paths (`js/xss`, `js/client-side-unvalidated-url-redirection`). Covered by the existing Go API, safePath, ticket, quick-support and login suites.
+- **Local npm audit clean:** `semver` ReDoS (GHSA-rfgr-cjwv-66j6, dev dependency) fixed by updating the locked versions (semver 7.8.6 / 6.3.2); `npm audit` now reports 0 vulnerabilities.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.73] — 2026-12-16
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.72] — 2026-12-16
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **Same-LAN connections by ID timed out ("the peer never dialed") when the relay ran on a non-default port (#585):** `relayAdvertisedToTarget` stripped the port from the server-computed relay before putting it in the target-bound `RequestRelay`, so the controlled peer received a bare host. Every client generation normalises a portless relay to `RELAY_PORT` (21117), so with the relay published on a different host port (e.g. `41117` mapped to container `21117`) the target resolved `:21117`, failed its `relay server … was not offered by this peer` check and silently dropped the request — the initiator leg reached the relay and the session timed out. The port is now stripped only when it is the default 21117, and a non-default `host:port` is forwarded verbatim; deployments on the default port behave exactly as before, and the peer-reported relay path is untouched. This affected hairpin paths where BetterDesk forces relay (`SameNATRelay`): same-LAN connections by ID failed while mobile-data hole-punching and direct LAN IP connections still worked. Covered by `betterdesk-server/signal/relay_identity_test.go`. **Verify:** with the relay on a non-default host port, two clients behind the same NAT connect by ID through the relay instead of ending in `Pair timeout … the peer never dialed`.
+
+---
+
+## [3.6.71] — 2026-12-16
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.70] — 2026-12-16
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **Panel update failed with 47 `EACCES` errors on a console tree owned by a foreign uid:** when the console directory (or one of `lang/`, `public/`, `routes/`, `services/`, `views/`, `lib/`, `middleware/`, `config/`, `themes/`, `protos/`, `scripts/`) belongs to a numeric uid/gid that does not exist on the host — typically a snapshot taken on Windows or copied as root with `tar`/`cp -a` — the `betterdesk` account can read those files but cannot replace them. The update downloaded 42 files, failed the remaining 47 one by one, could not roll back for the same reason and left the tree half-applied. Settings → Updates now checks the deploy targets before downloading anything (`lib/consoleTreeWritable.js`) and blocks with a paste-ready `sudo node …/linux-ensure-console-user.js` command naming the blocked paths, so nothing is written until ownership is repaired. `linux-ensure-console-user.js` also reports `consoleTreeWritable` in its output without making a root-owned installer artifact fatal for the restart gate. **Verify:** the preflight banner lists the unwritable paths; after the root command the banner clears and the update applies every file.
+
+---
+
+## [3.6.69] — 2026-12-15
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.68] — 2026-12-15
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **Browser support agent UI shipped untranslated:** the device menu entries and the enrollment/request/revoke dialogs referenced 23 `browser_agent.*` keys that existed in no locale file, so every language fell back to the English literals compiled into `devices.js`. A `browser_agent` section with all 23 keys is now present in all 27 locales, translated rather than copied from English — the i18n audit reports no new English fallbacks.
+- **"Desktop Client" failed with "ID does not exist" (#583):** the device kebab action passed `device.id` straight to `rustdesk://`, but for a CDAP, Mesh or browser agent that id is the record's own internal identifier, not a RustDesk peer ID, so the native client rejected it. The action is now offered only for a RustDesk peer or a device that has a `linked_peer_id`, and it opens the linked peer ID instead of the internal one; with no usable peer ID it reports instead of launching a broken URL. Covered by `web-nodejs/tests/devicesNativeClientAction.test.js`.
+
+---
+
+## [3.6.67] — 2026-12-15
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.66] — 2026-12-15
+
+### Added
+- **Browser support agents:** a target machine can be enrolled as a support agent that lives entirely in a web browser — no native client install. Operators mint a one-time, hash-only enrollment link (`browseragent.Store`, TTL capped at 24 h, single use, revocable) that the person on the other end opens at the new public `/browser-agent` page; the page presents a device credential to the Go CDAP gateway and streams its desktop through the console relay. Includes Web Push notifications for incoming support requests (`webpush`, VAPID + RFC 8291 aes128gcm), device notify/revoke endpoints (`api/browser_agent_handlers.go`), and a `cdap` transport extended with WebRTC signaling (`cdap/webrtc.go`, configurable STUN/TURN). Browser agents are always view-only: input, clipboard and control UI are disabled client-side rather than left to the operator. PostgreSQL `UpsertPeer` now persists `device_type`, `linked_peer_id` and `display_name` so a browser agent can be linked to its RustDesk peer. Covered by `betterdesk-server/browseragent`, `betterdesk-server/webpush` and three console suites; design and security boundaries documented in `docs/architecture/WEB_REMOTE_DESKTOP.md`.
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.65] — 2026-12-15
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **Web Console CI was red on a stale compose assertion:** the contract test for the single-container quick compose demanded a templated container-side console port (`${CONSOLE_UI_PORT:-5000}`), but that container cannot template it. Inside the image Node owns port 5000 (`PORT`) because it serves the browser client and every WebSocket path, while `CONSOLE_UI_PORT` (5001) is the separate Go console listener that proxies to Node. Only the host side is configurable, so the test now asserts the real wiring — `${CONSOLE_UI_HOST_PORT:-5000}:5000` plus `PORT=5000` and `CONSOLE_UI_PORT` defaulting to 5001 — instead of a mapping the image never had. This had been failing on `dev` since the console port split.
+- **Console icons rendered as overlapping text (#583):** the self-hosted Material Symbols subset was generated by scanning `web-nodejs` only, so the 15 ligatures the Go console templates use were never included and painted as raw words — the account menu showed `manage_accounts` instead of an icon, and a missing glyph inside a 32px session-toolbar button read as a jumbled bar. The generator now scans both trees, writes the font to both `web-nodejs/public/fonts` and `betterdesk-server/web/assets/fonts`, and rewrites the `?v=` cache-buster in every stylesheet that declares the `@font-face` (the Go console's `ux36/base.css` still pinned a stale hash). Font responses are now revalidated with an ETag instead of being marked `immutable`, so a browser that cached a mismatched font heals on the next load rather than keeping the broken icons for a year. `scripts/check-console-asset-drift.js` now guards the `.woff2` files, the version manifest and `ux36/base.css` across both trees, and `web-nodejs/tests/iconSubsetCoverage.test.js` fails if any ligature used in markup is missing from the shipped subset.
+
+---
+
+## [3.6.64] — 2026-12-14
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.63] — 2026-12-14
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.62] — 2026-12-14
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.61] — 2026-12-14
+
+### Changed
+- Sponsorship policy: a one-time payment never counts toward the monthly tiers, Bronze+ perks and the Sponsor Commercial Grant now require two completed billing cycles, lapsed grants get a 30-day publish-or-remove wind-down, and a quote-based paid commercial license is documented for private patches without a subscription.
+- Console Help panel: individual backer cards render a website link and a note, so corporate one-time backers keep their link instead of a bare name.
+
+---
+
+## [3.6.60] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.59] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.58] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.57] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.56] — 2026-12-13
+
+### Changed
+- _(none yet)_
+
+### Fixed
+- **Stable releases shipped with empty release notes:** the release job extracted only the CHANGELOG section named after the new version, but every dev push already moves `[Unreleased]` into its own section, so the published body was "_(none yet)_" (v3.6.20, v3.6.56). Notes are now assembled by `scripts/release-notes.js` from everything new since the previously published release (diffed against that tag's CHANGELOG, with a version range as fallback), ordered Security → Added → Changed → Fixed, keeping wrapped and nested bullets intact and emitting a one-line summary only when nothing changed. Covered by `npm run test:release-notes`.
+
+---
+
 ## [3.6.55] — 2026-12-13
 
 ### Security
@@ -6620,3 +6822,27 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.53]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.52...v3.6.53
 [3.6.54]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.53...v3.6.54
 [3.6.55]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.54...v3.6.55
+[3.6.56]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.55...v3.6.56
+[3.6.57]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.56...v3.6.57
+[3.6.58]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.57...v3.6.58
+[3.6.59]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.58...v3.6.59
+[3.6.60]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.59...v3.6.60
+[3.6.61]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.60...v3.6.61
+[3.6.62]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.61...v3.6.62
+[3.6.63]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.62...v3.6.63
+[3.6.64]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.63...v3.6.64
+[3.6.65]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.64...v3.6.65
+[3.6.66]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.65...v3.6.66
+[3.6.67]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.66...v3.6.67
+[3.6.68]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.67...v3.6.68
+[3.6.69]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.68...v3.6.69
+[3.6.70]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.69...v3.6.70
+[3.6.71]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.70...v3.6.71
+[3.6.72]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.71...v3.6.72
+[3.6.73]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.72...v3.6.73
+[3.6.74]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.73...v3.6.74
+[3.6.75]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.74...v3.6.75
+[3.6.76]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.75...v3.6.76
+[3.6.77]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.76...v3.6.77
+[3.6.78]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.77...v3.6.78
+[3.6.79]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.78...v3.6.79

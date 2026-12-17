@@ -574,7 +574,14 @@
     "remote_test": "Kiểm tra kết nối",
     "remote_test_success": "Kiểm tra kết nối thành công",
     "remote_test_failed": "Kiểm tra kết nối thất bại",
-    "remote_saved": "Đã lưu đích từ xa"
+    "remote_saved": "Đã lưu đích từ xa",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Khóa máy chủ",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Đăng ký",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "Client RustDesk",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Khởi động lại dịch vụ?",
     "device_scope_restart_message": "Chế độ hiển thị mặc định đã được lưu. Khởi động lại dịch vụ BetterDesk ngay để mọi thành phần tải lại, hoặc tiếp tục sau mà không khởi động lại.",
     "device_scope_restart_later": "Để sau",
-    "public_endpoints_relay_hint": "Chỉ hostname, hoặc host:port. Hostname không port được quảng cáo là host:21117 trên Dashboard và chuỗi deploy (cần cho RustDesk 1.4.8/1.4.9). Port tường minh được giữ."
+    "public_endpoints_relay_hint": "Chỉ hostname, hoặc host:port. Hostname không port được quảng cáo là host:21117 trên Dashboard và chuỗi deploy (cần cho RustDesk 1.4.8/1.4.9). Port tường minh được giữ.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Nhận hỗ trợ",
     "preview_receive_hint": "Yêu cầu trợ giúp hoặc trò chuyện với hỗ trợ. Bạn cũng có thể chia sẻ ID và mật khẩu bên dưới.",
     "preview_or_share": "Hoặc chia sẻ ID của bạn",
-    "rdclient_tab": "RdClient desktop",
-    "rdclient_new_bundle": "Gói RdClient mới",
-    "rdclient_subtitle": "Tạo trình cài RdClient với URL bảng điều khiển nhúng",
+    "rdclient_tab": "BetterDesk Client desktop",
+    "rdclient_new_bundle": "Gói BetterDesk Client mới",
+    "rdclient_subtitle": "Tạo trình cài BetterDesk Client với URL bảng điều khiển nhúng",
     "rdclient_server_url_hint": "URL công khai của bảng điều khiển BetterDesk (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Support Agent mới",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Thử lại",
     "retry_queued": "Đã xếp hàng build nền tảng",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Tất cả thiết bị",
     "drag_hint": "Kéo thiết bị vào thư mục để sắp xếp chúng",
     "move_to": "Di chuyển đến",
-    "toggle_sidebar": "Chuyển đổi thanh bên"
+    "toggle_sidebar": "Chuyển đổi thanh bên",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Truy cập bị từ chối",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Máy tính từ xa cần màn hình lớn hơn",
     "phone_unsupported_body": "Dùng máy tính bảng, foldable mở hoặc desktop. Quản lý thiết bị vẫn ở console.",
     "phone_unsupported_back_devices": "Quay lại thiết bị",
-    "phone_unsupported_get_desktop": "Tải RdClient desktop",
+    "phone_unsupported_get_desktop": "Tải BetterDesk Client desktop",
     "file_local": "Máy tính cục bộ",
     "file_remote": "Máy tính từ xa",
     "file_side_local": "Máy tính cục bộ",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Đã tải thư mục lên",
     "file_status_folder_downloaded": "Đã tải thư mục xuống",
     "file_status_current_file": "Hiện tại: {name}",
-    "file_folder_download_desktop_only": "Tải thư mục xuống cần RdClient desktop. Hãy tải từng tệp hoặc dùng RdClient desktop.",
+    "file_folder_download_desktop_only": "Tải thư mục xuống cần BetterDesk Client desktop. Hãy tải từng tệp hoặc dùng BetterDesk Client desktop.",
     "clipboard_paste_hint": "Chỉ đồng bộ clipboard — không hoạt động trên màn hình đăng nhập Windows. Dùng Gõ văn bản cho mật khẩu.",
     "type_text": "Gõ văn bản",
     "type_text_placeholder": "Dán hoặc gõ văn bản (ví dụ mật khẩu). Được gõ trên máy từ xa như bàn phím.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Không có dòng nhật ký nào"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Chính sách tổ chức",
     "subtitle": "Quản lý các chính sách bảo mật, kết nối và tính năng cho tổ chức của bạn",
     "select_org": "Tổ chức",
@@ -4593,7 +4616,7 @@
     "powered_by": "Được cung cấp bởi",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Chứng nhận hiệu suất máy chủ",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Mã không hợp lệ"
   },
   "rdclient_settings": {
-    "title": "Cài đặt RdClient",
+    "title": "Cài đặt BetterDesk Client",
     "open": "Cài đặt",
     "server_url": "URL bảng điều khiển",
     "tls_strict": "TLS nghiêm ngặt",
@@ -5014,7 +5037,7 @@
     "subtitle": "Truy cập tạm thời — chỉ thiết bị được chia sẻ",
     "menu": "Liên kết truy cập khách",
     "create_title": "Tạo liên kết truy cập khách",
-    "create_hint": "Liên kết RdClient có thời hạn. Người nhận chỉ kết nối được các thiết bị đã chọn — không đăng nhập Console, không danh sách đầy đủ.",
+    "create_hint": "Liên kết BetterDesk Client có thời hạn. Người nhận chỉ kết nối được các thiết bị đã chọn — không đăng nhập Console, không danh sách đầy đủ.",
     "devices": "Thiết bị",
     "ttl": "Có hiệu lực (phút)",
     "label": "Nhãn (tuỳ chọn)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Hỏi quản trị viên",
     "unavailable": "Không có mã khả dụng",
     "actor_console": "Bảng điều khiển",
-    "actor_api_key": "Khóa API: {{name}}"
+    "actor_api_key": "Khóa API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Mật khẩu đã lưu",
-    "intro": "Mật khẩu lưu ở đây được mã hóa trong cơ sở dữ liệu máy chủ và chỉ thuộc về tài khoản này. RdClient điền chúng ở phiên sau. Máy khách RustDesk trên máy tính đã đăng nhập đọc chúng từ sổ địa chỉ Saved passwords.",
+    "intro": "Mật khẩu lưu ở đây được mã hóa trong cơ sở dữ liệu máy chủ và chỉ thuộc về tài khoản này. BetterDesk Client điền chúng ở phiên sau. Máy khách RustDesk trên máy tính đã đăng nhập đọc chúng từ sổ địa chỉ Saved passwords.",
     "device_id": "ID thiết bị",
     "password": "Mật khẩu",
     "set": "Lưu mật khẩu",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

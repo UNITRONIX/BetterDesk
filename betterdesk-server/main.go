@@ -56,11 +56,19 @@ var (
 	sqliteAuthConsolidationPreferTargetCreds bool
 	sqliteAuthConsolidationRollback          string
 
+	ensureConsoleAdmin bool
+
 	migrateToPostgres bool
 	migrateTargetDB   string
 	migrateSourceDB   string
 	migrateDryRun     bool
 	migrateBackupDir  string
+
+	runEncryptConfig      bool
+	runDecryptConfig      bool
+	runRotateConfigKey    bool
+	configCryptoDryRun    bool
+	configCryptoBackupDir string
 )
 
 type persistedTimeSyncConfig struct {
@@ -178,6 +186,12 @@ func main() {
 		fmt.Println(string(encoded))
 		return
 	}
+	if ensureConsoleAdmin {
+		os.Exit(runEnsureConsoleAdmin(cfg, os.Stdin, os.Stdout, os.Stderr))
+	}
+	if runEncryptConfig || runDecryptConfig || runRotateConfigKey {
+		os.Exit(runConfigEncryptionCommand(cfg))
+	}
 	if migrateToPostgres {
 		source := migrateSourceDB
 		if strings.TrimSpace(source) == "" {
@@ -285,6 +299,11 @@ func main() {
 
 	if err := database.Migrate(); err != nil {
 		log.Fatalf("Failed to run migrations: %v", err)
+	}
+	// Install the configuration codec before anything reads server_config or
+	// server_settings. Mode "on" without a usable master key stops the server.
+	if err := configureConfigEncryption(cfg, database); err != nil {
+		log.Fatalf("Configuration encryption: %v", err)
 	}
 	// Defensive: ensure client_sessions exists even if an older binary skipped #242 DDL (#284).
 	if err := database.EnsureClientSessionsSchema(); err != nil {
@@ -657,7 +676,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -726,7 +745,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -768,10 +787,10 @@ func main() {
 
 // startConsoleWeb is opt-in (CONSOLE_UI=go). The SSR console and its
 // same-origin API proxy run on CONSOLE_UI_PORT, independently from the Go API
-// listener. PANEL_UI=node proxies page requests to the Node console at
-// PANEL_NODE_URL so the operator keeps one URL while pages migrate; PANEL_UI=go
-// (the default) serves the Go pages.
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), error) {
+// listener. The browser client (/remote), every WebSocket path and the assets
+// those pages load stay on the Node console whatever PANEL_UI says; PANEL_UI
+// only decides who serves the remaining panel pages.
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -800,6 +819,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), err
 	}
 
 	var nodeProxy http.Handler
+	proxyPages := false
 	if strings.EqualFold(strings.TrimSpace(cfg.PanelUI), "node") {
 		target := strings.TrimSpace(cfg.PanelNodeURL)
 		parsed, parseErr := url.Parse(target)
@@ -812,6 +832,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), err
 				http.Error(w, "console unavailable", http.StatusBadGateway)
 			}
 			nodeProxy = proxy
+			proxyPages = true
 			log.Printf("[console-web] proxying pages to Node console at %s", parsed.Redacted())
 		}
 	}
@@ -824,8 +845,10 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc) (func(), err
 	server := &http.Server{
 		Addr: addr,
 		Handler: web.NewHandler(apiProxy, nodeProxy, renderer, web.HandlerOptions{
-			Identity: identity,
-			NodeURL:  cfg.PanelNodeURL,
+			Identity:   identity,
+			NodeURL:    cfg.PanelNodeURL,
+			Branding:   branding,
+			ProxyPages: proxyPages,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -1312,11 +1335,17 @@ func parseFlags() *config.Config {
 	flag.StringVar(&sqliteAuthConsolidationBackupDir, "migrate-sqlite-auth-backup-dir", "", "Directory for SQLite auth consolidation backups")
 	flag.BoolVar(&sqliteAuthConsolidationPreferTargetCreds, "migrate-sqlite-auth-prefer-target-credentials", false, "Keep the target (Go server) password hash when a shared account differs only in hash format; logs a warning per account")
 	flag.StringVar(&sqliteAuthConsolidationRollback, "rollback-sqlite-auth", "", "Restore the selected SQLite DB from a consolidation snapshot, then exit")
+	flag.BoolVar(&ensureConsoleAdmin, "ensure-console-admin", false, "Create or reset the console admin user in the main database from BETTERDESK_ADMIN_USER and a password on stdin, then exit")
 	flag.BoolVar(&migrateToPostgres, "migrate-to-postgres", false, "Copy the SQLite database into PostgreSQL, print a JSON report, then exit")
 	flag.StringVar(&migrateTargetDB, "target-db", "", "PostgreSQL DSN for -migrate-to-postgres")
 	flag.StringVar(&migrateSourceDB, "migrate-source-db", "", "SQLite file to migrate (default: the -db value)")
 	flag.BoolVar(&migrateDryRun, "migrate-dry-run", false, "Inspect both schemas and report without writing to PostgreSQL")
 	flag.StringVar(&migrateBackupDir, "migrate-backup-dir", "", "Directory for the pre-migration SQLite backup")
+	flag.BoolVar(&runEncryptConfig, "encrypt-config", false, "Seal configuration and secrets in the database with the master key, then exit")
+	flag.BoolVar(&runDecryptConfig, "decrypt-config", false, "Rewrite encrypted configuration values back to plaintext, then exit")
+	flag.BoolVar(&runRotateConfigKey, "rotate-config-key", false, "Re-encrypt configuration with BETTERDESK_MASTER_KEY_NEXT, then exit")
+	flag.BoolVar(&configCryptoDryRun, "dry-run", false, "With -encrypt-config/-decrypt-config/-rotate-config-key: report without writing")
+	flag.StringVar(&configCryptoBackupDir, "backup-dir", "", "With -encrypt-config/-decrypt-config/-rotate-config-key: directory for the pre-change SQLite snapshot")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Password for admin TCP interface")
 	flag.BoolVar(&cfg.ForceHTTPS, "force-https", cfg.ForceHTTPS, "Reject non-TLS API requests")
 	flag.BoolVar(&cfg.TrustProxy, "trust-proxy", cfg.TrustProxy, "Trust X-Forwarded-For/X-Real-IP headers from reverse proxy (requires --trusted-proxies)")

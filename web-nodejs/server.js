@@ -25,6 +25,7 @@ const {
     widgetLimiter,
     panelReadLimiter,
     panelPreferenceLimiter,
+    panelHandoffLimiter,
     getPanelPollMountPaths,
     getPanelReadMountPaths
 } = require('./middleware/rateLimiter');
@@ -51,6 +52,7 @@ const { initRemoteRelay } = require('./services/remoteRelay');
 const { initCdapTerminalProxy } = require('./services/cdapTerminalProxy');
 const { initServerTerminalProxy } = require('./services/serverTerminalProxy');
 const { initCdapMediaProxies } = require('./services/cdapMediaProxy');
+const { initBrowserAgentProxy } = require('./services/browserAgentProxy');
 const { initMeshAshxProxy } = require('./services/meshAshxProxy');
 const { initRemoteTargetGateway } = require('./services/remoteTargetGateway');
 const { loadEffectivePolicy, accessAllows } = require('./services/panelAccessPolicyService');
@@ -171,6 +173,12 @@ const sessionMiddleware = session({
     }
 });
 app.use(sessionMiddleware);
+// Panel handoff: the Go console owns the panel session, but /remote and every
+// /ws/* path stay here. Go attaches a signed statement to the requests it
+// proxies; this turns it into a real Node session so the operator is not asked
+// to sign in twice. Inert when PANEL_TRUST_SECRET is unset.
+const { createPanelHandoffMiddleware } = require('./middleware/panelHandoff');
+app.use(panelHandoffLimiter, createPanelHandoffMiddleware({ db, panelSessionService }));
 // Server-side idle/absolute enforcement + IP-change audit for authenticated sessions.
 app.use((req, res, next) => {
     if (!req.session || !req.session.userId) return next();
@@ -369,8 +377,22 @@ app.use((req, res, next) => {
 // non-browser HTTP client, so it is unsafe as a CSRF-bypass signal. Tauri
 // desktop clients receive the CSRF token via `csrfTokenProvider` and must
 // echo it back in the `X-CSRF-Token` header (csrf-csrf double-submit).
+const BROWSER_AGENT_PUBLIC_POST_PATHS = new Set([
+    '/api/browser-agents/enroll',
+    '/api/browser-agents/push/subscribe',
+    '/api/browser-agents/push/unsubscribe',
+    '/api/browser-agents/pending',
+    '/api/browser-agents/pending/ack',
+]);
+
 app.use((req, res, next) => {
     if (req.path.startsWith('/api/bd/')) {
+        return next();
+    }
+    // Public browser-agent endpoints authenticate with the one-time enrollment
+    // token or the bound device credential, never with panel cookies. Operator
+    // browser-agent routes stay CSRF-protected.
+    if (req.method === 'POST' && BROWSER_AGENT_PUBLIC_POST_PATHS.has(req.path)) {
         return next();
     }
     doubleCsrfProtection(req, res, next);
@@ -705,7 +727,7 @@ async function startServer() {
         initBdRelay(server);
 
         // Initialize Chat relay (WebSocket — agent ↔ operator, persistent via Go API)
-        initChatRelay(server, sessionMiddleware, goApiClient);
+        initChatRelay(server, sessionMiddleware, goApiClient, panelSessionService);
 
         // Initialize Remote Desktop relay (WebSocket — agent JPEG ↔ browser viewer)
         initRemoteRelay(server, sessionMiddleware);
@@ -724,6 +746,9 @@ async function startServer() {
 
         // Initialize CDAP Media WebSocket proxies (desktop, video, file browser)
         initCdapMediaProxies(server, sessionMiddleware);
+
+        // Public browser support agent relay (browser page ↔ Go CDAP gateway)
+        initBrowserAgentProxy(server);
 
         initMeshAshxProxy(server, sessionMiddleware);
         initRemoteTargetGateway(server, sessionMiddleware);

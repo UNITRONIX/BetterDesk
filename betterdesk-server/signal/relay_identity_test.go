@@ -41,6 +41,18 @@ func TestRelayAdvertisedToTargetFallsBackForOldClients(t *testing.T) {
 	}
 }
 
+func TestRelayAdvertisedToTargetKeepsNonDefaultRelayPort(t *testing.T) {
+	// With the relay on a non-default port, a bare host would be normalised to
+	// RELAY_PORT (21117) by the target and dropped against its configured relay.
+	// The full host:port has to be forwarded instead.
+	target := &peer.Entry{ID: "TGT3"}
+
+	got := relayAdvertisedToTarget(target, "85.14.70.12:41117", relayShapeInfo{})
+	if got != "85.14.70.12:41117" {
+		t.Fatalf("relay = %q, want the full host:port for a non-default relay port", got)
+	}
+}
+
 // The reported relay is stored verbatim: the peer validates incoming relay
 // requests against its own value, so rewriting it makes the peer drop them.
 // A peer reporting the API port works because that port also speaks relay

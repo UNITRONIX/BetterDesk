@@ -8,18 +8,37 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-config-encryption.sh'
+      - 'betterdesk-server/config_encryption.go'
+      - 'betterdesk-server/config_encryption_test.go'
+      - 'betterdesk-server/crypto/configvault/**'
+      - 'betterdesk-server/db/config_codec.go'
+      - 'betterdesk-server/db/config_codec_test.go'
+      - 'betterdesk-server/db/server_settings_*.go'
+      - 'betterdesk-server/db/migrations_ledger.go'
+      - 'betterdesk-server/main.go'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
       - 'scripts/installer-protocol-check.js'
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
+      - 'VERSION'
+      - 'betterdesk-server/VERSION'
+      - 'betterdesk-server/internal/productversion/VERSION'
+      - 'web-nodejs/package.json'
+      - 'CHANGELOG.md'
+      - 'README.md'
+      - 'scripts/bump-version.js'
       - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
       - 'docker/docker-entrypoint.sh'
-      - '.github/workflows/installer-ci.yml'
+      - '.github/workflows/**'
   pull_request:
     branches: [main, dev]
     paths:
@@ -27,18 +46,37 @@ on:
       - 'betterdesk.sh'
       - 'betterdesk.ps1'
       - 'betterdesk-docker.sh'
+      - 'scripts/installer-lib.sh'
+      - 'scripts/test-installer-lib.sh'
+      - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-config-encryption.sh'
+      - 'betterdesk-server/config_encryption.go'
+      - 'betterdesk-server/config_encryption_test.go'
+      - 'betterdesk-server/crypto/configvault/**'
+      - 'betterdesk-server/db/config_codec.go'
+      - 'betterdesk-server/db/config_codec_test.go'
+      - 'betterdesk-server/db/server_settings_*.go'
+      - 'betterdesk-server/db/migrations_ledger.go'
+      - 'betterdesk-server/main.go'
       - 'scripts/test-postgresql-hba.sh'
       - 'scripts/test-docker-hardening.sh'
       - 'scripts/installer-protocol-check.js'
       - 'web-nodejs/lib/safePath.js'
       - 'web-nodejs/services/updateService.js'
       - 'web-nodejs/tests/installerProtocolCheck.test.js'
+      - 'VERSION'
+      - 'betterdesk-server/VERSION'
+      - 'betterdesk-server/internal/productversion/VERSION'
+      - 'web-nodejs/package.json'
+      - 'CHANGELOG.md'
+      - 'README.md'
+      - 'scripts/bump-version.js'
       - 'docker/Dockerfile*'
       - 'docker-compose*.yml'
       - 'docker/**'
       - 'docker/docker-entrypoint.sh'
-      - '.github/workflows/installer-ci.yml'
+      - '.github/workflows/**'
   workflow_dispatch:
     inputs:
       image_tag:
@@ -51,12 +89,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: installer-ci-${{ github.ref }}
+  # Bot version-bump pushes get their own group: they used to share the group
+  # with the real commit and, since their jobs are all skipped, they only
+  # cancelled the verification of the code push. The marker is matched on the
+  # subject line only; a commit body may legitimately quote it.
+  group: "installer-ci-${{ github.ref }}${{ github.event_name == 'push' && (startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version')) && '-version-bump' || '' }}"
   cancel-in-progress: true
 
 jobs:
   bash-static:
     name: Bash installer syntax
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -70,29 +113,52 @@ jobs:
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
+            scripts/installer-lib.sh \
+            scripts/test-installer-lib.sh \
+            scripts/test-instance-ownership.sh \
+            scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
             scripts/test-docker-hardening.sh)
+      # Pinned image instead of the preinstalled shellcheck: ubuntu-latest moved
+      # to Ubuntu 26.04 and this step started hanging there, so the tool version
+      # is fixed explicitly. Files are checked one by one: one multi-file
+      # invocation is several times slower than the same files in a loop.
+      - name: Install pinned ShellCheck
+        run: |
+          docker create --name shellcheck koalaman/shellcheck:v0.11.0 >/dev/null
+          docker cp shellcheck:/bin/shellcheck /usr/local/bin/shellcheck
+          docker rm shellcheck >/dev/null
+          shellcheck --version
       - name: Run ShellCheck
         run: |
-          shellcheck --severity=error \
+          set -euo pipefail
+          for file in \
             install.sh \
             betterdesk.sh \
             betterdesk-docker.sh \
+            scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
             scripts/test-postgresql-hba.sh \
-            scripts/test-docker-hardening.sh
+            scripts/test-docker-hardening.sh; do
+            shellcheck --severity=error "$file"
+          done
       - name: Test native Node.js installer recovery
         run: bash scripts/test-betterdesk-node-install.sh
       - name: Test native installer watchdog and clone recovery
         run: bash scripts/test-native-installer.sh
       - name: Test PostgreSQL pg_hba.conf setup
         run: bash scripts/test-postgresql-hba.sh
+      - name: Test installer library, status and diagnostics bundle
+        run: bash scripts/test-installer-lib.sh
+      - name: Test single-owner instance permissions and sudoers grant
+        run: sudo bash scripts/test-instance-ownership.sh
 
   powershell-static:
     name: PowerShell installer syntax
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
@@ -116,9 +182,33 @@ jobs:
               throw "$file failed to parse: $($messages -join '; ')"
             }
           }
+      - name: Read-only status JSON
+        shell: pwsh
+        run: |
+          $json = ./betterdesk.ps1 -Status -Json
+          $status = $json | ConvertFrom-Json
+          if ($status.schema -ne 'betterdesk.installer.status.v1') {
+            throw "unexpected status schema: $($status.schema)"
+          }
+          if (-not ($status.PSObject.Properties.Name -contains 'problems')) {
+            throw "status JSON is missing the problems list"
+          }
+      - name: Diagnostics bundle smoke
+        shell: pwsh
+        run: |
+          $out = Join-Path $env:RUNNER_TEMP "betterdesk-bundle"
+          $archive = ./betterdesk.ps1 -DiagnosticsBundle -Out $out -Json
+          if (-not (Test-Path $archive)) { throw "bundle missing: $archive" }
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead($archive)
+          try { $names = $zip.Entries.FullName } finally { $zip.Dispose() }
+          foreach ($entry in @('README.txt', 'status.json', 'system.txt', 'services.txt', 'paths.txt')) {
+            if (-not ($names -contains $entry)) { throw "bundle is missing $entry" }
+          }
 
   installer-unit:
     name: Installer reliability unit tests
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
@@ -143,6 +233,7 @@ jobs:
 
   installer-dry-run:
     name: Installer non-mutating CLI checks
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -154,8 +245,25 @@ jobs:
           bash betterdesk.sh --help >/dev/null
           bash betterdesk-docker.sh --help >/dev/null
 
+  config-encryption:
+    name: Configuration encryption
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version-file: betterdesk-server/go.mod
+          cache-dependency-path: betterdesk-server/go.sum
+      - name: Unit tests (config, db, configvault)
+        working-directory: betterdesk-server
+        run: go test ./config ./db ./crypto/configvault
+      - name: Encrypt / decrypt / rotate round-trip on SQLite
+        run: bash scripts/test-config-encryption.sh
+
   compose-static:
     name: Docker Compose validation
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -218,3 +326,17 @@ jobs:
       - name: Tear down smoke stack
         if: always()
         run: docker compose -f docker/compose/docker-compose.quick.single.yml down -v
+
+  # Branch protection requires this check context by name: keep the job id
+  # exactly "verify" (no display name).
+  verify:
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Verify product version parity
+        run: node scripts/bump-version.js --verify

@@ -8,10 +8,13 @@
  * Usage (from repo root):
  *   node scripts/update-material-symbols.mjs
  *
- * Writes:
+ * Writes (both trees — the Go console embeds its own copy and serves it first):
  *   web-nodejs/public/fonts/MaterialSymbolsOutlined.woff2
  *   web-nodejs/public/fonts/MaterialSymbolsRounded.woff2
  *   web-nodejs/public/fonts/MATERIAL_SYMBOLS_VERSION.txt
+ *   betterdesk-server/web/assets/fonts/ (same three files)
+ * and rewrites the `?v=` cache-buster in every stylesheet that declares the
+ * @font-face.
  */
 
 import crypto from 'node:crypto';
@@ -22,8 +25,17 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '..');
 const WEB = path.join(REPO_ROOT, 'web-nodejs');
+const GO_WEB = path.join(REPO_ROOT, 'betterdesk-server', 'web');
 const FONTS_DIR = path.join(WEB, 'public', 'fonts');
-const SCAN_ROOT = WEB;
+/*
+ * The Go console embeds its own copy of the fonts it serves (web/embed.go) and
+ * serves that copy ahead of the Node one, so both trees are scanned and both
+ * are written. Scanning web-nodejs alone left every ligature that appears only
+ * in the Go templates out of the subset — those icons rendered as their raw
+ * ligature text inside the console chrome (#583).
+ */
+const SCAN_ROOTS = [WEB, GO_WEB];
+const FONT_OUT_DIRS = [FONTS_DIR, path.join(GO_WEB, 'assets', 'fonts')];
 const SCAN_EXTS = new Set(['.ejs', '.js', '.html', '.css', '.json']);
 const CODEPOINTS_CACHE = path.join(__dirname, '.cache', 'MaterialSymbolsOutlined.codepoints');
 const CODEPOINTS_URL =
@@ -58,6 +70,8 @@ const USER_AGENT =
 /** Only lowercase Material-style ligatures inside icon spans. */
 const LIGATURE_IN_ICON_SPAN =
     /material-icons(?:-round|-outlined)?\b[^>]*>\s*([a-z][a-z0-9_]{1,48})\s*</g;
+/* Pseudo-element icons (`content: "expand_more"` + Material font family). */
+const CSS_CONTENT_ICON = /content\s*:\s*["']([a-z][a-z0-9_]{1,48})["']/g;
 
 const NAME_RE = /^[a-z][a-z0-9_]{1,48}$/;
 const ICON_PROPERTY = /\bicon\s*:\s*['"]([a-z][a-z0-9_]{1,48})['"]/g;
@@ -113,62 +127,81 @@ async function loadValidIconNames() {
     return valid;
 }
 
+function collectCssContentIcons(text, icons) {
+    // A `content: "chevron_right"` only renders as a glyph when the same rule
+    // asks for a Material icon font; plain generated content stays ignored.
+    for (const block of text.split('}')) {
+        if (!/Material\s*(?:Symbols|Icons)/.test(block)) continue;
+        CSS_CONTENT_ICON.lastIndex = 0;
+        let match;
+        while ((match = CSS_CONTENT_ICON.exec(block)) !== null) {
+            icons.add(match[1]);
+        }
+    }
+}
+
 function collectCandidateIcons() {
     const icons = new Set(EXTRA_ICONS);
-    for (const file of walkFiles(SCAN_ROOT)) {
-        const text = fs.readFileSync(file, 'utf8');
-        for (const pattern of [
-            LIGATURE_IN_ICON_SPAN,
-            ICON_PROPERTY,
-            ICON_RETURN,
-            PLATFORM_ICON_MAP,
-        ]) {
-            pattern.lastIndex = 0;
-            let match;
-            while ((match = pattern.exec(text)) !== null) {
-                icons.add(match[1]);
-            }
-        }
-
-        // Desktop controls and a few widgets assign icon ligatures through
-        // textContent or helper calls instead of literal <span> markup.
-        for (const pattern of [ICON_HELPER_LINE, TEXT_CONTENT_LINE, ICON_ASSIGN_LINE]) {
-            pattern.lastIndex = 0;
-            let line;
-            while ((line = pattern.exec(text)) !== null) {
-                QUOTED_ICON_NAME.lastIndex = 0;
+    for (const root of SCAN_ROOTS) {
+        for (const file of walkFiles(root)) {
+            const text = fs.readFileSync(file, 'utf8');
+            for (const pattern of [
+                LIGATURE_IN_ICON_SPAN,
+                ICON_PROPERTY,
+                ICON_RETURN,
+                PLATFORM_ICON_MAP,
+            ]) {
+                pattern.lastIndex = 0;
                 let match;
-                while ((match = QUOTED_ICON_NAME.exec(line[0])) !== null) {
+                while ((match = pattern.exec(text)) !== null) {
                     icons.add(match[1]);
                 }
             }
-        }
 
-        // Icons chosen from a lookup table keyed by role/state/type: the name
-        // never sits next to `icon:`, so scan the whole map literal.
-        ICON_MAP_BLOCK.lastIndex = 0;
-        let block;
-        while ((block = ICON_MAP_BLOCK.exec(text)) !== null) {
-            QUOTED_ICON_NAME.lastIndex = 0;
-            let match;
-            while ((match = QUOTED_ICON_NAME.exec(block[0])) !== null) {
-                icons.add(match[1]);
+            // Desktop controls and a few widgets assign icon ligatures through
+            // textContent or helper calls instead of literal <span> markup.
+            for (const pattern of [ICON_HELPER_LINE, TEXT_CONTENT_LINE, ICON_ASSIGN_LINE]) {
+                pattern.lastIndex = 0;
+                let line;
+                while ((line = pattern.exec(text)) !== null) {
+                    QUOTED_ICON_NAME.lastIndex = 0;
+                    let match;
+                    while ((match = QUOTED_ICON_NAME.exec(line[0])) !== null) {
+                        icons.add(match[1]);
+                    }
+                }
+            }
+
+            // Icons chosen from a lookup table keyed by role/state/type: the name
+            // never sits next to `icon:`, so scan the whole map literal.
+            ICON_MAP_BLOCK.lastIndex = 0;
+            let block;
+            while ((block = ICON_MAP_BLOCK.exec(text)) !== null) {
+                QUOTED_ICON_NAME.lastIndex = 0;
+                let match;
+                while ((match = QUOTED_ICON_NAME.exec(block[0])) !== null) {
+                    icons.add(match[1]);
+                }
+            }
+
+            // Icons picked inline inside markup:
+            // `(on ? 'check_box' : 'check_box_outline_blank')` next to an icon span.
+            const lines = text.split(/\r?\n/);
+            lines.forEach((line, idx) => {
+                if (!/material-(?:icons|symbols)/.test(line)) return;
+                const window = lines.slice(Math.max(0, idx - 3), idx + 4).join('\n');
+                ICON_TERNARY_PAIR.lastIndex = 0;
+                let pair;
+                while ((pair = ICON_TERNARY_PAIR.exec(window)) !== null) {
+                    icons.add(pair[1]);
+                    icons.add(pair[2]);
+                }
+            });
+
+            if (path.extname(file) === '.css') {
+                collectCssContentIcons(text, icons);
             }
         }
-
-        // Icons picked inline inside markup:
-        // `(on ? 'check_box' : 'check_box_outline_blank')` next to an icon span.
-        const lines = text.split(/\r?\n/);
-        lines.forEach((line, idx) => {
-            if (!/material-(?:icons|symbols)/.test(line)) return;
-            const window = lines.slice(Math.max(0, idx - 3), idx + 4).join('\n');
-            ICON_TERNARY_PAIR.lastIndex = 0;
-            let pair;
-            while ((pair = ICON_TERNARY_PAIR.exec(window)) !== null) {
-                icons.add(pair[1]);
-                icons.add(pair[2]);
-            }
-        });
     }
     return icons;
 }
@@ -252,26 +285,60 @@ async function downloadFamily(familyLabel, familyApiName, outName, icons) {
     const fontUrl = extractWoff2Url(css);
     console.log(`  woff2: ${fontUrl}`);
     const buf = await fetchBinary(fontUrl);
-    const outPath = path.join(FONTS_DIR, outName);
-    fs.writeFileSync(outPath, buf);
     const hash = sha256(buf);
-    console.log(`  wrote ${outName} (${buf.length} bytes, sha256=${hash})`);
+    for (const dir of FONT_OUT_DIRS) {
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, outName), buf);
+    }
+    console.log(
+        `  wrote ${outName} (${buf.length} bytes, sha256=${hash}) to ${FONT_OUT_DIRS.length} trees`
+    );
     return { outName, size: buf.length, sha256: hash, fontUrl, cssUrl };
 }
 
+/*
+ * Every @font-face that points at the subset lives in a different stylesheet
+ * (web-nodejs/public/css/material-icons-local.css, the Go console's own copy of
+ * that file, and betterdesk-server/web/assets/css/ux36/base.css which repeats
+ * the declaration). Rewriting only one of them leaves the others pinning an old
+ * `?v=` forever: the Go console serves a ?v= URL as `immutable`, so a browser
+ * that once stored the previous font never asks again and the icons stay broken
+ * after an update (#583).
+ */
+function collectFontCssFiles() {
+    const files = [];
+    for (const root of SCAN_ROOTS) {
+        for (const file of walkFiles(root)) {
+            if (path.extname(file) !== '.css') continue;
+            if (/MaterialSymbols(?:Outlined|Rounded)\.woff2/.test(fs.readFileSync(file, 'utf8'))) {
+                files.push(file);
+            }
+        }
+    }
+    return files;
+}
+
 function updateFontCacheBusters(outlined, rounded) {
-    const cssPath = path.join(WEB, 'public', 'css', 'material-icons-local.css');
-    let css = fs.readFileSync(cssPath, 'utf8');
-    css = css
-        .replace(
+    const replacements = [
+        [
             /MaterialSymbolsOutlined\.woff2(?:\?v=[^'")]+)?/g,
-            `MaterialSymbolsOutlined.woff2?v=${outlined.sha256.slice(0, 12)}`
-        )
-        .replace(
+            `MaterialSymbolsOutlined.woff2?v=${outlined.sha256.slice(0, 12)}`,
+        ],
+        [
             /MaterialSymbolsRounded\.woff2(?:\?v=[^'")]+)?/g,
-            `MaterialSymbolsRounded.woff2?v=${rounded.sha256.slice(0, 12)}`
-        );
-    fs.writeFileSync(cssPath, css, 'utf8');
+            `MaterialSymbolsRounded.woff2?v=${rounded.sha256.slice(0, 12)}`,
+        ],
+    ];
+    for (const cssPath of collectFontCssFiles()) {
+        const before = fs.readFileSync(cssPath, 'utf8');
+        let css = before;
+        for (const [pattern, replacement] of replacements) {
+            css = css.replace(pattern, replacement);
+        }
+        if (css === before) continue;
+        fs.writeFileSync(cssPath, css, 'utf8');
+        console.log(`  cache-buster updated: ${path.relative(REPO_ROOT, cssPath)}`);
+    }
 }
 
 async function main() {
@@ -306,14 +373,15 @@ async function main() {
         'MaterialIconsOutlined-Regular.woff2',
         'MaterialIconsRound-Regular.woff2',
     ]) {
-        const p = path.join(FONTS_DIR, legacy);
-        if (fs.existsSync(p)) {
-            fs.unlinkSync(p);
-            console.log(`Removed legacy ${legacy}`);
+        for (const dir of FONT_OUT_DIRS) {
+            const p = path.join(dir, legacy);
+            if (fs.existsSync(p)) {
+                fs.unlinkSync(p);
+                console.log(`Removed legacy ${legacy}`);
+            }
         }
     }
 
-    const versionPath = path.join(FONTS_DIR, 'MATERIAL_SYMBOLS_VERSION.txt');
     const lines = [
         'BetterDesk self-hosted Material Symbols (Apache-2.0)',
         'Upstream: https://github.com/google/material-design-icons (variablefont / Google Fonts CSS API)',
@@ -338,8 +406,12 @@ async function main() {
         icons.join(','),
         '',
     ];
-    fs.writeFileSync(versionPath, lines.join('\n'), 'utf8');
-    console.log(`Wrote ${path.relative(REPO_ROOT, versionPath)}`);
+    for (const dir of FONT_OUT_DIRS) {
+        fs.mkdirSync(dir, { recursive: true });
+        const versionPath = path.join(dir, 'MATERIAL_SYMBOLS_VERSION.txt');
+        fs.writeFileSync(versionPath, lines.join('\n'), 'utf8');
+        console.log(`Wrote ${path.relative(REPO_ROOT, versionPath)}`);
+    }
     console.log('Done. Review hashes, then commit fonts + CSS together.');
 }
 

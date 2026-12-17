@@ -89,7 +89,7 @@ node scripts/bump-version.js --patch --dry-run
 Configure once in GitHub (not in git):
 
 1. **Default branch → `dev`** — new clones and PRs target active development.
-2. **Protect `main`** — require PR, require status checks (`Web Console CI`, `Secret Scan`, `Version Verify`), disallow direct push.
+2. **Protect `main`** — require PR, require status checks (`test-and-audit`, `gitleaks`, `verify`), disallow direct push.
 3. **Optional: protect `dev`** — require CI on PRs without release checklist.
 
 ## Update channel (stable / development)
@@ -124,11 +124,16 @@ UPDATE_GITHUB_BRANCH=dev    # development
 
 | Workflow | Trigger | Action |
 |----------|---------|--------|
-| `version-bump-dev.yml` | Push to `dev` | Patch bump + direct commit `[version-bump]` (dev is lightly protected) |
-| `version-bump-main.yml` | PR merged to `main` | Minor bump, tag, GitHub Release |
-| `version-verify.yml` | Push/PR touching version files | Fail if files disagree |
-| `release-server.yml` | Tag `v*` | Go server binaries |
-| `docker-publish.yml` | Tag, release, push to `main`/`dev`, or dispatch from `version-bump-dev` | GHCR images: on **branch** pushes, builds only version-bump subjects so image VERSION matches tip (#401); `version-bump-dev` dispatches `tag=dev` because GITHUB_TOKEN pushes do not re-trigger workflows. Tags/release/dispatch always build. `latest` on stable release/main; `dev` on development publishes; semver on `v*` / Release. AIO/server/console are multi-arch (amd64 then native ARM); soft-merge still publishes amd64 if ARM fails (#476) |
+| `version-bump.yml` | Push to `dev`; PR merged to `main` | dev: patch bump + direct commit `[version-bump]` (dev is lightly protected), then dispatch `docker-publish` `tag=dev`. main: minor bump (+0.1.0; `hotfix` label/title → +0.0.1), tag, GitHub Release, dispatch `release-server`/`docker-publish`, verify assets, open the bump PR |
+| `security.yml` | Push/PR; weekly schedule; manual | Required `gitleaks` job (directory scan + policy gates), CodeQL (JavaScript/TypeScript, Go, Python, Actions) on push/PR, dependency review on PRs, weekly full-history secret scan and published-image rescan |
+| `web-nodejs-ci.yml` | Push/PR touching `web-nodejs/**` or root package files | Jest, frontend syntax, npm audit for the console and the root tooling lockfile |
+| `installer-ci.yml` | Push/PR touching installers, Docker assets or version files | Bash/PowerShell syntax, installer reliability tests, compose validation, required version parity (`verify`) |
+| `go-server-ci.yml` | Push/PR touching `betterdesk-server/**` | `go vet`, race tests, govulncheck, mesh interop |
+| `release-server.yml` | Tag `v*`; push touching the server | Go server, hostd and migration binaries; tag runs attach binaries + checksums to the Release |
+| `docker-publish.yml` | Release published; dispatch from `version-bump` | GHCR images: multi-arch (amd64 then native ARM, soft-merge #476), SBOM + Trivy SARIF per image. `latest` on stable release, semver on `v*` tags, `dev` via dispatch (GITHUB_TOKEN pushes do not re-trigger workflows) |
+| `remote-gateway-supply-chain.yml` | Push/PR touching `remote-gateway/**`; weekly | Pinned upstream source, checksum and license verification, Go tests |
+| `remote-gateway-update.yml` | Weekly schedule | Dependency update PR against `dev` |
+| `rustdesk-upstream-watch.yml` | Mon/Wed/Fri schedule | Upstream RustDesk release watch |
 
 ## First stable release note
 

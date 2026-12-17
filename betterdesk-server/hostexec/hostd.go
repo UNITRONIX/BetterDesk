@@ -125,9 +125,12 @@ func (c *HostdClient) invoke(ctx context.Context, action string, payload map[str
 		conn.SetDeadline(time.Now().Add(actionTimeout))
 	}
 
-	frame := make([]byte, 4+len(body))
-	binary.BigEndian.PutUint32(frame, uint32(len(body)))
-	copy(frame[4:], body)
+	if len(body) > hostproto.MaxPayloadBytes {
+		return nil, &hostproto.Reply{Success: false, Code: "bad_payload", Reason: "request exceeds the size cap"}
+	}
+	frame := make([]byte, 4)
+	frame = append(frame, body...)
+	binary.BigEndian.PutUint32(frame[:4], uint32(len(body)))
 	if _, err := conn.Write(frame); err != nil {
 		return nil, &hostproto.Reply{Success: false, Code: "hostd_unreachable", Reason: err.Error()}
 	}

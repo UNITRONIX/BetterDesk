@@ -1,0 +1,246 @@
+/* BetterDesk Go console — shared interaction primitives (ui.js).
+ *
+ * Toast, modal and context-menu styling for the panel pages. The Node console
+ * keeps its own copies inside devices.js/users.js; this is the single Go
+ * implementation. Colours come from the theme variables so light and dark both
+ * work without a second rule set.
+ */
+
+/* Toast ---------------------------------------------------------------- */
+
+.toast-container {
+    position: fixed;
+    top: 1rem;
+    right: 1rem;
+    z-index: 4000;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    max-width: min(24rem, calc(100vw - 2rem));
+    pointer-events: none;
+}
+
+.toast {
+    position: relative;
+    display: flex;
+    align-items: flex-start;
+    gap: 0.625rem;
+    padding: 0.75rem 0.875rem;
+    border-radius: 10px;
+    background: var(--surface-2, #1c2128);
+    border: 1px solid var(--border, #30363d);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    color: var(--text, #e6edf3);
+    pointer-events: auto;
+    overflow: hidden;
+    animation: ui-toast-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.toast.toast-leaving {
+    animation: ui-toast-out 0.28s ease forwards;
+}
+
+.toast-icon {
+    font-size: 20px;
+    line-height: 1;
+    flex-shrink: 0;
+    margin-top: 1px;
+}
+
+.toast-success .toast-icon { color: var(--success, #3fb950); }
+.toast-error .toast-icon { color: var(--danger, #f85149); }
+.toast-warning .toast-icon { color: var(--warning, #d29922); }
+.toast-info .toast-icon { color: var(--accent, #58a6ff); }
+
+.toast-body {
+    flex: 1;
+    min-width: 0;
+}
+
+.toast-title {
+    font-weight: 600;
+    font-size: 0.875rem;
+    line-height: 1.3;
+}
+
+.toast-message {
+    margin-top: 0.125rem;
+    font-size: 0.8125rem;
+    color: var(--text-muted, #8b949e);
+    line-height: 1.35;
+    word-break: break-word;
+}
+
+.toast-close {
+    flex-shrink: 0;
+    background: none;
+    border: none;
+    color: var(--text-muted, #8b949e);
+    font-size: 1.125rem;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 0.125rem;
+}
+
+.toast-close:hover { color: var(--text, #e6edf3); }
+
+.toast-progress {
+    position: absolute;
+    left: 0;
+    bottom: 0;
+    height: 2px;
+    width: 100%;
+    transform-origin: left;
+    background: currentColor;
+    opacity: 0.5;
+    animation: ui-toast-progress var(--toast-duration, 5000ms) linear forwards;
+}
+
+@keyframes ui-toast-in {
+    from { opacity: 0; transform: translateX(24px); }
+    to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes ui-toast-out {
+    from { opacity: 1; transform: translateX(0); }
+    to { opacity: 0; transform: translateX(24px); }
+}
+
+@keyframes ui-toast-progress {
+    from { transform: scaleX(1); }
+    to { transform: scaleX(0); }
+}
+
+/* Modal ---------------------------------------------------------------- */
+
+.ui-modal-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 3000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: rgba(0, 0, 0, 0.55);
+    animation: ui-fade-in 0.15s ease;
+}
+
+.ui-modal {
+    width: min(32rem, 100%);
+    max-height: calc(100vh - 2rem);
+    display: flex;
+    flex-direction: column;
+    background: var(--surface-1, #161b22);
+    border: 1px solid var(--border, #30363d);
+    border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
+    animation: ui-modal-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.ui-modal .modal-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.875rem 1rem;
+    border-bottom: 1px solid var(--border, #30363d);
+}
+
+.ui-modal .modal-title {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.ui-modal .modal-close {
+    background: none;
+    border: none;
+    color: var(--text-muted, #8b949e);
+    cursor: pointer;
+    display: inline-flex;
+    padding: 0.125rem;
+    border-radius: 6px;
+}
+
+.ui-modal .modal-close:hover { color: var(--text, #e6edf3); background: var(--surface-2, #1c2128); }
+
+.ui-modal .modal-body {
+    padding: 1rem;
+    overflow-y: auto;
+}
+
+.ui-modal .modal-text {
+    margin: 0;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--text-muted, #8b949e);
+}
+
+.ui-modal .modal-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--border, #30363d);
+}
+
+@keyframes ui-fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+@keyframes ui-modal-in {
+    from { opacity: 0; transform: translateY(12px) scale(0.98); }
+    to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+/* Context menu --------------------------------------------------------- */
+
+.ui-context-menu {
+    position: fixed;
+    z-index: 3500;
+    min-width: 12rem;
+    padding: 0.25rem;
+    background: var(--surface-1, #161b22);
+    border: 1px solid var(--border, #30363d);
+    border-radius: 10px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+    animation: ui-fade-in 0.12s ease;
+}
+
+.ui-context-item {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    width: 100%;
+    padding: 0.4375rem 0.625rem;
+    background: none;
+    border: none;
+    border-radius: 6px;
+    color: var(--text, #e6edf3);
+    font-size: 0.8125rem;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ui-context-item:hover:not(:disabled) { background: var(--surface-2, #1c2128); }
+.ui-context-item:disabled { opacity: 0.45; cursor: default; }
+.ui-context-item.is-danger { color: var(--danger, #f85149); }
+.ui-context-item .material-icons { font-size: 18px; }
+
+.ui-context-separator {
+    height: 1px;
+    margin: 0.25rem 0.375rem;
+    background: var(--border, #30363d);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .toast,
+    .toast.toast-leaving,
+    .ui-modal-overlay,
+    .ui-modal,
+    .ui-context-menu {
+        animation: none;
+    }
+    .toast-progress { animation: none; opacity: 0; }
+}

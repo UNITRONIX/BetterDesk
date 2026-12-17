@@ -12,6 +12,11 @@
                     <h1>${_('devices.title')}</h1>
                     <span class="devices-count" id="devices-count">0</span>
                 </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="browser-agent-enroll-btn"
+                        title="${_('browser_agent.enroll_title') || 'Create browser support link'}">
+                    <span class="material-icons" aria-hidden="true">support_agent</span>
+                    ${_('browser_agent.enroll_button') || 'Browser support link'}
+                </button>
             </div>
             <div id="address-book-alias-warning" class="form-hint" role="status" hidden></div>
 
@@ -29,6 +34,11 @@
                         <span class="material-icons chip-icon">folder_off</span>
                         <span class="chip-label">${_('folders.unassigned')}</span>
                         <span class="chip-count" id="folder-count-unassigned">0</span>
+                    </button>
+                    <button class="folder-chip" data-folder="temp">
+                        <span class="material-icons chip-icon" aria-hidden="true">folder</span>
+                        <span class="chip-label">TEMP</span>
+                        <span class="chip-count" id="folder-count-temp">0</span>
                     </button>
                     <span id="custom-folders"></span>
                     <button class="folder-chip chip-add" id="add-folder-btn" title="${_('folders.create')}">

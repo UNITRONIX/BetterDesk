@@ -1,7 +1,7 @@
 # Go panel vs Node — parity, integrity and API-surface compression
 
-**Status:** current analysis (2026-12-12, branch `dev`, version 3.7.0) — **stage E0 closed**
-(route manifest + CI gates + OpenAPI seed, with no change in API behaviour; see §4.3 and §4.5)
+**Status:** current analysis (2026-12-13, branch `feat/go-console-parity-p1`, version 3.7.0) —
+**stage E0 closed**, Go console parity pass 1 landed (see §1 panel pages and §2)
 **Scope:** server-management features (not appearance), Node ↔ Go differences, the gaps left to
 close, and the plan to reduce the endpoint count and the attack surface.
 **Related:** [console-backend-strangler.md](./console-backend-strangler.md),
@@ -14,9 +14,9 @@ close, and the plan to reduce the endpoint count and the attack surface.
 
 | Layer | Go (server + panel) | Node (`web-nodejs/`) |
 |---|---|---|
-| `/api/*` HTTP endpoints | **395** registrations in the manifest (`route_patterns.golden.txt`): 390 on the API listener + 5 owned by the MeshCentral gateway; 389 method-qualified OpenAPI operations + 3 WS channels + `/metrics` | 692 handlers in 50 route files (P0 inventory, 2026-11) |
+| `/api/*` HTTP endpoints | **406** registrations on the API listener (`TestPublicRouteCounts`) + 5 MeshCentral gateway routes; `route_patterns.golden.txt` freezes 405 method-qualified patterns (405 OpenAPI operations in `docs/api/openapi.json`) + the method-agnostic catch-all + 3 WS channels | 692 handlers in 50 route files (P0 inventory, 2026-11) |
 | `/api/panel/*` family | **94** routes | — (Go panel) |
-| Panel pages (registry `web/pages.go`) | **17 of 36** (47%) | 57 EJS views, including login, remote preview, download portals |
+| Panel pages (registry `web/pages.go`) | **25 of 35** (71%) | 57 EJS views, including login, remote preview, download portals |
 | Domains with a Go backend | devices/peers, users, RBAC, org, billing, mesh, chat, CDAP, guest, remote-targets, pairing, strategies, tickets, reports, network, DataGuard, audit, settings, identity | — |
 | Domains without a Go backend | — | inventory, languages, toolkit, scaling, resource-control, attestation, agent bundles, panel-access policies, update install, restore, PTY |
 | Browser session | `bd_console_session` cookie + CSRF + `go_console_sessions` | own session store + CSRF |
@@ -28,20 +28,39 @@ keeps its own session store, its copy of the permission catalog and the host-lev
 
 ### Panel pages
 
-Served by Go (17):
+Served by Go (25):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
-`/permissions`, `/network`, `/dataguard`, `/settings`.
+`/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
+`/organizations`, `/policies`, `/strategies`, `/chat`, `/commercialization`, `/cdap`.
 
-Delegated to Node (19):
-`/pairing`, `/client-branding`, `/agents`, `/remote`, `/organizations`, `/policies`,
-`/strategies`, `/attestation`, `/languages`, `/inventory`, `/toolkit`, `/scaling`,
-`/cdap`, `/fleet`, `/chat`, `/cdap-studio`, `/resource-control`, `/commercialization`,
+Delegated to Node (10):
+`/agents`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
+`/scaling`, `/fleet`, `/cdap-studio`, `/resource-control`,
 `/server-attestation`.
 
 A delegated page does not pretend to be finished: Go renders the header, checks the section
 permission and shows the link to Node (`NodeURL`). `/help-requests` redirects to
 `/tickets?tab=help-requests`.
+
+The four pages moved in phase C1 (`/strategies`, `/chat`, `/commercialization`, `/cdap`) are
+the ones whose Go backend already existed. Three of them keep a small Node carve-out because
+the storage or the transport is Node's: `/api/chat/upload`, `/api/chat/search` and
+`/api/chat/files/*` (multipart writes to the Node data directory), and
+`/api/panel/commercialization/*` (the email notification config and the SMTP status). The chat
+relay (`/ws/chat*`) stays on Node, and the Go console proxies the upgrade to it with the same
+signed handoff statement it uses for `/remote`; `services/chatRelay.js` verifies the statement
+inside the upgrade handler, which Express middleware cannot reach.
+
+`/remote`, `/remote/login`, `/remote/guest`, `/remote/{deviceId}` and the legacy
+`/remote-cdap/*` + `/remote-desktop/*` aliases are the browser client (BDclient) and stay on
+the Node console permanently — they are not a migration stage. The Go console carves them out
+to the Node proxy in both `PANEL_UI` modes, together with every `/ws/*` path and the
+MeshCentral `.ashx` endpoints, and mints a signed handoff statement
+(`web/panel_handoff.go`, shared format in `panelauth/`) that Node verifies
+(`middleware/panelHandoff.js`) to mint its own session. The Go console therefore keeps no
+viewer code, no `bdclient/*` assets and no WebSocket bridge; the Node console owns port 5000
+and the Go console listens on `CONSOLE_UI_PORT` (5001).
 
 ---
 
@@ -59,15 +78,16 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Tickets / help requests | G | proxy | two models: `/api/help/*` and `/api/panel/tickets/*` |
 | Reports, CSV/JSON exports | G | proxy | `internal/report` |
 | Network (targets, tests, history), DataGuard | G | proxy | — |
-| Settings: SMTP, 2FA policy, time, backup create/list | G | duplicate | backup **restore** is Node only |
+| Settings: SMTP, 2FA policy, time, backup create/list, console branding (logo, zone colours, micro-texts) | G | duplicate | backup **restore** is Node only |
 | SQLite→PostgreSQL migration inside the binary | G | — | Node has a separate migration route to retire |
 | Identity: password reset, invitations, 2FA self-service, OIDC→Go session | G | duplicate | — |
-| Organizations and memberships | B (29 routes) | N (UI) | no Go screen |
+| Organizations, memberships and org policies | G (29 routes) | duplicate | Go screen for members, groups, devices and policies |
 | Chat | B (9 routes) | N (UI) | no Go screen |
 | Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
-| Pairing, strategies, client-branding | B (5 + 6 + 2 routes) | N (UI) | no Go screens |
-| Remote targets (RDP/VNC) | B (11 routes) | N (UI + preview) | interactive viewer lives in Node |
+| Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
+| Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel runs through the Go `/ws/*` bridge |
+| Guest access links | G (5 routes + `/remote/guest` page) | duplicate | guest dashboard and viewer render in Go, and the Go `/ws/*` bridge enforces the grant target, consume-once and revocation |
 | CDAP (devices, exec, files, terminal) | B (15 routes) | N (UI) | studio and part of the live session in Node |
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
@@ -75,12 +95,12 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Agents (bundles/builds), generator | — | N | host work |
 | Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
-| Remote preview/terminal/file transfer (live sessions) | partially | N | target API in Go, session layer in Node |
+| Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
-for **host operations** (updates, restore, restarts, PTY), for **branding / languages / agents**,
-and for the **screens of domains whose Go backend already exists**
-(org, chat, fleet, billing, pairing, strategies, CDAP).
+for **host operations** (updates, restore, restarts, PTY), for **languages, agents and the
+deferred settings tabs**, and for the **screens of domains whose Go backend already exists**
+(chat, fleet, billing, strategies, CDAP).
 
 ---
 
@@ -132,6 +152,15 @@ Pure UI move + contract tests, no new tables:
 - remote targets (11) — without live preview,
 - CDAP — list/actions, without live studio.
 
+**Progress (2026-12-14, phase C1):** `/strategies`, `/chat`, `/commercialization` and `/cdap`
+are Go pages. Each carries a contract test that renders it for admin, operator, viewer and pro,
+gates its write affordances on the right permission and still answers 403 without the section
+permission. The affordance checklist each of them had to satisfy is in
+[§6](#6-affordance-parity-checklist-d4).
+
+The browser client (`/remote*`) is **not** on this list: it stays on Node permanently, and the
+Go console proxies it there (see §1).
+
 ### P3 — New backends for Node-only domains  *(L together)*
 - inventory (software/hardware), languages (translation catalogs), toolkit (bulk actions),
 - scaling, resource-control, attestation/server-attestation,
@@ -148,14 +177,21 @@ Pure UI move + contract tests, no new tables:
 - one i18n catalog generating both `web/i18n` and the Node locales,
 - one audit stream (today Node and Go can log independently),
 - one owner of backups and migrations (Go),
-- remove the `PANEL_TRUST_SECRET` bridge once Node is disabled (less HMAC/replay surface).
+- the `PANEL_TRUST_SECRET` bridge stays: it now carries both directions (Node→Go for panel
+  API calls, Go→Node for the `/remote` handoff), so it is retired only when the Node console
+  itself is retired — which the `/remote` split rules out.
 
 ### P5 — Quality and CI gates  *(S/M)*
 - ~~route manifest generated from registration + CI test: every route has an auth class and a test~~ ✅ **E0**
 - ~~OpenAPI 3.1 for the panel and a generated JS client~~ seed ✅ (`docs/api/openapi.json`,
   `TestOpenAPIDrift`); the generated JS client does not exist yet
-- page parity tests: Go renders 36/36 pages for every role,
-- a "no double write" test: no domain is written by both processes.
+- ~~page parity tests: Go renders 36/36 pages for every role~~ ✅ **D1**
+  (`web/page_parity_test.go`: every registry page renders for admin, operator, viewer and pro,
+  and none falls through to the error branch)
+- ~~a "no double write" test: no domain is written by both processes~~ ✅ **D2**
+  (`web/no_double_write_test.go`: the page layer never imports the database, every Node writer
+  is behind an owner switch that defaults to Go, every rendered domain has a Go write route,
+  and the two consoles use different session cookies).
 
 ---
 
@@ -165,19 +201,20 @@ Pure UI move + contract tests, no new tables:
 
 These numbers come from the manifest (`routereg`), not from an estimate:
 `go test ./api -run TestPublicRouteCounts -v` inside `betterdesk-server/` prints the class and
-audience histograms, and the CI gates stop them from drifting away from the code. State after E0
-(390 registrations on the API listener):
+audience histograms, and the CI gates stop them from drifting away from the code. State after
+the console parity pass (406 registrations):
 
 | Auth class | Routes | Audience | Routes |
 |---|---|---|---|
-| `panel` | 286 | `operator` | 318 |
-| `public` | 46 | `rustdesk-client` | 57 |
+| `panel` | 301 | `operator` | 334 |
+| `public` | 47 | `rustdesk-client` | 57 |
 | `admin` | 29 | `betterdesk-client` | 9 |
 | `client` | 25 | `anonymous` | 4 |
 | `internal` | 4 | `betterdesk-agent` | 2 |
 
-- **390 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels + `/metrics`.
-- **46 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
+- **406 routes on the API listener** + 5 MeshCentral gateway routes + 3 WS channels;
+  `route_patterns.golden.txt` freezes 405 method-qualified patterns.
+- **47 `public`-class routes** on the listener (allowlist + compatibility aliases), of which
   **4 are reachable with no credential at all** (`audience: anonymous`); the agent gateway adds
   4 more public routes gated by `mesh-binary-auth`. The anonymous ceiling is 4 and it is a gate.
 - **23 `panel` routes with no guard of their own** (a session is enough) — the `bareAuthRoutes`
@@ -344,3 +381,66 @@ compatibility router keep working until zero traffic is confirmed.
 
 Every step keeps a rollback flag (`CONSOLE_UI=node`, `PANEL_UI=node`) until the parity criteria are
 met and zero traffic is confirmed on the routes being retired.
+
+
+---
+
+## 6. Affordance parity checklist (D4)
+
+A page is not "moved" because it renders. The Node console's pages share an interaction model,
+and an operator who learned it on one page expects it on the next. This is the inventory a
+migrated page must satisfy before it counts as done; the per-page contract tests in
+`betterdesk-server/web/web_test.go` and `web/page_parity_test.go` cover the parts a test can
+assert, and the rest is a review checklist.
+
+### 6.1 The shared interaction model
+
+| Affordance | What it means | Where it lives |
+|---|---|---|
+| Context menu | Right-click (and the kebab button) opens the same actions as the row's inline buttons | `web/assets/js/ui.js` (`UI.contextMenu`), `devices.js` |
+| Double-click | The primary action of a row (open detail, open conversation) | `devices.js`, `chat.js` |
+| Drag & drop | Reordering or moving an item between containers, with a drop target highlight | `devices.js` (folders, groups) |
+| Bulk actions | A selection bar appears when rows are checked, with the actions that apply to many | `devices.js` |
+| Toolbar controls | Search, filters, refresh and the primary create button sit in the same place on every page | `console-pages.css` (`.console-page-header`, `.panel-toolbar`) |
+| Keyboard | `Escape` closes the top overlay, `Enter` submits the focused form, `Tab` order follows the visual order | `ui.js` (`closeTopModal`), per-page forms |
+| Empty state | A page with no data explains what to do, not just that there is nothing | `.empty-state` in each page's sheet |
+| Loading state | A skeleton or spinner while the first request is in flight | `.skeleton` (`ui-polish.css`) |
+| Error state | A failed request shows a message and leaves the page usable | `UI.toast.error`, `.form-error` |
+| Permission gating | A control the role may not use is absent, not disabled-and-broken | `{{if .HasPermission "..."}}` in the template |
+| i18n | Every visible string resolves through the locale catalogue; no hard-coded text | `{{.TOr "key" "fallback"}}` + the page's JSON island |
+| Deep link | The page's state (tab, filter, selected item) survives a reload through the query string | `?tab=`, `?org=` read by the handler |
+
+### 6.2 Per-page status
+
+Legend: **✅** satisfied and covered by a test, **◐** satisfied, review only, **—** not applicable.
+
+| Page | Context menu | Double-click | Drag & drop | Bulk actions | Toolbar | Keyboard | Empty | Loading | Error | Gating | i18n | Deep link |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| `/strategies` | ◐ | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `/chat` | — | ✅ | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `/commercialization` | ◐ | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`?tab=`) |
+| `/cdap` | — | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `/devices` | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
+| `/users` | ✅ | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `/registrations` | ◐ | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | — |
+| `/tickets` | ◐ | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`?tab=`) |
+| `/settings` | — | — | — | — | ✅ | ✅ | — | ✅ | ✅ | ✅ | ✅ | ✅ (`#tab`) |
+| `/server-management` | — | — | — | — | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ (`?tab=`) |
+
+The remaining registry pages follow the same model; the table is extended as each page is
+reviewed. A page that cannot satisfy an affordance says why in its own sheet or template
+comment rather than silently dropping it.
+
+### 6.3 What the tests assert
+
+`web/page_parity_test.go` (D1) walks the whole registry for admin, operator, viewer and pro and
+asserts that every page renders, that a deferred page renders the migration notice and an
+implemented one does not, and that no page falls through to the error branch. It also pins the
+registry's shape: a page with no template must name its owner, and a page with a template must
+not claim to be deferred.
+
+The per-page contract tests assert the parts of §6.1 that are observable in the rendered HTML:
+the page's shell marker, its stylesheet and script, the permission-gated controls, and the
+section gate (403 without the read permission). The interaction affordances that only exist at
+runtime — context menu, drag & drop, keyboard — are covered by the Node console's own UI tests
+while a page is still shared, and by review after the move.

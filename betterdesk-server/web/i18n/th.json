@@ -574,7 +574,14 @@
     "remote_test": "ทดสอบการเชื่อมต่อ",
     "remote_test_success": "ทดสอบการเชื่อมต่อสำเร็จ",
     "remote_test_failed": "ทดสอบการเชื่อมต่อล้มเหลว",
-    "remote_saved": "บันทึกเป้าหมายระยะไกลแล้ว"
+    "remote_saved": "บันทึกเป้าหมายระยะไกลแล้ว",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "คีย์เซิร์ฟเวอร์",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "การลงทะเบียน",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "ไคลเอนต์ RustDesk",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "รีสตาร์ทบริการหรือไม่?",
     "device_scope_restart_message": "บันทึกการแสดงผลเริ่มต้นแล้ว รีสตาร์ทบริการ BetterDesk ทันทีเพื่อให้ทุกส่วนโหลดใหม่ หรือดำเนินการภายหลังโดยไม่รีสตาร์ท",
     "device_scope_restart_later": "ภายหลัง",
-    "public_endpoints_relay_hint": "เฉพาะ hostname หรือ host:port hostname เปล่าจะแสดงเป็น host:21117 บน Dashboard และ deploy string (จำเป็นสำหรับ RustDesk 1.4.8/1.4.9) พอร์ตที่ระบุไว้จะถูกเก็บไว้"
+    "public_endpoints_relay_hint": "เฉพาะ hostname หรือ host:port hostname เปล่าจะแสดงเป็น host:21117 บน Dashboard และ deploy string (จำเป็นสำหรับ RustDesk 1.4.8/1.4.9) พอร์ตที่ระบุไว้จะถูกเก็บไว้",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "รับการสนับสนุน",
     "preview_receive_hint": "ขอความช่วยเหลือหรือแชทกับฝ่ายสนับสนุน และสามารถแชร์ ID กับรหัสผ่านด้านล่างได้",
     "preview_or_share": "หรือแชร์ ID ของคุณ",
-    "rdclient_tab": "RdClient เดสก์ท็อป",
-    "rdclient_new_bundle": "ชุด RdClient ใหม่",
-    "rdclient_subtitle": "สร้างตัวติดตั้ง RdClient พร้อม URL แผงควบคุมฝังตัว",
+    "rdclient_tab": "BetterDesk Client เดสก์ท็อป",
+    "rdclient_new_bundle": "ชุด BetterDesk Client ใหม่",
+    "rdclient_subtitle": "สร้างตัวติดตั้ง BetterDesk Client พร้อม URL แผงควบคุมฝังตัว",
     "rdclient_server_url_hint": "URL สาธารณะของคอนโซล BetterDesk (/remote)",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Support Agent ใหม่",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "ลองอีกครั้ง",
     "retry_queued": "จัดคิวบิลด์แพลตฟอร์มแล้ว",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "อุปกรณ์ทั้งหมด",
     "drag_hint": "ลากอุปกรณ์ไปยังโฟลเดอร์เพื่อจัดระเบียบ",
     "move_to": "ย้ายไปที่",
-    "toggle_sidebar": "สลับแถบด้านข้าง"
+    "toggle_sidebar": "สลับแถบด้านข้าง",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "การเข้าถึงถูกปฏิเสธ",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "เดสก์ท็อpระยะไกลต้องใช้หน้าจอที่ใหญ่กว่า",
     "phone_unsupported_body": "ใช้แท็บเล็ต foldable ที่เปิด หรือเดสก์ท็อป จัดการอุปกรณ์ได้ใน console",
     "phone_unsupported_back_devices": "กลับไปยังอุปกรณ์",
-    "phone_unsupported_get_desktop": "รับ RdClient desktop",
+    "phone_unsupported_get_desktop": "รับ BetterDesk Client desktop",
     "file_local": "คอมพิวเตอร์ในเครื่อง",
     "file_remote": "คอมพิวเตอร์ระยะไกล",
     "file_side_local": "คอมพิวเตอร์ในเครื่อง",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "อัปโหลดโฟลเดอร์แล้ว",
     "file_status_folder_downloaded": "ดาวน์โหลดโฟลเดอร์แล้ว",
     "file_status_current_file": "ปัจจุบัน: {name}",
-    "file_folder_download_desktop_only": "การดาวน์โหลดโฟลเดอร์ต้องใช้ RdClient เดสก์ท็อป ดาวน์โหลดไฟล์ทีละไฟล์ หรือใช้ RdClient เดสก์ท็อป",
+    "file_folder_download_desktop_only": "การดาวน์โหลดโฟลเดอร์ต้องใช้ BetterDesk Client เดสก์ท็อป ดาวน์โหลดไฟล์ทีละไฟล์ หรือใช้ BetterDesk Client เดสก์ท็อป",
     "clipboard_paste_hint": "ซิงค์คลิปบอร์ดเท่านั้น — ใช้ไม่ได้บนหน้าล็อกอิน Windows ใช้ พิมพ์ข้อความ สำหรับรหัสผ่าน",
     "type_text": "พิมพ์ข้อความ",
     "type_text_placeholder": "วางหรือพิมพ์ข้อความ (เช่น รหัสผ่าน) จะถูกพิมพ์บนรีโมตเหมือนแป้นพิมพ์",
@@ -3459,6 +3474,14 @@
     "no_logs": "ไม่มีบรรทัดบันทึกที่พร้อมใช้งาน"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "นโยบายองค์กร",
     "subtitle": "จัดการนโยบายความปลอดภัย การเชื่อมต่อ และฟีเจอร์สำหรับองค์กรของคุณ",
     "select_org": "องค์กร",
@@ -4593,7 +4616,7 @@
     "powered_by": "ขับเคลื่อนโดย",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "การรับรองประสิทธิภาพเซิร์ฟเวอร์",
@@ -4910,7 +4933,7 @@
     "invalid_code": "รหัสไม่ถูกต้อง"
   },
   "rdclient_settings": {
-    "title": "การตั้งค่า RdClient",
+    "title": "การตั้งค่า BetterDesk Client",
     "open": "การตั้งค่า",
     "server_url": "URL แผงควบคุม",
     "tls_strict": "TLS เข้มงวด",
@@ -5014,7 +5037,7 @@
     "subtitle": "การเข้าถึงชั่วคราว — เฉพาะอุปกรณ์ที่แชร์",
     "menu": "ลิงก์เข้าถึงผู้เยี่ยมชม",
     "create_title": "สร้างลิงก์เข้าถึงผู้เยี่ยมชม",
-    "create_hint": "ลิงก์ RdClient แบบจำกัดเวลา ผู้รับเชื่อมต่อได้เฉพาะอุปกรณ์ที่เลือก — ไม่ต้องเข้าสู่ระบบ Console และไม่มีรายการทั้งหมด",
+    "create_hint": "ลิงก์ BetterDesk Client แบบจำกัดเวลา ผู้รับเชื่อมต่อได้เฉพาะอุปกรณ์ที่เลือก — ไม่ต้องเข้าสู่ระบบ Console และไม่มีรายการทั้งหมด",
     "devices": "อุปกรณ์",
     "ttl": "มีผล (นาที)",
     "label": "ป้ายชื่อ (ไม่บังคับ)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "สอบถามผู้ดูแลระบบ",
     "unavailable": "ไม่มีรหัสที่ใช้ได้",
     "actor_console": "คอนโซล",
-    "actor_api_key": "คีย์ API: {{name}}"
+    "actor_api_key": "คีย์ API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "รหัสผ่านที่บันทึก",
-    "intro": "รหัสผ่านที่บันทึกที่นี่ถูกเข้ารหัสในฐานข้อมูลของเซิร์ฟเวอร์และเป็นของบัญชีนี้เท่านั้น RdClient จะกรอกให้ในเซสชันถัดไป ไคลเอ็นต์ RustDesk บนเดสก์ท็อปที่ลงชื่อเข้าใช้จะอ่านจากสมุดที่อยู่ Saved passwords",
+    "intro": "รหัสผ่านที่บันทึกที่นี่ถูกเข้ารหัสในฐานข้อมูลของเซิร์ฟเวอร์และเป็นของบัญชีนี้เท่านั้น BetterDesk Client จะกรอกให้ในเซสชันถัดไป ไคลเอ็นต์ RustDesk บนเดสก์ท็อปที่ลงชื่อเข้าใช้จะอ่านจากสมุดที่อยู่ Saved passwords",
     "device_id": "รหัสอุปกรณ์",
     "password": "รหัสผ่าน",
     "set": "บันทึกรหัสผ่าน",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

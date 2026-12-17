@@ -21,10 +21,15 @@ BetterDesk is transitioning to **AGPL-3.0** across the entire project
   Releases **v3.3.x and earlier** remain under **Apache License 2.0** as
   published in their release artifacts.
 - **Sponsor Commercial Grant (optional, low-admin):** GitHub Sponsors **Bronze
-  ($50/mo) and above**, plus Honorary Supporters — see
-  [docs/COMMERCIAL-GRANT.md](docs/COMMERCIAL-GRANT.md). $5 / $15 tiers and Buy
-  Me a Coffee do not include the grant.
-- **Paid commercial license:** May be added later for special cases; not required
+  ($50/mo) and above**, once the tier has completed **two billing cycles**, plus
+  Honorary Supporters — see [docs/COMMERCIAL-GRANT.md](docs/COMMERCIAL-GRANT.md).
+  $5 / $15 tiers, Buy Me a Coffee, and one-time corporate support do not include
+  the grant.
+- **Grant wind-down:** from the day the entitlement ends, a former sponsor has 30
+  days to publish its private deployment patches under AGPL-3.0 or remove them
+  from the deployment; the grant is not retroactive.
+- **Paid commercial license:** available on request for special cases without an
+  active subscription; quote-based, so no prices are published here. Not required
   for normal sponsor use.
 
 Third-party contributions previously merged under other terms have been

@@ -41,6 +41,46 @@
         return !!(caps.guest_access || caps.mesh_share);
     }
 
+    function isBrowserAgentMode() {
+        const caps = window.__capabilities || {};
+        return !!caps.browser_agent;
+    }
+
+    function isForcedViewOnlyMode() {
+        const caps = window.__capabilities || {};
+        return !!(caps.view_only || caps.browser_agent || caps.guest_view_only || caps.mesh_view_only);
+    }
+
+    function applyForcedViewOnlyLockdown() {
+        if (!isForcedViewOnlyMode()) return;
+        const hideIds = [
+            'btn-cad', 'btn-lock', 'btn-restart-remote', 'btn-clipboard-paste',
+            'btn-clipboard-send', 'btn-reset-keyboard', 'btn-block-input',
+            'btn-type-text', 'btn-type-text-send', 'btn-show-cursor',
+            'btn-lock-session', 'btn-privacy-mode', 'btn-disable-clipboard',
+            'btn-chat', 'btn-file-transfer', 'btn-record', 'rd-mob-cad',
+        ];
+        hideIds.forEach((id) => {
+            const el = document.getElementById(id);
+            if (!el) return;
+            el.disabled = true;
+            el.classList.add('disabled');
+            el.style.display = 'none';
+            const item = el.closest('.dropdown-item, .toolbar-btn, .rd-mobile-btn');
+            if (item && item !== el) {
+                item.disabled = true;
+                item.classList.add('disabled');
+                item.style.display = 'none';
+            }
+        });
+        const viewOnly = document.getElementById('btn-viewonly');
+        if (viewOnly) {
+            viewOnly.classList.add('active');
+            viewOnly.disabled = true;
+            viewOnly.title = t('remote.view_only', 'View only mode');
+        }
+    }
+
     function guestAllowedPeerIds() {
         const caps = window.__capabilities || {};
         if (Array.isArray(caps.guest_peer_ids) && caps.guest_peer_ids.length) {
@@ -193,6 +233,8 @@
             preferCodec: prefs.codec || 'Auto',
             disableAudio: false,
             serverRecord: session.meshServerRecord || false,
+            viewOnly: isForcedViewOnlyMode(),
+            media: isBrowserAgentMode() ? 'webrtc' : 'auto',
         };
     }
 
@@ -809,12 +851,16 @@
     function wireNewClient(session) {
         session.lastTransportError = '';
         session.client = createTransportClient(session.canvas, buildClientOpts(session));
+        if (isForcedViewOnlyMode() && typeof session.client.setViewOnly === 'function') {
+            session.client.setViewOnly(true);
+        }
         if (typeof session.client.setBackgroundFps === 'function') {
             session.client.setBackgroundFps((session.viewerPrefs || globalViewerPrefs).backgroundFps || 1);
         }
         wireSessionEvents(session);
         wireSessionDomEvents(session);
         attachMobileTouch(session);
+        applyForcedViewOnlyLockdown();
     }
 
     function switchSession(deviceId) {
@@ -1127,6 +1173,10 @@
         c.on('session_start', () => {
             session.connectionOverlay.style.display = 'none';
             session.passwordOverlay.style.display = 'none';
+            if (isForcedViewOnlyMode() && typeof session.client.setViewOnly === 'function') {
+                session.client.setViewOnly(true);
+            }
+            applyForcedViewOnlyLockdown();
             session.client.renderer.resize();
             if (isActive(session)) {
                 applyViewerPrefsToClient(session.client, session.viewerPrefs);
@@ -1509,6 +1559,7 @@
             fileBtn.title = t('remote.file_transfer', 'File transfer');
         }
         applyGuestUiLockdown();
+        applyForcedViewOnlyLockdown();
     }
 
     // Disconnect
@@ -2682,6 +2733,11 @@
 
     // View Only toggle
     document.getElementById('btn-viewonly')?.addEventListener('click', function () {
+        if (isForcedViewOnlyMode()) {
+            this.classList.add('active');
+            withClient(c => { if (typeof c.setViewOnly === 'function') c.setViewOnly(true); });
+            return;
+        }
         const isViewOnly = !this.classList.contains('active');
         this.classList.toggle('active', isViewOnly);
         withClient(c => c.setViewOnly(isViewOnly));

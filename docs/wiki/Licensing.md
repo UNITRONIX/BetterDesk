@@ -17,14 +17,16 @@ BetterDesk is free software under the **GNU Affero General Public License v3.0 (
 
 ## Commercial Grant (optional)
 
-Active [GitHub Sponsors](https://github.com/sponsors/UNITRONIX) at **$50/month or above** (Bronze, Silver, Gold) and **Honorary Supporters** may receive an optional **Commercial Grant**:
+Active [GitHub Sponsors](https://github.com/sponsors/UNITRONIX) at **$50/month or above** (Bronze, Silver, Gold) **after two completed billing cycles**, and **Honorary Supporters**, may receive an optional **Commercial Grant**:
 
 | Allows | Does not allow |
 |--------|----------------|
 | Private deployment patches without publishing under AGPL | Reselling BetterDesk as standalone OEM product |
 | Internal/client use of modified builds | Replacing upstream open-source obligation for merged features |
 
-Lower tiers ($5–$15) and Buy Me a Coffee do **not** include the grant.
+Lower tiers ($5–$15), Buy Me a Coffee, and any **one-time payment** do **not** include the grant — a one-time payment does not count toward the monthly tiers. During a new Bronze-or-higher subscription's first cycle the support is acknowledged; the perks begin when the second cycle closes.
+
+When eligibility ends (cancellation, lapse, or a tier that never reached two cycles) there are **30 days** to publish the accumulated private deployment patches under AGPL-3.0 or remove them; the grant is not retroactive. Need the private-patch right without a subscription? A **paid commercial license** is available on request, quoted per case — see [SPONSORS.md](https://github.com/UNITRONIX/BetterDesk/blob/main/SPONSORS.md).
 
 Details: [COMMERCIAL-GRANT.md](https://github.com/UNITRONIX/BetterDesk/blob/main/docs/COMMERCIAL-GRANT.md) and [SPONSORS.md](https://github.com/UNITRONIX/BetterDesk/blob/main/SPONSORS.md).
 

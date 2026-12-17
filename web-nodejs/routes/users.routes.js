@@ -159,7 +159,7 @@ async function serializeUserForList(u, req, goUserId = null) {
             strategy_guid: strategyGuid
         };
     } catch (err) {
-        console.warn(`[users] scope enrichment failed for ${u?.username || u?.id}:`, err.message);
+        console.warn('[users] scope enrichment failed for %s:', u?.username || u?.id, err.message);
         return {
             id: u.id,
             username: u.username,

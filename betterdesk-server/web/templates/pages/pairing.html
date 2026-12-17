@@ -1,0 +1,86 @@
+{{define "pairing_page"}}<div class="console-page pairing-page" id="pairing-page"
+     data-can-approve="{{.HasPermission "enrollment.approve"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "pairing.title" "Pairing code"}}</h1>
+            <p class="subtitle">{{.TOr "pairing.subtitle" "Connect a BetterDesk client by typing the server address and a short one-time code instead of a long configuration string."}}</p>
+        </div>
+    </div>
+
+    {{if .HasPermission "enrollment.approve"}}
+    <section class="console-card pairing-hero">
+        <div class="pairing-body">
+            <p class="settings-row-hint">{{.TOr "pairing.code_hint" "Type this code on the device. It is shown only once."}}</p>
+            <div class="pairing-code" id="pairing-code" aria-live="polite">
+                <span class="pairing-code-loading">{{.TOr "pairing.generating" "Generating code…"}}</span>
+            </div>
+            <div class="pairing-meta">
+                <span>{{.TOr "pairing.expires_in" "Expires in"}}: <strong id="pairing-code-ttl">—</strong></span>
+                <span id="pairing-code-label-out"></span>
+            </div>
+            <div class="pairing-label-row">
+                <label class="form-label" for="pairing-label">{{.TOr "pairing.label_field" "Label (optional)"}}</label>
+                <input class="form-input" type="text" id="pairing-label" maxlength="64"
+                       placeholder="{{.TOr "pairing.label_placeholder" "e.g. Anna's laptop"}}">
+            </div>
+            <div class="pairing-actions">
+                <button type="button" id="pairing-generate" class="btn btn-primary">
+                    <span class="material-icons" aria-hidden="true">autorenew</span>
+                    {{.TOr "pairing.new_code" "New code"}}
+                </button>
+                <button type="button" id="pairing-copy" class="btn btn-secondary">
+                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                    {{.TOr "pairing.copy" "Copy code"}}
+                </button>
+            </div>
+            <p class="pairing-address">
+                <span class="material-icons" aria-hidden="true">dns</span>
+                <span>{{.TOr "pairing.client_address" "Server address to enter in the client"}}</span>
+                <strong id="pairing-code-host">—</strong>
+            </p>
+        </div>
+    </section>
+
+    <section class="console-card pairing-active">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">list</span>
+            <span class="console-card-title">{{.TOr "pairing.active_title" "Active codes"}}</span>
+            <div class="console-card-action">
+                <button type="button" id="pairing-refresh" class="btn btn-secondary btn-sm">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="pairing-body">
+            <p class="settings-row-hint">{{.TOr "pairing.active_hint" "Only the code hash is stored, so codes cannot be shown again. Revoke one to stop it working immediately."}}</p>
+            <div class="table-wrapper">
+                <table class="data-table" id="pairing-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "pairing.col_label" "Label"}}</th>
+                            <th>{{.TOr "pairing.col_created" "Created"}}</th>
+                            <th>{{.TOr "pairing.col_expires" "Expires"}}</th>
+                            <th>{{.TOr "pairing.col_created_by" "Created by"}}</th>
+                            <th class="col-actions"></th>
+                        </tr>
+                    </thead>
+                    <tbody id="pairing-tbody">
+                        <tr><td colspan="5" class="pairing-muted">{{.TOr "pairing.loading" "Loading…"}}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+    {{else}}
+    <section class="console-card">
+        <div class="pairing-body">
+            <p class="settings-row-hint">{{.TOr "pairing.no_permission" "You need the enrollment.approve permission to create or revoke pairing codes."}}</p>
+        </div>
+    </section>
+    {{end}}
+
+    <script type="application/json" id="pairing-i18n">
+{"unavailable":{{.TOr "pairing.unavailable" "No code available"}},"expired":{{.TOr "pairing.expired" "Expired"}},"hostUnknown":{{.TOr "pairing.host_unknown" "Ask your administrator"}},"created":{{.TOr "pairing.created" "Pairing code created"}},"createFailed":{{.TOr "pairing.create_failed" "Could not create a pairing code"}},"revoked":{{.TOr "pairing.revoked" "Pairing code revoked"}},"revokeFailed":{{.TOr "pairing.revoke_failed" "Could not revoke the code"}},"copied":{{.TOr "pairing.copied" "Code copied"}},"copyFailed":{{.TOr "pairing.copy_failed" "Select the code and copy it manually"}},"empty":{{.TOr "pairing.empty" "No active codes"}},"revoke":{{.TOr "pairing.revoke" "Revoke"}},"actorConsole":{{.TOr "pairing.actor_console" "Console"}},"actorApiKey":{{.TOr "pairing.actor_api_key" "API key: {{name}}"}}}
+    </script>
+</div>{{end}}

@@ -574,7 +574,14 @@
     "remote_test": "Перевірити з’єднання",
     "remote_test_success": "Перевірку з’єднання виконано успішно",
     "remote_test_failed": "Перевірка з’єднання не вдалася",
-    "remote_saved": "Віддалену ціль збережено"
+    "remote_saved": "Віддалену ціль збережено",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Ключі сервера",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Реєстрація",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "Клієнти RustDesk",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Перезапустити служби?",
     "device_scope_restart_message": "Типову видимість збережено. Перезапустіть служби BetterDesk зараз, щоб усі компоненти її перезавантажили, або продовжте пізніше без перезапуску.",
     "device_scope_restart_later": "Пізніше",
-    "public_endpoints_relay_hint": "Лише hostname або host:port. Голий hostname рекламується як host:21117 на Dashboard і в deploy string (потрібно для RustDesk 1.4.8/1.4.9). Явний порт зберігається."
+    "public_endpoints_relay_hint": "Лише hostname або host:port. Голий hostname рекламується як host:21117 на Dashboard і в deploy string (потрібно для RustDesk 1.4.8/1.4.9). Явний порт зберігається.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Отримати підтримку",
     "preview_receive_hint": "Надішліть запит про допомогу або поспілкуйтеся з підтримкою. Також можна поділитися ID і паролем нижче.",
     "preview_or_share": "Або поділіться своїм ID",
-    "rdclient_tab": "RdClient desktop",
-    "rdclient_new_bundle": "Новий пакет RdClient",
-    "rdclient_subtitle": "Збирати інсталятори RdClient із вбудованою URL панелі",
+    "rdclient_tab": "BetterDesk Client desktop",
+    "rdclient_new_bundle": "Новий пакет BetterDesk Client",
+    "rdclient_subtitle": "Збирати інсталятори BetterDesk Client із вбудованою URL панелі",
     "rdclient_server_url_hint": "Публічна URL консолі BetterDesk (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Новий Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Повторити",
     "retry_queued": "Збірку платформи поставлено в чергу",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Усі пристрої",
     "drag_hint": "Перетягніть пристрої в папки, щоб упорядкувати їх",
     "move_to": "Перейти до",
-    "toggle_sidebar": "Перемкнути бічну панель"
+    "toggle_sidebar": "Перемкнути бічну панель",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Доступ заборонено",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "Віддалений робочий стіл потребує більшого екрана",
     "phone_unsupported_body": "Використовуйте планшет, розгорнутий fold або комп’ютер. Керування пристроями залишається в консолі.",
     "phone_unsupported_back_devices": "Назад до пристроїв",
-    "phone_unsupported_get_desktop": "Завантажити RdClient desktop",
+    "phone_unsupported_get_desktop": "Завантажити BetterDesk Client desktop",
     "file_local": "Локальний комп'ютер",
     "file_remote": "Віддалений комп'ютер",
     "file_side_local": "Локальний комп'ютер",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Папку завантажено",
     "file_status_folder_downloaded": "Папку завантажено",
     "file_status_current_file": "Поточний: {name}",
-    "file_folder_download_desktop_only": "Завантаження папок потребує RdClient desktop. Завантажте файли окремо або скористайтеся RdClient desktop.",
+    "file_folder_download_desktop_only": "Завантаження папок потребує BetterDesk Client desktop. Завантажте файли окремо або скористайтеся BetterDesk Client desktop.",
     "clipboard_paste_hint": "Лише синхронізація буфера — не працює на екрані входу Windows. Для паролів використовуйте Ввести текст.",
     "type_text": "Ввести текст",
     "type_text_placeholder": "Вставте або введіть текст (напр. пароль). Його буде набрано на віддаленому ПК як з клавіатури.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Немає рядків журналу"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Політика організації",
     "subtitle": "Керуйте правилами безпеки, підключення та функцій для своїх організацій",
     "select_org": "організація",
@@ -4593,7 +4616,7 @@
     "powered_by": "На основі",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Атестація сервера",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Невірний код"
   },
   "rdclient_settings": {
-    "title": "Налаштування RdClient",
+    "title": "Налаштування BetterDesk Client",
     "open": "Налаштування",
     "server_url": "URL панелі",
     "tls_strict": "Суворий TLS",
@@ -5014,7 +5037,7 @@
     "subtitle": "Тимчасовий доступ — лише спільні пристрої",
     "menu": "Посилання гостьового доступу",
     "create_title": "Створити посилання гостьового доступу",
-    "create_hint": "Тимчасове посилання RdClient. Отримувач може підключатися лише до вибраних пристроїв — без входу в Console і без повного списку.",
+    "create_hint": "Тимчасове посилання BetterDesk Client. Отримувач може підключатися лише до вибраних пристроїв — без входу в Console і без повного списку.",
     "devices": "Пристрої",
     "ttl": "Дійсне (хвилини)",
     "label": "Мітка (необов’язково)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Запитайте адміністратора",
     "unavailable": "Немає доступного коду",
     "actor_console": "Консоль",
-    "actor_api_key": "API-ключ: {{name}}"
+    "actor_api_key": "API-ключ: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Збережені паролі",
-    "intro": "Паролі, збережені тут, шифруються в базі сервера і належать лише цьому обліковому запису. RdClient підставляє їх у наступному сеансі. Клієнт RustDesk для комп’ютера після входу читає їх з адресної книги Saved passwords.",
+    "intro": "Паролі, збережені тут, шифруються в базі сервера і належать лише цьому обліковому запису. BetterDesk Client підставляє їх у наступному сеансі. Клієнт RustDesk для комп’ютера після входу читає їх з адресної книги Saved passwords.",
     "device_id": "ID пристрою",
     "password": "Пароль",
     "set": "Зберегти пароль",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

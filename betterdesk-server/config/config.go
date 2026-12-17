@@ -33,8 +33,10 @@ type Config struct {
 	Mode string // "all", "signal", "relay"
 
 	// Console UI rollout: CONSOLE_UI=node (default) leaves the Node panel in
-	// charge; CONSOLE_UI=go serves the Go console on CONSOLE_UI_PORT (5000).
-	// PANEL_UI selects the page layer when the Go console is enabled:
+	// charge; CONSOLE_UI=go serves the Go console on CONSOLE_UI_PORT (5001).
+	// The Node console keeps port 5000 permanently: it owns the browser client
+	// (/remote) and every WebSocket path, and the Go console proxies those to
+	// it. PANEL_UI selects the page layer when the Go console is enabled:
 	// "node" (default) proxies pages to the Node console at PANEL_NODE_URL so
 	// the operator keeps using Node while pages migrate; "go" renders pages in
 	// Go.
@@ -220,6 +222,11 @@ type Config struct {
 	BillingTimezone           string // IANA timezone for billing month boundaries (e.g. Europe/Warsaw)
 
 	connectionMu sync.RWMutex
+
+	// envSources records which inventoried environment variables were set when
+	// LoadEnv last ran ("env"). Reporting only — see config/registry.go.
+	envMu      sync.RWMutex
+	envSources map[string]string
 }
 
 const (
@@ -313,7 +320,7 @@ func DefaultConfig() *Config {
 		APIPort:                   DefaultAPIPort,
 		Mode:                      "all",
 		ConsoleUI:                 "node",
-		ConsoleUIPort:             5000,
+		ConsoleUIPort:             5001,
 		PanelUI:                   "node",
 		DBPath:                    "./db_v2.sqlite3",
 		KeyFile:                   "id_ed25519",
@@ -746,6 +753,8 @@ func (c *Config) LoadEnv() {
 			c.BillingTimezone = v
 		}
 	}
+
+	c.captureEnvSources()
 }
 
 // BillingLocation returns the IANA location used for monthly billing boundaries.

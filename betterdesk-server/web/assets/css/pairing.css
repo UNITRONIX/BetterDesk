@@ -1,0 +1,127 @@
+/* BetterDesk Go console — short-code pairing. */
+
+.pairing-body {
+    padding: 18px;
+}
+
+.pairing-hero {
+    max-width: 680px;
+    margin: 0 auto 16px;
+}
+
+.pairing-hero .pairing-body .settings-row-hint {
+    margin: 0 0 8px;
+}
+
+.pairing-code {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 12px 0 8px;
+    padding: 20px 16px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-lg, 12px);
+    background: var(--bg-elevated, #1c1c22);
+    color: var(--text-primary, #eee);
+    font-family: var(--font-mono, ui-monospace, "SF Mono", Consolas, monospace);
+    font-size: clamp(28px, 5vw, 44px);
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    line-height: 1.1;
+    text-align: center;
+    user-select: all;
+}
+
+.pairing-code-group {
+    display: inline-block;
+}
+
+.pairing-code-sep {
+    color: var(--text-secondary, #8b949e);
+    font-weight: 400;
+    opacity: 0.6;
+}
+
+.pairing-code.is-expired {
+    opacity: 0.45;
+    text-decoration: line-through;
+    text-decoration-thickness: 2px;
+}
+
+.pairing-code-loading {
+    font-family: inherit;
+    font-size: 0.95rem;
+    font-weight: 400;
+    letter-spacing: normal;
+    color: var(--text-secondary, #8b949e);
+}
+
+.pairing-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 24px;
+    color: var(--text-secondary, #8b949e);
+    font-size: 0.85rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.pairing-meta strong {
+    color: var(--text-primary, #eee);
+}
+
+.pairing-label-row {
+    margin-top: 12px;
+}
+
+.pairing-label-row .form-label {
+    display: block;
+    margin-bottom: 4px;
+}
+
+.pairing-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 14px;
+}
+
+.pairing-address {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 16px 0 0;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color, #333);
+    color: var(--text-secondary, #8b949e);
+    font-size: 0.85rem;
+}
+
+.pairing-address .material-icons {
+    font-size: 18px;
+}
+
+.pairing-address strong {
+    color: var(--text-primary, #eee);
+    font-family: var(--font-mono, ui-monospace, "SF Mono", Consolas, monospace);
+    overflow-wrap: anywhere;
+}
+
+.pairing-muted {
+    color: var(--text-secondary, #8b949e);
+    text-align: center;
+    padding: 18px;
+}
+
+@media (max-width: 600px) {
+    .pairing-code {
+        font-size: clamp(26px, 9vw, 34px);
+        padding: 16px 12px;
+    }
+
+    .pairing-actions .btn {
+        flex: 1;
+        justify-content: center;
+    }
+}

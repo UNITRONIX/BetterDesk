@@ -248,6 +248,23 @@ const meshActionLimiter = rateLimit({
 });
 
 /**
+ * Panel handoff limiter. Only requests that present the signed handoff header
+ * consume budget; ordinary session traffic is handled by the route limiters.
+ */
+const panelHandoffLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    max: parseInt(process.env.PANEL_HANDOFF_RATE_LIMIT_MAX, 10) || 600,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        error: 'Too many panel handoff requests. Please slow down.'
+    },
+    keyGenerator: defaultKeyGenerator,
+    skip: (req) => !req.get('X-BetterDesk-Panel') || !!(req.session && req.session.userId)
+});
+
+/**
  * Strict rate limiter for login attempts
  */
 const loginLimiter = rateLimit({
@@ -366,6 +383,7 @@ module.exports = {
     widgetLimiter,
     panelReadLimiter,
     panelPreferenceLimiter,
+    panelHandoffLimiter,
     rdClientPageLimiter,
     meshActionLimiter,
     loginLimiter,

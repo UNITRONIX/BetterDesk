@@ -59,10 +59,11 @@ FROM node:22.23.2-alpine3.24
 
 LABEL maintainer="UNITRONIX"
 LABEL description="BetterDesk — All-in-One (Go Server + Node.js Console)"
-LABEL version="3.6.55"
+LABEL version="3.6.79"
 
 # Install runtime packages (retry for transient DNS failures)
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+    && { apk add --no-cache \
     ca-certificates \
     curl \
     sqlite \
@@ -79,7 +80,7 @@ RUN apk add --no-cache \
     supervisor \
     su-exec \
     shadow \
-    && mkdir -p /var/log/supervisor; }
+    && mkdir -p /var/log/supervisor; }; }
 
 # The production image never runs npm; remove its bundled CLI and transitive
 # package tree (including tar) from the runtime attack surface.

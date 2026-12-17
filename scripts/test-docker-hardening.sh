@@ -54,7 +54,11 @@ cleanup() {
     docker compose -p "$PROJECT" \
         -f "$SCRIPT_ROOT/docker/compose/docker-compose.quick.single.yml" \
         -f "$OVERRIDE_FILE" down -v --remove-orphans >/dev/null 2>&1 || true
-    rm -rf "$TEST_DIR"
+    # The container writes into the bind mounts as its own UID, so a plain rm
+    # as the CI user fails; fall back to sudo where it is available.
+    rm -rf "$TEST_DIR" 2>/dev/null \
+        || sudo rm -rf "$TEST_DIR" 2>/dev/null \
+        || true
 }
 trap cleanup EXIT
 

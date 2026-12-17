@@ -1,0 +1,86 @@
+{{define "cdap_page"}}<div class="cdap-list-page" id="cdap-page"
+     data-can-config="{{.HasPermission "server.config"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "cdap.devices_title" "CDAP devices"}}</h1>
+            <p class="subtitle">{{.TOr "cdap.devices_subtitle" "Devices connected through the Custom Device Automation Protocol gateway."}}</p>
+        </div>
+    </div>
+
+    <!-- Status Banner -->
+    <div class="cdap-gateway-banner" id="cdap-gateway-banner">
+        <div class="cdap-gateway-status" id="cdap-gw-status">
+            <span class="cdap-status-dot"></span>
+            <span id="cdap-gw-status-text">{{.TOr "common.loading" "Loading..."}}</span>
+        </div>
+        <div class="cdap-gateway-stats">
+            <div class="cdap-gw-stat">
+                <span class="cdap-gw-stat-value" id="cdap-stat-connected">0</span>
+                <span class="cdap-gw-stat-label">{{.TOr "cdap.stat_connected" "Connected"}}</span>
+            </div>
+            <div class="cdap-gw-stat">
+                <span class="cdap-gw-stat-value" id="cdap-stat-port">&mdash;</span>
+                <span class="cdap-gw-stat-label">{{.TOr "cdap.stat_port" "Port"}}</span>
+            </div>
+            <div class="cdap-gw-stat">
+                <span class="cdap-gw-stat-value" id="cdap-stat-tls">&mdash;</span>
+                <span class="cdap-gw-stat-label">TLS</span>
+            </div>
+        </div>
+        {{if .HasPermission "server.config"}}
+        <button class="btn btn-sm btn-danger" id="cdap-toggle-btn" title="{{.TOr "cdap.toggle_disable" "Disable CDAP"}}">
+            <span class="material-icons" aria-hidden="true" style="font-size:16px">power_settings_new</span>
+            <span>{{.TOr "cdap.toggle_disable" "Disable CDAP"}}</span>
+        </button>
+        {{end}}
+    </div>
+
+    <!-- Filters -->
+    <div class="panel-actions">
+        <div class="search-wrapper">
+            <span class="material-icons" aria-hidden="true">search</span>
+            <input type="text" class="form-input" id="cdap-search" placeholder="{{.TOr "cdap.search_devices" "Search devices"}}">
+        </div>
+        <div class="filter-buttons" id="cdap-type-filter">
+            <button class="filter-btn active" data-type="">{{.TOr "common.all" "All"}}</button>
+            <button class="filter-btn" data-type="iot">{{.TOr "cdap.type_iot" "IoT"}}</button>
+            <button class="filter-btn" data-type="scada">{{.TOr "cdap.type_scada" "SCADA"}}</button>
+            <button class="filter-btn" data-type="os_agent">{{.TOr "cdap.type_os_agent" "OS agent"}}</button>
+            <button class="filter-btn" data-type="network">{{.TOr "cdap.type_network" "Network"}}</button>
+            <button class="filter-btn" data-type="camera">{{.TOr "cdap.type_camera" "Camera"}}</button>
+            <button class="filter-btn" data-type="custom">{{.TOr "cdap.type_custom" "Custom"}}</button>
+        </div>
+    </div>
+
+    <!-- Device Grid -->
+    <div class="cdap-device-grid" id="cdap-device-grid">
+        <div class="cdap-loading" id="cdap-list-loading">
+            <div class="cdap-loading-spinner"></div>
+            <p>{{.TOr "common.loading" "Loading..."}}</p>
+        </div>
+    </div>
+
+    <!-- Empty State -->
+    <div class="cdap-list-empty hidden" id="cdap-list-empty">
+        <span class="material-icons cdap-empty-icon" aria-hidden="true">developer_board</span>
+        <h3>{{.TOr "cdap.no_devices" "No CDAP devices"}}</h3>
+        <p>{{.TOr "cdap.no_devices_desc" "No device is currently connected to the CDAP gateway."}}</p>
+    </div>
+
+    <!-- CDAP Disabled State -->
+    <div class="cdap-list-empty hidden" id="cdap-disabled-banner">
+        <span class="material-icons cdap-empty-icon" aria-hidden="true">power_off</span>
+        <h3>{{.TOr "cdap.gateway_disabled" "CDAP gateway disabled"}}</h3>
+        <p>{{.TOr "cdap.gateway_disabled_desc" "Enable the gateway to accept CDAP device connections."}}</p>
+        {{if .HasPermission "server.config"}}
+        <button class="btn btn-primary" id="cdap-enable-btn" style="margin-top: 16px">
+            <span class="material-icons" aria-hidden="true" style="font-size:18px">power_settings_new</span>
+            <span>{{.TOr "cdap.toggle_enable" "Enable CDAP"}}</span>
+        </button>
+        {{end}}
+    </div>
+</div>
+<script type="application/json" id="cdap-i18n">
+{"connected":{{.TOr "cdap.connected" "Connected"}},"disconnected":{{.TOr "cdap.disconnected" "Disconnected"}},"gatewayActive":{{.TOr "cdap.gateway_active" "Gateway active"}},"widgets":{{.TOr "cdap.widgets" "Widgets"}},"enabledRestart":{{.TOr "cdap.enabled_restart" "CDAP enabled. Restart the server to apply."}},"disabledRestart":{{.TOr "cdap.disabled_restart" "CDAP disabled. Restart the server to apply."}},"requestFailed":{{.TOr "common.error" "Error"}}}
+</script>
+{{end}}

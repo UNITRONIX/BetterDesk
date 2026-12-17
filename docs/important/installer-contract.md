@@ -21,11 +21,97 @@ result.
 `install.sh` embeds `BETTERDESK_INSTALLER_CHANNEL` so a one-line install from
 `.../dev/install.sh` clones `dev` and `.../main/install.sh` clones `main`.
 When releasing this file onto `main`, set that channel to `main` (operators can
-still override with `--branch` / `BETTERDESK_BRANCH`).
+still override with `--branch` / `BETTERDESK_BRANCH`). The cloned branch is
+persisted as `UPDATE_GITHUB_BRANCH` in the console `.env`, so the console
+updater and the manager stay on the same channel.
+
+## Manager commands and self-update
+
+Linux managers register themselves as callable commands (idempotent symlinks in
+`/usr/local/bin`):
+
+| Command | Manager |
+|---|---|
+| `betterdesk-config` | `betterdesk.sh` |
+| `betterdesk-docker` | `betterdesk-docker.sh` |
+
+Windows registers `%ProgramData%\BetterDesk\bin\betterdesk-config.cmd`, a shim
+that runs `betterdesk.ps1` and is appended to the machine `PATH`.
+
+All managers accept a channel and a script-only update:
+
+```sh
+betterdesk-config --branch main|dev
+betterdesk-config --update          # full update, no menu
+betterdesk-config --self-update     # replace betterdesk.sh only
+```
+
+The self-update downloads the manager script from the resolved commit SHA,
+rejects syntax errors (`bash -n` / PowerShell parser), records
+`.update-meta` and only then replaces the file atomically. It never touches the
+server, console or database. The update channel is stored in
+`UPDATE_GITHUB_BRANCH`; `--branch` wins for the current run and is persisted
+when an installation exists.
 
 The legacy `build-betterdesk.*` wrappers and `betterdesk-server/deploy.sh` were
 removed in 3.6.x. Use the official entries above; they are the only supported
 production install and update paths.
+
+## Instance ownership and the managing account
+
+Native Linux installs start as root but hand the instance to one service
+account, `betterdesk`. Install, update and repair create or reuse that account
+and then `chown -R betterdesk:betterdesk` the console tree and the
+`/opt/rustdesk` data and configuration (`.env`, `auth.db`, SQLite/PostgreSQL
+state, `.api_key`, `id_ed25519`, `mesh_agent_server.pem`, `master.key`) with
+mode `0600` for secrets. Server and hostd binaries stay `root:root 0755`; TLS
+material stays `root:betterdesk 0640` because certbot and its reload hook run
+as root. Systemd units already use `User=betterdesk`; `betterdesk-hostd`
+remains the root helper.
+
+Because the account owns the files, `--status` and `--diagnostics-bundle`
+return the same result for `betterdesk` as for root. Mutating commands invoked
+without root escalate through a narrow sudoers entry installed beside the
+command:
+
+```
+# /etc/sudoers.d/betterdesk-config (0440 root:root)
+betterdesk ALL=(root) NOPASSWD: /usr/local/bin/betterdesk-config
+```
+
+The installer refuses to write that entry unless the resolved manager target
+is root-owned and not group or world writable; a writable target would turn
+the grant into full root access. Docker images already run the services as the
+remapped `PUID/PGID` account (`docker/ensure-app-user.sh` remaps it and the
+entrypoints `chown` the bind mounts before `su-exec`), so containers follow
+the same single-owner model.
+
+## Read-only status and diagnostics bundles
+
+All managers expose the same inspection commands:
+
+```sh
+betterdesk-config --status --json
+betterdesk-docker --status --json
+betterdesk-config --diagnostics-bundle --out /tmp/bd
+```
+
+- `--status` prints installation state (manager, version, branch, install
+  status, binaries/database/services, master key presence, update SHA) and a
+  `problems` list. `--json` emits one line with schema
+  `betterdesk.installer.status.v1`. Linux managers allow both without root.
+- `--diagnostics-bundle [--out DIR]` writes a local `tar.gz`/`.zip` with
+  `status.json`, system info, service state/log tails, paths, ports, container
+  state, version markers and a redacted `.env`. With `--json` only the archive
+  path is printed. Bundles are created locally and never uploaded; redaction is
+  pattern-based, so operators must review the archive before attaching it to a
+  GitHub issue.
+- Menu entry `G` runs the same bundle locally on all managers.
+
+Linux managers also write a redacted per-run log to
+`/var/log/betterdesk/installer-<timestamp>-<pid>.log` (root runs, override with
+`BETTERDESK_LOG_DIR`, disable with `BETTERDESK_NO_LOG=1`). On failure the last
+40 lines are copied to `<log>.failure.log` and the path is printed.
 
 ## Lifecycle guarantees
 

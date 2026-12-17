@@ -107,7 +107,7 @@ const patches = {
     },
     pt: {
         docker_title: 'Implantação de imagens Docker',
-        docker_desc: 'Este console executa a partir de uma imagem de contentor pré-construída. As atualizações aplicam-se ao obter imagens mais recentes do GHCR, não por instalação na app nem recompilação Go.',
+        docker_desc: 'Esta consola é executada a partir de uma imagem de contentor pré-construída (oficial tudo-em-um ou divisão legada). As atualizações são aplicadas no anfitrião ao transferir imagem(ns) de contentor mais recentes do GHCR, e não através da instalação na aplicação nem da recompilação do Go.',
         docker_install_note: 'A instalação na app está desativada no Docker. Execute os comandos acima no anfitrião e atualize esta página.',
         docker_update_available: 'Novas imagens de contentor disponíveis',
         docker_sha_unknown: 'Atualizado (commit da imagem desconhecido)',

@@ -6,12 +6,14 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/unitronix/betterdesk-server/panelauth"
 )
 
 const testPanelSecret = "0123456789abcdef0123456789abcdef"
 
-func newClaim(now time.Time) panelClaim {
-	return panelClaim{
+func newClaim(now time.Time) panelauth.Claim {
+	return panelauth.Claim{
 		Subject: "operator1",
 		Role:    "operator",
 		OrgID:   "",
@@ -22,9 +24,9 @@ func newClaim(now time.Time) panelClaim {
 }
 
 func TestPanelTrustRejectsMissingHeader(t *testing.T) {
-	_, err := parsePanelClaim("", []byte(testPanelSecret), http.MethodGet, "/api/peers", time.Now())
-	if err != errPanelTrustMissing {
-		t.Fatalf("want errPanelTrustMissing, got %v", err)
+	_, err := panelauth.Parse("", []byte(testPanelSecret), http.MethodGet, "/api/peers", time.Now())
+	if err != panelauth.ErrMissing {
+		t.Fatalf("want ErrMissing, got %v", err)
 	}
 }
 
@@ -32,17 +34,17 @@ func TestPanelTrustRejectsWithoutSecret(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/api/peers", nil)
 	req.Header.Set(PanelTrustHeader, "anything")
 	s := &Server{}
-	if _, err := s.verifyPanelTrust(req); err != errPanelTrustNoSecret {
-		t.Fatalf("want errPanelTrustNoSecret, got %v", err)
+	if _, err := s.verifyPanelTrust(req); err != panelauth.ErrNoSecret {
+		t.Fatalf("want ErrNoSecret, got %v", err)
 	}
 }
 
 func TestPanelTrustAcceptsValidStatement(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
-	parsed, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now)
+	parsed, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -54,48 +56,47 @@ func TestPanelTrustAcceptsValidStatement(t *testing.T) {
 func TestPanelTrustRejectsWrongSecret(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
-	if _, err := parsePanelClaim(header, []byte("ffffffffffffffffffffffffffffffff"), http.MethodGet, "/api/peers", now); err != errPanelTrustSignature {
-		t.Fatalf("want errPanelTrustSignature, got %v", err)
+	if _, err := panelauth.Parse(header, []byte("ffffffffffffffffffffffffffffffff"), http.MethodGet, "/api/peers", now); err != panelauth.ErrSignature {
+		t.Fatalf("want ErrSignature, got %v", err)
 	}
 }
 
 func TestPanelTrustRejectsTamperedStatement(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
-	claim.Role = "viewer"
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
 	// Same signature, different statement (role raised by editing the payload).
 	parts := strings.SplitN(header, ".", 2)
 	raised := newClaim(now)
 	raised.Role = "super_admin"
-	tamperedPayload := strings.SplitN(raised.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers"), ".", 2)[0]
+	tamperedPayload := strings.SplitN(raised.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers"), ".", 2)[0]
 	forged := tamperedPayload + "." + parts[1]
 
-	if _, err := parsePanelClaim(forged, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != errPanelTrustSignature {
-		t.Fatalf("want errPanelTrustSignature, got %v", err)
+	if _, err := panelauth.Parse(forged, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != panelauth.ErrSignature {
+		t.Fatalf("want ErrSignature, got %v", err)
 	}
 }
 
 func TestPanelTrustRejectsExpiredStatement(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now.Add(-10 * time.Minute))
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
-	if _, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != errPanelTrustExpired {
-		t.Fatalf("want errPanelTrustExpired, got %v", err)
+	if _, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != panelauth.ErrExpired {
+		t.Fatalf("want ErrExpired, got %v", err)
 	}
 }
 
 func TestPanelTrustRejectsStatementFromTheFuture(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now.Add(10 * time.Minute))
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
-	if _, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != errPanelTrustExpired {
-		t.Fatalf("want errPanelTrustExpired, got %v", err)
+	if _, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != panelauth.ErrExpired {
+		t.Fatalf("want ErrExpired, got %v", err)
 	}
 }
 
@@ -103,32 +104,32 @@ func TestPanelTrustRejectsOverlongTTL(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
 	claim.Expires = now.Add(30 * time.Minute)
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
-	if _, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != errPanelTrustMalformed {
-		t.Fatalf("want errPanelTrustMalformed for an overlong TTL, got %v", err)
+	if _, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodGet, "/api/peers", now); err != panelauth.ErrMalformed {
+		t.Fatalf("want ErrMalformed for an overlong TTL, got %v", err)
 	}
 }
 
 func TestPanelTrustRejectsReuseOnAnotherEndpoint(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
 	// Same header, a different path: the statement no longer matches.
-	if _, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodGet, "/api/users", now); err != errPanelTrustSignature {
-		t.Fatalf("want errPanelTrustSignature for a cross-endpoint replay, got %v", err)
+	if _, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodGet, "/api/users", now); err != panelauth.ErrSignature {
+		t.Fatalf("want ErrSignature for a cross-endpoint replay, got %v", err)
 	}
 	// Same header, a different method (a write): refused.
-	if _, err := parsePanelClaim(header, []byte(testPanelSecret), http.MethodPost, "/api/peers", now); err != errPanelTrustSignature {
-		t.Fatalf("want errPanelTrustSignature for a cross-method replay, got %v", err)
+	if _, err := panelauth.Parse(header, []byte(testPanelSecret), http.MethodPost, "/api/peers", now); err != panelauth.ErrSignature {
+		t.Fatalf("want ErrSignature for a cross-method replay, got %v", err)
 	}
 }
 
 func TestPanelTrustRejectsReplay(t *testing.T) {
 	now := time.Now()
 	claim := newClaim(now)
-	header := claim.signFor([]byte(testPanelSecret), http.MethodGet, "/api/peers")
+	header := claim.Sign([]byte(testPanelSecret), http.MethodGet, "/api/peers")
 
 	s := &Server{}
 	s.SetPanelTrustSecret(testPanelSecret)
@@ -143,8 +144,8 @@ func TestPanelTrustRejectsReplay(t *testing.T) {
 	second := httptest.NewRequest(http.MethodGet, "/api/peers", nil)
 	second.Header.Set(PanelTrustHeader, header)
 	second.RemoteAddr = "127.0.0.1:5556"
-	if _, err := s.verifyPanelTrust(second); err != errPanelTrustReplay {
-		t.Fatalf("want errPanelTrustReplay, got %v", err)
+	if _, err := s.verifyPanelTrust(second); err != panelauth.ErrReplay {
+		t.Fatalf("want ErrReplay, got %v", err)
 	}
 }
 
@@ -176,16 +177,16 @@ func TestPanelTrustDoesNotRaiseRole(t *testing.T) {
 	// No database: the claim is used, but only for a role that may act on the
 	// API at all. Device and pro roles exist for other transports.
 	s := &Server{}
-	if got := s.resolvePanelRole(panelClaim{Subject: "x", Role: "device"}); got != "" {
+	if got := s.resolvePanelRole(panelauth.Claim{Subject: "x", Role: "device"}); got != "" {
 		t.Fatalf("device role must not be accepted, got %q", got)
 	}
-	if got := s.resolvePanelRole(panelClaim{Subject: "x", Role: "pro"}); got != "" {
+	if got := s.resolvePanelRole(panelauth.Claim{Subject: "x", Role: "pro"}); got != "" {
 		t.Fatalf("pro role must not be accepted, got %q", got)
 	}
-	if got := s.resolvePanelRole(panelClaim{Subject: "x", Role: "not-a-role"}); got != "" {
+	if got := s.resolvePanelRole(panelauth.Claim{Subject: "x", Role: "not-a-role"}); got != "" {
 		t.Fatalf("unknown role must not be accepted, got %q", got)
 	}
-	if got := s.resolvePanelRole(panelClaim{Subject: "x", Role: "operator"}); got != "operator" {
+	if got := s.resolvePanelRole(panelauth.Claim{Subject: "x", Role: "operator"}); got != "operator" {
 		t.Fatalf("a known operator role should pass, got %q", got)
 	}
 }

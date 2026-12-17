@@ -82,13 +82,24 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 398 {
-		// 402 registrations on the API listener minus the five the MeshCentral gateway
+	if len(entries) != 431 {
+		// 419 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
 		// + POST /api/panel/session/totp/skip (OIDC optional 2FA, 2026-12-13)
-		// + POST /api/keys/{id}/bind (API key peer binding, GHSA-cqpx-jpq3-cg4w, 2026-12-13).
-		t.Errorf("the registry recorded %d routes, package api mounts 398 of them", len(entries))
+		// + POST /api/keys/{id}/bind (API key peer binding, GHSA-cqpx-jpq3-cg4w, 2026-12-13)
+		// + GET/POST /api/panel/branding and GET/PUT /api/panel/settings/branding
+		//   (console parity stage P6, 2026-12-13).
+		// + GET /api/devices/{id}/connect-password and the three
+		//   /api/panel/billing/* viewer aliases (browser client parity stage A4,
+		//   2026-12-13).
+		// + 3 settings registry routes (configuration centralization phase 1, 2026-12-13).
+		// + POST /api/users/{id}/reset-password (panel users parity, 2026-12-14).
+		// + 8 /api/panel/strategies* and /api/panel/user-groups routes
+		//   (console migration phase C1, 2026-12-14).
+		// + POST /api/cdap/toggle (console migration phase C1, 2026-12-14).
+		// + 12 /api/browser-agents routes (browser support agent phase B1/B2/B3, 2026-12-15).
+		t.Errorf("the registry recorded %d routes, package api mounts 431 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

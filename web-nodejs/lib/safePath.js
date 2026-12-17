@@ -55,7 +55,11 @@ function resolveChildPath(rootDir, childName) {
         throw new Error('Invalid path segment');
     }
     const root = path.resolve(rootDir);
-    const target = path.resolve(root, childName);
+    const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
+    const target = path.resolve(path.join(root, childName));
+    if (!target.startsWith(rootPrefix)) {
+        throw new Error('Path outside allowed directory');
+    }
     if (!isPathInsideRoot(target, root)) {
         throw new Error('Path outside allowed directory');
     }
@@ -73,7 +77,13 @@ function resolvePathWithinRoot(userPath, rootDir) {
         throw new Error('Invalid path');
     }
     const root = path.resolve(rootDir);
+    const rootPrefix = root.endsWith(path.sep) ? root : root + path.sep;
     const abs = path.resolve(userPath);
+    if (abs !== root) {
+        if (!abs.startsWith(rootPrefix)) {
+            throw new Error('Path outside allowed directory');
+        }
+    }
     if (!isPathInsideRoot(abs, root)) {
         throw new Error('Path outside allowed directory');
     }

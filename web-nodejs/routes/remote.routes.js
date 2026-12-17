@@ -288,6 +288,7 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
     let isOsAgent = false;
     let isCdapConnected = false;
     let isMeshAgent = false;
+    let isBrowserAgent = false;
     let meshConnected = false;
     let goPeer = null;
     try {
@@ -296,12 +297,17 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
             ? device
             : await api.getPeer(deviceId);
         if (goPeer) {
-            isOsAgent = !isRemoteTarget && String(goPeer.device_type || '').toLowerCase() === 'os_agent';
+            const peerType = String(goPeer.device_type || '').toLowerCase();
+            isOsAgent = !isRemoteTarget && peerType === 'os_agent';
             isCdapConnected = !!goPeer.cdap_connected;
-            isMeshAgent = !isRemoteTarget && String(goPeer.device_type || '').toLowerCase() === 'mesh_agent';
+            isMeshAgent = !isRemoteTarget && peerType === 'mesh_agent';
+            isBrowserAgent = !isRemoteTarget && peerType === 'browser_agent';
             meshConnected = !!goPeer.mesh_connected;
         }
     } catch { /* non-fatal: degrade to standard viewer */ }
+    if (!isBrowserAgent && device && String(device.device_type || '').toLowerCase() === 'browser_agent') {
+        isBrowserAgent = true;
+    }
 
     const forced = String(req.query.transport || '').toLowerCase();
     let transport;
@@ -311,17 +317,25 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
         transport = forced;
     } else if (isMeshAgent && meshConnected) {
         transport = 'mesh';
-    } else if (isOsAgent || isCdapConnected) {
+    } else if (isOsAgent || isCdapConnected || isBrowserAgent) {
         transport = 'cdap';
     } else {
         transport = 'rd';
     }
+    // Browser support agents only exist on the CDAP transport, even while offline.
+    if (isBrowserAgent) transport = 'cdap';
+
+    const effectiveViewOnly = isBrowserAgent
+        || !!(req.guestGrant && req.guestGrant.view_only)
+        || !!(req.meshShareGrant && req.meshShareGrant.view_only);
 
     const capabilities = {
         transport,
         os_agent: isOsAgent,
         cdap_connected: isCdapConnected,
         mesh_connected: meshConnected,
+        browser_agent: isBrowserAgent,
+        view_only: effectiveViewOnly,
         device_type: goPeer && goPeer.device_type ? String(goPeer.device_type) : '',
         mesh_share: req.meshShareGrant ? true : false,
         mesh_view_only: req.meshShareGrant && req.meshShareGrant.view_only ? true : false,

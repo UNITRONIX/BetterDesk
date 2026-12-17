@@ -508,6 +508,7 @@ function _buildApiServer(branding) {
 
 async function _buildCustomTxtContent(branding) {
     const host = branding.server_host || conn.defaultServerHost();
+    const api = _buildApiServer(branding);
     const key = branding.public_key
         || branding.server_key
         || branding.server?.public_key
@@ -517,9 +518,13 @@ async function _buildCustomTxtContent(branding) {
         appName: branding.app_name || branding.company_name || branding.product_name || 'BetterDesk Support Agent',
         host,
         relay: branding.relay_host || branding.relay_server || host,
-        api: _buildApiServer(branding),
+        api,
         key,
+        instanceEnrollment: true,
         disableSettings: branding.disable_settings !== false,
+        quickSupport: branding.named_installer === true,
+        websocket: branding.named_installer === true
+            && (api === `https://${host}` || api.startsWith(`https://${host}/`)),
     }, supportModule.getSigningSeedBase64());
     return built;
 }
@@ -754,6 +759,8 @@ async function _runOne(buildRow) {
 }
 
 function _artifactExtension(platform, format) {
+    if (format === 'setup-exe' || format === 'exe') return '.exe';
+    if (format === 'dmg') return '.dmg';
     if (String(platform).toLowerCase() === 'windows') return '.zip';
     if (format === 'deb') return '.deb';
     if (format === 'rpm') return '.rpm';
@@ -805,6 +812,21 @@ function _failedPlatformsForError(message, buildRow) {
 }
 
 async function _assertEmbeddedArtifact(artifactPath, format = 'portable') {
+    if (format === 'setup-exe' || format === 'exe' || format === 'dmg') {
+        const file = await fsp.open(artifactPath, 'r');
+        try {
+            const magic = Buffer.from(format === 'dmg' ? 'koly' : 'MZ');
+            const offset = format === 'dmg' ? (await file.stat()).size - 512 : 0;
+            const header = Buffer.alloc(magic.length);
+            if (offset < 0 || (await file.read(header, 0, header.length, offset)).bytesRead !== header.length
+                || !header.equals(magic)) {
+                throw new Error('embedded_artifact_invalid_signature');
+            }
+        } finally {
+            await file.close();
+        }
+        return;
+    }
     if (artifactPath.endsWith('.zip')) {
         const zip = new AdmZip(artifactPath);
         for (const entry of zip.getEntries()) {
@@ -998,9 +1020,10 @@ async function _runEmbeddedOne(buildRow) {
             );
             await _assertEmbeddedArtifact(sourceArtifact, platform.format);
             const ext = _artifactExtension(platform.platform, platform.format).slice(1);
+            const suffix = platform.format === 'setup-exe' ? '-install' : '';
             const artifactPath = path.join(
                 ARTIFACT_ROOT,
-                `betterdesk-support-${buildRow.branding_hash.slice(0, 12)}-${platform.platform}-${platform.arch}.${ext}`
+                `betterdesk-support-${buildRow.branding_hash.slice(0, 12)}-${platform.platform}-${platform.arch}${suffix}.${ext}`
             );
             const temporaryArtifact = `${artifactPath}.tmp-${process.pid}-${Date.now()}`;
             await fsp.copyFile(sourceArtifact, temporaryArtifact);

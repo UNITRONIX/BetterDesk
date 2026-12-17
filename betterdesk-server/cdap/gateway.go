@@ -418,6 +418,8 @@ func (g *Gateway) messageLoop(ctx context.Context, dc *DeviceConn) {
 			g.HandleCodecAnswer(ctx, dc.ID, msg.Payload)
 		case "monitor_list":
 			g.HandleMonitorList(ctx, dc.ID, msg.Payload)
+		case "webrtc_offer", "webrtc_answer", "webrtc_ice", "webrtc_end":
+			g.HandleWebRTCSignalFromDevice(ctx, dc.ID, msg)
 		default:
 			sendError(ctx, dc.conn, 1006, fmt.Sprintf("unknown message type: %s", msg.Type))
 		}
@@ -641,6 +643,16 @@ func (g *Gateway) GetDeviceConn(deviceID string) *DeviceConn {
 		return nil
 	}
 	return val.(*DeviceConn)
+}
+
+// DisconnectDevice forcefully closes the active CDAP connection for a device.
+func (g *Gateway) DisconnectDevice(deviceID, reason string) {
+	dc := g.GetDeviceConn(deviceID)
+	if dc == nil {
+		return
+	}
+	dc.Close(websocket.StatusPolicyViolation, reason)
+	g.removeDevice(dc)
 }
 
 // extractIP extracts the client IP from the request, respecting X-Forwarded-For

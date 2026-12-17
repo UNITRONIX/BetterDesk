@@ -574,7 +574,14 @@
     "remote_test": "Kapcsolat tesztelése",
     "remote_test_success": "A kapcsolatteszt sikeres",
     "remote_test_failed": "A kapcsolatteszt sikertelen",
-    "remote_saved": "Távoli cél mentve"
+    "remote_saved": "Távoli cél mentve",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Szerverkulcsok",
@@ -879,7 +886,7 @@
       "auth_sub_enrollment": "Regisztráció",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "RustDesk kliensek",
@@ -1008,7 +1015,14 @@
     "device_scope_restart_title": "Újraindítsa a szolgáltatásokat?",
     "device_scope_restart_message": "Az alapértelmezett láthatóság elmentve. Indítsa újra most a BetterDesk szolgáltatásokat, hogy minden komponens újratöltse, vagy folytassa később újraindítás nélkül.",
     "device_scope_restart_later": "Később",
-    "public_endpoints_relay_hint": "Csak hostname, vagy host:port. A port nélküli hostname a Dashboardon és a deploy stringben host:21117-ként jelenik meg (RustDesk 1.4.8/1.4.9). Az explicit port megmarad."
+    "public_endpoints_relay_hint": "Csak hostname, vagy host:port. A port nélküli hostname a Dashboardon és a deploy stringben host:21117-ként jelenik meg (RustDesk 1.4.8/1.4.9). Az explicit port megmarad.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Time",
@@ -1227,9 +1241,9 @@
     "preview_receive_support": "Támogatás kérése",
     "preview_receive_hint": "Kérjen segítséget vagy csevegjen a támogatással. Az ID-t és a jelszót lent is megoszthatja.",
     "preview_or_share": "Vagy ossza meg az ID-t",
-    "rdclient_tab": "RdClient asztali",
-    "rdclient_new_bundle": "Új RdClient csomag",
-    "rdclient_subtitle": "RdClient telepítők készítése beágyazott panel URL-lel",
+    "rdclient_tab": "BetterDesk Client asztali",
+    "rdclient_new_bundle": "Új BetterDesk Client csomag",
+    "rdclient_subtitle": "BetterDesk Client telepítők készítése beágyazott panel URL-lel",
     "rdclient_server_url_hint": "A BetterDesk konzol nyilvános URL-je (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1237,7 +1251,7 @@
     "support_agent_new_bundle": "Új Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Újra",
     "retry_queued": "Platform build sorba állítva",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1541,7 +1555,8 @@
     "all_devices": "Minden eszköz",
     "drag_hint": "A rendszerezéshez húzza az eszközöket mappákba",
     "move_to": "Áthelyezés ide",
-    "toggle_sidebar": "Oldalsáv váltása"
+    "toggle_sidebar": "Oldalsáv váltása",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Hozzáférés megtagadva",
@@ -1708,7 +1723,7 @@
     "phone_unsupported_title": "A távoli asztal nagyobb képernyőt igényel",
     "phone_unsupported_body": "Használjon tabletet, kinyitott foldot vagy asztali gépet. Az eszközkezelés továbbra is elérhető a konzolon.",
     "phone_unsupported_back_devices": "Vissza az eszközökhöz",
-    "phone_unsupported_get_desktop": "RdClient desktop letöltése",
+    "phone_unsupported_get_desktop": "BetterDesk Client desktop letöltése",
     "file_local": "Helyi számítógép",
     "file_remote": "Távoli számítógép",
     "file_side_local": "Helyi számítógép",
@@ -1761,7 +1776,7 @@
     "file_status_folder_uploaded": "Mappa feltöltve",
     "file_status_folder_downloaded": "Mappa letöltve",
     "file_status_current_file": "Aktuális: {name}",
-    "file_folder_download_desktop_only": "A mappa letöltéséhez RdClient desktop szükséges. Töltse le a fájlokat egyenként, vagy használja az RdClient desktopot.",
+    "file_folder_download_desktop_only": "A mappa letöltéséhez BetterDesk Client desktop szükséges. Töltse le a fájlokat egyenként, vagy használja az BetterDesk Client desktopot.",
     "clipboard_paste_hint": "Csak vágólap-szinkron — nem működik a Windows bejelentkezésen. Jelszavakhoz használd a Szöveg beírása funkciót.",
     "type_text": "Szöveg beírása",
     "type_text_placeholder": "Illesszen be vagy írjon szöveget (pl. jelszó). Távoli gépen billentyűzetként kerül beírásra.",
@@ -3459,6 +3474,14 @@
     "no_logs": "Nem állnak rendelkezésre naplósorok"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Szervezeti szabályzatok",
     "subtitle": "Kezelje szervezetei biztonsági, kapcsolati és szolgáltatási szabályzatait",
     "select_org": "Szervezet",
@@ -4593,7 +4616,7 @@
     "powered_by": "Powered by",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Szerver tanúsítás",
@@ -4910,7 +4933,7 @@
     "invalid_code": "Érvénytelen kód"
   },
   "rdclient_settings": {
-    "title": "RdClient beállítások",
+    "title": "BetterDesk Client beállítások",
     "open": "Beállítások",
     "server_url": "Panel URL",
     "tls_strict": "Szigorú TLS",
@@ -5014,7 +5037,7 @@
     "subtitle": "Ideiglenes hozzáférés — csak a megosztott eszközök",
     "menu": "Vendég hozzáférési link",
     "create_title": "Vendég hozzáférési link létrehozása",
-    "create_hint": "Időkorlátos RdClient link. A címzett csak a kiválasztott eszközökhöz csatlakozhat — Console bejelentkezés és teljes lista nélkül.",
+    "create_hint": "Időkorlátos BetterDesk Client link. A címzett csak a kiválasztott eszközökhöz csatlakozhat — Console bejelentkezés és teljes lista nélkül.",
     "devices": "Eszközök",
     "ttl": "Érvényesség (perc)",
     "label": "Címke (opcionális)",
@@ -5079,7 +5102,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5170,7 +5194,8 @@
     "host_unknown": "Kérdezze a rendszergazdát",
     "unavailable": "Nincs elérhető kód",
     "actor_console": "Konzol",
-    "actor_api_key": "API-kulcs: {{name}}"
+    "actor_api_key": "API-kulcs: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5200,7 +5225,7 @@
   },
   "passwords": {
     "title": "Mentett jelszavak",
-    "intro": "Az itt mentett jelszavak titkosítva kerülnek a kiszolgáló adatbázisába, és csak ehhez a fiókhoz tartoznak. Az RdClient a következő munkamenetben tölti be őket. A bejelentkezett asztali RustDesk-kliens a Saved passwords címjegyzékből olvassa őket.",
+    "intro": "Az itt mentett jelszavak titkosítva kerülnek a kiszolgáló adatbázisába, és csak ehhez a fiókhoz tartoznak. Az BetterDesk Client a következő munkamenetben tölti be őket. A bejelentkezett asztali RustDesk-kliens a Saved passwords címjegyzékből olvassa őket.",
     "device_id": "Eszközazonosító",
     "password": "Jelszó",
     "set": "Jelszó mentése",
@@ -5333,5 +5358,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

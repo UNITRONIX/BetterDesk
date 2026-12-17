@@ -18,6 +18,9 @@ const conn = require('./agentBundleConnection');
  *   api: string,
  *   key: string,
  *   disableSettings?: boolean|string,
+ *   quickSupport?: boolean,
+ *   websocket?: boolean,
+ *   instanceEnrollment?: boolean,
  * }} opts
  * @returns {object}
  */
@@ -28,6 +31,9 @@ function buildSupportCustomTxt({
     api,
     key,
     disableSettings = true,
+    quickSupport = false,
+    websocket = false,
+    instanceEnrollment = false,
 } = {}) {
     const rendezvous = String(host || '').trim();
     // RustDesk clients given a bare relay host fall back to the API port and
@@ -35,13 +41,25 @@ function buildSupportCustomTxt({
     const relayHost = conn.relayEndpointForHost(String(relay || host || '').trim());
     const apiServer = String(api || '').trim();
     const pubKey = String(key || '').trim();
+    if (instanceEnrollment) {
+        const apiUrl = URL.canParse(apiServer) ? new URL(apiServer) : null;
+        if (apiUrl?.protocol !== 'https:' || apiUrl.username || apiUrl.password || apiUrl.search || apiUrl.hash) {
+            throw new Error('support_generator_requires_https_api');
+        }
+        const decoded = Buffer.from(pubKey, 'base64');
+        if (decoded.length !== 32 || decoded.toString('base64') !== pubKey) {
+            throw new Error('support_generator_requires_server_public_key');
+        }
+    }
     const disable = disableSettings === true || disableSettings === 'Y' || disableSettings === 'y'
         ? 'Y'
         : 'N';
 
     return {
         'app-name': String(appName || 'BetterDesk Support Agent').trim() || 'BetterDesk Support Agent',
+        ...(quickSupport ? { 'agent-name': String(appName || '').trim() } : {}),
         'conn-type': 'incoming',
+        ...(instanceEnrollment ? { 'betterdesk-instance-enrollment': 'Y' } : {}),
         'disable-settings': disable,
         'override-settings': {
             'custom-rendezvous-server': rendezvous,
@@ -50,6 +68,13 @@ function buildSupportCustomTxt({
             key: pubKey,
             'hide-server-settings': 'Y',
             'hide-help-cards': 'Y',
+            ...(quickSupport ? {
+                'approve-mode': 'both',
+                'verification-method': 'use-both-passwords',
+                'allow-quick-support-password': 'Y',
+                'allow-logon-screen-password': 'N',
+                ...(websocket ? { 'allow-websocket': 'Y' } : {}),
+            } : {}),
         },
     };
 }

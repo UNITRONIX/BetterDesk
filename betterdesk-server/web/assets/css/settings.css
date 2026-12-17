@@ -88,7 +88,220 @@
     color: var(--text-secondary, #c3c9d4);
 }
 
+/* Console branding (settings → branding). */
+
+.settings-grid-branding {
+    grid-template-columns: minmax(360px, 560px) minmax(300px, 1fr);
+    align-items: start;
+}
+
+@media (max-width: 980px) {
+    .settings-grid-branding {
+        grid-template-columns: 1fr;
+    }
+}
+
+#branding-form .form-group {
+    margin: 0;
+}
+
+#branding-form .form-label {
+    display: block;
+    margin: 6px 0 6px;
+}
+
+#branding-form .form-input {
+    width: 100%;
+    max-width: 420px;
+}
+
+.branding-logo-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+}
+
+.branding-logo-thumb {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 52px;
+    height: 52px;
+    flex-shrink: 0;
+    border: 1px dashed var(--border-color, #30363d);
+    border-radius: 10px;
+    background: var(--bg-tertiary, #21262d);
+    overflow: hidden;
+}
+
+.branding-logo-thumb img {
+    max-width: 44px;
+    max-height: 44px;
+    display: block;
+}
+
+.branding-logo-thumb .material-icons {
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.branding-logo-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.branding-file-label {
+    cursor: pointer;
+}
+
+.branding-color-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 8px;
+}
+
+.branding-color-row {
+    display: grid;
+    grid-template-columns: 120px 150px 40px;
+    align-items: center;
+    gap: 10px;
+}
+
+.branding-color-row .form-label {
+    margin: 0;
+}
+
+.branding-color-row .form-input {
+    max-width: 150px;
+    font-family: var(--font-mono, ui-monospace, Consolas, monospace);
+}
+
+.branding-color-pick {
+    width: 38px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid var(--border-color, #30363d);
+    border-radius: 6px;
+    background: var(--bg-secondary, #161b22);
+    cursor: pointer;
+}
+
+.branding-preview-wrap {
+    padding: 16px 20px 20px;
+}
+
+.branding-preview {
+    --branding-accent: #4f6ef7;
+    --branding-sidebar: #161b22;
+    --branding-topbar: #161b22;
+    --branding-background: #0d1117;
+    border: 1px solid var(--border-color, #30363d);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--branding-background);
+    color: #e6edf3;
+    font-size: 0.8rem;
+}
+
+.branding-preview-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--branding-topbar);
+}
+
+.branding-preview-logo {
+    display: inline-flex;
+    align-items: center;
+    min-height: 22px;
+}
+
+.branding-preview-logo img {
+    display: block;
+    max-height: 22px;
+    max-width: 90px;
+}
+
+.branding-preview-logo-icon {
+    font-size: 18px;
+    color: #9aa4b2;
+}
+
+.branding-preview-user {
+    font-size: 0.72rem;
+    color: #9aa4b2;
+}
+
+.branding-preview-main {
+    display: flex;
+    min-height: 176px;
+}
+
+.branding-preview-sidebar {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    width: 132px;
+    flex-shrink: 0;
+    padding: 10px 8px;
+    background: var(--branding-sidebar);
+}
+
+.branding-preview-nav {
+    padding: 5px 8px;
+    border-radius: 6px;
+    color: #9aa4b2;
+}
+
+.branding-preview-nav.active {
+    background: var(--branding-accent);
+    color: #fff;
+}
+
+.branding-preview-powered {
+    margin-top: auto;
+    padding: 8px 8px 0;
+    font-size: 0.68rem;
+    color: #9aa4b2;
+    overflow-wrap: anywhere;
+}
+
+.branding-preview-content {
+    flex: 1;
+    min-width: 0;
+    padding: 14px;
+}
+
+.branding-preview-content h4 {
+    margin: 0 0 6px;
+    font-size: 1rem;
+}
+
+.branding-preview-tagline {
+    margin: 0 0 10px;
+    font-size: 0.78rem;
+    color: #9aa4b2;
+}
+
+.branding-preview-footer {
+    margin: 10px 0 0;
+    font-size: 0.72rem;
+    color: #9aa4b2;
+}
+
 @media (max-width: 720px) {
+    .branding-color-row {
+        grid-template-columns: 96px minmax(0, 1fr) 38px;
+    }
+
+    .branding-color-row .form-input {
+        max-width: none;
+    }
+
     .settings-form {
         padding: 12px 14px 16px;
     }
@@ -97,4 +310,36 @@
         max-width: none;
         width: 100%;
     }
+}
+
+/* Auth sub-tabs: LDAP and OIDC forms (settings parity) ---------------- */
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+}
+
+.settings-grid .form-group { margin: 0; }
+
+.settings-grid .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+}
+
+/* Restore instructions (settings backup tab) --------------------------- */
+
+.settings-code {
+    margin: 0.5rem 0;
+    padding: 0.75rem;
+    border-radius: 8px;
+    background: var(--surface-2, #1c2128);
+    border: 1px solid var(--border, #30363d);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+    line-height: 1.5;
+    overflow-x: auto;
+    white-space: pre;
 }

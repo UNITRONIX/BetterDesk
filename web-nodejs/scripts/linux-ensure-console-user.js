@@ -764,6 +764,36 @@ function verifyConsoleUserAccess(options = {}) {
         );
         if (!fileCheck.ok) return fileCheck;
     }
+
+    // Console code tree: informational only. A root-owned installer artifact
+    // can block one path without making the service user unusable, so this is
+    // reported rather than treated as a fatal access failure.
+    if (options.includeConsoleTree) {
+        // Lazy so a partially updated tree (this script newer than lib/) still
+        // runs: the target list comes from consoleTreeWritable.js when present.
+        let targets = options.consoleWritableTargets;
+        if (!targets) {
+            try {
+                targets = require('../lib/consoleTreeWritable').CONSOLE_WRITABLE_TARGETS;
+            } catch (_) {
+                targets = null;
+            }
+        }
+        const blocked = [];
+        for (const relative of targets || []) {
+            const target = path.join(consolePath, relative);
+            if (!fileExists(target)) continue;
+            const check = verifyAccess(target, fs.constants.W_OK, 'console code tree', 'write');
+            if (!check.ok) blocked.push(target);
+        }
+        if (blocked.length) {
+            return {
+                ok: false,
+                error: `console code tree is not writable by ${SVC_USER} (${blocked.join(', ')})`,
+                consoleTree: { ok: false, blocked },
+            };
+        }
+    }
     return { ok: true };
 }
 
@@ -974,6 +1004,22 @@ function ensureLinuxConsoleServiceUser() {
             result.error = access.error || `console user ${SVC_USER} cannot access required directories`;
         } else {
             result.permissionsOk = false;
+        }
+
+        // Writable console code tree is reported, never fatal: the restart gate
+        // keys on permissionsOk so a root-owned installer artifact cannot keep
+        // the console from restarting.
+        try {
+            const tree = verifyConsoleUserAccess({ includeConsoleTree: true });
+            result.consoleTreeWritable = tree.ok;
+            if (!tree.ok) {
+                result.warnings.push(
+                    `${tree.error}. Run this script as root: sudo node `
+                    + resolveEnsureConsoleUserScriptPath(CONSOLE_PATH)
+                );
+            }
+        } catch (treeErr) {
+            result.warnings.push(`console code tree check failed: ${treeErr.message || String(treeErr)}`);
         }
 
         // Repair User= / root→betterdesk when permissions are verified.

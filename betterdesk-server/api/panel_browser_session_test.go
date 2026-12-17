@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"testing"
 	"time"
 
@@ -94,5 +95,26 @@ func TestBrowserSessionLoginAndCSRF(t *testing.T) {
 	defer created.Body.Close()
 	if created.StatusCode != http.StatusCreated {
 		t.Fatalf("csrf create status = %d", created.StatusCode)
+	}
+}
+
+func TestClearBrowserSessionCookiesHonorsHTTPS(t *testing.T) {
+	s := &Server{}
+	req := httptest.NewRequest(http.MethodPost, "/api/panel/session/logout", nil)
+	req.Header.Set("X-Forwarded-Proto", "https")
+	rec := httptest.NewRecorder()
+	s.clearBrowserSessionCookies(rec, req)
+
+	cookies := rec.Result().Cookies()
+	if len(cookies) != 2 {
+		t.Fatalf("cleared cookies = %d, want 2", len(cookies))
+	}
+	for _, cookie := range cookies {
+		if !cookie.Secure {
+			t.Fatalf("cookie %s cleared without Secure over HTTPS", cookie.Name)
+		}
+		if cookie.MaxAge != -1 {
+			t.Fatalf("cookie %s MaxAge = %d, want -1", cookie.Name, cookie.MaxAge)
+		}
 	}
 }

@@ -1,0 +1,122 @@
+/* BetterDesk Go console — client branding. */
+
+.client-branding-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+    gap: var(--space-lg, 20px);
+    align-items: start;
+}
+
+.client-branding-body {
+    padding: 18px;
+}
+
+.client-branding-body .settings-row-hint {
+    margin: 0 0 14px;
+}
+
+.client-branding-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.client-branding-revision {
+    font-size: 0.75rem;
+    color: var(--text-secondary, #8b949e);
+    white-space: nowrap;
+}
+
+.client-branding-form .form-row {
+    margin-bottom: var(--space-md, 16px);
+}
+
+.client-branding-form .form-group {
+    margin-bottom: var(--space-md, 16px);
+}
+
+.client-branding-form .form-row .form-group {
+    margin-bottom: 0;
+}
+
+.cb-color-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.cb-color-row input[type="color"] {
+    width: 44px;
+    height: 38px;
+    padding: 2px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-elevated, #1c1c22);
+    cursor: pointer;
+}
+
+/* Preview pane */
+
+.cb-preview {
+    --cb-accent: #4f6ef7;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 28px 18px;
+    margin-bottom: 18px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-lg, 12px);
+    background:
+        radial-gradient(circle at 50% 0%, color-mix(in srgb, var(--cb-accent) 16%, transparent), transparent 70%),
+        var(--bg-elevated, #1c1c22);
+    text-align: center;
+}
+
+.cb-preview-logo {
+    max-width: 180px;
+    max-height: 72px;
+    display: block;
+}
+
+.cb-preview-logo-fallback {
+    font-size: 56px;
+    color: var(--cb-accent);
+}
+
+.cb-preview-company {
+    font-size: 1.15rem;
+    font-weight: 700;
+    color: var(--cb-accent);
+}
+
+.cb-preview-contact {
+    font-size: 0.8rem;
+    color: var(--text-secondary, #8b949e);
+    min-height: 1em;
+}
+
+.cb-preview-subtitle {
+    margin: 0 0 8px;
+    font-size: 0.85rem;
+    font-weight: 600;
+}
+
+.cb-preview-code {
+    margin: 0 0 8px;
+    padding: 12px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-elevated, #1c1c22);
+    font-size: 0.75rem;
+    line-height: 1.5;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+@media (max-width: 1100px) {
+    .client-branding-layout {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

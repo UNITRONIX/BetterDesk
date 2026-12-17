@@ -232,6 +232,11 @@ All CDAP messages use a JSON envelope:
 | `media_offer` | SDP offer for media channel |
 | `media_answer` | SDP answer for media channel |
 | `media_frame` | Binary frame (uses binary WebSocket frames) |
+| `desktop_frame` | Desktop JPEG frame (JSON or binary fast path) |
+| `desktop_meta` | Desktop session metadata update |
+| `desktop_end` | Device ends a desktop session |
+| `desktop_consent_denied` | End user declined screen sharing (browser agent) |
+| `webrtc_answer` / `webrtc_ice` | Device-originated WebRTC signaling for a desktop session |
 | `event` | Client-originated event |
 
 ### Message Types (Server → Client)
@@ -246,6 +251,9 @@ All CDAP messages use a JSON envelope:
 | `state_request` | Server requests full state refresh |
 | `media_offer` | SDP offer from peer |
 | `media_answer` | SDP answer from peer |
+| `desktop_start` | Start desktop session (includes `view_only`, `media`, `ice_servers`, `browser_agent`) |
+| `desktop_end` | End desktop session |
+| `webrtc_offer` / `webrtc_answer` / `webrtc_ice` / `webrtc_end` | WebRTC signaling relayed for a desktop session |
 | `config_update` | Server configuration change |
 | `error` | Generic error |
 | `ping` | Application-level ping |
@@ -775,6 +783,55 @@ Media frames use the same NaCl encryption as RustDesk:
 - **Frame format**: `[24-byte nonce][encrypted payload]`
 
 ---
+
+## Browser Support Agents and WebRTC Media
+
+Browser support agents are CDAP devices of type `browser_agent`. They advertise
+the `remote_desktop` and `webrtc_media` capabilities. The registration manifest
+uses the same `register` envelope as other CDAP devices:
+
+```json
+{
+  "type": "register",
+  "payload": {
+    "manifest": {
+      "manifest_version": "1.0",
+      "device": { "name": "Browser support agent", "type": "browser_agent", "vendor": "BetterDesk", "model": "Browser" },
+      "bridge": { "name": "Browser Support Agent", "version": "web", "protocol": "browser" },
+      "capabilities": ["remote_desktop", "webrtc_media"],
+      "heartbeat_interval": 15
+    }
+  }
+}
+```
+
+They authenticate with `auth` method `device_token` using the credential issued
+by `POST /api/browser-agents/enroll` (one-time enrollment link created from the
+console). The gateway forces `view_only=true` and `media="webrtc"` for this
+device type. `desktop_start` carries `session_id`, `width`, `height`, `quality`,
+`fps`, `fps_mode`, `view_only`, `media`, `browser_agent`, `ice_servers`,
+`session_grant` and `capabilities`.
+
+WebRTC signaling uses the existing desktop session:
+
+1. Operator browser sends `webrtc_offer` with an SDP offer (flat JSON on its
+   desktop WebSocket).
+2. The gateway forwards it to the device as a CDAP envelope of type
+   `webrtc_offer`; payload adds `session_id`, `type`, and `source: "operator"`.
+3. The device answers with a CDAP envelope `webrtc_answer`
+   (`payload: {session_id, sdp}`) or `webrtc_ice` (`payload: {session_id, candidate}`).
+4. The gateway validates that the session belongs to that device and writes a
+   flat JSON message of the same signal type to the operator browser.
+
+Signaling messages are allowed in view-only sessions because they do not mutate
+device state. Input, control and clipboard writes remain rejected (`ErrViewOnly`).
+Agents without `webrtc_media` keep the JPEG/`desktop_frame` path.
+
+ICE servers are configured with `BETTERDESK_WEBRTC_ICE_SERVERS` (JSON array or
+comma-separated URLs), optionally `BETTERDESK_WEBRTC_ICE_USERNAME` /
+`BETTERDESK_WEBRTC_ICE_CREDENTIAL`. Web Push (VAPID + RFC 8291 aes128gcm) is
+exposed through `/api/browser-agents/*`; `BETTERDESK_WEBPUSH_SUBJECT` sets the
+VAPID subject.
 
 ## Device Linking
 

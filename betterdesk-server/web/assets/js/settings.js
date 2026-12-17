@@ -407,7 +407,394 @@
         loadBackups();
     }
 
+    /* ── Branding ───────────────────────────────────────── */
+
+    var brandingMsgs = {};
+    try {
+        brandingMsgs = JSON.parse(document.getElementById('settings-branding-i18n').textContent || '{}') || {};
+    } catch (e) { brandingMsgs = {}; }
+
+    function bMsg (key, fallback) {
+        return brandingMsgs[key] || fallback;
+    }
+
+    var COLOR_KEYS = ['accent', 'sidebar', 'topbar', 'background'];
+    var HEX_COLOR = /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/;
+    var FALLBACK_COLORS = { accent: '#4f6ef7', sidebar: '#161b22', topbar: '#161b22', background: '#0d1117' };
+    var brandingState = { logo: '', cleared: false, revision: '0' };
+
+    function bEl (id) {
+        return document.getElementById(id);
+    }
+
+    function bValue (id) {
+        var node = bEl(id);
+        return node ? String(node.value || '').trim() : '';
+    }
+
+    function bColor (key) {
+        var value = bValue('branding-color-' + key);
+        return value && HEX_COLOR.test(value) ? value.toLowerCase() : '';
+    }
+
+    function bTexts () {
+        return {
+            powered_by: bValue('branding-text-powered'),
+            login_tagline: bValue('branding-text-tagline'),
+            login_footer: bValue('branding-text-footer')
+        };
+    }
+
+    function renderLogoPreview () {
+        var src = brandingState.logo;
+        ['branding-logo-img', 'branding-preview-logo'].forEach(function (id) {
+            var img = bEl(id);
+            if (!img) return;
+            if (src) {
+                img.src = src;
+                img.hidden = false;
+            } else {
+                img.removeAttribute('src');
+                img.hidden = true;
+            }
+        });
+        ['branding-logo-fallback', 'branding-preview-logo-icon'].forEach(function (id) {
+            var fallback = bEl(id);
+            if (fallback) fallback.hidden = !!src;
+        });
+    }
+
+    function renderPreview () {
+        var preview = bEl('branding-preview');
+        if (preview) {
+            COLOR_KEYS.forEach(function (key) {
+                preview.style.setProperty('--branding-' + key, bColor(key) || FALLBACK_COLORS[key]);
+            });
+        }
+        var texts = bTexts();
+        var powered = bEl('branding-preview-powered');
+        if (powered) powered.textContent = texts.powered_by || bMsg('poweredDefault', 'Powered by BetterDesk');
+        var tagline = bEl('branding-preview-tagline');
+        if (tagline) {
+            tagline.textContent = texts.login_tagline || '';
+            tagline.hidden = !texts.login_tagline;
+        }
+        var footer = bEl('branding-preview-footer');
+        if (footer) {
+            footer.textContent = texts.login_footer || '';
+            footer.hidden = !texts.login_footer;
+        }
+        renderLogoPreview();
+    }
+
+    function hasCustomBranding (branding) {
+        if (brandingState.logo) return true;
+        var colors = branding.colors || {};
+        for (var i = 0; i < COLOR_KEYS.length; i++) {
+            if (colors[COLOR_KEYS[i]]) return true;
+        }
+        var texts = branding.texts || {};
+        return !!(texts.powered_by || texts.login_tagline || texts.login_footer);
+    }
+
+    function renderBrandingMeta (branding) {
+        var custom = hasCustomBranding(branding);
+        var revision = bEl('branding-revision');
+        if (revision) revision.textContent = custom ? bMsg('revision', 'Revision') + ' ' + branding.revision : '';
+        var status = bEl('branding-status');
+        if (status) {
+            status.textContent = custom ? '' : bMsg('empty', 'No custom branding — the shipped theme is active.');
+            status.hidden = custom;
+        }
+    }
+
+    function populateBranding (payload) {
+        var branding = (payload && payload.branding) || {};
+        var colors = branding.colors || {};
+        COLOR_KEYS.forEach(function (key) {
+            var input = bEl('branding-color-' + key);
+            var value = String(colors[key] || '');
+            if (input) input.value = value;
+            var pick = bEl('branding-color-' + key + '-pick');
+            if (pick && HEX_COLOR.test(value)) pick.value = value.toLowerCase();
+        });
+        var texts = branding.texts || {};
+        var powered = bEl('branding-text-powered');
+        if (powered) powered.value = texts.powered_by || '';
+        var tagline = bEl('branding-text-tagline');
+        if (tagline) tagline.value = texts.login_tagline || '';
+        var footer = bEl('branding-text-footer');
+        if (footer) footer.value = texts.login_footer || '';
+        brandingState.revision = String(branding.revision || '0');
+        brandingState.logo = branding.logo && branding.logo.url ? branding.logo.url : '';
+        brandingState.cleared = false;
+        renderPreview();
+        renderBrandingMeta(branding);
+    }
+
+    function loadBranding () {
+        showError('branding-error', '');
+        return api('/api/panel/settings/branding').then(function (payload) {
+            populateBranding(payload);
+        }).catch(function (error) {
+            showError('branding-error', error.message || 'Could not load the console branding.');
+        });
+    }
+
+    function onLogoPicked () {
+        var input = bEl('branding-logo-file');
+        var file = input && input.files && input.files[0];
+        if (!file) return;
+        if (!/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > 256 * 1024) {
+            showError('branding-error', bMsg('logoInvalid', 'Choose a PNG, JPEG or WebP image up to 256 KB.'));
+            input.value = '';
+            return;
+        }
+        var reader = new FileReader();
+        reader.onload = function () {
+            brandingState.logo = String(reader.result || '');
+            brandingState.cleared = false;
+            renderPreview();
+            showError('branding-error', '');
+        };
+        reader.onerror = function () {
+            showError('branding-error', bMsg('logoInvalid', 'Choose a PNG, JPEG or WebP image up to 256 KB.'));
+        };
+        reader.readAsDataURL(file);
+        input.value = '';
+    }
+
+    function saveBranding () {
+        var colors = {};
+        var invalid = false;
+        COLOR_KEYS.forEach(function (key) {
+            var raw = bValue('branding-color-' + key);
+            if (raw && !HEX_COLOR.test(raw)) invalid = true;
+            colors[key] = raw ? raw.toLowerCase() : '';
+        });
+        if (invalid) {
+            showError('branding-error', bMsg('colorInvalid', 'Use a hex colour such as #123456.'));
+            return;
+        }
+        var body = { colors: colors, texts: bTexts() };
+        if (brandingState.cleared) {
+            body.clear_logo = true;
+        } else if (brandingState.logo.indexOf('data:') === 0) {
+            var semi = brandingState.logo.indexOf(';');
+            var comma = brandingState.logo.indexOf(',');
+            if (semi > 5 && comma > semi) {
+                body.logo = {
+                    mime: brandingState.logo.slice(5, semi),
+                    data_base64: brandingState.logo.slice(comma + 1)
+                };
+            }
+        }
+        showError('branding-error', '');
+        var save = bEl('branding-save');
+        if (save) save.disabled = true;
+        api('/api/panel/settings/branding', { method: 'PUT', body: body }).then(function () {
+            toast(bMsg('saved', 'Console branding saved'), 'success');
+            return loadBranding();
+        }).catch(function (error) {
+            showError('branding-error', error.message || bMsg('saveFailed', 'Could not save the console branding'));
+        }).finally(function () {
+            if (save) save.disabled = false;
+        });
+    }
+
+    function resetBranding () {
+        if (!window.confirm(bMsg('resetConfirm', 'Remove the logo, colours and micro-texts and restore the shipped theme?'))) return;
+        showError('branding-error', '');
+        var save = bEl('branding-save');
+        var reset = bEl('branding-reset');
+        if (save) save.disabled = true;
+        if (reset) reset.disabled = true;
+        api('/api/panel/settings/branding', {
+            method: 'PUT',
+            body: {
+                colors: { accent: '', sidebar: '', topbar: '', background: '' },
+                texts: { powered_by: '', login_tagline: '', login_footer: '' },
+                clear_logo: true
+            }
+        }).then(function () {
+            toast(bMsg('saved', 'Console branding saved'), 'success');
+            return loadBranding();
+        }).catch(function (error) {
+            showError('branding-error', error.message || bMsg('saveFailed', 'Could not save the console branding'));
+        }).finally(function () {
+            if (save) save.disabled = false;
+            if (reset) reset.disabled = false;
+        });
+    }
+
+    function bindBranding () {
+        COLOR_KEYS.forEach(function (key) {
+            var input = bEl('branding-color-' + key);
+            var pick = bEl('branding-color-' + key + '-pick');
+            if (input) {
+                input.addEventListener('input', function () {
+                    var raw = String(input.value || '').trim();
+                    if (HEX_COLOR.test(raw) && pick) pick.value = raw.toLowerCase();
+                    renderPreview();
+                });
+            }
+            if (pick) {
+                pick.addEventListener('input', function () {
+                    if (input) input.value = pick.value;
+                    renderPreview();
+                });
+            }
+        });
+        ['branding-text-powered', 'branding-text-tagline', 'branding-text-footer'].forEach(function (id) {
+            var node = bEl(id);
+            if (node) node.addEventListener('input', renderPreview);
+        });
+        var file = bEl('branding-logo-file');
+        if (file) file.addEventListener('change', onLogoPicked);
+        var clear = bEl('branding-logo-clear');
+        if (clear) {
+            clear.addEventListener('click', function () {
+                brandingState.logo = '';
+                brandingState.cleared = true;
+                renderPreview();
+            });
+        }
+        var save = bEl('branding-save');
+        if (save) save.addEventListener('click', saveBranding);
+        var reset = bEl('branding-reset');
+        if (reset) reset.addEventListener('click', resetBranding);
+        loadBranding();
+    }
+
     /* ── Init ───────────────────────────────────────────── */
+
+    /* LDAP / OIDC */
+
+    function ldapPayload () {
+        return {
+            enabled: Boolean(document.getElementById('settings-ldap-enabled').checked),
+            host: document.getElementById('settings-ldap-host').value.trim(),
+            port: parseInt(document.getElementById('settings-ldap-port').value, 10) || 389,
+            use_tls: Boolean(document.getElementById('settings-ldap-tls').checked),
+            start_tls: Boolean(document.getElementById('settings-ldap-starttls').checked),
+            bind_dn: document.getElementById('settings-ldap-bind-dn').value.trim(),
+            bind_password: document.getElementById('settings-ldap-bind-password').value,
+            base_dn: document.getElementById('settings-ldap-base-dn').value.trim(),
+            user_filter: document.getElementById('settings-ldap-user-filter').value.trim()
+        };
+    }
+
+    function loadLDAP () {
+        api('/api/auth/ldap/config').then(function (cfg) {
+            cfg = cfg || {};
+            document.getElementById('settings-ldap-enabled').checked = Boolean(cfg.enabled);
+            document.getElementById('settings-ldap-host').value = cfg.host || '';
+            document.getElementById('settings-ldap-port').value = cfg.port || 389;
+            document.getElementById('settings-ldap-tls').checked = Boolean(cfg.use_tls);
+            document.getElementById('settings-ldap-starttls').checked = Boolean(cfg.start_tls);
+            document.getElementById('settings-ldap-bind-dn').value = cfg.bind_dn || '';
+            document.getElementById('settings-ldap-base-dn').value = cfg.base_dn || '';
+            document.getElementById('settings-ldap-user-filter').value = cfg.user_filter || '';
+        }).catch(function (error) {
+            showError('settings-ldap-error', error.message || 'Could not load the LDAP configuration.');
+        });
+    }
+
+    function bindLDAP () {
+        var form = document.getElementById('settings-ldap-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            showError('settings-ldap-error', '');
+            api('/api/auth/ldap/config', { method: 'PUT', body: ldapPayload() }).then(function () {
+                toast('LDAP configuration saved');
+            }).catch(function (error) {
+                showError('settings-ldap-error', error.message || 'Could not save the LDAP configuration.');
+            });
+        });
+        var test = document.getElementById('settings-ldap-test');
+        if (test) {
+            test.addEventListener('click', function () {
+                showError('settings-ldap-error', '');
+                showSuccess('settings-ldap-status', '');
+                api('/api/auth/ldap/test', { method: 'POST', body: ldapPayload() }).then(function (result) {
+                    showSuccess('settings-ldap-status', (result && result.message) || 'Connection succeeded');
+                }).catch(function (error) {
+                    showError('settings-ldap-error', error.message || 'Connection failed');
+                });
+            });
+        }
+    }
+
+    function oidcPayload () {
+        return {
+            enabled: Boolean(document.getElementById('settings-oidc-enabled').checked),
+            display_name: document.getElementById('settings-oidc-display-name').value.trim(),
+            issuer_url: document.getElementById('settings-oidc-issuer').value.trim(),
+            client_id: document.getElementById('settings-oidc-client-id').value.trim(),
+            client_secret: document.getElementById('settings-oidc-client-secret').value,
+            redirect_url: document.getElementById('settings-oidc-redirect').value.trim(),
+            use_pkce: Boolean(document.getElementById('settings-oidc-pkce').checked),
+            auto_discovery: Boolean(document.getElementById('settings-oidc-discovery').checked)
+        };
+    }
+
+    function loadOIDC () {
+        api('/api/auth/oidc/config').then(function (cfg) {
+            cfg = cfg || {};
+            document.getElementById('settings-oidc-enabled').checked = Boolean(cfg.enabled);
+            document.getElementById('settings-oidc-display-name').value = cfg.display_name || '';
+            document.getElementById('settings-oidc-issuer').value = cfg.issuer_url || '';
+            document.getElementById('settings-oidc-client-id').value = cfg.client_id || '';
+            document.getElementById('settings-oidc-redirect').value = cfg.redirect_url || '';
+            document.getElementById('settings-oidc-pkce').checked = Boolean(cfg.use_pkce);
+            document.getElementById('settings-oidc-discovery').checked = Boolean(cfg.auto_discovery);
+        }).catch(function (error) {
+            showError('settings-oidc-error', error.message || 'Could not load the OIDC configuration.');
+        });
+    }
+
+    function bindOIDC () {
+        var form = document.getElementById('settings-oidc-form');
+        if (!form) return;
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            showError('settings-oidc-error', '');
+            api('/api/auth/oidc/config', { method: 'PUT', body: oidcPayload() }).then(function () {
+                toast('OIDC configuration saved');
+            }).catch(function (error) {
+                showError('settings-oidc-error', error.message || 'Could not save the OIDC configuration.');
+            });
+        });
+        var test = document.getElementById('settings-oidc-test');
+        if (test) {
+            test.addEventListener('click', function () {
+                showError('settings-oidc-error', '');
+                showSuccess('settings-oidc-status', '');
+                api('/api/auth/oidc/test', { method: 'POST', body: oidcPayload() }).then(function (result) {
+                    showSuccess('settings-oidc-status', (result && result.message) || 'Provider reachable');
+                }).catch(function (error) {
+                    showError('settings-oidc-error', error.message || 'Provider unreachable');
+                });
+            });
+        }
+    }
+
+    /* Updates / Advanced: report the current version and the update owner so the
+       placeholder is honest about what is missing and who owns it today. */
+
+    function loadUpdaterStatus () {
+        api('/api/system/control-plane/status').then(function (status) {
+            status = status || {};
+            text('settings-update-version', status.version || '-');
+            text('settings-update-owner', status.updater_owner || status.owner || '-');
+            text('settings-update-native', status.native_install ? 'yes' : 'no');
+        }).catch(function () {
+            text('settings-update-version', '-');
+            text('settings-update-owner', '-');
+            text('settings-update-native', '-');
+        });
+    }
 
     if (!canWrite && tab !== 'general' && tab !== 'time') {
         // The section gate already enforces read permission; writes stay hidden
@@ -422,10 +809,18 @@
     } else if (tab === 'auth') {
         loadSecurity();
         bindSecurity();
+        loadLDAP();
+        bindLDAP();
+        loadOIDC();
+        bindOIDC();
     } else if (tab === 'email') {
         loadMail();
         bindMail();
     } else if (tab === 'backup') {
         bindBackup();
+    } else if (tab === 'branding') {
+        bindBranding();
+    } else if (tab === 'updates' || tab === 'advanced') {
+        loadUpdaterStatus();
     }
 })();

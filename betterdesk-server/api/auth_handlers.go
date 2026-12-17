@@ -902,7 +902,66 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "deleted"})
 }
 
-// --- TOTP Handlers ---
+// handleResetUserPassword sets a new password for another account.
+// POST /api/users/{id}/reset-password
+//
+// The Node console exposed the same route; the panel uses it instead of a full
+// PUT so the audit trail names the operation and the strength check runs in one
+// place. LDAP/OIDC accounts have no usable local password, so setting one here
+// would re-open the dual-authentication hole (issue #148) and is refused.
+func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid user ID"})
+		return
+	}
+
+	user, err := s.db.GetUserByID(id)
+	if err != nil || user == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+
+	var body struct {
+		NewPassword string `json:"newPassword"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
+		return
+	}
+	if strings.TrimSpace(body.NewPassword) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Password is required"})
+		return
+	}
+
+	provider := user.AuthProvider
+	if provider == "" {
+		provider = db.AuthProviderLocal
+	}
+	if provider != db.AuthProviderLocal {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Cannot set a local password on an LDAP/OIDC account"})
+		return
+	}
+
+	hash, err := auth.HashPassword(body.NewPassword)
+	if err != nil {
+		writeInternalError(w, err, "HashPassword")
+		return
+	}
+	user.PasswordHash = hash
+	if err := s.db.UpdateUser(user); err != nil {
+		writeInternalError(w, err, "UpdateUser")
+		return
+	}
+
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionUserUpdated, s.remoteIP(r), user.Username, map[string]string{
+			"event": "password_reset",
+		})
+	}
+
+	writeJSON(w, http.StatusOK, map[string]string{"status": "password_reset"})
+}
 
 // handleSetupTOTP generates a new TOTP secret for a user.
 // The secret is NOT active until confirmed with a valid code.
@@ -1452,7 +1511,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			user, err := s.db.GetUser(session.Username)
 			if err != nil || user == nil {
 				s.browserSessions.delete(sessionID)
-				s.clearBrowserSessionCookies(w)
+				s.clearBrowserSessionCookies(w, r)
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or missing credentials"})
 				return
 			}

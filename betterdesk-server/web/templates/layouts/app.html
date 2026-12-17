@@ -18,8 +18,10 @@
     <link rel="stylesheet" href="/css/database-migration.css?v={{.AssetV}}">
     <link rel="stylesheet" href="/css/mobile-shell.css?v={{.AssetV}}">
     <link rel="stylesheet" href="/css/help-panel.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/ui.css?v={{.AssetV}}">
     {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
     {{end}}
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
 </head>
 <body class="app-page ux35-page {{.BodyClass}}">
     <div class="ux35-shell" id="app">
@@ -49,7 +51,11 @@
             uiShell: 'ux35'
         };
     </script>
+    <script defer src="/js/utils.js?v={{.AssetV}}"></script>
+    <script defer src="/js/ui.js?v={{.AssetV}}"></script>
     <script defer src="/js/console.js?v={{.AssetV}}"></script>
+    <script defer src="/js/notif_center.js?v={{.AssetV}}"></script>
+    <script defer src="/js/help_panel.js?v={{.AssetV}}"></script>
     {{range .Scripts}}<script defer src="/js/{{.}}.js?v={{$.AssetV}}"></script>
     {{end}}
 </body>

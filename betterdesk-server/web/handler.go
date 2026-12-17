@@ -1,56 +1,118 @@
 package web
 
 import (
+	"bytes"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"io"
 	"io/fs"
 	"log"
 	"net/http"
 	"path"
 	"strings"
+	"time"
 
 	"github.com/unitronix/betterdesk-server/web/i18n"
 )
 
 // Handler serves the SSR console pages and embedded assets. API traffic is
-// always delegated to the Go API handler; when node is non-nil (PANEL_UI=node)
-// every non-API request is proxied to the Node console instead, giving the
-// operator a single URL during the migration.
+// always delegated to the Go API handler. The Node console keeps the browser
+// client (/remote), every WebSocket path and the assets those pages load; when
+// PANEL_UI=node it also serves every other page, giving the operator a single
+// URL during the migration.
 type Handler struct {
-	api      http.Handler
-	node     http.Handler
-	renderer *Renderer
-	assets   fs.FS
-	reg      *i18n.Registry
-	identity IdentityFunc
-	nodeURL  string
+	api        http.Handler
+	node       http.Handler
+	proxyPages bool
+	renderer   *Renderer
+	assets     fs.FS
+	reg        *i18n.Registry
+	identity   IdentityFunc
+	branding   BrandingFunc
+	nodeURL    string
+	rdLimiter  *rdPageLimiter
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
-// renderer: session resolution and the address of the Node console used by the
-// migration placeholder.
+// renderer: session resolution, console branding and the address of the Node
+// console used by the migration placeholder.
 type HandlerOptions struct {
 	Identity IdentityFunc
 	NodeURL  string
+	Branding BrandingFunc
+	// ProxyPages is true under PANEL_UI=node: every non-API request that the
+	// Node carve-out does not already own is proxied to the Node console.
+	ProxyPages bool
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
-// required; node may be nil.
+// required; node and branding may be nil.
 func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts HandlerOptions) http.Handler {
 	if renderer == nil {
 		panic("web: NewHandler requires a renderer")
 	}
 	return &Handler{
-		api:      api,
-		node:     node,
-		renderer: renderer,
-		assets:   Assets(),
-		reg:      renderer.reg,
-		identity: opts.Identity,
-		nodeURL:  strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
+		api:        api,
+		node:       node,
+		proxyPages: opts.ProxyPages,
+		renderer:   renderer,
+		assets:     Assets(),
+		reg:        renderer.reg,
+		identity:   opts.Identity,
+		branding:   opts.Branding,
+		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
+		rdLimiter:  newRDClientPageLimiter(),
 	}
+}
+
+// nodeOwnedPath reports whether the Node console owns this path whatever
+// PANEL_UI says. The browser client (/remote), every WebSocket path and the
+// MeshCentral .ashx endpoints stay on Node permanently: they are not a
+// migration stage, and the Go console has no implementation for them.
+func nodeOwnedPath(path string) bool {
+	switch path {
+	case "/meshrelay.ashx", "/agent.ashx", "/control.ashx":
+		return true
+	case "/remote-dashboard", "/remote-dashboard/":
+		// Node owns the permanent redirect into /remote.
+		return true
+	}
+	if strings.HasPrefix(path, "/ws/") {
+		return true
+	}
+	// /api/remote/* is the browser client's session API. The Go API keeps
+	// /api/remote-targets, which this prefix deliberately does not match.
+	if strings.HasPrefix(path, "/api/remote/") {
+		return true
+	}
+	// Chat file storage and message search stay on Node: the upload is a
+	// multipart write to the Node data directory and the search is a thin
+	// proxy over the Go API. The chat page itself is Go's, and the relay
+	// (/ws/chat*) is Node's, so these three endpoints are the only part of the
+	// page's REST surface Go does not implement.
+	if path == "/api/chat/upload" || path == "/api/chat/search" ||
+		strings.HasPrefix(path, "/api/chat/files/") {
+		return true
+	}
+	// Commercialization email notifications are a Node setting: the config
+	// lives in the Node settings store and the SMTP status comes from the Node
+	// mailer. The billing API the page renders is Go's.
+	if strings.HasPrefix(path, "/api/panel/commercialization/") {
+		return true
+	}
+	return remotePagePath(path)
+}
+
+// proxyToNode forwards a request to the Node console, attaching the signed
+// handoff statement so Node can mint a session from the Go one.
+func (h *Handler) proxyToNode(w http.ResponseWriter, r *http.Request) {
+	viewer, _ := h.viewer(r)
+	attachPanelHandoff(r, viewer)
+	h.node.ServeHTTP(w, r)
 }
 
 func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -58,6 +120,7 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	setSecurityHeaders(w, r, nonce)
 
 	requestPath := r.URL.Path
+	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 
 	if r.Method == http.MethodGet && requestPath == "/healthz" {
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
@@ -73,6 +136,51 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// The console language switcher persists the choice through the same route
+	// the Node console exposed; the cookie is read by ResolveLanguage.
+	if requestPath == "/api/i18n/set" || strings.HasPrefix(requestPath, "/api/i18n/set/") {
+		if r.Method != http.MethodPost {
+			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			return
+		}
+		h.handleSetLanguage(w, r)
+		return
+	}
+
+	// Supporter catalogue for the Help panel. Served from the embedded copy so
+	// the panel works without the Node console.
+	if r.Method == http.MethodGet && requestPath == "/api/panel/supporters" {
+		h.handleSupporters(w, r)
+		return
+	}
+
+	// Node-owned carve-out. This runs before the Go API proxy so /api/remote/*
+	// reaches Node, and before the page dispatch so /remote and /ws/* do too.
+	if nodeOwnedPath(requestPath) {
+		if h.node == nil {
+			// The browser client and the WebSocket paths have no Go
+			// implementation; without PANEL_NODE_URL there is nothing to serve
+			// them. Say so instead of returning a confusing 404.
+			log.Printf("[console-web] %s needs the Node console; set PANEL_NODE_URL", requestPath)
+			http.Error(w, "browser client unavailable: PANEL_NODE_URL is not configured", http.StatusBadGateway)
+			return
+		}
+		// Browser client pages share one per-IP budget, like the Node
+		// rdClientPageLimiter mounted on every /remote route.
+		if remotePagePath(requestPath) {
+			if !isRead {
+				h.methodNotAllowed(w)
+				return
+			}
+			if h.rdLimiter != nil && !h.rdLimiter.allow(clientIP(r), time.Now()) {
+				writeRateLimited(w)
+				return
+			}
+		}
+		h.proxyToNode(w, r)
+		return
+	}
+
 	if requestPath == "/api" || strings.HasPrefix(requestPath, "/api/") {
 		if h.api == nil {
 			http.Error(w, "api unavailable", http.StatusBadGateway)
@@ -82,12 +190,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.node != nil {
-		h.node.ServeHTTP(w, r)
+	// PANEL_UI=node: the Node console still serves every remaining page.
+	if h.proxyPages && h.node != nil {
+		h.proxyToNode(w, r)
 		return
 	}
 
-	isRead := r.Method == http.MethodGet || r.Method == http.MethodHead
 	viewer, authenticated := h.viewer(r)
 
 	// Login is the only public page; the shell handles its locale and nonce.
@@ -149,8 +257,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case isRead && (requestPath == "/favicon.svg" || requestPath == "/branding/favicon.svg"):
 		h.serveAsset(w, r, "favicon.svg")
+	case isRead && requestPath == "/branding/console-logo":
+		h.handleConsoleLogo(w, r)
 	case isRead && (strings.HasPrefix(requestPath, "/css/") || strings.HasPrefix(requestPath, "/fonts/") || strings.HasPrefix(requestPath, "/js/")):
-		h.serveAsset(w, r, strings.TrimPrefix(requestPath, "/"))
+		h.serveAssetOrProxy(w, r, strings.TrimPrefix(requestPath, "/"))
 	default:
 		h.renderError(w, r, nonce, http.StatusNotFound)
 	}
@@ -181,7 +291,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request, nonce stri
 			Secure:   isHTTPS(r),
 		})
 	}
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Title = data.T("auth.login")
 	data.BodyClass = "login-page"
 	h.renderer.render(w, http.StatusOK, "login", data)
@@ -212,7 +322,7 @@ func (h *Handler) handleIdentityPage(w http.ResponseWriter, r *http.Request, non
 			Secure:   isHTTPS(r),
 		})
 	}
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Title = data.T(page.TitleKey)
 	data.BodyClass = "login-page identity-page"
 	data.Message = page.Page
@@ -249,11 +359,12 @@ func (h *Handler) handleMigrationPage(w http.ResponseWriter, r *http.Request, no
 }
 
 func (h *Handler) shellData(r *http.Request, nonce string, viewer *Viewer, activePage string) *PageData {
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Viewer = viewer
 	data.Nav = BuildNav(viewer)
 	data.ActivePage = activePage
 	data.ActiveTab = r.URL.Query().Get("tab")
+	data.ActiveOrg = r.URL.Query().Get("org")
 	data.NodeURL = h.nodeURL
 	return data
 }
@@ -267,7 +378,7 @@ func humanizePage(page string) string {
 }
 
 func (h *Handler) renderError(w http.ResponseWriter, r *http.Request, nonce string, status int) {
-	data := h.renderer.newPageData(r, nonce, "")
+	data := h.newPageData(r, nonce)
 	data.Status = status
 	switch status {
 	case http.StatusForbidden:
@@ -283,10 +394,44 @@ func (h *Handler) renderError(w http.ResponseWriter, r *http.Request, nonce stri
 	h.renderer.render(w, status, "error", data)
 }
 
+// handleSetLanguage persists the console language cookie. Route:
+// POST /api/i18n/set/{lang}; the Node console exposed the same endpoint.
+func (h *Handler) handleSetLanguage(w http.ResponseWriter, r *http.Request) {
+	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/i18n/set"))
+	code = strings.TrimPrefix(code, "/")
+	if code == "" || !i18n.Has(code) {
+		writeJSONError(w, http.StatusBadRequest, "language not supported")
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     "betterdesk_lang",
+		Value:    code,
+		Path:     "/",
+		MaxAge:   365 * 24 * 60 * 60,
+		SameSite: http.SameSiteLaxMode,
+		Secure:   isHTTPS(r),
+	})
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = io.WriteString(w, `{"success":true}`)
+}
+
+// handleSupporters serves the supporter catalogue for the Help panel.
+// Route: GET /api/panel/supporters
+func (h *Handler) handleSupporters(w http.ResponseWriter, r *http.Request) {
+	body, err := Supporters()
+	if err != nil {
+		writeJSONError(w, http.StatusInternalServerError, "supporters unavailable")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	_, _ = w.Write(body)
+}
+
 // handleI18nCatalogue serves the merged translation tree for one locale.
 // Route: GET /api/panel/i18n/{lang}
-func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {
-	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
+func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
 	if code == "" || !i18n.Has(code) {
 		writeJSONError(w, http.StatusNotFound, "unknown language")
 		return
@@ -299,6 +444,41 @@ func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {
 		"rtl":          meta.RTL,
 		"translations": h.reg.MergedTranslations(code),
 	})
+}
+
+// newPageData builds the template payload and attaches the console branding
+// every page shares, login included.
+func (h *Handler) newPageData(r *http.Request, nonce string) *PageData {
+	data := h.renderer.newPageData(r, nonce, "")
+	if h.branding != nil {
+		data.Branding = h.branding()
+	}
+	return data
+}
+
+// handleConsoleLogo serves the operator-uploaded console logo. Colours and
+// micro-texts ride inside the page HTML; the image is the only branding asset
+// large enough to deserve its own cacheable URL, versioned by revision.
+func (h *Handler) handleConsoleLogo(w http.ResponseWriter, r *http.Request) {
+	if h.branding == nil {
+		http.NotFound(w, r)
+		return
+	}
+	branding := h.branding()
+	if !branding.HasLogo() {
+		http.NotFound(w, r)
+		return
+	}
+	etag := `"` + branding.Revision + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=300")
+	if strings.TrimSpace(r.Header.Get("If-None-Match")) == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", branding.LogoMime)
+	w.Header().Set("Content-Length", fmt.Sprintf("%d", len(branding.LogoBytes)))
+	_, _ = w.Write(branding.LogoBytes)
 }
 
 func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, name string) {
@@ -319,17 +499,63 @@ func (h *Handler) serveAsset(w http.ResponseWriter, r *http.Request, name string
 	}
 	defer file.Close()
 
-	if r.URL.Query().Get("v") != "" {
-		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	} else {
-		w.Header().Set("Cache-Control", "public, max-age=3600")
-	}
 	seeker, ok := file.(io.ReadSeeker)
 	if !ok {
 		http.Error(w, "asset is not seekable", http.StatusInternalServerError)
 		return
 	}
+
+	// Fonts are the one asset class where `?v=` cannot be trusted as immutable.
+	// The stylesheet pins the font's own hash, but a stale or mismatched ?v=
+	// would otherwise be cached for a year and the console keeps painting raw
+	// ligature text after an update (#583). They get a validating ETag instead,
+	// so a wrong copy heals on the next load.
+	if strings.HasPrefix(clean, "fonts/") {
+		serveValidated(w, r, seeker, clean)
+		return
+	}
+
+	if r.URL.Query().Get("v") != "" {
+		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	} else {
+		w.Header().Set("Cache-Control", "public, max-age=3600")
+	}
 	http.ServeContent(w, r, clean, info.ModTime(), seeker)
+}
+
+// serveValidated serves an embedded asset with a content-derived ETag and a
+// revalidating cache policy. The embedded FS reports a zero mod time, so without
+// our own ETag http.ServeContent cannot answer If-None-Match and every request
+// would re-download the file.
+func serveValidated(w http.ResponseWriter, r *http.Request, seeker io.ReadSeeker, name string) {
+	data, err := io.ReadAll(seeker)
+	if err != nil {
+		http.Error(w, "asset read failed", http.StatusInternalServerError)
+		return
+	}
+	sum := sha256.Sum256(data)
+	w.Header().Set("ETag", fmt.Sprintf("%q", hex.EncodeToString(sum[:12])))
+	w.Header().Set("Cache-Control", "public, max-age=3600, must-revalidate")
+	http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(data))
+}
+
+// serveAssetOrProxy serves an embedded asset, falling back to the Node console
+// for the assets only the browser client uses. After the /remote carve-out the
+// viewer's JavaScript and CSS live in one place — web-nodejs/public — and the
+// Go console proxies them instead of keeping a second, drifting copy.
+func (h *Handler) serveAssetOrProxy(w http.ResponseWriter, r *http.Request, name string) {
+	clean := strings.TrimPrefix(path.Clean("/"+name), "/")
+	if clean != "" && clean != "." {
+		if info, err := fs.Stat(h.assets, clean); err == nil && !info.IsDir() {
+			h.serveAsset(w, r, clean)
+			return
+		}
+	}
+	if h.node != nil {
+		h.node.ServeHTTP(w, r)
+		return
+	}
+	http.NotFound(w, r)
 }
 
 func setSecurityHeaders(w http.ResponseWriter, r *http.Request, nonce string) {

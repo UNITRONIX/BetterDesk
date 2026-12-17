@@ -67,6 +67,7 @@ const {
     isUpdatePermissionError,
 } = require('../lib/updateProjectRoot');
 const managementCapabilities = require('../lib/managementCapabilities');
+const { findUnwritableConsoleTargets } = require('../lib/consoleTreeWritable');
 
 const GITHUB_OWNER  = process.env.UPDATE_GITHUB_OWNER  || 'UNITRONIX';
 const GITHUB_REPO   = process.env.UPDATE_GITHUB_REPO   || 'BetterDesk';
@@ -277,7 +278,11 @@ const EXCLUDE_PATTERNS = [
     /^betterdesk-server\/betterdesk-server/,      // compiled binaries
     // --- Runtime state (never overwrite, even if accidentally committed) ---
     /^web-nodejs\/data\//,                        // entire data dir is local state
-    /(^|\/)data\//,                               // any nested data/ dir (server, agent)
+    // Nested runtime data dirs (server, agent). `betterdesk-server/web/data/`
+    // is deliberately NOT matched: it holds the tracked supporters catalogue
+    // that web/embed.go compiles into the binary, so excluding it breaks the
+    // Go build with "pattern data/supporters.json: no matching files found".
+    /(^|(?<!\/web)\/)data\//,
     /\.sqlite3?$/,                                // .sqlite, .sqlite3
     /\.sqlite3?-(shm|wal|journal)$/,              // SQLite sidecar files
     /\.db$/,                                      // .db files (auth.db, etc.)
@@ -296,13 +301,53 @@ function shouldQueueAgentRebuild(_changedData) {
 }
 
 /**
+ * Copy the repository documentation into the console tree.
+ *
+ * `docs/` is excluded from the normal update set on purpose: it is large and
+ * never affects runtime. An operator who wants the shipped documentation on the
+ * host can opt in with `SYNC_DOCS_ON_UPDATE=true`; the default stays off so the
+ * update payload does not grow for everyone.
+ *
+ * @param {string} ref  Commit SHA to read the documentation from.
+ * @returns {Promise<{enabled: boolean, files?: number, error?: string}>}
+ */
+async function syncDocsFromRepo(ref) {
+    if (String(process.env.SYNC_DOCS_ON_UPDATE || '').trim().toLowerCase() !== 'true') {
+        return { enabled: false };
+    }
+    if (!ref) return { enabled: true, error: 'no commit SHA to read documentation from' };
+
+    try {
+        const paths = await ghListRepoBlobPathsUnderPrefix(ref, 'docs', { includeExcluded: true });
+        const docsRoot = path.join(ROOT_DIR, 'docs');
+        let written = 0;
+        for (const repoPath of paths) {
+            const relative = repoPath.slice('docs/'.length);
+            if (!relative) continue;
+            const dest = path.join(docsRoot, relative);
+            // Never let a repository path escape the docs directory.
+            if (!path.resolve(dest).startsWith(path.resolve(docsRoot) + path.sep)) continue;
+            const content = await ghDownloadFile(GITHUB_OWNER, GITHUB_REPO, ref, repoPath);
+            ensureParentDirForFile(dest);
+            fs.writeFileSync(dest, content);
+            written += 1;
+        }
+        console.log(`[UPDATE] Documentation synced: ${written} file(s) into ${docsRoot}`);
+        return { enabled: true, files: written };
+    } catch (err) {
+        console.warn(`[UPDATE] Documentation sync failed: ${err.message}`);
+        return { enabled: true, error: err.message };
+    }
+}
+
+/**
  * List blob paths below one repository directory without cloning the repo.
  *
  * Resolving the directory tree first is important: GitHub can truncate a
  * recursive request for the repository root, while the server and console
  * subtrees remain small enough to enumerate completely.
  */
-async function ghListRepoBlobPathsUnderPrefix(ref, prefix) {
+async function ghListRepoBlobPathsUnderPrefix(ref, prefix, opts = {}) {
     const segments = String(prefix || '').replace(/\/+$/, '').split('/').filter(Boolean);
     if (!segments.length) throw new Error('A repository subtree prefix is required');
 
@@ -331,10 +376,11 @@ async function ghListRepoBlobPathsUnderPrefix(ref, prefix) {
     }
 
     const normalizedPrefix = `${segments.join('/')}/`;
+    const includeExcluded = opts.includeExcluded === true;
     return (subtree.tree || [])
         .filter((entry) => entry.type === 'blob' && entry.path)
         .map((entry) => `${normalizedPrefix}${entry.path}`)
-        .filter((repoPath) => !isExcluded(repoPath));
+        .filter((repoPath) => includeExcluded || !isExcluded(repoPath));
 }
 
 // ======================== HTTP Helpers ===================================
@@ -3241,16 +3287,10 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
             const consoleVersionDest = path.join(ROOT_DIR, 'VERSION');
             ensureParentDirForFile(consoleVersionDest);
             fs.writeFileSync(consoleVersionDest, versionContent);
-            if (path.resolve(PROJECT_ROOT) !== path.resolve(ROOT_DIR)) {
-                try {
-                    const versionDest = path.join(PROJECT_ROOT, 'VERSION');
-                    ensureParentDirForFile(versionDest);
-                    fs.writeFileSync(versionDest, versionContent);
-                } catch (_parentWriteErr) {
-                    // Parent may be root-owned (/opt/VERSION) — console copy is enough.
-                }
-            }
         } catch (_e) { /* non-critical */ }
+
+        // Optional documentation sync (SYNC_DOCS_ON_UPDATE=true). Off by default.
+        results.docsSync = await syncDocsFromRepo(remoteSHA);
 
         const finalFailures = splitUpdateFailures(results.failed, ROOT_DIR);
         results.criticalFailures = finalFailures.critical;
@@ -3845,6 +3885,23 @@ async function runUpdatePreflight(opts = {}) {
             }
         }
     }
+
+    // Console code tree: the panel replaces files in these paths during the
+    // update. A target it cannot write (typically a foreign uid/gid left by a
+    // snapshot copied as root) fails per file, so block before downloading
+    // anything instead of leaving a half-applied tree behind.
+    let consoleTree = null;
+    if (process.platform !== 'win32') {
+        consoleTree = findUnwritableConsoleTargets(ROOT_DIR);
+        if (!consoleTree.ok) {
+            issues.push(
+                `Console code tree is not writable by the panel user (`
+                + consoleTree.blocked.map((entry) => entry.path).join(', ')
+                + `). File replacement will fail. Run once as root: `
+                + buildEnsureConsoleUserCommand(ROOT_DIR)
+            );
+        }
+    }
     const binaryPath = detectServerBinaryPath();
     if (binaryPath) {
         const capability = assessServerBinaryDeployCapability(binaryPath, { consoleRoot: ROOT_DIR });
@@ -3913,6 +3970,7 @@ async function runUpdatePreflight(opts = {}) {
         issues,
         warnings,
         brokerMaintenance,
+        consoleTree,
         capabilities: managementCapabilities.getCapabilityReport(),
         go: goInfo,
         canBuildServer,
@@ -3999,6 +4057,8 @@ module.exports = {
     COMPONENTS,
     NON_CRITICAL_UPDATE_FAILURES,
     isNonCriticalUpdateFailure,
+    isExcluded,
+    syncDocsFromRepo,
     GITHUB_COMPARE_FILE_LIMIT,
     isCompareLikelyTruncated,
     isRetryableDownloadStatus,

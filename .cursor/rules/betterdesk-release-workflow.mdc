@@ -64,7 +64,7 @@ Avoid vague lines like “update the server” — specify **which component**, 
 
 ### After merge to main
 
-1. Confirm CI created tag `vX.Y.Z` and GitHub Release.
+1. Confirm CI created tag `vX.Y.Z` and GitHub Release. Notes come from `scripts/release-notes.js` (everything new since the previous published release); if the body is still `_(none yet)_` or boilerplate, fill it from the CHANGELOG before closing issues.
 2. **Sync `main` → `dev`** (resolve version conflicts in favour of the new `main` minor baseline). Required after every `main` merge so `:dev` / Development channel are not missing stable commits.
 3. Close superseded open PRs (`dev` → `main`) with a short comment pointing to the merged release/hotfix.
 4. Reply on linked GitHub issues in **English** — short, human, with verify steps.

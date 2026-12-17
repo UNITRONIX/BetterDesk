@@ -246,9 +246,16 @@ func (s *Server) setBrowserSessionCookies(w http.ResponseWriter, r *http.Request
 	})
 }
 
-func (s *Server) clearBrowserSessionCookies(w http.ResponseWriter) {
-	http.SetCookie(w, &http.Cookie{Name: browserSessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true})
-	http.SetCookie(w, &http.Cookie{Name: browserCSRFCookie, Value: "", Path: "/", MaxAge: -1})
+func (s *Server) clearBrowserSessionCookies(w http.ResponseWriter, r *http.Request) {
+	secure := requestIsHTTPS(r)
+	http.SetCookie(w, &http.Cookie{
+		Name: browserSessionCookie, Value: "", Path: "/", MaxAge: -1, HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: secure,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name: browserCSRFCookie, Value: "", Path: "/", MaxAge: -1,
+		SameSite: http.SameSiteLaxMode, Secure: secure,
+	})
 }
 
 // issueBrowserSession creates the session rows and sets both cookies.
@@ -491,7 +498,7 @@ func (s *Server) handlePanelBrowserSessionLogout(w http.ResponseWriter, r *http.
 	if id, _, ok := s.browserSessionFromRequest(r); ok {
 		s.browserSessions.delete(id)
 	}
-	s.clearBrowserSessionCookies(w)
+	s.clearBrowserSessionCookies(w, r)
 	writeJSON(w, http.StatusOK, map[string]string{"status": "logged_out"})
 }
 

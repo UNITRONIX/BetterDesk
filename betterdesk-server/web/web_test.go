@@ -148,6 +148,10 @@ func TestSectionPagesRender(t *testing.T) {
 		"/dataguard":         "dataguard-page",
 		"/permissions":       "permissions-page",
 		"/account":           "account-page",
+		"/client-branding":   "client-branding-page",
+		"/pairing":           "pairing-page",
+		"/organizations":     "organizations-page",
+		"/policies":          "policies-page",
 	}
 	for path, marker := range cases {
 		rec := httptest.NewRecorder()
@@ -206,7 +210,7 @@ func TestSectionPermissionDenied(t *testing.T) {
 func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()
-	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/organizations", nil))
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fleet", nil))
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d", rec.Code)
@@ -217,6 +221,352 @@ func TestMigrationPageLinksToNodeConsole(t *testing.T) {
 	}
 	if !strings.Contains(body, "http://node.test:5000") {
 		t.Fatal("migration placeholder does not link to the Node console")
+	}
+}
+
+// TestStrategiesPageRendersForEveryRole is the contract test for the first page
+// moved off the Node console: the Go page must render for every role that may
+// open the section, and must not fall through to the 404 branch.
+func TestStrategiesPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role    string
+		perms   map[string]bool
+		section map[string]string
+	}{
+		{"admin", map[string]bool{"device.view": true, "device.edit": true}, map[string]string{"strategies": "device.view"}},
+		{"operator", map[string]bool{"device.view": true, "device.edit": true}, map[string]string{"strategies": "device.view"}},
+		{"viewer", map[string]bool{"device.view": true}, map[string]string{"strategies": "device.view"}},
+		{"pro", map[string]bool{"device.view": true}, map[string]string{"strategies": "device.view"}},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{Username: tc.role, Role: tc.role, Permissions: tc.perms, SectionRead: tc.section}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/strategies", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, "strategies-page") {
+			t.Fatalf("%s: strategies page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: strategies page still renders the Node migration notice", tc.role)
+		}
+		if !strings.Contains(body, "/js/strategies.js") {
+			t.Fatalf("%s: strategies page did not load its island", tc.role)
+		}
+		// The edit affordance is permission-gated, not role-gated.
+		wantAdd := tc.perms["device.edit"]
+		if gotAdd := strings.Contains(body, `id="add-strategy-btn"`); gotAdd != wantAdd {
+			t.Fatalf("%s: add button present = %v, want %v", tc.role, gotAdd, wantAdd)
+		}
+	}
+}
+
+// TestStrategiesPageDeniedWithoutSection proves the section permission still
+// gates the page after the move.
+func TestStrategiesPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"strategies": "device.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/strategies", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+// TestChatPageRendersForEveryRole is the contract test for the second page moved
+// off the Node console. The chat relay stays on Node; only the page and its REST
+// calls are Go's, so the page must render for every role that may open the
+// section and must load the crypto island the client needs.
+func TestChatPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	for _, role := range []string{"admin", "operator", "viewer", "pro"} {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    role,
+				Role:        role,
+				Permissions: map[string]bool{"chat.access": true},
+				SectionRead: map[string]string{"chat": "chat.access"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chat", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="chat-page"`) {
+			t.Fatalf("%s: chat page did not render", role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: chat page still renders the Node migration notice", role)
+		}
+		for _, asset := range []string{"/js/chatCrypto.js", "/js/chat.js", "/css/chat.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: chat page did not load %s", role, asset)
+			}
+		}
+		// The operator name comes from the Go session, not a Node template local.
+		if !strings.Contains(body, role) {
+			t.Fatalf("%s: chat page did not render the signed-in operator", role)
+		}
+	}
+}
+
+// TestChatPageDeniedWithoutSection proves the section permission still gates the
+// page after the move.
+func TestChatPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"chat": "chat.access"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/chat", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+// TestChatFileEndpointsStayOnNode pins the carve-out: the chat page is Go's, but
+// the multipart upload, the file download and the message search are Node's, so
+// they must reach the Node proxy whatever PANEL_UI says.
+func TestChatFileEndpointsStayOnNode(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("node-chat"))
+	})
+	handler := NewHandler(http.NotFoundHandler(), node, renderer, HandlerOptions{})
+
+	for _, path := range []string{"/api/chat/upload", "/api/chat/search", "/api/chat/files/abc123"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if !strings.Contains(rec.Body.String(), "node-chat") {
+			t.Fatalf("%s did not reach the Node console: %q", path, rec.Body.String())
+		}
+	}
+}
+
+// TestCommercializationPageRendersForEveryRole is the contract test for the
+// third page moved off the Node console. The billing API is Go's already; the
+// page must render for every role that may open the section and must gate the
+// write affordances on billing.manage.
+func TestCommercializationPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role   string
+		perms  map[string]bool
+		manage bool
+	}{
+		{"admin", map[string]bool{"billing.view": true, "billing.manage": true}, true},
+		{"operator", map[string]bool{"billing.view": true, "billing.manage": true}, true},
+		{"viewer", map[string]bool{"billing.view": true}, false},
+		{"pro", map[string]bool{"billing.view": true}, false},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    tc.role,
+				Role:        tc.role,
+				Permissions: tc.perms,
+				SectionRead: map[string]string{"commercialization": "billing.view"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/commercialization", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="commercialization-page"`) {
+			t.Fatalf("%s: commercialization page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: commercialization page still renders the Node migration notice", tc.role)
+		}
+		for _, asset := range []string{"/js/commercialization.js", "/css/commercialization.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: commercialization page did not load %s", tc.role, asset)
+			}
+		}
+		if gotManage := strings.Contains(body, `id="btn-new-package"`); gotManage != tc.manage {
+			t.Fatalf("%s: new-package button present = %v, want %v", tc.role, gotManage, tc.manage)
+		}
+	}
+}
+
+// TestCommercializationPageDeniedWithoutSection proves the section permission
+// still gates the page after the move.
+func TestCommercializationPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"commercialization": "billing.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/commercialization", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
+	}
+}
+
+// TestCommercializationEmailEndpointsStayOnNode pins the carve-out: the billing
+// API is Go's, but the email notification config and the SMTP status are Node's.
+func TestCommercializationEmailEndpointsStayOnNode(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("node-email"))
+	})
+	handler := NewHandler(http.NotFoundHandler(), node, renderer, HandlerOptions{})
+
+	for _, path := range []string{
+		"/api/panel/commercialization/email-config",
+		"/api/panel/commercialization/smtp-status",
+	} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if !strings.Contains(rec.Body.String(), "node-email") {
+			t.Fatalf("%s did not reach the Node console: %q", path, rec.Body.String())
+		}
+	}
+}
+
+// TestCDAPPageRendersForEveryRole is the contract test for the fourth page moved
+// off the Node console. The CDAP API is Go's already; the page must render for
+// every role that may open the section and must gate the gateway toggle on
+// server.config.
+func TestCDAPPageRendersForEveryRole(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+
+	cases := []struct {
+		role   string
+		perms  map[string]bool
+		config bool
+	}{
+		{"admin", map[string]bool{"cdap.view": true, "server.config": true}, true},
+		{"operator", map[string]bool{"cdap.view": true, "cdap.command": true}, false},
+		{"viewer", map[string]bool{"cdap.view": true}, false},
+		{"pro", map[string]bool{"cdap.view": true}, false},
+	}
+
+	for _, tc := range cases {
+		identity := func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:    tc.role,
+				Role:        tc.role,
+				Permissions: tc.perms,
+				SectionRead: map[string]string{"cdap": "cdap.view"},
+			}, true
+		}
+		handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/cdap", nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status = %d, want 200", tc.role, rec.Code)
+		}
+		body := rec.Body.String()
+		if !strings.Contains(body, `id="cdap-page"`) {
+			t.Fatalf("%s: CDAP page did not render", tc.role)
+		}
+		if strings.Contains(body, "migration-page") {
+			t.Fatalf("%s: CDAP page still renders the Node migration notice", tc.role)
+		}
+		for _, asset := range []string{"/js/cdap-devices.js", "/css/cdap.css"} {
+			if !strings.Contains(body, asset) {
+				t.Fatalf("%s: CDAP page did not load %s", tc.role, asset)
+			}
+		}
+		if gotToggle := strings.Contains(body, `id="cdap-toggle-btn"`); gotToggle != tc.config {
+			t.Fatalf("%s: gateway toggle present = %v, want %v", tc.role, gotToggle, tc.config)
+		}
+	}
+}
+
+// TestCDAPPageDeniedWithoutSection proves the section permission still gates the
+// page after the move.
+func TestCDAPPageDeniedWithoutSection(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	identity := func(*http.Request) (*Viewer, bool) {
+		return &Viewer{
+			Username:    "viewer",
+			Role:        "viewer",
+			Permissions: map[string]bool{},
+			SectionRead: map[string]string{"cdap": "cdap.view"},
+		}, true
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{Identity: identity})
+
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/cdap", nil))
+	if rec.Code != http.StatusForbidden {
+		t.Fatalf("status = %d, want 403", rec.Code)
 	}
 }
 
@@ -231,18 +581,29 @@ func TestAPIProxyAndNodeProxy(t *testing.T) {
 	node := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("node-page"))
 	})
-	handler := NewHandler(api, node, renderer, HandlerOptions{})
+
+	// PANEL_UI=node: the Go API still answers /api/*, every other page goes to
+	// the Node console.
+	proxyHandler := NewHandler(api, node, renderer, HandlerOptions{ProxyPages: true})
 
 	apiRec := httptest.NewRecorder()
-	handler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
+	proxyHandler.ServeHTTP(apiRec, httptest.NewRequest(http.MethodGet, "/api/health", nil))
 	if !strings.Contains(apiRec.Body.String(), "go-api") {
 		t.Fatalf("API traffic did not reach the Go handler: %q", apiRec.Body.String())
 	}
 
 	pageRec := httptest.NewRecorder()
-	handler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	proxyHandler.ServeHTTP(pageRec, httptest.NewRequest(http.MethodGet, "/login", nil))
 	if !strings.Contains(pageRec.Body.String(), "node-page") {
 		t.Fatalf("PANEL_UI=node did not proxy pages: %q", pageRec.Body.String())
+	}
+
+	// PANEL_UI=go: the Go console renders the page itself.
+	goHandler := NewHandler(api, node, renderer, HandlerOptions{})
+	goRec := httptest.NewRecorder()
+	goHandler.ServeHTTP(goRec, httptest.NewRequest(http.MethodGet, "/login", nil))
+	if goRec.Code != http.StatusOK || strings.Contains(goRec.Body.String(), "node-page") {
+		t.Fatalf("PANEL_UI=go did not render the page locally: %d", goRec.Code)
 	}
 }
 
@@ -259,6 +620,54 @@ func TestAssetsAreCached(t *testing.T) {
 	}
 	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "text/css") {
 		t.Fatalf("asset content-type = %q", ct)
+	}
+}
+
+// Fonts must revalidate: the Go console serves a ?v= asset as immutable, and a
+// stale cache-buster would pin a mismatched font for a year — the console then
+// paints raw ligature text instead of icons (#583).
+func TestFontsRevalidateInsteadOfImmutable(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2?v=c2c43a6f15ec", nil))
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d", rec.Code)
+	}
+	cache := rec.Header().Get("Cache-Control")
+	if strings.Contains(cache, "immutable") {
+		t.Fatalf("font cache = %q, want a revalidating policy", cache)
+	}
+	if !strings.Contains(cache, "must-revalidate") {
+		t.Fatalf("font cache = %q, want must-revalidate", cache)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "woff2") {
+		t.Fatalf("font content-type = %q", ct)
+	}
+	if rec.Body.Len() == 0 {
+		t.Fatal("font body is empty")
+	}
+}
+
+func TestFontsServeNotModifiedForMatchingETag(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	first := httptest.NewRecorder()
+	handler.ServeHTTP(first, httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2", nil))
+	etag := first.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("font response has no ETag")
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/fonts/MaterialSymbolsOutlined.woff2", nil)
+	req.Header.Set("If-None-Match", etag)
+	second := httptest.NewRecorder()
+	handler.ServeHTTP(second, req)
+
+	if second.Code != http.StatusNotModified {
+		t.Fatalf("status = %d, want 304 for a matching ETag", second.Code)
+	}
+	if second.Body.Len() != 0 {
+		t.Fatalf("304 carried %d body bytes", second.Body.Len())
 	}
 }
 

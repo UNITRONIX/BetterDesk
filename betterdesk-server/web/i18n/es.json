@@ -568,7 +568,14 @@
     "remote_test": "Probar conexión",
     "remote_test_success": "Prueba de conexión correcta",
     "remote_test_failed": "Prueba de conexión fallida",
-    "remote_saved": "Destino remoto guardado"
+    "remote_saved": "Destino remoto guardado",
+    "select_all": "Select all",
+    "select_device": "Select device",
+    "group_note": "Note",
+    "group_type": "Group type",
+    "group_type_manual": "Manual",
+    "group_type_tag": "Tag-based",
+    "group_members": "Devices in group"
   },
   "keys": {
     "title": "Panel",
@@ -873,7 +880,7 @@
       "auth_sub_enrollment": "Enrollment",
       "auth_sub_ldap": "LDAP / AD",
       "auth_sub_oidc": "OIDC / SSO",
-      "branding_rdclient": "RdClient",
+      "branding_rdclient": "BetterDesk Client",
       "connection_p2p_hint": "Try direct peer connection first; fall back to relay when P2P fails.",
       "connection_relay_hint": "Route all client traffic through the relay server.",
       "auth_sub_client_sessions": "Clientes RustDesk",
@@ -1002,7 +1009,14 @@
     "device_scope_restart_title": "¿Reiniciar servicios?",
     "device_scope_restart_message": "La visibilidad predeterminada está guardada. Reinicie ahora los servicios de BetterDesk para que todos los componentes la recarguen, o continúe más tarde sin reiniciar.",
     "device_scope_restart_later": "Más tarde",
-    "public_endpoints_relay_hint": "Solo hostname, o host:port. Un hostname sin puerto se anuncia como host:21117 en el Dashboard y en las cadenas de despliegue (necesario para RustDesk 1.4.8/1.4.9). Un puerto explícito se conserva."
+    "public_endpoints_relay_hint": "Solo hostname, o host:port. Un hostname sin puerto se anuncia como host:21117 en el Dashboard y en las cadenas de despliegue (necesario para RustDesk 1.4.8/1.4.9). Un puerto explícito se conserva.",
+    "branding": "Branding",
+    "updates": "Updates",
+    "advanced": "Advanced",
+    "branding_notice": "Console branding is edited on this tab: logo, zone colours and short texts.",
+    "updates_notice": "Binary updates, release channels and preflight checks are still orchestrated by the Node console.",
+    "advanced_notice": "Raw configuration files and process restarts are still managed by the Node console.",
+    "open_node": "Open in the Node console"
   },
   "audit": {
     "time": "Hora",
@@ -1221,9 +1235,9 @@
     "preview_receive_support": "Recibir asistencia",
     "preview_receive_hint": "Solicite ayuda o chatee con soporte. También puede compartir su ID y contraseña abajo.",
     "preview_or_share": "O comparta su ID",
-    "rdclient_tab": "RdClient escritorio",
-    "rdclient_new_bundle": "Nuevo paquete RdClient",
-    "rdclient_subtitle": "Generar instaladores RdClient con URL del panel integrada",
+    "rdclient_tab": "BetterDesk Client escritorio",
+    "rdclient_new_bundle": "Nuevo paquete BetterDesk Client",
+    "rdclient_subtitle": "Generar instaladores BetterDesk Client con URL del panel integrada",
     "rdclient_server_url_hint": "URL pública de la consola BetterDesk (/remote).",
     "agent_client_tab": "Agent Client",
     "agent_client_new_bundle": "New Agent Client bundle",
@@ -1231,7 +1245,7 @@
     "support_agent_new_bundle": "Nuevo Support Agent",
     "product_agent_client": "Agent Client",
     "product_support_agent": "Support",
-    "product_rdclient": "RdClient",
+    "product_rdclient": "BetterDesk Client",
     "retry_build": "Reintentar",
     "retry_queued": "Compilación de plataforma en cola",
     "toolchain_banner_ok": "Build toolchain ready (Go {{go}}).",
@@ -1535,7 +1549,8 @@
     "all_devices": "Todos los dispositivos",
     "drag_hint": "Arrastre dispositivos a las carpetas para organizarlos",
     "move_to": "Mover a",
-    "toggle_sidebar": "Alternar barra lateral"
+    "toggle_sidebar": "Alternar barra lateral",
+    "move": "Move"
   },
   "errors": {
     "forbidden_title": "Acceso denegado",
@@ -1702,7 +1717,7 @@
     "phone_unsupported_title": "El escritorio remoto requiere una pantalla más grande",
     "phone_unsupported_body": "Use una tablet, plegable desplegado o escritorio. La gestión de dispositivos sigue en la consola.",
     "phone_unsupported_back_devices": "Volver a dispositivos",
-    "phone_unsupported_get_desktop": "Obtener RdClient desktop",
+    "phone_unsupported_get_desktop": "Obtener BetterDesk Client desktop",
     "file_local": "Equipo local",
     "file_remote": "Equipo remoto",
     "file_side_local": "Equipo local",
@@ -1755,7 +1770,7 @@
     "file_status_folder_uploaded": "Carpeta subida",
     "file_status_folder_downloaded": "Carpeta descargada",
     "file_status_current_file": "Actual: {name}",
-    "file_folder_download_desktop_only": "La descarga de carpetas requiere RdClient desktop. Descargue archivos uno a uno o use RdClient desktop.",
+    "file_folder_download_desktop_only": "La descarga de carpetas requiere BetterDesk Client desktop. Descargue archivos uno a uno o use BetterDesk Client desktop.",
     "clipboard_paste_hint": "Solo sincroniza el portapapeles — no funciona en el inicio de Windows. Use Escribir texto para contraseñas.",
     "type_text": "Escribir texto",
     "type_text_placeholder": "Pegue o escriba texto (p. ej. una contraseña). Se escribe en el remoto como con el teclado.",
@@ -3453,6 +3468,14 @@
     "no_logs": "No hay líneas de registro disponibles"
   },
   "policies": {
+    "effective_title": "Effective Policy Preview",
+    "effective_desc": "Preview the policy the server applies to one organization device.",
+    "effective_device": "Device",
+    "effective_load": "Preview",
+    "effective_loading": "Loading…",
+    "effective_none": "No devices are assigned to this organization.",
+    "effective_hint": "Organization policies apply to the device without per-device overrides.",
+    "effective_failed": "Failed to load the effective policy",
     "title": "Panel",
     "subtitle": "Resumen de su servidor RustDesk",
     "select_org": "Organización",
@@ -4587,7 +4610,7 @@
     "powered_by": "Desarrollado por",
     "product_agent_client": "BetterDesk Agent Client — full managed endpoint agent",
     "product_support_agent": "BetterDesk Support Agent — lightweight end-user client",
-    "product_rdclient": "BetterDesk RdClient — operator remote desktop client"
+    "product_rdclient": "BetterDesk Client — operator remote desktop client"
   },
   "server_attestation": {
     "title": "Certificación del servidor",
@@ -4904,7 +4927,7 @@
     "invalid_code": "Código inválido"
   },
   "rdclient_settings": {
-    "title": "Ajustes de RdClient",
+    "title": "Ajustes de BetterDesk Client",
     "open": "Ajustes",
     "server_url": "URL del panel",
     "tls_strict": "TLS estricto",
@@ -5008,7 +5031,7 @@
     "subtitle": "Acceso temporal — solo los dispositivos compartidos",
     "menu": "Enlace de acceso de invitado",
     "create_title": "Crear enlace de acceso de invitado",
-    "create_hint": "Enlace RdClient con tiempo limitado. El destinatario solo puede conectar a los dispositivos seleccionados — sin inicio de sesión en Console ni lista completa.",
+    "create_hint": "Enlace BetterDesk Client con tiempo limitado. El destinatario solo puede conectar a los dispositivos seleccionados — sin inicio de sesión en Console ni lista completa.",
     "devices": "Dispositivos",
     "ttl": "Válido durante (minutos)",
     "label": "Etiqueta (opcional)",
@@ -5073,7 +5096,8 @@
     "save_failed": "Failed to save branding",
     "load_failed": "Failed to load branding",
     "logo_too_large": "Logo must be at most 512 KiB",
-    "logo_invalid": "Invalid logo format"
+    "logo_invalid": "Invalid logo format",
+    "no_permission": "You need the branding.edit permission to view or change client branding."
   },
   "login_promo": {
     "slides": {
@@ -5164,7 +5188,8 @@
     "host_unknown": "Consulte a su administrador",
     "unavailable": "No hay código disponible",
     "actor_console": "Consola",
-    "actor_api_key": "Clave API: {{name}}"
+    "actor_api_key": "Clave API: {{name}}",
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5194,7 +5219,7 @@
   },
   "passwords": {
     "title": "Contraseñas guardadas",
-    "intro": "Las contraseñas guardadas aquí se cifran en la base del servidor y pertenecen solo a esta cuenta. RdClient las rellena en la siguiente sesión. Un cliente de escritorio RustDesk con sesión iniciada las lee del libro Saved passwords.",
+    "intro": "Las contraseñas guardadas aquí se cifran en la base del servidor y pertenecen solo a esta cuenta. BetterDesk Client las rellena en la siguiente sesión. Un cliente de escritorio RustDesk con sesión iniciada las lee del libro Saved passwords.",
     "device_id": "ID del dispositivo",
     "password": "Contraseña",
     "set": "Guardar contraseña",
@@ -5327,5 +5352,42 @@
     "recovery_regenerate": "Generate new recovery codes",
     "recovery_confirm": "Enter a current authenticator code to continue.",
     "recovery_have": "Recovery codes active"
+  },
+  "console": {
+    "migration_title": "Section in migration",
+    "migration_body": "This page is still served by the Node console. The shell and session are already handled by the Go server; the content moves in a later stage.",
+    "migration_notice": "This section is still served by the Node console.",
+    "hostd_notice": "This section requires the privileged host daemon, which is not part of this release yet.",
+    "open_node": "Open the Node console"
+  },
+  "console_branding": {
+    "title": "Console branding",
+    "intro": "Applies to the console shell and login page only: your logo, four zone colours and short attribution texts. Client application branding lives on the Client branding page.",
+    "logo": "Logo",
+    "logo_hint": "PNG, JPEG or WebP, up to 256 KB. Shown in the top bar and on the login page.",
+    "logo_upload": "Upload logo",
+    "logo_clear": "Remove logo",
+    "colors": "Zone colours",
+    "color_accent": "Accent",
+    "color_sidebar": "Sidebar",
+    "color_topbar": "Top bar",
+    "color_background": "Background",
+    "color_empty_hint": "Leave a colour empty to keep the shipped theme for that zone.",
+    "texts": "Micro-texts",
+    "texts_hint": "Up to 200 characters each. Angle brackets are removed on save.",
+    "powered_by": "Sidebar attribution",
+    "powered_by_placeholder": "Powered by BetterDesk",
+    "login_tagline": "Login tagline",
+    "login_footer": "Login footer",
+    "preview": "Preview",
+    "save": "Save branding",
+    "saved": "Console branding saved",
+    "save_failed": "Could not save the console branding",
+    "reset": "Restore shipped look",
+    "reset_confirm": "Remove the logo, colours and micro-texts and restore the shipped theme?",
+    "empty": "No custom branding — the shipped theme is active.",
+    "logo_invalid": "Choose a PNG, JPEG or WebP image up to 256 KB.",
+    "color_invalid": "Use a hex colour such as #123456.",
+    "revision": "Revision"
   }
 }

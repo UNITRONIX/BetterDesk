@@ -53,7 +53,7 @@ jobs:
           Automated watch of rustdesk/rustdesk and rustdesk/rustdesk-server
           stable releases. Review Issues use label Next Updates.
 
-          Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc)
+          Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)
           EOF
           )"
           git push origin HEAD:dev

@@ -247,11 +247,16 @@ describe('Docker compose layout contract (Discussion #452)', () => {
         );
 
         expect(contents).toContain('21121:21121');
-        // The console port became configurable, so the mapping is templated with
-        // a 5000 default instead of a literal `5000:5000` (#568 CI).
+        // Only the host side is configurable here. Inside the container Node
+        // owns 5000 (PORT) because it serves the browser client and every
+        // WebSocket path, while CONSOLE_UI_PORT (5001) is the separate Go
+        // console listener that proxies to it — so the container port stays a
+        // literal 5000.
         expect(contents).toMatch(
-            /\$\{CONSOLE_UI_HOST_PORT:-5000\}:\$\{CONSOLE_UI_PORT:-5000\}|5000:5000/
+            /\$\{CONSOLE_UI_HOST_PORT:-5000\}:5000|5000:5000/
         );
+        expect(contents).toContain('- PORT=5000');
+        expect(contents).toContain('CONSOLE_UI_PORT=${CONSOLE_UI_PORT:-5001}');
         expect(contents).toContain('21118:21118');
         expect(contents).toContain('21119:21119');
         expect(contents).toMatch(/HTTP API|Client API|RustDesk client/);

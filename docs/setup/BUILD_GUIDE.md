@@ -170,9 +170,8 @@ The project includes automated builds via GitHub Actions.
 
 ### Manual Trigger
 1. Go to Actions tab in GitHub
-2. Select "Build BetterDesk Binaries"
+2. Select "Build & Release Go Server"
 3. Click "Run workflow"
-4. Optionally select RustDesk version and release options
 
 ### Artifacts
 The `Build & Release Go Server` workflow publishes one artifact per supported

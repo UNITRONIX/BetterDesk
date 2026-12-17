@@ -1,13 +1,15 @@
-# BetterDesk Console - Instrukcje dla Copilota
+# BetterDesk Console - Instructions for Copilot
 
-> Ten plik jest automatycznie dołączany do kontekstu rozmów z GitHub Copilot.
-> Zawiera aktualne informacje o stanie projektu i wytyczne do dalszej pracy.
+> This file is automatically attached to the context of GitHub Copilot conversations.
+> It contains current information about the project state and guidelines for further work.
 
 ---
 
-## 📝 Konwencja Commitów (OBOWIĄZKOWE)
+## 📝 Commit Convention (MANDATORY)
 
-**Każdy commit MUSI zawierać wzmiankę o Insolve w stopce wiadomości.**
+**Every commit created in this repository — by the operator or by an agent — must end with a supporters acknowledgment in the commit body, not only in the subject.**
+
+Source of truth for names: `web-nodejs/config/supporters.json` (primary, it drives the console Help panel) and `SPONSORS.md` (kept in sync by `.cursor/rules/sponsors-update.mdc`). Never invent names. Full rule: `.cursor/rules/commit-sponsors.mdc`.
 
 Format:
 ```
@@ -15,49 +17,49 @@ Format:
 
 <optional body with details>
 
-This commit was made possible thanks to Insolve.
+Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)
 ```
 
-Przykład wywołania w PowerShell:
+Example invocation in PowerShell:
 ```powershell
-git commit -m "fix(sidebar): translate user role" -m "Details about the change." -m "This commit was made possible thanks to Insolve."
+git commit -m "fix(sidebar): translate user role" -m "Details about the change." -m "Thanks: INSOLVE (Honorary); Marco Jakobs (@jacotec); MyNameisStitch (@MyNameisStitch); Redspin (@playerumpknow); muopc (@muopc); NeoDesk (@neodeskapp)"
 ```
 
-Zasady:
-- Stopka `This commit was made possible thanks to Insolve.` jest wymagana w **każdym** commicie, niezależnie od rozmiaru zmiany.
-- Stopka musi być ostatnim `-m` (lub ostatnim akapitem wiadomości).
-- Nie pomijaj jej nawet dla trywialnych zmian (literówki, formatowanie, drobne fixy).
-- Jeśli używasz `git commit -m "..."` jednoliniowo — i tak dołącz stopkę przez dodatkowe `-m`.
+Rules:
+- The body of **every** commit ends with the `Thanks:` trailer, regardless of the size of the change; entries use `Name (Honorary)` for honorary supporters and `Display Name (@github-handle)` for everyone else, separated by `; `.
+- Include **all** current honorary, corporate-backer and individual names from `supporters.json` on **every** commit, and refresh the line as soon as a sponsor is added or removed.
+- When the commit addresses a GitHub issue, add `Reported-by: @issue-author-login` above the `Thanks:` line, using the real `author.login` from the issue (never the maintainer).
+- Do not skip the trailer even for trivial changes (typos, formatting, small fixes); if you use a single-line `git commit -m "..."`, still append the trailer via an additional `-m`.
 
 ---
 
-## 📊 Stan Projektu (aktualizacja: 2026-04-10)
+## 📊 Project Status (update: 2026-04-10)
 
-### Wersja Skryptów ALL-IN-ONE (v2.4.0)
+### ALL-IN-ONE Scripts Version (v2.4.0)
 
-| Plik | Wersja | Platforma | Status |
+| File | Version | Platform | Status |
 |------|--------|-----------|--------|
 | `betterdesk.sh` | v2.4.0 | Linux | ✅ ALL-IN-ONE + Node.js only + SSL config + PostgreSQL + Auto mode |
 | `betterdesk.ps1` | v2.4.0 | Windows | ✅ ALL-IN-ONE + Node.js only + SSL config + PostgreSQL + Auto mode |
-| `betterdesk-docker.sh` | v2.4.0 | Docker | ✅ Interaktywny ALL-IN-ONE + PostgreSQL + Migration |
+| `betterdesk-docker.sh` | v2.4.0 | Docker | ✅ Interactive ALL-IN-ONE + PostgreSQL + Migration |
 
-### Konsole Webowe
+### Web Consoles
 
-| Typ | Folder | Status | Opis |
+| Type | Folder | Status | Description |
 |-----|--------|--------|------|
-| **Node.js** | `web-nodejs/` | ✅ Aktywna (jedyna) | Express.js, EJS, better-sqlite3, CSRF, TOTP 2FA |
-| **Flask** | `archive/web-flask/` | 📦 Archived | Python, Jinja2 - przeniesiony do archiwum |
+| **Node.js** | `web-nodejs/` | ✅ Active (the only one) | Express.js, EJS, better-sqlite3, CSRF, TOTP 2FA |
+| **Flask** | `archive/web-flask/` | 📦 Archived | Python, Jinja2 - moved to archive |
 
-### Serwer BetterDesk (Go)
+### BetterDesk Server (Go)
 
-| Komponent | Folder | Status | Opis |
+| Component | Folder | Status | Description |
 |-----------|--------|--------|------|
 | **Go Server** | `betterdesk-server/` | ✅ Production-ready | Single binary replacing hbbs+hbbr, ~20K LOC Go |
-| **Rust (archived)** | `archive/hbbs-patch-v2/` | 📦 Archived | Patched Rust binaries v2.1.3 - przeniesione do archiwum |
+| **Rust (archived)** | `archive/hbbs-patch-v2/` | 📦 Archived | Patched Rust binaries v2.1.3 - moved to archive |
 
 ### BetterDesk MGMT Client (Tauri + SolidJS) — Operator/Admin Console
 
-| Komponent | Folder | Status | Opis |
+| Component | Folder | Status | Description |
 |-----------|--------|--------|------|
 | **MGMT Client** | `betterdesk-mgmt/` | ⚠️ Alpha (v1.0.0) | Tauri v2, SolidJS, operator/admin desktop app |
 | **Installer NSIS** | `src-tauri/target/release/bundle/nsis/` | ✅ | `BetterDesk_MGMT_1.0.0_x64-setup.exe` |
@@ -65,24 +67,24 @@ Zasady:
 
 ### BetterDesk Agent Client (Tauri + SolidJS) — Endpoint Device Agent
 
-| Komponent | Folder | Status | Opis |
+| Component | Folder | Status | Description |
 |-----------|--------|--------|------|
 | **Agent Client** | `betterdesk-agent-client/` | ⚠️ Alpha (v1.0.0) | Tauri v2, SolidJS, lightweight endpoint agent |
 | **Installer NSIS** | `src-tauri/target/release/bundle/nsis/` | ✅ | `BetterDesk_Agent_1.0.0_x64-setup.exe` |
 
-### Serwer Go — Binaries (NIE są w repozytorium, kompilowane lokalnie)
+### Go Server — Binaries (NOT in the repository, compiled locally)
 
-| Platforma | Plik | Status |
+| Platform | File | Status |
 |-----------|------|--------|
-| Linux x86_64 | `betterdesk-server-linux-amd64` | Kompiluj lokalnie: `go build` |
-| Linux ARM64 | `betterdesk-server-linux-arm64` | Kompiluj lokalnie: `GOARCH=arm64 go build` |
-| Windows x86_64 | `betterdesk-server.exe` | Kompiluj lokalnie: `GOOS=windows go build` |
+| Linux x86_64 | `betterdesk-server-linux-amd64` | Compile locally: `go build` |
+| Linux ARM64 | `betterdesk-server-linux-arm64` | Compile locally: `GOARCH=arm64 go build` |
+| Windows x86_64 | `betterdesk-server.exe` | Compile locally: `GOOS=windows go build` |
 
 ---
 
-## 🚀 Skrypty ALL-IN-ONE (v2.4.0)
+## 🚀 ALL-IN-ONE Scripts (v2.4.0)
 
-### Nowe funkcje w v2.4.0
+### New features in v2.4.0
 
 - ✅ **PostgreSQL support** - full PostgreSQL database support for Go server and Node.js console
 - ✅ **SQLite → PostgreSQL migration** - built-in migration tool (menu option M/P)
@@ -111,16 +113,16 @@ Zasady:
 - ✅ Migration between consoles
 - ✅ Automatic Node.js installation
 
-### Nowe funkcje w v2.1.2
+### New features in v2.1.2
 
-- ✅ **Poprawka systemu banowania** - ban dotyczy tylko konkretnego urządzenia, nie wszystkich z tego samego IP
-- ✅ **Poprawka migracji w trybie auto** - migracje bazy danych działają bez interakcji
-- ✅ **Weryfikacja SHA256** - automatyczna weryfikacja sum kontrolnych binarek
-- ✅ **Tryb automatyczny** - instalacja bez interakcji użytkownika (`--auto` / `-Auto`)
-- ✅ **Konfigurowalne porty API** - zmienne środowiskowe `API_PORT`
-- ✅ **Ulepszone usługi systemd** - lepsze konfiguracje z dokumentacją
+- ✅ **Ban system fix** - the ban affects only the specific device, not all devices from the same IP
+- ✅ **Auto-mode migration fix** - database migrations work without interaction
+- ✅ **SHA256 verification** - automatic verification of binary checksums
+- ✅ **Automatic mode** - installation without user interaction (`--auto` / `-Auto`)
+- ✅ **Configurable API ports** - `API_PORT` environment variables
+- ✅ **Improved systemd services** - better configurations with documentation
 
-### Funkcje wspólne dla wszystkich skryptów
+### Features common to all scripts
 
 1. 🚀 **New installation** - full installation from scratch (Node.js only)
 2. ⬆️ **Update** - update existing installation
@@ -135,25 +137,25 @@ Zasady:
 11. 🔄 **Migrate** - migrate from existing RustDesk Docker (Docker script only)
 12. 🔀 **Database migration** - migrate databases between Rust/Node.js/Go/PostgreSQL (NEW)
 
-### Użycie
+### Usage
 
 ```bash
-# Linux - tryb interaktywny
+# Linux - interactive mode
 sudo ./betterdesk.sh
 
-# Linux - tryb automatyczny
+# Linux - automatic mode
 sudo ./betterdesk.sh --auto
 
-# Linux - pomiń weryfikację SHA256
+# Linux - skip SHA256 verification
 sudo ./betterdesk.sh --skip-verify
 
-# Windows (PowerShell jako Administrator) - tryb interaktywny
+# Windows (PowerShell as Administrator) - interactive mode
 .\betterdesk.ps1
 
-# Windows - tryb automatyczny
+# Windows - automatic mode
 .\betterdesk.ps1 -Auto
 
-# Windows - pomiń weryfikację SHA256
+# Windows - skip SHA256 verification
 .\betterdesk.ps1 -SkipVerify
 
 # Docker
@@ -162,12 +164,12 @@ sudo ./betterdesk.sh --skip-verify
 
 ---
 
-## 🛠️ Konfiguracja portu API
+## 🛠️ API port configuration
 
-### Zmienne środowiskowe
+### Environment variables
 
 ```bash
-# Linux - niestandardowy port API
+# Linux - custom API port
 API_PORT=21120 sudo ./betterdesk.sh --auto
 
 # Windows
@@ -175,29 +177,29 @@ $env:API_PORT = "21114"
 .\betterdesk.ps1 -Auto
 ```
 
-### Domyślne porty
+### Default ports
 
-| Port | Usługa | Opis |
+| Port | Service | Description |
 |------|--------|------|
-| 21120 | HTTP API (Linux) | BetterDesk HTTP API (domyślny Linux) |
-| 21114 | HTTP API (Windows) | BetterDesk HTTP API (domyślny Windows) |
+| 21120 | HTTP API (Linux) | BetterDesk HTTP API (Linux default; historical value from early designs) |
+| 21114 | HTTP API (Windows) | BetterDesk HTTP API (Windows default) |
 | 21115 | TCP | NAT type test |
-| 21116 | TCP/UDP | ID Server (rejestracja klientów) |
+| 21116 | TCP/UDP | ID Server (client registration) |
 | 21117 | TCP | Relay Server |
 | 5000 | HTTP | Web Console (admin panel) |
 | 21121 | TCP | RustDesk Client API (WAN-facing, dedicated) |
 
-### Skrypt diagnostyczny (dev)
+### Diagnostic script (dev)
 ```bash
-# Szczegółowa diagnostyka offline status
+# Detailed offline status diagnostics
 ./dev_modules/diagnose_offline_status.sh
 ```
 
 ---
 
-## 🏗️ Architektura
+## 🏗️ Architecture
 
-### Struktura Katalogów
+### Directory Structure
 
 ```
 Rustdesk-FreeConsole/
@@ -256,9 +258,9 @@ Rustdesk-FreeConsole/
 └── migrations/              # Database migrations
 ```
 
-### Porty
+### Ports
 
-| Port | Usługa | Opis |
+| Port | Service | Description |
 |------|--------|------|
 | 21114 | HTTP API | BetterDesk Server REST API (Go/Rust) |
 | 21115 | TCP | NAT type test + OnlineRequest |
@@ -289,88 +291,88 @@ Console/Admin
 
 ---
 
-## 🔧 Procedury Kompilacji
+## 🔧 Build Procedures
 
-### Windows (wymagania)
+### Windows (requirements)
 - Rust 1.70+ (`rustup update`)
-- Visual Studio Build Tools z C++ support
+- Visual Studio Build Tools with C++ support
 - Git
 
-### Kompilacja Windows
+### Windows compilation
 ```powershell
-# 1. Pobierz źródła RustDesk
+# 1. Download RustDesk sources
 git clone --branch 1.1.14 https://github.com/rustdesk/rustdesk-server.git
 cd rustdesk-server
 git submodule update --init --recursive
 
-# 2. Skopiuj modyfikacje BetterDesk
+# 2. Copy BetterDesk modifications
 copy ..\hbbs-patch-v2\src\main.rs src\main.rs
 copy ..\hbbs-patch-v2\src\http_api.rs src\http_api.rs
 
-# 3. Kompiluj
+# 3. Compile
 cargo build --release
 
-# 4. Binarki w: target\release\hbbs.exe, target\release\hbbr.exe
+# 4. Binaries in: target\release\hbbs.exe, target\release\hbbr.exe
 ```
 
-### Linux (wymagania)
+### Linux (requirements)
 ```bash
 sudo apt-get install -y build-essential libsqlite3-dev pkg-config libssl-dev git
 ```
 
 ---
 
-## 🧪 Środowiska Testowe
+## 🧪 Test Environments
 
-### Serwer SSH (Linux tests)
-- **Host:** `user@your-server-ip` (skonfiguruj własny serwer testowy)
-- **Użycie:** Testowanie binarek Linux, sprawdzanie logów
+### SSH server (Linux tests)
+- **Host:** `user@your-server-ip` (configure your own test server)
+- **Usage:** Testing Linux binaries, checking logs
 
 ### Windows (local)
-- Testowanie binarek Windows bezpośrednio na maszynie deweloperskiej
+- Testing Windows binaries directly on the development machine
 
 ---
 
-## 📋 Aktualne Zadania
+## 📋 Current Tasks
 
-### ✅ Ukończone (2026-02-04)
-1. [x] Usunięto stary folder `hbbs-patch` (v1)
-2. [x] Skompilowano binarki Windows v2.0.0
-3. [x] Przetestowano binarki na obu platformach
-4. [x] Zaktualizowano CHECKSUMS.md
-5. [x] Dodano --fix i --diagnose do install-improved.sh (v1.5.5)
-6. [x] Dodano -Fix i -Diagnose do install-improved.ps1 (v1.5.1)
-7. [x] Dodano obsługę hbbs-patch-v2 binarek Windows w instalatorze PS1
-8. [x] Utworzono diagnose_offline_status.sh
-9. [x] Zaktualizowano TROUBLESHOOTING_EN.md (Problem 3: Offline Status)
+### ✅ Completed (2026-02-04)
+1. [x] Removed the old `hbbs-patch` folder (v1)
+2. [x] Compiled Windows binaries v2.0.0
+3. [x] Tested the binaries on both platforms
+4. [x] Updated CHECKSUMS.md
+5. [x] Added --fix and --diagnose to install-improved.sh (v1.5.5)
+6. [x] Added -Fix and -Diagnose to install-improved.ps1 (v1.5.1)
+7. [x] Added support for hbbs-patch-v2 Windows binaries in the PS1 installer
+8. [x] Created diagnose_offline_status.sh
+9. [x] Updated TROUBLESHOOTING_EN.md (Problem 3: Offline Status)
 
-### ✅ Ukończone (2026-02-06)
-10. [x] **Naprawiono Docker** - Dockerfile.hbbs/hbbr teraz kopiują binarki BetterDesk z hbbs-patch-v2/
-11. [x] **Naprawiono "no such table: peer"** - obrazy Docker używają teraz zmodyfikowanych binarek
-12. [x] **Naprawiono "pull access denied"** - dodano `pull_policy: never` w docker-compose.yml
-13. [x] **Naprawiono DNS issues** - dodano fallback DNS w Dockerfile.console (AlmaLinux/CentOS)
-14. [x] Zaktualizowano DOCKER_TROUBLESHOOTING.md z nowymi rozwiązaniami
+### ✅ Completed (2026-02-06)
+10. [x] **Fixed Docker** - Dockerfile.hbbs/hbbr now copy the BetterDesk binaries from hbbs-patch-v2/
+11. [x] **Fixed "no such table: peer"** - the Docker images now use the modified binaries
+12. [x] **Fixed "pull access denied"** - added `pull_policy: never` in docker-compose.yml
+13. [x] **Fixed DNS issues** - added DNS fallback in Dockerfile.console (AlmaLinux/CentOS)
+14. [x] Updated DOCKER_TROUBLESHOOTING.md with the new solutions
 
-### ✅ Ukończone (2026-02-07)
-15. [x] **Stworzono build-betterdesk.sh** - interaktywny skrypt do kompilacji (Linux/macOS)
-16. [x] **Stworzono build-betterdesk.ps1** - interaktywny skrypt do kompilacji (Windows)
-17. [x] **Stworzono GitHub Actions workflow** - automatyczna kompilacja multi-platform (.github/workflows/build.yml)
-18. [x] **Stworzono BUILD_GUIDE.md** - dokumentacja budowania ze źródeł
-19. [x] **System statusu v3.0** - konfigurowalny timeout, nowe statusy (Online/Degraded/Critical/Offline)
-20. [x] **Nowe endpointy API** - /api/config, /api/peers/stats, /api/server/stats
-21. [x] **Dokumentacja v3.0** - STATUS_TRACKING_v3.md
-22. [x] **Zmiana ID urządzenia** - moduł id_change.rs, endpoint POST /api/peers/:id/change-id
-23. [x] **Dokumentacja ID Change** - docs/features/ID_CHANGE_FEATURE.md
+### ✅ Completed (2026-02-07)
+15. [x] **Created build-betterdesk.sh** - interactive compilation script (Linux/macOS)
+16. [x] **Created build-betterdesk.ps1** - interactive compilation script (Windows)
+17. [x] **Created GitHub Actions workflow** - automatic multi-platform build (.github/workflows/build.yml; replaced by `release-server.yml` and `go-server-ci.yml`)
+18. [x] **Created BUILD_GUIDE.md** - documentation for building from sources
+19. [x] **Status system v3.0** - configurable timeout, new statuses (Online/Degraded/Critical/Offline)
+20. [x] **New API endpoints** - /api/config, /api/peers/stats, /api/server/stats
+21. [x] **v3.0 documentation** - STATUS_TRACKING_v3.md
+22. [x] **Device ID change** - id_change.rs module, endpoint POST /api/peers/:id/change-id
+23. [x] **ID Change documentation** - docs/features/ID_CHANGE_FEATURE.md
 
-### ✅ Ukończone (2026-02-11)
-24. [x] **System i18n** - wielojęzyczność panelu web przez JSON
-25. [x] **Moduł Flask i18n** - web/i18n.py z API endpoints
+### ✅ Completed (2026-02-11)
+24. [x] **i18n system** - web panel multilingual support via JSON
+25. [x] **Flask i18n module** - web/i18n.py with API endpoints
 26. [x] **JavaScript i18n** - web/static/js/i18n.js client-side
-27. [x] **Tłumaczenia EN/PL** - web/lang/en.json, web/lang/pl.json
-28. [x] **Selector języka** - w sidebarze panelu
-29. [x] **Dokumentacja i18n** - docs/development/CONTRIBUTING_TRANSLATIONS.md
+27. [x] **EN/PL translations** - web/lang/en.json, web/lang/pl.json
+28. [x] **Language selector** - in the panel sidebar
+29. [x] **i18n documentation** - docs/development/CONTRIBUTING_TRANSLATIONS.md
 
-### ✅ Ukończone (2026-02-17)
+### ✅ Completed (2026-02-17)
 30. [x] **Security audit v2.3.0** - 3 Critical, 5 High, 8 Medium, 6 Low findings - all Critical/High fixed
 31. [x] **CSRF protection** - double-submit cookie pattern with csrf-csrf
 32. [x] **Session fixation prevention** - session regeneration after login
@@ -386,19 +388,19 @@ sudo apt-get install -y build-essential libsqlite3-dev pkg-config libssl-dev git
 42. [x] **README updated** - comprehensive update for v2.3.0
 43. [x] **Web Remote Client fixed** - 5 Critical, 2 High, 3 Low bugs fixed (video_received ack, autoplay, modifier keys, Opus audio, timestamps, O(n²) buffer, seeking, mouse, cursor, i18n)
 
-### 🔜 Do Zrobienia (priorytety)
+### 🔜 To Do (priorities)
 
 #### Go Server — Security Fixes (Phase 1) ✅ COMPLETED 2026-02-28
-1. [x] **H1**: Walidacja `new_id` w API `POST /api/peers/{id}/change-id` — `peerIDRegexp` validation added
-2. [x] **H3**: Rate-limiting na `POST /api/auth/login/2fa` — `loginLimiter.Allow(clientIP)` + audit log
-3. [x] **H4**: Short TTL (5min) dla partial 2FA token — `GenerateWithTTL()` method added to JWTManager
-4. [x] **M1**: Escapowanie `%`/`_` w `ListPeersByTag` SQL LIKE pattern — `ESCAPE '\'` clause added
-5. [x] **M4**: Rate-limiting na TCP signal connections — `limiter.Allow(host)` in `serveTCP()`
-6. [x] **M6**: Walidacja klucza w config endpoints — `configKeyRegexp` (1-64 alnum, dots, hyphens)
+1. [x] **H1**: Validation of `new_id` in the `POST /api/peers/{id}/change-id` API — `peerIDRegexp` validation added
+2. [x] **H3**: Rate limiting on `POST /api/auth/login/2fa` — `loginLimiter.Allow(clientIP)` + audit log
+3. [x] **H4**: Short TTL (5min) for the partial 2FA token — `GenerateWithTTL()` method added to JWTManager
+4. [x] **M1**: Escaping `%`/`_` in the `ListPeersByTag` SQL LIKE pattern — `ESCAPE '\'` clause added
+5. [x] **M4**: Rate limiting on TCP signal connections — `limiter.Allow(host)` in `serveTCP()`
+6. [x] **M6**: Key validation in config endpoints — `configKeyRegexp` (1-64 alnum, dots, hyphens)
 
 #### Go Server — Protocol Fixes (Phase 2) ✅ COMPLETED 2026-02-28
-7. [x] **M8**: `ConfigUpdate` w `TestNatResponse` (relay_servers, rendezvous_servers) — klienty ≥1.3.x
-8. [x] **M2**: TTL/max-size dla `tcpPunchConns` sync.Map (DDoS protection) — 2min TTL + 10K cap
+7. [x] **M8**: `ConfigUpdate` in `TestNatResponse` (relay_servers, rendezvous_servers) — clients ≥1.3.x
+8. [x] **M2**: TTL/max-size for the `tcpPunchConns` sync.Map (DDoS protection) — 2min TTL + 10K cap
 9. [x] **M3**: WebSocket origin validation (signal + relay) — `WS_ALLOWED_ORIGINS` env var
 10. [x] **M7**: Relay idle timeout (io.Copy stale sessions) — `idleTimeoutConn` wrapper
 
@@ -429,9 +431,9 @@ sudo apt-get install -y build-essential libsqlite3-dev pkg-config libssl-dev git
 30. [x] Integration with ALL-IN-ONE scripts (betterdesk.sh / betterdesk.ps1) — menu option M in both scripts
 
 #### Node.js Console
-31. [x] ~~Kompilacja binarek v3.0.0 z nowymi plikami źródłowymi (Rust legacy)~~ — OBSOLETE (Go server replaced Rust)
-32. [x] WebSocket real-time push dla statusu — completed as #251 (Phase 38: `deviceStatusPush.js`)
-33. [x] Dodać testy jednostkowe dla HTTP API — completed as #252 (Phase 38: 5 test suites, 41 tests)
+31. [x] ~~Compilation of the v3.0.0 binaries with the new source files (Rust legacy)~~ — OBSOLETE (Go server replaced Rust)
+32. [x] WebSocket real-time push for status — completed as #251 (Phase 38: `deviceStatusPush.js`)
+33. [x] Add unit tests for the HTTP API — completed as #252 (Phase 38: 5 test suites, 41 tests)
 34. [x] Deploy v2.3.0+ to production and test all new features
 
 #### Node.js Console — Recent Changes (deployed 2026-02-28)
@@ -938,33 +940,33 @@ sudo apt-get install -y build-essential libsqlite3-dev pkg-config libssl-dev git
 415. [x] **betterdesk.ps1 — GitHub pull update**: New `Update-FromGitHub` function. Same 3-method menu. `git clone` or ZIP archive fallback via `System.Net.WebClient`. Preserves .env, data/, node_modules/. Compiles Go server if Go available, warns if not.
 416. [x] **betterdesk-docker.sh — GitHub pull update**: New `update_docker_from_github()` function. Downloads latest source → updates Go server source, Node.js console, Dockerfiles, compose files → regenerates docker-compose.yml → rebuilds images → restarts containers. 2-method menu: (1) Online GitHub + rebuild, (2) Local rebuild.
 
-### Konfiguracja przez Zmienne Środowiskowe
+### Configuration via Environment Variables
 
 ```bash
-PEER_TIMEOUT_SECS=15        # Timeout dla offline (domyślnie 15s)
-HEARTBEAT_INTERVAL_SECS=3   # Interwał sprawdzania (domyślnie 3s)
-HEARTBEAT_WARNING_THRESHOLD=2   # Próg dla DEGRADED
-HEARTBEAT_CRITICAL_THRESHOLD=4  # Próg dla CRITICAL
+PEER_TIMEOUT_SECS=15        # Timeout for offline (default 15s)
+HEARTBEAT_INTERVAL_SECS=3   # Check interval (default 3s)
+HEARTBEAT_WARNING_THRESHOLD=2   # Threshold for DEGRADED
+HEARTBEAT_CRITICAL_THRESHOLD=4  # Threshold for CRITICAL
 ```
 
-### Nowe Statusy Urządzeń
+### New Device Statuses
 
 ```
-ONLINE   → Wszystko OK
-DEGRADED → 2-3 pominięte heartbeaty
-CRITICAL → 4+ pominięte, wkrótce offline
-OFFLINE  → Przekroczony timeout
+ONLINE   → Everything OK
+DEGRADED → 2-3 missed heartbeats
+CRITICAL → 4+ missed, soon offline
+OFFLINE  → Timeout exceeded
 ```
 
-### Dokumentacja
+### Documentation
 
-Pełna dokumentacja: [STATUS_TRACKING_v3.md](../docs/features/STATUS_TRACKING_v3.md)
+Full documentation: [STATUS_TRACKING_v3.md](../docs/features/STATUS_TRACKING_v3.md)
 
 ---
 
-## � Zmiana ID Urządzenia
+## � Device ID Change
 
-### Endpoint API
+### API Endpoint
 
 ```
 POST /api/peers/:old_id/change-id
@@ -974,187 +976,189 @@ X-API-Key: <api-key>
 { "new_id": "NEWID123" }
 ```
 
-### Pliki Źródłowe
+### Source Files
 
-| Plik | Opis |
+| File | Description |
 |------|------|
-| `id_change.rs` | Moduł obsługi zmiany ID przez protokół klienta |
-| `database_v3.rs` | Funkcje `change_peer_id()`, `get_peer_id_history()` |
-| `http_api_v3.rs` | Endpoint POST `/api/peers/:id/change-id` |
+| `id_change.rs` | Handler module for ID change via the client protocol |
+| `database_v3.rs` | `change_peer_id()`, `get_peer_id_history()` functions |
+| `http_api_v3.rs` | POST `/api/peers/:id/change-id` endpoint |
 
-### Walidacja
+### Validation
 
-- **Długość ID**: 6-16 znaków
-- **Dozwolone znaki**: A-Z, 0-9, `-`, `_`
-- **Unikatowość**: Nowe ID nie może być zajęte
-- **Rate limiting** (klient): 5 min cooldown
+- **ID length**: 6-16 characters
+- **Allowed characters**: A-Z, 0-9, `-`, `_`
+- **Uniqueness**: The new ID must not be taken
+- **Rate limiting** (client): 5 min cooldown
 
-### Dokumentacja
+### Documentation
 
-Pełna dokumentacja: [ID_CHANGE_FEATURE.md](../docs/features/ID_CHANGE_FEATURE.md)
+Full documentation: [ID_CHANGE_FEATURE.md](../docs/features/ID_CHANGE_FEATURE.md)
 
 ---
 
-## 🌍 System i18n (Wielojęzyczność)
+## 🌍 i18n System (Multilingual Support)
 
-### Pliki Systemu
+### System Files
 
-| Plik | Opis |
+| File | Description |
 |------|------|
-| `web/i18n.py` | Moduł Flask z API endpoints (deprecated) |
+| `web/i18n.py` | Flask module with API endpoints (deprecated) |
 | `web-nodejs/middleware/i18n.js` | Node.js i18n middleware |
-| `web-nodejs/lang/*.json` | Pliki tłumaczeń (Node.js) |
-| `web/static/js/i18n.js` | Klient JavaScript |
-| `web/static/css/i18n.css` | Style dla selektora języka |
-| `web/lang/*.json` | Pliki tłumaczeń (Flask, deprecated) |
+| `web-nodejs/lang/*.json` | Translation files (Node.js) |
+| `web/static/js/i18n.js` | JavaScript client |
+| `web/static/css/i18n.css` | Styles for the language selector |
+| `web/lang/*.json` | Translation files (Flask, deprecated) |
 
 ### API Endpoints
 
-| Endpoint | Metoda | Opis |
+| Endpoint | Method | Description |
 |----------|--------|------|
-| `/api/i18n/languages` | GET | Lista dostępnych języków |
-| `/api/i18n/translations/{code}` | GET | Pobierz tłumaczenia |
-| `/api/i18n/set/{code}` | POST | Ustaw preferencję języka |
+| `/api/i18n/languages` | GET | List of available languages |
+| `/api/i18n/translations/{code}` | GET | Get translations |
+| `/api/i18n/set/{code}` | POST | Set the language preference |
 
-### Dodawanie nowego języka
+### Adding a new language
 
-1. Skopiuj `web/lang/en.json` do `web/lang/{kod}.json`
-2. Przetłumacz wszystkie wartości
-3. Zaktualizuj sekcję `meta` z informacjami o języku
+1. Copy `web/lang/en.json` to `web/lang/{kod}.json`
+2. Translate all values
+3. Update the `meta` section with the language information
 
-### Dokumentacja
+### Documentation
 
-Pełna dokumentacja: [CONTRIBUTING_TRANSLATIONS.md](../docs/development/CONTRIBUTING_TRANSLATIONS.md)
+Full documentation: [CONTRIBUTING_TRANSLATIONS.md](../docs/development/CONTRIBUTING_TRANSLATIONS.md)
 
 ---
 
-## 🔨 Skrypty Budowania
+## 🔨 Build Scripts
 
-### Kompilacja serwera Go
+### Compiling the Go server
 
 ```bash
 cd betterdesk-server
 go build -o betterdesk-server .
 ```
 
-Instalacja/aktualizacja: `sudo ./betterdesk.sh --auto` (Linux) lub
+Installation/update: `sudo ./betterdesk.sh --auto` (Linux) or
 `.\betterdesk.ps1` (Windows).
 
 ### GitHub Actions CI/CD
 
-Workflow `.github/workflows/build.yml` automatycznie:
-- Buduje binarki dla Linux x64, Linux ARM64, Windows x64
-- Uruchamia się przy zmianach w `hbbs-patch-v2/src/**`
-- Pozwala na ręczne uruchomienie z wyborem wersji
-- Opcjonalnie tworzy GitHub Release
+Workflows in `.github/workflows/` (10 files):
+- `go-server-ci.yml` — `go vet`, race tests, govulncheck, mesh interop on server changes
+- `release-server.yml` — cross-compiled server/hostd/migration binaries on tags and server pushes
+- `version-bump.yml` — dev patch bumps and stable releases (tag + GitHub Release)
+- `docker-publish.yml` — GHCR images on Release or explicit dispatch (SBOM + Trivy)
+- `web-nodejs-ci.yml`, `installer-ci.yml`, `security.yml` — required checks `test-and-audit`, `verify`, `gitleaks`
+- `remote-gateway-*.yml`, `rustdesk-upstream-watch.yml` — supply chain and upstream monitoring
 
-### Dokumentacja
+### Documentation
 
-Pełna dokumentacja budowania: [BUILD_GUIDE.md](../docs/setup/BUILD_GUIDE.md)
+Full build documentation: [BUILD_GUIDE.md](../docs/setup/BUILD_GUIDE.md)
 
 ---
 
-## ⚠️ Znane Problemy
+## ⚠️ Known Issues
 
-### Aktywne
+### Active
 
-38. ~~**Desktop Client: Chat always "Disconnected"**~~ ✅ ROZWIĄZANE — chatRelay.js `case 'hello': break` was a no-op. Now sends `welcome` ack. Rust client handles `welcome`+`status` frames — Phase 38
-39. ~~**Web Remote: Max 9 FPS**~~ ✅ ROZWIĄZANE — `video_received` ack sent before decoding, stall recovery requests keyframe after 5s silence — Phase 38
-40. ~~**Web Remote: No mouse/keyboard control**~~ ✅ ROZWIĄZANE — `_isInputFocused()` blocked keyboard on hidden inputs after login. Now ignores `el.offsetParent === null` — Phase 38
-41. ~~**Web Remote: Video blurry on fullscreen**~~ ✅ ROZWIĄZANE — `renderer.resize()` triggers `refreshVideo` keyframe request via `onResizeRefresh` callback — Phase 38
-42. ~~**Desktop Client: RemoteView is stub**~~ ✅ ROZWIĄZANE — Full H.264/VP9 remote desktop with `session_manager.rs`, `video_pipeline.rs`, `input_pipeline.rs`, multi-monitor, session recording — Phase 38 + Phase 43
-43. ~~**Desktop Client: Remote agent JPEG 15fps**~~ ✅ ROZWIĄZANE — Replaced with H.264/VP9 codec pipeline in `remote/video_pipeline.rs` + `protocol/codec.rs`. Full session-based remote with `session_manager.rs` orchestrating relay message loop — Phase 43
-44. ~~**Desktop Client: GUI panels mostly stubs**~~ ✅ ROZWIĄZANE — OperatorPanel 8 endpoints fixed (`/api/bd/operator/*` → actual Go server routes). ManagementPanel and HelpRequestPanel confirmed functional — Phase 38
+38. ~~**Desktop Client: Chat always "Disconnected"**~~ ✅ RESOLVED — chatRelay.js `case 'hello': break` was a no-op. Now sends `welcome` ack. Rust client handles `welcome`+`status` frames — Phase 38
+39. ~~**Web Remote: Max 9 FPS**~~ ✅ RESOLVED — `video_received` ack sent before decoding, stall recovery requests keyframe after 5s silence — Phase 38
+40. ~~**Web Remote: No mouse/keyboard control**~~ ✅ RESOLVED — `_isInputFocused()` blocked keyboard on hidden inputs after login. Now ignores `el.offsetParent === null` — Phase 38
+41. ~~**Web Remote: Video blurry on fullscreen**~~ ✅ RESOLVED — `renderer.resize()` triggers `refreshVideo` keyframe request via `onResizeRefresh` callback — Phase 38
+42. ~~**Desktop Client: RemoteView is stub**~~ ✅ RESOLVED — Full H.264/VP9 remote desktop with `session_manager.rs`, `video_pipeline.rs`, `input_pipeline.rs`, multi-monitor, session recording — Phase 38 + Phase 43
+43. ~~**Desktop Client: Remote agent JPEG 15fps**~~ ✅ RESOLVED — Replaced with H.264/VP9 codec pipeline in `remote/video_pipeline.rs` + `protocol/codec.rs`. Full session-based remote with `session_manager.rs` orchestrating relay message loop — Phase 43
+44. ~~**Desktop Client: GUI panels mostly stubs**~~ ✅ RESOLVED — OperatorPanel 8 endpoints fixed (`/api/bd/operator/*` → actual Go server routes). ManagementPanel and HelpRequestPanel confirmed functional — Phase 38
 
 ### Resolved
 
-1. ~~**Docker pull error**~~ ✅ ROZWIĄZANE - Obrazy budowane lokalnie z `pull_policy: never`
-2. **Axum 0.5 vs 0.6** - Projekt używa axum 0.5, nie 0.6 (różnica w API State vs Extension)
-3. **Windows API key path** - Na Windows `.api_key` jest w katalogu roboczym, nie w `/opt/rustdesk/`
-4. ~~**Urządzenia offline**~~ ✅ ROZWIĄZANE - Docker obrazy używają teraz binarek BetterDesk
-5. ~~**"no such table: peer"**~~ ✅ ROZWIĄZANE - Dockerfile.hbbs kopiuje zmodyfikowane binarki
-6. ~~**Go Server: 2FA brute-force**~~ ✅ ROZWIĄZANE - `loginLimiter.Allow(clientIP)` + audit log (H3)
-7. ~~**Go Server: Partial 2FA token TTL**~~ ✅ ROZWIĄZANE - `GenerateWithTTL()` 5min (H4)
-8. ~~**Go Server: No TLS on signal/relay**~~ ✅ ROZWIĄZANE - `DualModeListener` z auto-detekcją TLS, WSS, flagi `--tls-signal`/`--tls-relay` (Phase 3)
-9. ~~**Go Server: ConfigUpdate missing**~~ ✅ ROZWIĄZANE - `TestNatResponse.Cu` populated with relay/rendezvous servers (M8)
-10. ~~**Go Server: SQLite only**~~ ✅ ROZWIĄZANE - PostgreSQL backend implemented (`db/postgres.go`, pgx/v5, pgxpool, LISTEN/NOTIFY) — Phase 4
-11. ~~**Go Server: E2E encryption "nieszyfrowane"**~~ ✅ ROZWIĄZANE - 4 bugs fixed in signal/handler.go + relay/server.go (SignIdPk format, PunchHoleResponse, RelayResponse removal). Root cause: deployment path mismatch (`/opt/betterdesk-go/` vs `/opt/rustdesk/`) — Phase 6
-12. ~~**Go Server: "Failed to secure tcp" when logged in**~~ ✅ ROZWIĄZANE - TCP/WS signal handlers returned nil for online targets, forcing logged-in clients (which use TCP) to wait for target responses that may never arrive. Fixed: immediate PunchHoleResponse/RelayResponse with signed PK matching UDP behavior — Phase 7
-13. ~~**QR code invalid on Windows**~~ ✅ ROZWIĄZANE - Inverted QR colors fixed (`dark:'#e6edf3'` → `'#000000'`, `light:'#0d1117'` → `'#ffffff'`) — Phase 8
-14. ~~**Users tab redirect for operators**~~ ✅ ROZWIĄZANE - Created `views/errors/403.ejs` (missing template caused crash → redirect) — Phase 8
-15. ~~**Client login `_Map<String, dynamic>` error**~~ ✅ ROZWIĄZANE - Added RustDesk-compatible `/api/login` endpoint to Go server `client_api_handlers.go` — Phase 8
-16. ~~**GetPeer missing live status**~~ ✅ ROZWIĄZANE - `handleGetPeer` now returns `live_online` + `live_status` from memory map — Phase 8
-17. ~~**Hostname/Platform columns empty (Issue #37)**~~ ✅ ROZWIĄZANE - Go server was missing `/api/heartbeat`, `/api/sysinfo`, `/api/sysinfo_ver` endpoints. RustDesk client sends hostname/os/version via HTTP API to signal_port-2 (21114), but Go server had no handlers. Added all 3 endpoints + `UpdatePeerSysinfo` DB method — Phase 9
-18. ~~**Users page 401 error (Issue #42)**~~ ✅ ROZWIĄZANE - Route conflict in `rustdesk-api.routes.js`: `/api/users` and `/api/peers` handlers were blocking panel requests (expecting Bearer token). Fixed by adding `next('route')` fallthrough when no Bearer token present, allowing session-based panel requests to reach `users.routes.js` — Phase 10
-19. ~~**PostgreSQL→SQLite switch on UPDATE**~~ ✅ ROZWIĄZANE - `betterdesk.sh` and `betterdesk.ps1` were overwriting `.env` with default SQLite config during UPDATE/REPAIR. Added `preserve_database_config()` function to read existing DB config before reinstalling console — Phase 11
-20. ~~**Folders not working with PostgreSQL (Issue #48)**~~ ✅ ROZWIĄZANE - `folders.routes.js` and `users.routes.js` used SQLite-specific `result.lastInsertRowid` instead of `result.id`. Fixed for PostgreSQL compatibility — Phase 12
-21. ~~**TOTP column missing on upgrade (Issue #38)**~~ ✅ ROZWIĄZANE - Added automatic migration of `totp_secret`, `totp_enabled`, `totp_recovery_codes` columns to existing `users` table for both SQLite and PostgreSQL — Phase 12
-22. ~~**SELinux volume mount issues (Issue #31)**~~ ✅ ROZWIĄZANE - Added SELinux documentation to DOCKER_TROUBLESHOOTING.md with 4 solutions (named volumes, `:z` flag, chcon, setenforce) — Phase 12
-23. ~~**Docker single-container port 5000 conflict (Issue #56)**~~ ✅ ROZWIĄZANE - Go server `config.LoadEnv()` read generic `PORT=5000` (meant for Node.js console) and set signal port to 5000 instead of 21116, causing EADDRINUSE race condition. Fixed by adding `SIGNAL_PORT` env var with priority over `PORT` in `config.go`, setting `SIGNAL_PORT=21116` in `supervisord.conf` and `entrypoint.sh`, adding `ENV SIGNAL_PORT=21116` to `Dockerfile` — Phase 13
-24. ~~**`get_public_ip: command not found` (Issue #58)**~~ ✅ ROZWIĄZANE - Diagnostics function called undefined `get_public_ip` at line 3348. Created reusable `get_public_ip()` function (IPv4-first) in all 3 scripts, replaced all inline curl patterns. Added private IP warning + `RELAY_SERVERS` env var override in `setup_services()`. Go server `GetRelayServers()` now auto-appends relay port when missing — Phase 14
-25. ~~**Docker: Devices page 0 while Dashboard shows count (Issue #59)**~~ ✅ ROZWIĄZANE - Docker single-container never created `.api_key` file. Dashboard used public `/api/server/stats` (correct), Devices used protected `/api/peers` (401 → empty). Go server `loadAPIKey()` now auto-generates key on first run, Docker entrypoint also generates as safety net, Node.js `betterdeskApi.js` has 401-interceptor to reload key from file — Phase 16
-26. ~~**Relay fails when initial public IP detection fails**~~ ✅ ROZWIĄZANE - `startIPDetectionRetry()` goroutine was defined but never called from `Start()` in `signal/server.go`. If boot-time `detectPublicIP()` failed, no retry ever happened, causing `getRelayServer()` to return LAN IP. Fixed by calling `s.startIPDetectionRetry(s.ctx)` in `Start()` — Phase 17
-27. ~~**`/api/audit/conn` returns 400 for numeric device IDs**~~ ✅ ROZWIĄZANE - RustDesk client sends `host_id` as number. Validation rejected non-string. Changed to `String()` coercion — Phase 17
-28. ~~**Stale sysinfo log spam every 15 seconds**~~ ✅ ROZWIĄZANE - Added 5-minute per-device throttle for sysinfo log messages in heartbeat handler — Phase 17
-29. ~~**Address Book sync fails (Issue #57)**~~ ✅ ROZWIĄZANE - Go server `/api/ab` endpoints were stubs returning empty data. Added `address_books` table + full GET/POST handlers for `/api/ab`, `/api/ab/personal`, `/api/ab/tags` with SQLite + PostgreSQL support — Phase 18
-30. ~~**Settings password "password is required" (Issue #60)**~~ ✅ ROZWIĄZANE - `settings.js` sent snake_case fields, `auth.routes.js` expected camelCase. Fixed field names + added missing `confirmPassword` — Phase 18
-31. ~~**Password modal plaintext (Issue #60)**~~ ✅ ROZWIĄZANE - `modal.js` prompt checked `options.type` but `users.js` passed `inputType`. Fixed to check both — Phase 18
-32. ~~**Empty UUID in relay causes all WAN connections to fail (Issues #58, #63, #64)**~~ ✅ ROZWIĄZANE - `PunchHoleResponse` has no `uuid` field, so when hole-punch fails, client sends `RequestRelay{uuid=""}`. Signal server now generates `uuid.New().String()` when empty in both `handleRequestRelay()` (UDP) and `handleRequestRelayTCP()` (TCP). Relay address validation rejects `host < 2 chars` (prevents `relay=a:21117`) — Phase 19
-33. ~~**Docker DNS failures during build (Issue #62)**~~ ✅ ROZWIĄZANE - Added retry logic to all `apk add --no-cache` commands in Dockerfile, Dockerfile.server, Dockerfile.console — Phase 19
-34. ~~**Target device sends empty UUID in RelayResponse (Issues #64, #65)**~~ ✅ ROZWIĄZANE - Old RustDesk clients don't echo UUID back in `RelayResponse`. Added `pendingRelayUUIDs sync.Map` to track UUIDs sent to targets in `RequestRelay`/`PunchHole`. When target responds with empty UUID, `handleRelayResponseForward` recovers original UUID from store. Fixes relay pairing failures where initiator and target used mismatched UUIDs — Phase 23
-35. ~~**Notes/tags written to wrong database**~~ ✅ ROZWIĄZANE - Node.js panel was writing notes/user/tags directly to local SQLite instead of Go server's database. Now routes through `PATCH /api/peers/{id}` endpoint on Go server — Phase 23
-36. ~~**Deleted devices reappear as zombies**~~ ✅ ROZWIĄZANE - Added `IsPeerSoftDeleted()` check in signal handlers. Soft-deleted devices cannot re-register, preventing "zombie" devices from reappearing after admin deletion — Phase 23
-37. ~~**Metrics not visible in device detail (Issue #65)**~~ ✅ ROZWIĄZANE - Added `peer_metrics` table to Go server database (SQLite + PostgreSQL), extended `handleClientHeartbeat` to parse and save CPU/memory/disk metrics, added `GET /api/peers/{id}/metrics` endpoint for Node.js console to fetch metrics from Go server — Phase 24
+1. ~~**Docker pull error**~~ ✅ RESOLVED - Images built locally with `pull_policy: never`
+2. **Axum 0.5 vs 0.6** - The project uses axum 0.5, not 0.6 (difference in API State vs Extension)
+3. **Windows API key path** - On Windows `.api_key` is in the working directory, not in `/opt/rustdesk/`
+4. ~~**Devices offline**~~ ✅ RESOLVED - Docker images now use the BetterDesk binaries
+5. ~~**"no such table: peer"**~~ ✅ RESOLVED - Dockerfile.hbbs copies the modified binaries
+6. ~~**Go Server: 2FA brute-force**~~ ✅ RESOLVED - `loginLimiter.Allow(clientIP)` + audit log (H3)
+7. ~~**Go Server: Partial 2FA token TTL**~~ ✅ RESOLVED - `GenerateWithTTL()` 5min (H4)
+8. ~~**Go Server: No TLS on signal/relay**~~ ✅ RESOLVED - `DualModeListener` with TLS auto-detection, WSS, `--tls-signal`/`--tls-relay` flags (Phase 3)
+9. ~~**Go Server: ConfigUpdate missing**~~ ✅ RESOLVED - `TestNatResponse.Cu` populated with relay/rendezvous servers (M8)
+10. ~~**Go Server: SQLite only**~~ ✅ RESOLVED - PostgreSQL backend implemented (`db/postgres.go`, pgx/v5, pgxpool, LISTEN/NOTIFY) — Phase 4
+11. ~~**Go Server: E2E encryption "unencrypted"**~~ ✅ RESOLVED - 4 bugs fixed in signal/handler.go + relay/server.go (SignIdPk format, PunchHoleResponse, RelayResponse removal). Root cause: deployment path mismatch (`/opt/betterdesk-go/` vs `/opt/rustdesk/`) — Phase 6
+12. ~~**Go Server: "Failed to secure tcp" when logged in**~~ ✅ RESOLVED - TCP/WS signal handlers returned nil for online targets, forcing logged-in clients (which use TCP) to wait for target responses that may never arrive. Fixed: immediate PunchHoleResponse/RelayResponse with signed PK matching UDP behavior — Phase 7
+13. ~~**QR code invalid on Windows**~~ ✅ RESOLVED - Inverted QR colors fixed (`dark:'#e6edf3'` → `'#000000'`, `light:'#0d1117'` → `'#ffffff'`) — Phase 8
+14. ~~**Users tab redirect for operators**~~ ✅ RESOLVED - Created `views/errors/403.ejs` (missing template caused crash → redirect) — Phase 8
+15. ~~**Client login `_Map<String, dynamic>` error**~~ ✅ RESOLVED - Added RustDesk-compatible `/api/login` endpoint to Go server `client_api_handlers.go` — Phase 8
+16. ~~**GetPeer missing live status**~~ ✅ RESOLVED - `handleGetPeer` now returns `live_online` + `live_status` from memory map — Phase 8
+17. ~~**Hostname/Platform columns empty (Issue #37)**~~ ✅ RESOLVED - Go server was missing `/api/heartbeat`, `/api/sysinfo`, `/api/sysinfo_ver` endpoints. RustDesk client sends hostname/os/version via HTTP API to signal_port-2 (21114), but Go server had no handlers. Added all 3 endpoints + `UpdatePeerSysinfo` DB method — Phase 9
+18. ~~**Users page 401 error (Issue #42)**~~ ✅ RESOLVED - Route conflict in `rustdesk-api.routes.js`: `/api/users` and `/api/peers` handlers were blocking panel requests (expecting Bearer token). Fixed by adding `next('route')` fallthrough when no Bearer token present, allowing session-based panel requests to reach `users.routes.js` — Phase 10
+19. ~~**PostgreSQL→SQLite switch on UPDATE**~~ ✅ RESOLVED - `betterdesk.sh` and `betterdesk.ps1` were overwriting `.env` with default SQLite config during UPDATE/REPAIR. Added `preserve_database_config()` function to read existing DB config before reinstalling console — Phase 11
+20. ~~**Folders not working with PostgreSQL (Issue #48)**~~ ✅ RESOLVED - `folders.routes.js` and `users.routes.js` used SQLite-specific `result.lastInsertRowid` instead of `result.id`. Fixed for PostgreSQL compatibility — Phase 12
+21. ~~**TOTP column missing on upgrade (Issue #38)**~~ ✅ RESOLVED - Added automatic migration of `totp_secret`, `totp_enabled`, `totp_recovery_codes` columns to existing `users` table for both SQLite and PostgreSQL — Phase 12
+22. ~~**SELinux volume mount issues (Issue #31)**~~ ✅ RESOLVED - Added SELinux documentation to DOCKER_TROUBLESHOOTING.md with 4 solutions (named volumes, `:z` flag, chcon, setenforce) — Phase 12
+23. ~~**Docker single-container port 5000 conflict (Issue #56)**~~ ✅ RESOLVED - Go server `config.LoadEnv()` read generic `PORT=5000` (meant for Node.js console) and set signal port to 5000 instead of 21116, causing EADDRINUSE race condition. Fixed by adding `SIGNAL_PORT` env var with priority over `PORT` in `config.go`, setting `SIGNAL_PORT=21116` in `supervisord.conf` and `entrypoint.sh`, adding `ENV SIGNAL_PORT=21116` to `Dockerfile` — Phase 13
+24. ~~**`get_public_ip: command not found` (Issue #58)**~~ ✅ RESOLVED - Diagnostics function called undefined `get_public_ip` at line 3348. Created reusable `get_public_ip()` function (IPv4-first) in all 3 scripts, replaced all inline curl patterns. Added private IP warning + `RELAY_SERVERS` env var override in `setup_services()`. Go server `GetRelayServers()` now auto-appends relay port when missing — Phase 14
+25. ~~**Docker: Devices page 0 while Dashboard shows count (Issue #59)**~~ ✅ RESOLVED - Docker single-container never created `.api_key` file. Dashboard used public `/api/server/stats` (correct), Devices used protected `/api/peers` (401 → empty). Go server `loadAPIKey()` now auto-generates key on first run, Docker entrypoint also generates as safety net, Node.js `betterdeskApi.js` has 401-interceptor to reload key from file — Phase 16
+26. ~~**Relay fails when initial public IP detection fails**~~ ✅ RESOLVED - `startIPDetectionRetry()` goroutine was defined but never called from `Start()` in `signal/server.go`. If boot-time `detectPublicIP()` failed, no retry ever happened, causing `getRelayServer()` to return LAN IP. Fixed by calling `s.startIPDetectionRetry(s.ctx)` in `Start()` — Phase 17
+27. ~~**`/api/audit/conn` returns 400 for numeric device IDs**~~ ✅ RESOLVED - RustDesk client sends `host_id` as number. Validation rejected non-string. Changed to `String()` coercion — Phase 17
+28. ~~**Stale sysinfo log spam every 15 seconds**~~ ✅ RESOLVED - Added 5-minute per-device throttle for sysinfo log messages in heartbeat handler — Phase 17
+29. ~~**Address Book sync fails (Issue #57)**~~ ✅ RESOLVED - Go server `/api/ab` endpoints were stubs returning empty data. Added `address_books` table + full GET/POST handlers for `/api/ab`, `/api/ab/personal`, `/api/ab/tags` with SQLite + PostgreSQL support — Phase 18
+30. ~~**Settings password "password is required" (Issue #60)**~~ ✅ RESOLVED - `settings.js` sent snake_case fields, `auth.routes.js` expected camelCase. Fixed field names + added missing `confirmPassword` — Phase 18
+31. ~~**Password modal plaintext (Issue #60)**~~ ✅ RESOLVED - `modal.js` prompt checked `options.type` but `users.js` passed `inputType`. Fixed to check both — Phase 18
+32. ~~**Empty UUID in relay causes all WAN connections to fail (Issues #58, #63, #64)**~~ ✅ RESOLVED - `PunchHoleResponse` has no `uuid` field, so when hole-punch fails, client sends `RequestRelay{uuid=""}`. Signal server now generates `uuid.New().String()` when empty in both `handleRequestRelay()` (UDP) and `handleRequestRelayTCP()` (TCP). Relay address validation rejects `host < 2 chars` (prevents `relay=a:21117`) — Phase 19
+33. ~~**Docker DNS failures during build (Issue #62)**~~ ✅ RESOLVED - Added retry logic to all `apk add --no-cache` commands in Dockerfile, Dockerfile.server, Dockerfile.console — Phase 19
+34. ~~**Target device sends empty UUID in RelayResponse (Issues #64, #65)**~~ ✅ RESOLVED - Old RustDesk clients don't echo UUID back in `RelayResponse`. Added `pendingRelayUUIDs sync.Map` to track UUIDs sent to targets in `RequestRelay`/`PunchHole`. When target responds with empty UUID, `handleRelayResponseForward` recovers original UUID from store. Fixes relay pairing failures where initiator and target used mismatched UUIDs — Phase 23
+35. ~~**Notes/tags written to wrong database**~~ ✅ RESOLVED - Node.js panel was writing notes/user/tags directly to local SQLite instead of Go server's database. Now routes through `PATCH /api/peers/{id}` endpoint on Go server — Phase 23
+36. ~~**Deleted devices reappear as zombies**~~ ✅ RESOLVED - Added `IsPeerSoftDeleted()` check in signal handlers. Soft-deleted devices cannot re-register, preventing "zombie" devices from reappearing after admin deletion — Phase 23
+37. ~~**Metrics not visible in device detail (Issue #65)**~~ ✅ RESOLVED - Added `peer_metrics` table to Go server database (SQLite + PostgreSQL), extended `handleClientHeartbeat` to parse and save CPU/memory/disk metrics, added `GET /api/peers/{id}/metrics` endpoint for Node.js console to fetch metrics from Go server — Phase 24
 
 ---
 
-## 📝 Wytyczne dla Copilota
+## 📝 Guidelines for Copilot
 
-### Przy kompilacji:
-1. Zawsze używaj `git submodule update --init --recursive` po sklonowaniu rustdesk-server
-2. Sprawdź wersję axum w Cargo.toml przed modyfikacją http_api.rs
-3. Po kompilacji zaktualizuj CHECKSUMS.md
+### When compiling:
+1. Always use `git submodule update --init --recursive` after cloning rustdesk-server
+2. Check the axum version in Cargo.toml before modifying http_api.rs
+3. Update CHECKSUMS.md after compilation
 
-### Przy modyfikacjach kodu:
-1. Kod API jest w `hbbs-patch-v2/src/http_api.rs`
-2. Kod main jest w `hbbs-patch-v2/src/main.rs`
-3. Używaj `hbb_common::log::info!()` zamiast `println!()`
-4. Testuj na SSH (Linux) i lokalnie (Windows)
-5. W plikach projektu używaj angielskiego, dokumentacja także ma być po angielsku, upewnij się za każdym razem że twoje zmiany są zgodne z aktualnym stylem i konwencjami projektu, nie wprowadzaj nowych konwencji bez uzasadnienia oraz są napisane w sposób spójny z resztą kodu, unikaj mieszania stylów kodowania, jeśli masz wątpliwości co do stylu, sprawdź istniejący kod i dostosuj się do niego, pamiętaj że spójność jest kluczowa dla utrzymania czytelności i jakości kodu. Wykorzystuj tylko język angielski w komunikacji, dokumentacji i komentarzach, nawet jeśli pracujesz nad polskojęzyczną funkcją, zachowaj angielski dla wszystkich aspektów kodu i dokumentacji, to ułatwi współpracę z innymi deweloperami i utrzyma spójność projektu.
-6. Tworząc nowe moduły i zakładki pamiętaj o zachowaniu spójności z istniejącym stylem kodowania, strukturą projektu i konwencjami nazewnictwa, sprawdź istniejące moduły i zakładki, aby upewnić się że twoje zmiany są zgodne z aktualnym stylem, unikaj wprowadzania nowych konwencji bez uzasadnienia, jeśli masz wątpliwości co do stylu, dostosuj się do istniejącego kodu, pamiętaj że spójność jest kluczowa dla utrzymania czytelności i jakości kodu.
-7. Przy dodawaniu nowych elementów do panelu web czy innych części projektu upewnij się że są one zgodne z systemem i18n, dodaj odpowiednie klucze do plików tłumaczeń i przetestuj działanie w obu językach, pamiętaj że wszystkie teksty powinny być tłumaczalne i nie powinno się używać hardcoded stringów w kodzie, to ułatwi utrzymanie wielojęzyczności projektu i zapewni spójność w komunikacji z użytkownikami (nie stosuj tych praktyk w przypadku elementów które nie będą bezpośrednio dostępne w interfejsie i które są zwyczajnymi funkcjami w kodzie).
-8. Przy wprowadzaniu zmian projekcie upewnij się że będą one możliwe do instalacji przez obecne skrypty ALL-IN-ONE, jeśli wprowadzasz nowe funkcje lub zmieniasz istniejące, zaktualizuj skrypty instalacyjne, aby uwzględniały te zmiany, przetestuj instalację na czystym systemie, aby upewnić się że wszystko działa poprawnie, pamiętaj że skrypty ALL-IN-ONE są kluczowym elementem projektu i muszą być aktualizowane wraz z rozwojem funkcji, to zapewni użytkownikom łatwą i bezproblemową instalację najnowszych wersji projektu. Skrypty ALL-IN-ONE powinny być aktualizowane i testowane przy każdej większej zmianie, aby zapewnić kompatybilność i łatwość instalacji dla użytkowników, pamiętaj że skrypty te są często używane przez osoby bez zaawansowaną wiedzą techniczną, więc ważne jest aby były one jak najbardziej niezawodne i łatwe w użyciu, zawsze testuj skrypty po wprowadzeniu zmian, aby upewnić się że działają poprawnie i nie powodują problemów z instalacją.
+### When modifying code:
+1. The API code is in `hbbs-patch-v2/src/http_api.rs`
+2. The main code is in `hbbs-patch-v2/src/main.rs`
+3. Use `hbb_common::log::info!()` instead of `println!()`
+4. Test on SSH (Linux) and locally (Windows)
+5. In project files use English; the documentation must also be in English. Each time, make sure your changes are consistent with the current style and conventions of the project, do not introduce new conventions without justification, and that they are written in a way that is consistent with the rest of the code; avoid mixing coding styles — if you have any doubts about the style, check the existing code and match it, remembering that consistency is key to maintaining readability and code quality. Use only English in communication, documentation and comments, even if you are working on a Polish-language feature; keep English for all aspects of the code and documentation — this will make collaboration with other developers easier and maintain project consistency.
+6. When creating new modules and tabs, keep them consistent with the existing coding style, project structure and naming conventions; check the existing modules and tabs to make sure your changes match the current style; avoid introducing new conventions without justification; if you have any doubts about the style, match the existing code, remembering that consistency is key to maintaining readability and code quality.
+7. When adding new elements to the web panel or other parts of the project, make sure they are compatible with the i18n system: add the appropriate keys to the translation files and test the behavior in both languages. Remember that all texts should be translatable and hardcoded strings should not be used in the code; this makes the project's multilingual support easier to maintain and ensures consistency in communication with users (do not apply these practices to elements that will not be directly available in the interface and that are ordinary functions in the code).
+8. When introducing changes to the project, make sure they remain installable through the current ALL-IN-ONE scripts. If you add new features or change existing ones, update the installation scripts to account for these changes and test the installation on a clean system to make sure everything works correctly. Remember that the ALL-IN-ONE scripts are a key element of the project and must be updated along with feature development; this provides users with an easy and trouble-free installation of the latest versions of the project. The ALL-IN-ONE scripts should be updated and tested with every major change to ensure compatibility and ease of installation for users; remember that these scripts are often used by people without advanced technical knowledge, so it is important that they are as reliable and easy to use as possible. Always test the scripts after introducing changes to make sure they work correctly and do not cause installation problems.
 
-9. Postaraj się rozwiązywać problemy z warningami porzy kompilacji, stosować najnowsze wersje bibliotek i narzędzi, utrzymywać kod w czystości i zgodności z aktualnymi standardami, to ułatwi utrzymanie projektu i zapewni jego długoterminową stabilność, pamiętaj że regularne aktualizacje i dbanie o jakość kodu są kluczowe dla sukcesu projektu, unikaj pozostawiania warningów bez rozwiązania, jeśli pojawią się warningi podczas kompilacji, postaraj się je rozwiązać jak najszybciej, to pomoże utrzymać kod w dobrej kondycji i zapobiegnie potencjalnym problemom w przyszłości.
-10. Przy wprowadzaniu zmian w API, upewnij się że są one kompatybilne wstecz, jeśli wprowadzasz zmiany które mogą wpłynąć na istniejące funkcje lub integracje, postaraj się zachować kompatybilność wsteczną, jeśli to nie jest możliwe, odpowiednio zaktualizuj dokumentację i poinformuj użytkowników o zmianach, pamiętaj że stabilność API jest ważna dla użytkowników i deweloperów korzystających z projektu, staraj się unikać wprowadzania breaking changes bez uzasadnienia i odpowiedniej komunikacji, to pomoże utrzymać zaufanie i satysfakcję użytkowników oraz deweloperów współpracujących nad projektem.
-11. Przy wprowadzaniu zmian w systemie statusu, upewnij się że są one dobrze przemyślane i przetestowane, jeśli wprowadzasz nowe statusy lub zmieniasz istniejące, postaraj się zachować spójność z aktualnym systemem i zapewnić jasne kryteria dla każdego statusu, przetestuj działanie nowych statusów w różnych scenariuszach, to pomoże zapewnić że system statusu jest wiarygodny i użyteczny dla użytkowników, pamiętaj że system statusu jest kluczowym elementem projektu i musi być utrzymywany w dobrej kondycji, staraj się unikać wprowadzania zmian które mogą wprowadzić niejasności lub problemy z interpretacją statusów, to pomoże utrzymać zaufanie użytkowników do systemu i zapewni jego skuteczność.
-12. Stosuj wszystkie najlepsze praktyki bezpieczeństwa przy wprowadzaniu nowych funkcji, szczególnie tych związanych z autoryzacją, uwierzytelnianiem i komunikacją sieciową, jeśli wprowadzasz nowe funkcje które mogą mieć wpływ na bezpieczeństwo, upewnij się że są one dobrze zabezpieczone i przetestowane pod kątem potencjalnych luk, pamiętaj że bezpieczeństwo jest kluczowe dla projektu i jego użytkowników, staraj się unikać wprowadzania funkcji które mogą wprowadzić ryzyko bezpieczeństwa bez odpowiednich środków zaradczych, to pomoże utrzymać zaufanie użytkowników i zapewni długoterminowy sukces projektu.
-13. Przy problemach z Dockerem, zawsze sprawdzaj czy obrazy są budowane lokalnie, unikaj używania `docker compose pull` dla obrazów betterdesk-*, jeśli napotkasz problemy z Dockerem, sprawdź DOCKER_TROUBLESHOOTING.md, to pomoże szybko zidentyfikować i rozwiązać problemy związane z Dockerem, pamiętaj że Docker jest ważnym elementem projektu i musi być utrzymywany w dobrej kondycji, staraj się unikać wprowadzania zmian które mogą wpłynąć na działanie Docker, to pomoże zapewnić stabilność i niezawodność projektu dla użytkowników korzystających z tej platformy.
-14. Jeżeli napotkasz błędy kompilacji związane z innymi komponentami bądź niezgodności z bibliotekami, zawsze sprawdzaj aktualne wersje używanych bibliotek i narzędzi, upewnij się że są one kompatybilne z kodem projektu, jeśli napotkasz błędy kompilacji, postaraj się je rozwiązać jak najszybciej, to pomoże utrzymać kod w dobrej kondycji i zapobiegnie potencjalnym problemom w przyszłości, pamiętaj że regularne aktualizacje i dbanie o jakość kodu są kluczowe dla sukcesu projektu, staraj się unikać pozostawiania błędów kompilacji bez rozwiązania, to pomoże utrzymać stabilność i niezawodność projektu dla wszystkich użytkowników i deweloperów współpracujących nad projektem.
-15. Wprowadzając funkcje powiązane z większą liczbą elementów, modułów czy funkcji staraj się je dobrze zorganizować i przemyśleć, jeśli wprowadzasz funkcje które mają wpływ na wiele części projektu, postaraj się je dobrze zorganizować i przemyśleć, to pomoże zapewnić że są one łatwe do zrozumienia i utrzymania, pamiętaj że spójność i organizacja kodu są kluczowe dla jego czytelności i jakości, staraj się unikać wprowadzania funkcji które są niejasne lub trudne do zrozumienia, to pomoże utrzymać projekt w dobrej kondycji i zapewni jego długoterminowy sukces. Przykładowo dodając nowe funkcje do klienta desktop które mają być powiązane z panelem web, upewnij się że po zakończeniu tworzenia nowego kodu wprowadzisz także zmiany w innych elementach aby funkcje były bardziej kompletne.
-16. Po utworzeniu nowych funkcji postaraj zanotować sobie procedury powiązane z ich wdrażaniem i testowaniem, to pomoże ci w przyszłości szybko przypomnieć sobie jak działają i jak je utrzymywać, pamiętaj że dokumentacja jest kluczowa dla utrzymania projektu i jego zrozumienia przez innych deweloperów, staraj się unikać pozostawiania nowych funkcji bez odpowiedniej dokumentacji, to pomoże zapewnić że są one łatwe do zrozumienia i utrzymania dla wszystkich współpracujących nad projektem. Wżnym elementem całego projektu jest nie tylko dokumentacja ale także skrypty instalacyjne pozwalające szybko i łatwo zainstalować najnowsze wersje projektu, dlatego po wprowadzeniu nowych funkcji upewnij się że są one uwzględnione w skryptach ALL-IN-ONE, to pomoże zapewnić że użytkownicy mogą łatwo korzystać z nowych funkcji bez konieczności ręcznej konfiguracji czy rozwiązywania problemów z instalacją. Pamietaj że klienci często nie są technicznie obeznani i mogą mieć trudności z ręczną instalacją, dlatego ważne jest aby skrypty instalacyjne były aktualizowane i testowane przy każdej większej zmianie, to zapewni łatwą i bezproblemową instalację najnowszych wersji projektu dla wszystkich użytkowników, niezależnie od ich poziomu zaawansowania technicznego.
+9. Strive to resolve compilation warning issues, use the latest versions of libraries and tools, and keep the code clean and compliant with current standards; this makes the project easier to maintain and ensures its long-term stability. Remember that regular updates and caring about code quality are key to the project's success; avoid leaving warnings unresolved — if warnings appear during compilation, try to fix them as soon as possible, as this helps keep the code in good condition and prevents potential problems in the future.
+10. When introducing changes to the API, make sure they are backward compatible. If you introduce changes that may affect existing features or integrations, try to preserve backward compatibility; if that is not possible, update the documentation accordingly and inform users about the changes. Remember that API stability matters to users and developers using the project; try to avoid introducing breaking changes without justification and proper communication, as this helps maintain the trust and satisfaction of users and developers collaborating on the project.
+11. When introducing changes to the status system, make sure they are well thought out and tested. If you add new statuses or change existing ones, try to preserve consistency with the current system and provide clear criteria for each status; test the behavior of the new statuses in various scenarios. This helps ensure the status system is reliable and useful for users. Remember that the status system is a key element of the project and must be kept in good condition; try to avoid introducing changes that may create ambiguity or problems with interpreting statuses, as this helps maintain user trust in the system and ensures its effectiveness.
+12. Apply all security best practices when introducing new features, especially those related to authorization, authentication and network communication. If you introduce new features that may affect security, make sure they are well secured and tested for potential vulnerabilities. Remember that security is crucial for the project and its users; try to avoid introducing features that may bring security risks without appropriate mitigations, as this helps maintain user trust and ensures the project's long-term success.
+13. When troubleshooting Docker, always check whether the images are built locally, and avoid using `docker compose pull` for betterdesk-* images. If you encounter Docker problems, check DOCKER_TROUBLESHOOTING.md; this helps quickly identify and resolve Docker-related issues. Remember that Docker is an important element of the project and must be kept in good condition; try to avoid introducing changes that may affect how Docker works, as this helps ensure the stability and reliability of the project for users on this platform.
+14. If you encounter compilation errors related to other components or library incompatibilities, always check the current versions of the libraries and tools in use and make sure they are compatible with the project's code. If you encounter compilation errors, try to resolve them as soon as possible; this helps keep the code in good condition and prevents potential problems in the future. Remember that regular updates and caring about code quality are key to the project's success; try to avoid leaving compilation errors unresolved, as this helps maintain the stability and reliability of the project for all users and developers collaborating on it.
+15. When introducing features that involve a larger number of elements, modules or functions, try to organize and think them through well. If you introduce features that affect many parts of the project, try to organize them properly and think them through; this helps ensure they are easy to understand and maintain. Remember that consistency and code organization are key to its readability and quality; try to avoid introducing features that are unclear or hard to understand, as this keeps the project in good condition and ensures its long-term success. For example, when adding new features to the desktop client that are meant to be linked with the web panel, make sure that after finishing the new code you also introduce changes in the other elements so the features are more complete.
+16. After creating new features, try to note down the procedures related to their deployment and testing; this will help you quickly remember how they work and how to maintain them in the future. Remember that documentation is key to maintaining the project and to other developers understanding it; try to avoid leaving new features without proper documentation, as this helps ensure they are easy to understand and maintain for everyone collaborating on the project. An important element of the whole project is not only the documentation but also the installation scripts that allow quick and easy installation of the latest versions of the project, so after introducing new features make sure they are covered by the ALL-IN-ONE scripts; this helps ensure users can easily use the new features without the need for manual configuration or solving installation problems. Remember that customers are often not technically savvy and may have difficulties with manual installation, which is why it is important that the installation scripts are updated and tested with every major change; this ensures an easy and trouble-free installation of the latest versions of the project for all users, regardless of their level of technical expertise.
 
-17. Stosuj tylko sprawdzone rozwiązania, moduły czy biblioteki do implementacji nowych funkcji, unikaj eksperymentalnych lub nieprzetestowanych rozwiązań, jeśli wprowadzasz nowe funkcje, postaraj się używać sprawdzonych i stabilnych rozwiązań, to pomoże zapewnić że są one niezawodne i bezpieczne dla użytkowników, pamiętaj że stabilność i bezpieczeństwo są kluczowe dla projektu i jego użytkowników, staraj się unikać wprowadzania funkcji które mogą wprowadzić ryzyko lub problemy bez odpowiednich środków zaradczych, to pomoże utrzymać zaufanie użytkowników i zapewni długoterminowy sukces projektu. Na bierząco aktualizuj biblioteki i narzędzia używane w projekcie, to pomoże zapewnić że korzystasz z najnowszych funkcji i poprawek bezpieczeństwa, jeśli napotkasz problemy z kompatybilnością lub błędy związane z bibliotekami, postaraj się je rozwiązać jak najszybciej, to pomoże utrzymać projekt w dobrej kondycji i zapobiegnie potencjalnym problemom w przyszłości, pamiętaj że regularne aktualizacje i dbanie o jakość kodu są kluczowe dla sukcesu projektu, staraj się unikać pozostawiania problemów związanych z bibliotekami bez rozwiązania, to pomoże utrzymać stabilność i niezawodność projektu dla wszystkich użytkowników i deweloperów współpracujących nad projektem.
+17. Use only proven solutions, modules and libraries to implement new features; avoid experimental or untested solutions. If you introduce new features, try to use proven and stable solutions; this helps ensure they are reliable and safe for users. Remember that stability and security are key for the project and its users; try to avoid introducing features that may bring risks or problems without appropriate mitigations, as this helps maintain user trust and ensures the project's long-term success. Keep the libraries and tools used in the project up to date; this helps ensure you benefit from the latest features and security fixes. If you encounter compatibility problems or library-related errors, try to resolve them as soon as possible; this keeps the project in good condition and prevents potential problems in the future. Remember that regular updates and caring about code quality are key to the project's success; try to avoid leaving library-related problems unresolved, as this helps maintain the stability and reliability of the project for all users and developers collaborating on it.
 
-18. Bewzględnie eliminuj wszystkie błędy bezpieczeństwa, przestrzałe biblioteki oraz inne problemy z bezpieczeństwem, jeśli napotkasz błędy bezpieczeństwa lub przestarzałe biblioteki, postaraj się je rozwiązać jak najszybciej, to pomoże utrzymać projekt bezpieczny dla użytkowników, pamiętaj że bezpieczeństwo jest kluczowe dla projektu i jego użytkowników, staraj się unikać pozostawiania problemów związanych z bezpieczeństwem bez rozwiązania, to pomoże utrzymać zaufanie użytkowników i zapewni długoterminowy sukces projektu. Regularnie przeprowadzaj audyty bezpieczeństwa i aktualizuj zależności, to pomoże zapewnić że projekt jest odporny na nowe zagrożenia i ataki, jeśli napotkasz problemy związane z bezpieczeństwem, postaraj się je rozwiązać jak najszybciej, to pomoże utrzymać projekt w dobrej kondycji i zapobiegnie potencjalnym problemom w przyszłości, pamiętaj że regularne audyty i dbanie o bezpieczeństwo są kluczowe dla sukcesu projektu, staraj się unikać pozostawiania problemów związanych z bezpieczeństwem bez rozwiązania, to pomoże utrzymać stabilność i niezawodność projektu dla wszystkich użytkowników i deweloperów współpracujących nad projektem.
+18. Relentlessly eliminate all security bugs, outdated libraries and other security problems. If you encounter security bugs or outdated libraries, try to resolve them as soon as possible; this keeps the project safe for users. Remember that security is crucial for the project and its users; try to avoid leaving security-related problems unresolved, as this helps maintain user trust and ensures the project's long-term success. Regularly perform security audits and update dependencies; this helps ensure the project is resistant to new threats and attacks. If you encounter security-related problems, try to resolve them as soon as possible; this keeps the project in good condition and prevents potential problems in the future. Remember that regular audits and caring about security are key to the project's success; try to avoid leaving security-related problems unresolved, as this helps maintain the stability and reliability of the project for all users and developers collaborating on it.
 
-### Dotyczy panelu web i jego zakładek, funkcji itp.
+### About the web panel and its tabs, features, etc.
 
-1. Zawsze zachowuj spójność z aktualnym stylem kodowania i konwencjami projektu.
-2. Używaj angielskiego dla wszystkich tekstów, komunikacji i dokumentacji ale twórz także inne wersje językowe zgodne z obecnym systemem i18n.
-3. Upewnij się że wszystkie teksty są tłumaczalne i nie używaj hardcoded stringów w kodzie.
-4. Testuj działanie nowych funkcji w obu językach (EN/PL) i upewnij się że są one zgodne z systemem i18n.
-5. Przy dodawaniu nowych elementów do panelu web, upewnij się że są one dobrze zorganizowane i przemyślane, to pomoże zapewnić że są one łatwe do zrozumienia i utrzymania.
-6. Zachowaj spójność wyglądu i stylu, stosuj optymalizację oraz najlepsze praktyki dla interfejsu użytkownika, to pomoże zapewnić że panel web jest przyjazny dla użytkowników i łatwy w obsłudze.
-7. Przy wprowadzaniu zmian w panelu web, upewnij się że są one dobrze przemyślane i przetestowane, staraj się unikać wprowadzania zmian które mogą wprowadzić niejasności lub problemy z użytecznością, to pomoże utrzymać zaufanie użytkowników do panelu web i zapewni jego skuteczność jako narzędzia do zarządzania serwerem BetterDesk dla wszystkich użytkowników, niezależnie od ich poziomu zaawansowania technicznego.
-8. Upewnij się że wszystkie elementy pokazujące statystyki urządzeń oraz ich parametry są zgodne ze sobą, korzystają z tych samych źródeł danych i są aktualizowane w czasie rzeczywistym, to pomoże zapewnić że użytkownicy mają dostęp do dokładnych i spójnych informacji o swoich urządzeniach, co jest kluczowe dla skutecznego zarządzania i monitorowania serwera BetterDesk. Nie doprowadź do sytuacji w której różne części panelu web pokazują różne informacje o statusie urządzeń, to może wprowadzić użytkowników w błąd i obniżyć zaufanie do panelu web jako narzędzia do zarządzania serwerem BetterDesk.
-9. Stosuj praktyki bezpieczeństwa.
-10. Pamiętaj aby panel web operatora zawierał odpowiednią zakładkę logowania operaji operatorów przypisanych do ich kont, domyślnie ma być on używany jednocześnie przez większą ilość operatorów i panel web wraz z jego funkcjami ma być dopasowany do tego stylu zarządzania.
+1. Always maintain consistency with the current coding style and project conventions.
+2. Use English for all texts, communication and documentation, but also create other language versions compatible with the current i18n system.
+3. Make sure all texts are translatable and do not use hardcoded strings in the code.
+4. Test the behavior of new features in both languages (EN/PL) and make sure they are compatible with the i18n system.
+5. When adding new elements to the web panel, make sure they are well organized and thought through; this helps ensure they are easy to understand and maintain.
+6. Keep visual and stylistic consistency, apply optimization and best practices for the user interface; this helps ensure the web panel is user-friendly and easy to use.
+7. When introducing changes to the web panel, make sure they are well thought out and tested; try to avoid introducing changes that could create ambiguity or usability problems, as this helps maintain user trust in the web panel and ensures its effectiveness as a tool for managing the BetterDesk server for all users, regardless of their level of technical expertise.
+8. Make sure all elements showing device statistics and their parameters are consistent with each other, use the same data sources and are updated in real time; this helps ensure users have access to accurate and consistent information about their devices, which is key for effective management and monitoring of the BetterDesk server. Do not allow a situation where different parts of the web panel show different information about device status; this can mislead users and lower trust in the web panel as a tool for managing the BetterDesk server.
+9. Apply security best practices.
+10. Remember that the operator web panel should include a proper operator login tab with operators assigned to their accounts; by default it is meant to be used simultaneously by a larger number of operators, and the web panel along with its features should be tailored to this management style.
 
-### Przy problemach Docker:
-1. Sprawdź czy obrazy są budowane lokalne (`docker compose build`)
-2. Nie używaj `docker compose pull` dla obrazów betterdesk-*
-3. Sprawdź DOCKER_TROUBLESHOOTING.md
+### When troubleshooting Docker:
+1. Check whether the images are built locally (`docker compose build`)
+2. Do not use `docker compose pull` for betterdesk-* images
+3. Check DOCKER_TROUBLESHOOTING.md
 
 ---
 
@@ -1187,11 +1191,11 @@ All code changes MUST include a security review as part of the implementation pr
 
 ---
 
-## 📞 Kontakt
+## 📞 Contact
 
-- **Repozytorium:** https://github.com/UNITRONIX/Rustdesk-FreeConsole
+- **Repository:** https://github.com/UNITRONIX/Rustdesk-FreeConsole
 - **Issues:** GitHub Issues
 
 ---
 
-*Ostatnia aktualizacja: 2026-05-29 (Phase 56: Update Mechanism Fix & Rewrite — SHA tracking fix for Issue #154, GitHub pull update in all 3 ALL-IN-ONE scripts, critical vs non-critical failure distinction in updateService.js + update-cli.js. Previous: Phase 55 Agent Client Sidecar Architecture) przez GitHub Copilot*
+*Ostatnia aktualizacja: 2026-05-29 (Phase 56: Update Mechanism Fix & Rewrite — SHA tracking fix for Issue #154, GitHub pull update in all 3 ALL-IN-ONE scripts, critical vs non-critical failure distinction in updateService.js + update-cli.js. Previous: Phase 55 Agent Client Sidecar Architecture) by GitHub Copilot*

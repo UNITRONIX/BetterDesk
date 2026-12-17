@@ -178,6 +178,77 @@ func (s *SQLiteDB) GetPeerIDByGUID(guid string) (string, error) {
 	return id, err
 }
 
+// GetStrategyAssignmentDisplayRefs resolves the direct assignments of one
+// strategy to the identifiers the console renders. Both lookups are batched:
+// the Node console issued one statement per assignment, which dominated the
+// response for a strategy assigned to a large fleet.
+func (s *SQLiteDB) GetStrategyAssignmentDisplayRefs(strategyGUID string) (*StrategyAssignmentDisplayRefs, error) {
+	summary, err := s.GetStrategyAssignmentSummary(strategyGUID)
+	if err != nil {
+		return nil, err
+	}
+	out := &StrategyAssignmentDisplayRefs{
+		StrategyAssignmentSummary: *summary,
+		PeerIDs:                   []string{},
+		UserNames:                 []string{},
+		GroupGUIDs:                append([]string{}, summary.Groups...),
+	}
+
+	if len(summary.Peers) > 0 {
+		clause, args := sqliteInClause(summary.Peers)
+		s.mu.RLock()
+		rows, err := s.db.Query(fmt.Sprintf(
+			`SELECT id FROM peers WHERE soft_deleted = 0 AND guid IN (%s)`, clause), args...)
+		if err != nil {
+			s.mu.RUnlock()
+			return nil, err
+		}
+		for rows.Next() {
+			var id string
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				s.mu.RUnlock()
+				return nil, err
+			}
+			out.PeerIDs = append(out.PeerIDs, id)
+		}
+		err = rows.Err()
+		rows.Close()
+		s.mu.RUnlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if len(summary.Users) > 0 {
+		clause, args := sqliteInClause(summary.Users)
+		s.mu.RLock()
+		rows, err := s.db.Query(fmt.Sprintf(
+			`SELECT username FROM users WHERE guid IN (%s)`, clause), args...)
+		if err != nil {
+			s.mu.RUnlock()
+			return nil, err
+		}
+		for rows.Next() {
+			var username string
+			if err := rows.Scan(&username); err != nil {
+				rows.Close()
+				s.mu.RUnlock()
+				return nil, err
+			}
+			out.UserNames = append(out.UserNames, username)
+		}
+		err = rows.Err()
+		rows.Close()
+		s.mu.RUnlock()
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	return out, nil
+}
+
 func (s *SQLiteDB) EnsurePeerGUID(id string) (string, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {

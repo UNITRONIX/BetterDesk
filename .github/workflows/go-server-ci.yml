@@ -25,7 +25,7 @@ defaults:
 
 jobs:
   test:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -43,13 +43,13 @@ jobs:
         run: go test -race -count=1 ./...
 
       - name: Install govulncheck
-        run: go install golang.org/x/vuln/cmd/govulncheck@latest
+        run: go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
 
       - name: govulncheck
         run: govulncheck ./...
 
   mesh-interop:
-    if: github.event_name != 'push' || !contains(github.event.head_commit.message, '[version-bump]')
+    if: "github.event_name != 'push' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

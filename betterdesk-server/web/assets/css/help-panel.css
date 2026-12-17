@@ -306,3 +306,23 @@ a.bd-help-meta:hover {
         transition: none;
     }
 }
+
+/* Supporter cards rendered from the catalogue (help panel parity) ------ */
+
+.bd-help-handle {
+    display: block;
+    font-size: 0.75rem;
+    color: var(--accent, #58a6ff);
+    text-decoration: none;
+}
+
+.bd-help-handle:hover { text-decoration: underline; }
+
+.bd-help-role {
+    display: block;
+    margin-top: 0.125rem;
+    font-size: 0.6875rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-muted, #8b949e);
+}

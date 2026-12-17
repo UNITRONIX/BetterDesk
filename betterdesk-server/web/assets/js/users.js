@@ -23,6 +23,14 @@
 
     var editing = null;
 
+    function msg (key, fallback) {
+        if (typeof window._ === 'function') {
+            var translated = window._(key);
+            if (translated && translated !== key) return translated;
+        }
+        return fallback;
+    }
+
     function api (path, options) {
         options = options || {};
         var headers = { 'Accept': 'application/json' };
@@ -119,15 +127,32 @@
         });
 
         if (canEdit) {
-            menu.appendChild(menuItem('Edit', 'edit', function () { openModal(user); }));
+            menu.appendChild(menuItem(msg('actions.edit', 'Edit'), 'edit', function () { openModal(user); }));
+        }
+        if (canEdit && (user.auth_provider || 'local') === 'local') {
+            menu.appendChild(menuItem(msg('users.reset_password', 'Reset password'), 'lock_reset', function () {
+                resetPassword(user);
+            }));
+        }
+        if (canEdit) {
+            menu.appendChild(menuItem(msg('users.organizations', 'Organizations'), 'corporate_fare', function () {
+                openOrganizations(user);
+            }));
         }
         if (canDelete && user.username !== selfName) {
-            menu.appendChild(menuItem('Delete', 'delete', function () {
-                if (!window.confirm('Delete user ' + user.username + '?')) return;
-                api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' }).then(function () {
-                    toast('User deleted');
-                    load();
-                }).catch(function (error) { toast(error.message || 'Delete failed', 'error'); });
+            menu.appendChild(menuItem(msg('actions.delete', 'Delete'), 'delete', function () {
+                window.UI.modal.confirm({
+                    title: msg('users.delete_title', 'Delete user'),
+                    message: msg('users.delete_confirm', 'Delete user {name}?').replace('{name}', user.username),
+                    confirmLabel: msg('actions.delete', 'Delete'),
+                    danger: true
+                }).then(function (ok) {
+                    if (!ok) return;
+                    api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' }).then(function () {
+                        toast(msg('users.delete_success', 'User deleted'));
+                        load();
+                    }).catch(function (error) { toast(error.message || 'Delete failed', 'error'); });
+                });
             }));
         }
 
@@ -135,7 +160,129 @@
         wrapper.appendChild(menu);
         actions.appendChild(wrapper);
         row.appendChild(actions);
+
+        // Right-click opens the same actions, matching the devices page.
+        row.addEventListener('contextmenu', function (event) {
+            if (event.target.closest('button, input, a, .kebab-wrapper')) return;
+            event.preventDefault();
+            var items = [];
+            if (canEdit) {
+                items.push({ label: msg('actions.edit', 'Edit'), icon: 'edit', onSelect: function () { openModal(user); } });
+                if ((user.auth_provider || 'local') === 'local') {
+                    items.push({ label: msg('users.reset_password', 'Reset password'), icon: 'lock_reset', onSelect: function () { resetPassword(user); } });
+                }
+                items.push({ label: msg('users.organizations', 'Organizations'), icon: 'corporate_fare', onSelect: function () { openOrganizations(user); } });
+            }
+            if (canDelete && user.username !== selfName) {
+                items.push({ separator: true });
+                items.push({
+                    label: msg('actions.delete', 'Delete'),
+                    icon: 'delete',
+                    danger: true,
+                    onSelect: function () {
+                        window.UI.modal.confirm({
+                            title: msg('users.delete_title', 'Delete user'),
+                            message: msg('users.delete_confirm', 'Delete user {name}?').replace('{name}', user.username),
+                            confirmLabel: msg('actions.delete', 'Delete'),
+                            danger: true
+                        }).then(function (ok) {
+                            if (!ok) return;
+                            api('/api/users/' + encodeURIComponent(user.id), { method: 'DELETE' }).then(function () {
+                                toast(msg('users.delete_success', 'User deleted'));
+                                load();
+                            }).catch(function (error) { toast(error.message || 'Delete failed', 'error'); });
+                        });
+                    }
+                });
+            }
+            if (items.length) window.UI.contextMenu.open(event, items);
+        });
         return row;
+    }
+
+    // Admin password reset. The Go API refuses a local password on LDAP/OIDC
+    // accounts, so the menu only offers it for local ones.
+    function resetPassword (user) {
+        window.UI.modal.prompt({
+            title: msg('users.reset_password', 'Reset password'),
+            label: msg('users.new_password', 'New password'),
+            inputType: 'password',
+            confirmLabel: msg('users.reset_password', 'Reset password')
+        }).then(function (value) {
+            if (!value) return;
+            return api('/api/users/' + encodeURIComponent(user.id) + '/reset-password', {
+                method: 'POST',
+                body: { newPassword: value }
+            }).then(function () {
+                toast(msg('users.password_reset_success', 'Password reset'));
+            }).catch(function (error) { toast(error.message, 'error'); });
+        });
+    }
+
+    // Organization membership for one account. The Go API exposes the list and
+    // the assignment; the modal shows the current links and lets the operator
+    // add one by ID.
+    function openOrganizations (user) {
+        var body = el('div', 'user-orgs');
+        var list = el('div', 'user-orgs-list');
+        list.appendChild(el('p', 'device-detail-empty', msg('common.loading', 'Loading…')));
+        body.appendChild(list);
+
+        var form = el('form', 'user-orgs-form');
+        var input = el('input', 'form-input');
+        input.type = 'text';
+        input.placeholder = msg('users.org_membership_hint', 'Organization ID');
+        var add = el('button', 'btn btn-secondary btn-sm', msg('actions.add', 'Add'));
+        add.type = 'submit';
+        form.appendChild(input);
+        form.appendChild(add);
+        body.appendChild(form);
+
+        var handle = window.UI.modal.open({
+            title: msg('users.organizations', 'Organizations') + ' — ' + user.username,
+            body: body,
+            actions: [{ label: msg('actions.close', 'Close'), className: 'btn-secondary' }]
+        });
+
+        function paint (orgs) {
+            list.innerHTML = '';
+            if (!orgs.length) {
+                list.appendChild(el('p', 'device-detail-empty', msg('users.no_organizations', 'No organization membership.')));
+                return;
+            }
+            orgs.forEach(function (org) {
+                var row = el('div', 'user-org-row');
+                row.appendChild(el('span', null, org.name || org.org_id || org.id));
+                row.appendChild(el('span', 'user-org-role', org.role || ''));
+                list.appendChild(row);
+            });
+        }
+
+        function reload () {
+            return api('/api/users/' + encodeURIComponent(user.id) + '/organizations').then(function (payload) {
+                paint((payload && (payload.organizations || payload.data)) || []);
+            }).catch(function (error) {
+                list.innerHTML = '';
+                list.appendChild(el('p', 'device-detail-empty', error.message));
+            });
+        }
+
+        form.addEventListener('submit', function (event) {
+            event.preventDefault();
+            var orgId = input.value.trim();
+            if (!orgId) return;
+            api('/api/users/' + encodeURIComponent(user.id) + '/organizations', {
+                method: 'POST',
+                body: { org_id: orgId }
+            }).then(function () {
+                input.value = '';
+                toast(msg('common.saved', 'Saved'));
+                return reload();
+            }).catch(function (error) { toast(error.message, 'error'); });
+        });
+
+        reload();
+        return handle;
     }
 
     function menuItem (label, iconName, onClick) {

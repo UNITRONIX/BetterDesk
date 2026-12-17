@@ -63,6 +63,16 @@
 
     const PRESENCE_PING_MS = 15000;
     const STATS_INTERVAL_MS = 1000;
+    const VIEW_ONLY_BLOCKED_MESSAGE_TYPES = new Set([
+        'input',
+        'lock_screen',
+        'restart_device',
+        'block_input',
+        'privacy_mode',
+        'disable_clipboard',
+        'lock_after_session',
+        'show_cursor',
+    ]);
 
     // Video codecs that can be hardware-decoded in the browser image formats
     // (webp/jpeg) are always handled by createImageBitmap.
@@ -231,6 +241,16 @@
             this._audioMuted = true;
             this._blockInput = false;
             this._clipboardDisabled = false;
+            this.viewOnly = !!opts.viewOnly;
+            this._forcedViewOnly = !!opts.viewOnly;
+            this._serverViewOnly = false;
+            this._media = String(opts.media || 'auto').toLowerCase();
+            this._iceServers = [];
+            this._rtc = null;
+            this._rtcVideo = null;
+            this._rtcRemoteDescSet = false;
+            this._rtcRemoteIce = [];
+            this._rtcStarted = false;
 
             this._ws = null;
             this._connected = false;
@@ -329,7 +349,8 @@
             debugLog('[CDAP] connect()', this.deviceId);
 
             const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-            const url = `${proto}//${window.location.host}/api/cdap/devices/${encodeURIComponent(this.deviceId)}/desktop`;
+            const viewOnlyQuery = this.viewOnly ? '?view_only=1' : '';
+            const url = `${proto}//${window.location.host}/api/cdap/devices/${encodeURIComponent(this.deviceId)}/desktop${viewOnlyQuery}`;
             let ws;
             try {
                 ws = new WebSocket(url, ['cdap-desktop']);
@@ -367,6 +388,7 @@
         }
 
         disconnect() {
+            this._teardownWebRTC();
             this._unbindInput();
             this._stopPresencePing();
             this._stopStats();
@@ -441,19 +463,37 @@
         }
         setScaleMode(mode) {
             try { this.renderer.setScaleMode(mode); } catch { /* noop */ }
+            if (this._rtcVideo) {
+                const key = (String(mode || '').indexOf('zoom') === 0) ? '1:1' : mode;
+                const map = { fit: 'contain', fill: 'cover', '1:1': 'none', stretch: 'fill' };
+                this._rtcVideo.style.objectFit = map[key] || 'contain';
+            }
         }
         setShowCursor(_b)        { /* CDAP cursor is server-driven */ }
-        setShowRemoteCursor(b)   { this._send({ type: 'show_cursor', enabled: !!b }); }
-        setLockAfterSession(b)   { this._send({ type: 'lock_after_session', enabled: !!b }); }
-        setPrivacyMode(b)        { this._send({ type: 'privacy_mode', enabled: !!b }); }
+        setShowRemoteCursor(b)   { if (!this.viewOnly) this._send({ type: 'show_cursor', enabled: !!b }); }
+        setLockAfterSession(b)   { if (this.viewOnly) return; this._send({ type: 'lock_after_session', enabled: !!b }); }
+        setPrivacyMode(b)        { if (this.viewOnly) return; this._send({ type: 'privacy_mode', enabled: !!b }); }
         setDisableClipboard(b) {
+            if (this.viewOnly) return;
             this._clipboardDisabled = !!b;
             this._clipboardToLocalEnabled = !b && this._sessionActive;
             this._send({ type: 'disable_clipboard', enabled: !!b });
         }
         setBlockInput(b) {
+            if (this.viewOnly) return;
             this._blockInput = !!b;
             this._send({ type: 'block_input', enabled: !!b });
+        }
+        setViewOnly(b) {
+            const next = this._forcedViewOnly || this._serverViewOnly ? true : !!b;
+            if (this.viewOnly === next) return;
+            this.viewOnly = next;
+            if (next) {
+                this._releaseAllKeys(false);
+                this._unbindInput();
+            } else {
+                this._syncInputCapture();
+            }
         }
         setAudioMuted(muted) {
             this._audioMuted = !!muted;
@@ -506,7 +546,7 @@
 
         /** @private */
         _syncInputCapture() {
-            if (this._sessionActive && this._connected) {
+            if (this._sessionActive && this._connected && !this.viewOnly) {
                 this._bindInput();
             } else {
                 this._unbindInput();
@@ -521,6 +561,7 @@
         }
         sendCAD()                { this.sendCtrlAltDel(); }
         sendCtrlAltDel() {
+            if (this.viewOnly) return;
             // Synthesised as Ctrl+Alt+Delete key combo.
             const send = (key, code, down) => this._send({
                 type: 'input', input_type: 'keyboard',
@@ -535,12 +576,13 @@
             send('Control', 'ControlLeft', false);
         }
         sendLockScreen() {
+            if (this.viewOnly) return;
             this._send({ type: 'lock_screen' });
         }
         sendRestart()             { this.sendRestartRemoteDevice(); }
-        sendRestartRemoteDevice() { this._send({ type: 'restart_device' }); }
+        sendRestartRemoteDevice() { if (this.viewOnly) return; this._send({ type: 'restart_device' }); }
         sendClipboard(text) {
-            if (!text) return false;
+            if (this.viewOnly || !text) return false;
             return this.sendText(text);
         }
         toggleAudio() {
@@ -548,6 +590,7 @@
             return !this._audioMuted;
         }
         sendChat(msg) {
+            if (this.viewOnly) return false;
             const text = String(msg || '').trim();
             if (!text) return false;
             if (!this._chatWs || this._chatWs.readyState !== WebSocket.OPEN) {
@@ -709,12 +752,14 @@
                 // MJPEG fallback. See decodableCodecs().
                 codecs: codecs,
                 video_codec: 'auto',
+                media: this._media || 'auto',
             });
 
             this._startPresencePing();
         }
 
         _handleClose(e) {
+            this._teardownWebRTC();
             this._unbindInput();
             this._stopPresencePing();
             this._stopStats();
@@ -756,22 +801,34 @@
 
         _dispatchControl(msg) {
             switch (msg.type) {
-                case 'ready':
+                case 'ready': {
                     if (this._readyTimer) { clearTimeout(this._readyTimer); this._readyTimer = null; }
                     this._sessionId = msg.session_id || null;
+                    this._serverViewOnly = msg.view_only === true;
+                    if (this._forcedViewOnly || this._serverViewOnly) {
+                        this.viewOnly = true;
+                    }
+                    this._media = String(msg.media || 'frames').toLowerCase();
+                    this._iceServers = Array.isArray(msg.ice_servers) ? msg.ice_servers : [];
                     this._connected = true;
                     this._setState('streaming');
                     this._syncInputCapture();
                     this._startStats();
                     this._emit('login_success');
                     this._emit('session_start');
-                    this._emit('log', 'Streaming');
+                    if (this._media === 'webrtc') {
+                        this._emit('log', 'Waiting for the browser user to approve screen sharing…');
+                        this._startWebRTC();
+                    } else {
+                        this._emit('log', 'Streaming');
+                    }
                     if (!this._sessionActive) {
                         this._streamThrottledActive = null;
                         this._syncStreamThrottle();
                     }
-                    debugLog('[CDAP] ready, session=', this._sessionId);
+                    debugLog('[CDAP] ready, session=', this._sessionId, 'media=', this._media);
                     break;
+                }
 
                 case 'desktop_meta':
                     if (msg.width && msg.height) {
@@ -844,8 +901,29 @@
                 case 'end':
                     if (this._readyTimer) { clearTimeout(this._readyTimer); this._readyTimer = null; }
                     debugLog('[CDAP] end', msg);
+                    this._teardownWebRTC();
                     this._setState('disconnected');
-                    this._emit('disconnected', msg.reason || 'agent_end');
+                    this._emit('disconnected', msg.reason === 'consent_denied'
+                        ? 'Browser user declined screen sharing'
+                        : (msg.reason || 'agent_end'));
+                    break;
+
+                case 'webrtc_answer':
+                    this._handleWebRTCAnswer(msg);
+                    break;
+
+                case 'webrtc_ice':
+                    this._handleWebRTCIce(msg);
+                    break;
+
+                case 'webrtc_end':
+                    this._teardownWebRTC();
+                    break;
+
+                case 'view_only':
+                    this._serverViewOnly = true;
+                    this.setViewOnly(true);
+                    this._emit('log', msg.message || 'Remote control is disabled in view-only mode');
                     break;
 
                 default:
@@ -1068,6 +1146,206 @@
             img.src = src;
         }
 
+        // ── WebRTC media (browser support agent / webrtc_media devices) ──
+
+        _normalizeIceServers(list) {
+            if (!Array.isArray(list)) return [];
+            const out = [];
+            list.forEach((entry) => {
+                if (!entry) return;
+                let urls = entry.urls;
+                if (typeof urls === 'string') urls = [urls];
+                if (!Array.isArray(urls)) return;
+                urls = urls.filter((u) => typeof u === 'string' && u);
+                if (!urls.length) return;
+                const server = { urls };
+                if (entry.username) server.username = String(entry.username);
+                if (entry.credential) server.credential = String(entry.credential);
+                out.push(server);
+            });
+            return out;
+        }
+
+        _ensureRTCVideo() {
+            if (this._rtcVideo && this._rtcVideo.isConnected) return this._rtcVideo;
+            if (typeof document === 'undefined') return null;
+            const video = document.createElement('video');
+            video.className = 'cdap-webrtc-video';
+            video.autoplay = true;
+            video.playsInline = true;
+            video.muted = true;
+            video.style.position = 'absolute';
+            video.style.inset = '0';
+            video.style.width = '100%';
+            video.style.height = '100%';
+            video.style.objectFit = 'contain';
+            video.style.pointerEvents = 'none';
+            video.style.background = '#000';
+            video.style.zIndex = '1';
+            const parent = this.canvas.parentElement || document.body;
+            if (parent) {
+                try {
+                    if (window.getComputedStyle(parent).position === 'static') {
+                        parent.style.position = 'relative';
+                    }
+                } catch { /* ignore */ }
+                parent.appendChild(video);
+            }
+            this._rtcVideo = video;
+            return video;
+        }
+
+        _startWebRTC() {
+            if (this._rtcStarted) return;
+            if (typeof RTCPeerConnection === 'undefined') {
+                this._emit('error', 'WebRTC is not supported in this browser');
+                return;
+            }
+            this._rtcStarted = true;
+            const servers = this._normalizeIceServers(this._iceServers);
+            let pc;
+            try {
+                pc = new RTCPeerConnection({
+                    iceServers: servers.length ? servers : [{ urls: 'stun:stun.l.google.com:19302' }],
+                });
+            } catch (err) {
+                this._emit('error', 'Failed to initialize WebRTC: ' + (err && err.message ? err.message : 'unknown error'));
+                return;
+            }
+            this._rtc = pc;
+            this._rtcRemoteDescSet = false;
+            this._rtcRemoteIce = [];
+
+            try {
+                pc.addTransceiver('video', { direction: 'recvonly' });
+            } catch {
+                try { pc.addTransceiver('video'); } catch { /* ignore */ }
+            }
+
+            pc.ontrack = (ev) => {
+                if (this._rtc !== pc) return;
+                const video = this._ensureRTCVideo();
+                if (!video) return;
+                const stream = (ev.streams && ev.streams[0]) || new MediaStream([ev.track]);
+                try { video.srcObject = stream; } catch { /* ignore */ }
+                try {
+                    const p = video.play();
+                    if (p && typeof p.catch === 'function') p.catch(() => { /* autoplay */ });
+                } catch { /* ignore */ }
+                this._emit('log', 'WebRTC media connected');
+            };
+
+            pc.onicecandidate = (ev) => {
+                if (this._rtc !== pc || !ev.candidate) return;
+                let candidate;
+                try {
+                    candidate = ev.candidate.toJSON ? ev.candidate.toJSON() : ev.candidate;
+                } catch {
+                    candidate = ev.candidate;
+                }
+                this._send({
+                    type: 'webrtc_ice',
+                    session_id: this._sessionId,
+                    candidate,
+                });
+            };
+
+            pc.onconnectionstatechange = () => {
+                if (this._rtc !== pc) return;
+                const st = pc.connectionState;
+                if (st === 'connected') {
+                    this._emit('log', 'WebRTC media connected');
+                } else if (st === 'failed') {
+                    this._emit('error', 'WebRTC media connection failed');
+                } else if (st === 'disconnected') {
+                    this._emit('log', 'WebRTC media reconnecting…');
+                }
+            };
+
+            pc.createOffer()
+                .then((offer) => pc.setLocalDescription(offer).then(() => offer))
+                .then(() => {
+                    if (this._rtc !== pc) return;
+                    const local = pc.localDescription;
+                    if (!local) return;
+                    this._send({
+                        type: 'webrtc_offer',
+                        session_id: this._sessionId,
+                        sdp: { type: local.type, sdp: local.sdp },
+                    });
+                })
+                .catch((err) => {
+                    if (this._rtc !== pc) return;
+                    this._emit('error', 'WebRTC offer failed: ' + (err && err.message ? err.message : 'unknown error'));
+                });
+        }
+
+        _normalizeRemoteSdp(msg, fallbackType) {
+            if (!msg) return null;
+            const sdp = msg.sdp;
+            if (sdp && typeof sdp === 'object') {
+                if (typeof sdp.sdp === 'string') {
+                    return { type: sdp.type || fallbackType, sdp: sdp.sdp };
+                }
+                return null;
+            }
+            if (typeof sdp === 'string') {
+                return { type: msg.sdp_type || fallbackType, sdp };
+            }
+            return null;
+        }
+
+        _handleWebRTCAnswer(msg) {
+            const pc = this._rtc;
+            if (!pc) return;
+            const description = this._normalizeRemoteSdp(msg, 'answer');
+            if (!description) return;
+            pc.setRemoteDescription({ type: 'answer', sdp: description.sdp })
+                .then(() => {
+                    if (this._rtc !== pc) return;
+                    this._rtcRemoteDescSet = true;
+                    const queued = this._rtcRemoteIce.splice(0);
+                    queued.forEach((candidate) => {
+                        pc.addIceCandidate(candidate).catch(() => { /* ignore */ });
+                    });
+                })
+                .catch((err) => {
+                    this._emit('log', 'WebRTC answer rejected: ' + (err && err.message ? err.message : 'unknown error'));
+                });
+        }
+
+        _handleWebRTCIce(msg) {
+            const pc = this._rtc;
+            if (!pc) return;
+            const candidate = msg && msg.candidate;
+            if (!candidate) return;
+            if (this._rtcRemoteDescSet && pc.remoteDescription) {
+                pc.addIceCandidate(candidate).catch(() => { /* ignore */ });
+            } else {
+                this._rtcRemoteIce.push(candidate);
+            }
+        }
+
+        _teardownWebRTC() {
+            this._rtcStarted = false;
+            this._rtcRemoteDescSet = false;
+            this._rtcRemoteIce = [];
+            const pc = this._rtc;
+            this._rtc = null;
+            if (pc) {
+                try { pc.onicecandidate = null; pc.ontrack = null; pc.onconnectionstatechange = null; } catch { /* ignore */ }
+                try { pc.close(); } catch { /* ignore */ }
+            }
+            if (this._rtcVideo) {
+                try {
+                    this._rtcVideo.pause();
+                    this._rtcVideo.srcObject = null;
+                    this._rtcVideo.remove();
+                } catch { /* ignore */ }
+                this._rtcVideo = null;
+            }
+        }
+
         // ── Cursor + clipboard ───────────────────────────────────────────
 
         _applyCursor(msg) {
@@ -1083,6 +1361,7 @@
         }
 
         _handleClipboardUpdate(msg) {
+            if (this.viewOnly) return;
             // Mirror device → operator clipboard when the agent allows it.
             // Server clipboard.go sends `data`; some paths may still use `text`.
             const text = msg.data || msg.text;
@@ -1145,7 +1424,7 @@
         }
 
         _releaseAllKeys(forceAllModifiers) {
-            if (!this._connected) {
+            if (!this._connected || this.viewOnly) {
                 this._pressedKeys.clear();
                 return;
             }
@@ -1201,7 +1480,7 @@
         }
 
         _handleMouseDown(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             const { x, y } = this._coords(e);
             const btn = this._mouseButton(e);
             this._send({ type: 'input', input_type: 'mouse', x, y, button: MOUSE_TYPE_DOWN | (btn << 3) });
@@ -1209,19 +1488,19 @@
             this.canvas.focus();
         }
         _handleMouseUp(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             const { x, y } = this._coords(e);
             const btn = this._mouseButton(e);
             this._send({ type: 'input', input_type: 'mouse', x, y, button: MOUSE_TYPE_UP | (btn << 3) });
             e.preventDefault();
         }
         _handleMouseMove(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             const { x, y } = this._coords(e);
             this._send({ type: 'input', input_type: 'mouse', x, y, button: MOUSE_TYPE_MOVE });
         }
         _handleWheel(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             const { x, y } = this._coords(e);
             const delta = normalizeWheelDelta(e);
             if (!delta) return;
@@ -1236,7 +1515,7 @@
         }
 
         _handleKeyDown(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             if (this._isInputFocused()) return;
             // Phase 3.1: drop OS-level auto-repeat — the agent synthesises
             // repeats on the remote side.
@@ -1265,7 +1544,7 @@
             e.preventDefault();
         }
         _handleKeyUp(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             if (this._isInputFocused()) return;
             this._pressedKeys.delete(e.code);
             this._sendKeyEvent(e, false);
@@ -1289,7 +1568,7 @@
         }
 
         _handlePaste(e) {
-            if (!this._connected) return;
+            if (!this._connected || this.viewOnly) return;
             const text = e.clipboardData?.getData('text/plain');
             if (text) this._send({ type: 'input', input_type: 'text', text });
             e.preventDefault();
@@ -1298,12 +1577,13 @@
         // ── Public helpers used by `remote.js` toolbar (Paste / Text) ────
 
         sendText(text) {
-            if (!this._connected || !text) return false;
+            if (!this._connected || !text || this.viewOnly) return false;
             this._send({ type: 'input', input_type: 'text', text: String(text) });
             return true;
         }
 
         async pasteFromClipboard() {
+            if (this.viewOnly) return false;
             if (!navigator.clipboard || !navigator.clipboard.readText) return false;
             try {
                 const text = await navigator.clipboard.readText();
@@ -1317,6 +1597,9 @@
         // ── Wire helpers ─────────────────────────────────────────────────
 
         _send(payload) {
+            if (this.viewOnly && payload && VIEW_ONLY_BLOCKED_MESSAGE_TYPES.has(payload.type)) {
+                return;
+            }
             const ws = this._ws;
             if (ws && ws.readyState === WebSocket.OPEN) {
                 ws.send(JSON.stringify(payload));

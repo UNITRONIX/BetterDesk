@@ -2,7 +2,8 @@
 # BetterDesk Go Server — Cross-Compile & Release
 # =============================================================================
 # Builds Go server binary for Linux (amd64, arm64) and Windows (amd64).
-# Triggers on main/dev pushes, version tag pushes (v*) or manual dispatch.
+# Triggers on main/dev pushes touching the server, version tag pushes (v*) or
+# manual dispatch. Path filters only apply to branch pushes; tags always build.
 # Every run publishes commit-bound artifacts; tag runs also attach binaries +
 # SHA256 checksums to a GitHub Release.
 # =============================================================================
@@ -12,15 +13,13 @@ name: Build & Release Go Server
 on:
   push:
     branches: [main, dev]
+    paths:
+      - 'betterdesk-server/**'
+      - 'VERSION'
+      - '.github/workflows/release-server.yml'
     tags: ['v*']
 
   workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version tag (e.g., v3.0.0)'
-        required: false
-        default: ''
-        type: string
 
 permissions:
   contents: write
@@ -34,6 +33,7 @@ env:
 
 jobs:
   build:
+    if: "github.event_name != 'push' || github.ref_type == 'tag' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     strategy:
       matrix:
         include:
@@ -116,6 +116,7 @@ jobs:
   # Migration tool
   # ---------------------------------------------------------------------------
   build-migrate:
+    if: "github.event_name != 'push' || github.ref_type == 'tag' || !(startsWith(github.event.head_commit.message, 'chore: bump version') || startsWith(github.event.head_commit.message, 'chore: release version'))"
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:

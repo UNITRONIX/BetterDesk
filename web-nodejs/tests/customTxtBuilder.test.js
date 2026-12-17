@@ -27,6 +27,27 @@ describe('customTxtBuilder', () => {
         expect(json['override-settings'].key).toBe('PUBKEY');
     });
 
+    test('requires an HTTPS API and an instance key for both generated variants', () => {
+        const options = {
+            host: 'help.example.com',
+            api: 'https://help.example.com',
+            key: Buffer.alloc(32, 1).toString('base64'),
+            instanceEnrollment: true,
+        };
+        for (const quickSupport of [true, false]) {
+            const profile = buildSupportCustomTxt({ ...options, quickSupport });
+            expect(profile['betterdesk-instance-enrollment']).toBe('Y');
+            expect(profile['override-settings']).toMatchObject({
+                'api-server': options.api,
+                key: options.key,
+            });
+        }
+        expect(() => buildSupportCustomTxt({ ...options, api: 'http://help.example.com' }))
+            .toThrow('support_generator_requires_https_api');
+        expect(() => buildSupportCustomTxt({ ...options, key: '' }))
+            .toThrow('support_generator_requires_server_public_key');
+    });
+
     test('rejects unsigned Support Agent builds', () => {
         const json = buildSupportCustomTxt({
             host: 'h',
@@ -39,6 +60,22 @@ describe('customTxtBuilder', () => {
             key: 'k',
         }, '')).toThrow('custom_client_signing_seed_required');
         expect(signCustomTxt(json, '').signed).toBe(false);
+    });
+
+    test('sets the named installer connection and password options', () => {
+        const profile = buildSupportCustomTxt({
+            appName: 'BetterDesk - My Office', host: 'help.example.com',
+            api: 'https://help.example.com', quickSupport: true, websocket: true,
+        });
+        expect(profile['app-name']).toBe('BetterDesk - My Office');
+        expect(profile['agent-name']).toBe('BetterDesk - My Office');
+        expect(profile['override-settings']).toMatchObject({
+            'approve-mode': 'both',
+            'verification-method': 'use-both-passwords',
+            'allow-quick-support-password': 'Y',
+            'allow-logon-screen-password': 'N',
+            'allow-websocket': 'Y',
+        });
     });
 
     test('signs with 32-byte seed', () => {

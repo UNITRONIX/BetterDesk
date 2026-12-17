@@ -287,7 +287,7 @@ router.get('/qs/:agentId/download/:platform/:arch/:format', fileAccessLimiter, a
         }
 
         const artifact = await packages.read(
-            agentId,
+            agent.agent_id,
             { platform, arch, format },
             {
                 profileFingerprint: agent.profile_fingerprint,

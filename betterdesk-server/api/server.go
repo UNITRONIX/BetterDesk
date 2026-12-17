@@ -21,6 +21,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/unitronix/betterdesk-server/audit"
@@ -36,6 +37,7 @@ import (
 	"github.com/unitronix/betterdesk-server/hostexec"
 	"github.com/unitronix/betterdesk-server/meshcentral"
 	"github.com/unitronix/betterdesk-server/metrics"
+	"github.com/unitronix/betterdesk-server/panelauth"
 	"github.com/unitronix/betterdesk-server/peer"
 	"github.com/unitronix/betterdesk-server/ratelimit"
 	"github.com/unitronix/betterdesk-server/relay"
@@ -89,6 +91,8 @@ type Server struct {
 	// Short-code pairing: redeem is public and guessable, so it gets its own budget
 	// separate from enrollment (a paired device must not consume the enrollment budget).
 	pairingLimiter             *ratelimit.IPLimiter
+	browserAgentLimiter        *ratelimit.IPLimiter
+	vapidMu                    sync.Mutex
 	keyPair                    *crypto.KeyPair // Ed25519 keypair for signing
 	telemetryPrivate           [32]byte        // X25519 private key for telemetry envelopes
 	telemetryPublic            [32]byte        // X25519 public key for telemetry envelopes
@@ -102,10 +106,12 @@ type Server struct {
 	clientTFASessions          *tfaSessionStore
 	browserSessions            *browserSessionStore
 	wsTickets                  *wsTicketStore
+	guestGrantRevoked          func(string) // closes live WS bridges for a revoked grant
 	dbMigrateMu                sync.Mutex
 	dbMigrateJob               *databaseMigrateJob
-	runCancel                  context.CancelFunc // stops server-owned background loops
-	panelStore                 db.PanelSyncStore  // device groups, folders, ACL (PostgreSQL or legacy auth.db)
+	runCancel                  context.CancelFunc                      // stops server-owned background loops
+	consoleBranding            atomic.Pointer[consoleBrandingSnapshot] // SSR shell branding cache
+	panelStore                 db.PanelSyncStore                       // device groups, folders, ACL (PostgreSQL or legacy auth.db)
 	panelTicketStore           db.PanelTicketStore
 	panelTicketStoreConfigured bool
 	panelActivityStore         db.PanelActivityStore
@@ -114,8 +120,8 @@ type Server struct {
 	panelAutomationConfigured  bool
 	panelReportsStore          db.PanelReportsStore
 	panelReportsConfigured     bool
-	panelTrustSecret           []byte           // HMAC key for panel-originated requests (nil = bridge off)
-	panelNonces                *panelNonceCache // replay window for verified panel statements
+	panelTrustSecret           []byte                // HMAC key for panel-originated requests (nil = bridge off)
+	panelNonces                *panelauth.NonceCache // replay window for verified panel statements
 	// Per-instance Quick Support signing keys, generated on first use and stored
 	// beside the server key with 0600. Never shared between instances: an agent
 	// built here must trust only this server.
@@ -193,12 +199,13 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		auditWriteLimiter:    ratelimit.NewIPLimiter(60, 1*time.Minute, 5*time.Minute),  // M6: public audit writes
 		// 10/min per IP: a person redeems once; a script brute-forcing 30 bits would
 		// need ~10^7 minutes at this rate.
-		pairingLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
-		clientTFASessions: newTFASessionStore(),
-		browserSessions:   newBrowserSessionStore(panelSessionStore(database)),
-		wsTickets:         newWSTicketStore(),
-		secureClientKeys:  make(map[string][32]byte),
-		panelNonces:       newPanelNonceCache(),
+		pairingLimiter:      ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
+		browserAgentLimiter: ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
+		clientTFASessions:   newTFASessionStore(),
+		browserSessions:     newBrowserSessionStore(panelSessionStore(database)),
+		wsTickets:           newWSTicketStore(),
+		secureClientKeys:    make(map[string][32]byte),
+		panelNonces:         panelauth.NewNonceCache(),
 	}
 }
 
@@ -522,6 +529,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleSetOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}/peer-credentials/{peerId}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleClearOrgPeerCredential)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/peers/{id}/connect-password", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetPeerConnectPassword))
+	// Browser client alias (#367): the Web Remote viewer fetches the devices
+	// path for org-vault auto-fill, exactly like the Node console route.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/devices/{id}/connect-password", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetDeviceConnectPassword))
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/org/login", "none", s.handleOrgLogin) // public — no auth required
 
 	// User-Org Linking (Issue #106)
@@ -548,6 +558,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/config/{key}", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSetConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/connection/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetConnectionConfig))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/connection/config", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSetConnectionConfig))
+	s.registerSettingsRegistryRoutes(rs)
 
 	// Auth (public — no auth required, handled by middleware exclusion)
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "POST /api/auth/login", "none", s.handleLogin)
@@ -639,6 +650,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/users/{id}", "perm:user.delete", s.requirePermission(auth.PermUserDelete, s.handleDeleteUser))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/users/{id}/organizations", "perm:user.view", s.requirePermission(auth.PermUserView, s.handleListUserOrganizations))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/users/{id}/organizations", "perm:org.manage_users", s.requirePermission(auth.PermOrgManageUsers, s.handleAssignUserToOrg))
+	// Admin password reset. The Node console exposed the same route; the panel
+	// uses it instead of a full PUT so the audit trail names the operation.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/users/{id}/reset-password", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handleResetUserPassword))
 
 	// Roles and permissions (RBAC Phase 52)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/roles", "perm:user.view", s.requirePermission(auth.PermUserView, s.handleListRoles))
@@ -688,6 +702,10 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Go owns these writes (strangler stage P2); the RustDesk client reads the
 	// same tables through /api/device-group/accessible and /api/peers/list.
 	s.registerPanelGroupRoutes(rs)
+
+	// Panel strategies — the console's own view of access-control strategies
+	// and the user-group picker its dialogs need (strangler stage P2).
+	s.registerPanelStrategyRoutes(rs)
 
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
@@ -749,6 +767,12 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/reports", "perm:billing.view", s.requirePermission(auth.PermBillingView, s.handleListBillingReports))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/reports/export", "perm:billing.export", s.requirePermission(auth.PermBillingExport, s.handleExportBillingReports))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/billing/sessions/{id}/report", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleSubmitBillingReport))
+	// Browser client aliases: the Web Remote document (billing-report.js) calls
+	// the panel paths the Node console exposed, so the post-session work report
+	// keeps working under the Go console. Same handlers, same guards.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/billing/check", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBillingConnectionCheck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/billing/sessions/pending", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleGetPendingBillingSession))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/billing/sessions/{id}/report", "perm:billing.reports", s.requirePermission(auth.PermBillingReports, s.handleSubmitBillingReport))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/billing/currencies", "perm:billing.view", s.requirePermission(auth.PermBillingView, s.handleListBillingCurrencies))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/billing/currencies/{code}", "perm:billing.manage", s.requirePermission(auth.PermBillingManage, s.handleUpsertBillingCurrency))
 
@@ -792,6 +816,15 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/branding", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleGetBranding))
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "POST /api/branding", "role:admin", s.requireRole(auth.RoleAdmin, s.handleSaveBranding))
 
+	// Panel-facing branding. The console edits client branding through the same
+	// handlers, but gated by branding.edit: role:admin alone locked out the
+	// global_admin role that the Node console admits. Console branding (the
+	// shell's own colours, micro-texts and logo) sits behind server.config.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/branding", "perm:branding.edit", s.requirePermission(auth.PermBrandingEdit, s.handleGetBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/branding", "perm:branding.edit", s.requirePermission(auth.PermBrandingEdit, s.handleSaveBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/settings/branding", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleGetConsoleBranding))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/panel/settings/branding", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleSaveConsoleBranding))
+
 	// Short-code pairing (host + 6 characters).
 	// Redeem/preview are public because the client has no credentials yet; they are
 	// rate-limited and a valid code is required. Minting and revoking require an operator.
@@ -801,6 +834,20 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/pairing/codes", "role:operator", s.requireRole(auth.RoleOperator, s.handleListPairingCodes))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/pairing/codes/{id}", "role:operator", s.requireRole(auth.RoleOperator, s.handleDeletePairingCode))
 
+	// Browser support agents: public page endpoints are token-gated and rate-limited.
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/enroll", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentEnroll))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "GET /api/browser-agents/push/key", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushKey))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/push/subscribe", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushSubscribe))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/push/unsubscribe", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushUnsubscribe))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/pending", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPending))
+	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/pending/ack", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPendingAck))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/enrollments", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentEnrollmentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/browser-agents/enrollments", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBrowserAgentEnrollmentList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/browser-agents/enrollments/{id}", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentEnrollmentRevoke))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/browser-agents/devices/{id}", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBrowserAgentDeviceInfo))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/devices/{id}/notify", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBrowserAgentNotify))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/browser-agents/devices/{id}/revoke", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handleBrowserAgentRevoke))
+
 	// CDAP device management (requires CDAP gateway to be enabled)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/status", "none", s.handleCDAPStatus)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices", "none", s.handleCDAPListDevices)
@@ -809,6 +856,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/state", "none", s.handleCDAPDeviceState)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/cdap/devices/{id}/command", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPSendCommand))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/alerts", "none", s.handleCDAPAlerts)
+	// The console's CDAP page toggles the gateway through this route; the
+	// setting is persisted and applied on the next server start.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/cdap/toggle", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleCDAPToggle))
 
 	// CDAP auth delegation (admin only)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "POST /api/cdap/delegate", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPDelegateCreate))
@@ -818,8 +868,10 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// CDAP terminal WebSocket (admin only, upgraded inside handler)
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "GET /api/cdap/devices/{id}/terminal", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPTerminal))
 
-	// CDAP remote desktop WebSocket (admin only)
-	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "GET /api/cdap/devices/{id}/desktop", "role:admin", s.requireRole(auth.RoleAdmin, s.handleCDAPDesktop))
+	// CDAP remote desktop WebSocket. Browser support agents are view-only and
+	// available to operators; non-browser CDAP desktops remain admin-only inside
+	// the handler.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/desktop", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPDesktop))
 
 	// CDAP video stream WebSocket (operator+)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/cdap/devices/{id}/video", "role:operator", s.requireRole(auth.RoleOperator, s.handleCDAPVideo))
@@ -1111,8 +1163,7 @@ func (s *Server) handleQuickSupportSign(w http.ResponseWriter, r *http.Request) 
 
 	// NaCl combined form: [64-byte signature][message], base64 — what the client
 	// expects in custom.txt.
-	combined := make([]byte, 0, len(sig)+len(canonical))
-	combined = append(combined, sig...)
+	combined := append([]byte(nil), sig...)
 	combined = append(combined, canonical...)
 
 	publicKey := set.Profile.PublicKeyBase64()
@@ -1471,7 +1522,7 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 		// BetterDesk clients may be reachable through the HTTP heartbeat API
 		// without a UDP/WebSocket signal entry. Use the recent DB heartbeat as
 		// the liveness source in that case.
-		if !liveOnline && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+		if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 			liveOnline = true
 			liveStatus = peer.StatusOnline
 		}
@@ -1586,7 +1637,7 @@ func (s *Server) handleGetPeer(w http.ResponseWriter, r *http.Request) {
 	if snap, ok := s.peers.GetSnapshot(p.ID, config.DegradedThreshold, config.CriticalThreshold); ok {
 		liveStatus = snap.Status
 	}
-	if !liveOnline && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+	if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 		liveOnline = true
 		liveStatus = peer.StatusOnline
 	}
@@ -2058,7 +2109,14 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "GetConfig")
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]string{"key": key, "value": val})
+	response := map[string]any{"key": key, "value": val}
+	// The legacy route keeps serving unknown keys verbatim; catalogued secrets
+	// are masked so a config read cannot leak them to a console session.
+	if config.SettingSensitive(key) && val != "" {
+		response["value"] = config.SensitiveMask
+		response["masked"] = true
+	}
+	writeJSON(w, http.StatusOK, response)
 }
 
 func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
@@ -2079,13 +2137,23 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})
 		return
 	}
+	def, catalogued := config.LookupSetting(key)
+	if catalogued && config.IsSensitiveMask(body.Value) {
+		// The client echoed the mask from a GET; keep the stored secret.
+		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "key": key, "unchanged": true})
+		return
+	}
 	if err := s.db.SetConfig(key, body.Value); err != nil {
 		writeInternalError(w, err, "SetConfig")
 		return
 	}
 
 	if s.auditLog != nil {
-		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), key, map[string]string{"value": body.Value})
+		logValue := body.Value
+		if catalogued && (def.Sensitive || def.HideValue) {
+			logValue = "[redacted]"
+		}
+		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), key, map[string]string{"value": logValue})
 	}
 
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok", "key": key})
