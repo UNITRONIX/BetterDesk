@@ -33,13 +33,14 @@ LABEL version="3.6.75"
 WORKDIR /app
 
 # Install runtime dependencies (retry for transient DNS failures)
-RUN apk add --no-cache \
+RUN apk upgrade --no-cache \
+    && { apk add --no-cache \
     sqlite \
     curl \
     tini \
     su-exec \
     shadow \
-    || { sleep 2 && apk add --no-cache sqlite curl tini su-exec shadow; } \
+    || { sleep 2 && apk add --no-cache sqlite curl tini su-exec shadow; }; } \
     && addgroup -g 10001 -S betterdesk \
     && adduser -u 10001 -S -G betterdesk betterdesk
 

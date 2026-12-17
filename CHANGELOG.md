@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Security
+- **Container runtime packages refreshed:** the server, console and all-in-one images run `apk upgrade --no-cache` before installing runtime packages, and the server runtime stage moves to Alpine 3.24, picking up patched curl, OpenSSL, SQLite and related Alpine packages reported by Trivy on the previous images.
+
 ### Changed
 - _(none yet)_
 
