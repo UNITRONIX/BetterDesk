@@ -25,6 +25,7 @@ const {
     widgetLimiter,
     panelReadLimiter,
     panelPreferenceLimiter,
+    panelHandoffLimiter,
     getPanelPollMountPaths,
     getPanelReadMountPaths
 } = require('./middleware/rateLimiter');
@@ -177,7 +178,7 @@ app.use(sessionMiddleware);
 // proxies; this turns it into a real Node session so the operator is not asked
 // to sign in twice. Inert when PANEL_TRUST_SECRET is unset.
 const { createPanelHandoffMiddleware } = require('./middleware/panelHandoff');
-app.use(createPanelHandoffMiddleware({ db, panelSessionService }));
+app.use(panelHandoffLimiter, createPanelHandoffMiddleware({ db, panelSessionService }));
 // Server-side idle/absolute enforcement + IP-change audit for authenticated sessions.
 app.use((req, res, next) => {
     if (!req.session || !req.session.userId) return next();

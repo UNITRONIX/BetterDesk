@@ -322,7 +322,7 @@
     function renderContacts() {
         if (!dom.contactsList) return;
         if (contacts.length === 0) {
-            dom.contactsList.innerHTML = `<div class="chat-list-empty"><span class="material-icons">forum</span><p>${_('chat.no_contacts')}</p></div>`;
+            dom.contactsList.innerHTML = `<div class="chat-list-empty"><span class="material-icons">forum</span><p>${Utils.escapeHtml(_('chat.no_contacts'))}</p></div>`;
             return;
         }
 
@@ -335,10 +335,12 @@
 
         dom.contactsList.innerHTML = sorted.map(c => {
             const conv = conversations.get(c.id);
-            const unread = conv ? conv.unread : 0;
+            const unread = Number(conv ? conv.unread : 0) || 0;
             const name = Utils.escapeHtml(c.name || c.id);
-            const presenceClass = c.online ? (c.status || 'online') : 'offline';
-            const initial = (c.name || c.id).charAt(0).toUpperCase();
+            const presenceClass = c.online
+                ? (String(c.status || 'online').replace(/[^a-z0-9_-]/gi, '') || 'online')
+                : 'offline';
+            const initial = Utils.escapeHtml((c.name || c.id || '').charAt(0).toUpperCase());
             const color = Utils.sanitizeColor(c.avatar_color || '#4f6ef7');
             const roleClass = c.role ? String(c.role).replace(/[^a-z0-9_-]/gi, '') : '';
             const roleLabel = c.role ? Utils.escapeHtml(c.role) : '';
@@ -354,7 +356,7 @@
                     <div class="chat-list-item-body">
                         <div class="chat-list-item-header">
                             <span class="chat-list-name">${name}</span>
-                            ${lastMsg ? `<span class="chat-list-time">${formatTime(lastMsg.timestamp)}</span>` : ''}
+                            ${lastMsg ? `<span class="chat-list-time">${Utils.escapeHtml(formatTime(lastMsg.timestamp))}</span>` : ''}
                         </div>
                         <div class="chat-list-preview">
                             ${roleLabel ? `<span class="chat-role-badge ${roleClass}">${roleLabel}</span>` : ''}
@@ -375,13 +377,13 @@
     function renderGroups() {
         if (!dom.groupsList) return;
         if (groups.length === 0) {
-            dom.groupsList.innerHTML = `<div class="chat-list-empty"><span class="material-icons">group</span><p>${_('chat.no_groups')}</p></div>`;
+            dom.groupsList.innerHTML = `<div class="chat-list-empty"><span class="material-icons">group</span><p>${Utils.escapeHtml(_('chat.no_groups'))}</p></div>`;
             return;
         }
 
         dom.groupsList.innerHTML = groups.map(g => {
             const conv = conversations.get(`group_${g.id}`);
-            const unread = conv ? conv.unread : 0;
+            const unread = Number(conv ? conv.unread : 0) || 0;
             const name = Utils.escapeHtml(g.name);
 
             return `
@@ -391,7 +393,7 @@
                     </div>
                     <div class="chat-list-item-body">
                         <span class="chat-list-name">${name}</span>
-                        <span class="chat-list-members">${(g.members || []).length} ${_('chat.members')}</span>
+                        <span class="chat-list-members">${(g.members || []).length} ${Utils.escapeHtml(_('chat.members'))}</span>
                     </div>
                     ${unread > 0 ? `<span class="chat-unread-badge">${unread}</span>` : ''}
                 </div>
@@ -485,7 +487,7 @@
         if (!dom.messagesInner) return;
         const conv = conversations.get(activeConvId);
         if (!conv || conv.messages.length === 0) {
-            dom.messagesInner.innerHTML = `<div class="chat-messages-empty"><p>${_('chat.no_messages')}</p></div>`;
+            dom.messagesInner.innerHTML = `<div class="chat-messages-empty"><p>${Utils.escapeHtml(_('chat.no_messages'))}</p></div>`;
             return;
         }
 
@@ -496,7 +498,7 @@
             // Date separator
             const date = formatDate(msg.timestamp);
             if (date !== lastDate) {
-                html += `<div class="chat-date-separator"><span>${date}</span></div>`;
+                html += `<div class="chat-date-separator"><span>${Utils.escapeHtml(date)}</span></div>`;
                 lastDate = date;
             }
             html += renderMessageHtml(msg);
@@ -519,7 +521,7 @@
 
         const isMe = msg.from === 'operator' || msg.from === 'panel';
         const name = Utils.escapeHtml(msg.from_name || msg.from);
-        const time = formatTime(msg.timestamp);
+        const time = Utils.escapeHtml(formatTime(msg.timestamp));
         const readIcon = msg.read_by && msg.read_by.length > 0 ? 'done_all' : 'done';
 
         let content = '';
@@ -527,7 +529,7 @@
             content = `<div class="chat-file-msg">
                 <span class="material-icons">description</span>
                 <a href="${Utils.escapeHtml(msg.file.url)}" target="_blank" rel="noopener">${Utils.escapeHtml(msg.file.name)}</a>
-                <span class="chat-file-size-label">${formatFileSize(msg.file.size)}</span>
+                <span class="chat-file-size-label">${Utils.escapeHtml(formatFileSize(msg.file.size))}</span>
             </div>`;
         }
         content += msg.text ? `<div class="chat-msg-text">${linkify(Utils.escapeHtml(msg.text))}</div>` : '';
@@ -538,8 +540,9 @@
             reactionsHtml = '<div class="chat-reactions">';
             for (const [emoji, users] of Object.entries(msg.reactions)) {
                 const safeEmoji = Utils.escapeHtml(emoji);
-                const safeTitle = Utils.escapeHtml((users || []).join(', '));
-                reactionsHtml += `<span class="chat-reaction" data-emoji="${safeEmoji}" title="${safeTitle}">${safeEmoji} ${users.length}</span>`;
+                const list = Array.isArray(users) ? users : [];
+                const safeTitle = Utils.escapeHtml(list.join(', '));
+                reactionsHtml += `<span class="chat-reaction" data-emoji="${safeEmoji}" title="${safeTitle}">${safeEmoji} ${list.length}</span>`;
             }
             reactionsHtml += '</div>';
         }
@@ -553,7 +556,7 @@
                         <span class="chat-msg-time">${time}</span>
                         ${isMe ? `<span class="material-icons chat-msg-read">${readIcon}</span>` : ''}
                     </div>
-                    <button class="chat-msg-react-btn" title="${_('chat.react')}">
+                    <button class="chat-msg-react-btn" title="${Utils.escapeHtml(_('chat.react'))}">
                         <span class="material-icons">add_reaction</span>
                     </button>
                 </div>
@@ -847,7 +850,7 @@
 
             dom.searchResults.style.display = 'block';
             if (msgs.length === 0) {
-                dom.searchResults.innerHTML = `<div class="chat-search-no-results">${_('chat.no_results')}</div>`;
+                dom.searchResults.innerHTML = `<div class="chat-search-no-results">${Utils.escapeHtml(_('chat.no_results'))}</div>`;
                 return;
             }
 

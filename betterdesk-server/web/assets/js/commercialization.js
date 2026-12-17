@@ -226,16 +226,16 @@
         menu.innerHTML = `
             <button type="button" class="kebab-menu-item" data-action="preview">
                 <span class="material-icons">visibility</span>
-                <span>${t('commercialization.preview.open', 'Month preview')}</span>
+                <span>${escapeHtml(t('commercialization.preview.open', 'Month preview'))}</span>
             </button>
             <button type="button" class="kebab-menu-item" data-action="edit">
                 <span class="material-icons">edit</span>
-                <span>${t('commercialization.actions.edit', 'Edit')}</span>
+                <span>${escapeHtml(t('commercialization.actions.edit', 'Edit'))}</span>
             </button>
             <div class="kebab-divider"></div>
             <button type="button" class="kebab-menu-item danger" data-action="delete">
                 <span class="material-icons">delete</span>
-                <span>${t('commercialization.actions.delete', 'Delete')}</span>
+                <span>${escapeHtml(t('commercialization.actions.delete', 'Delete'))}</span>
             </button>`;
         menu.hidden = false;
         menu.classList.add('open');
@@ -280,13 +280,13 @@
         if (stats) {
             const companies = (data.companies || []).join(', ') || '—';
             stats.innerHTML = `
-                <dt>${t('commercialization.preview.company', 'Company')}</dt><dd>${escapeHtml(companies)}</dd>
-                <dt>${t('commercialization.preview.devices', 'Devices')}</dt><dd>${data.device_count || 0}</dd>
-                <dt>${t('commercialization.preview.used', 'Used')}</dt><dd>${formatMinutes(data.included_minutes_used || 0)}</dd>
-                <dt>${t('commercialization.preview.remaining', 'Remaining')}</dt><dd>${formatMinutes(data.remaining_minutes || 0)}</dd>
-                <dt>${t('commercialization.preview.overage', 'Overage')}</dt><dd>${formatMinutes(data.overage_minutes || 0)} · ${(data.amount_overage || 0).toFixed(2)} ${escapeHtml(data.currency || '')}</dd>
-                <dt>${t('commercialization.preview.month_total', 'Month total')}</dt><dd>${formatMinutes((data.included_minutes_used || 0) + (data.overage_minutes || 0))}</dd>
-                <dt>${t('commercialization.preview.timezone', 'Timezone')}</dt><dd>${escapeHtml(data.timezone || 'UTC')}</dd>`;
+                <dt>${escapeHtml(t('commercialization.preview.company', 'Company'))}</dt><dd>${escapeHtml(companies)}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.devices', 'Devices'))}</dt><dd>${escapeHtml(data.device_count || 0)}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.used', 'Used'))}</dt><dd>${escapeHtml(formatMinutes(data.included_minutes_used || 0))}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.remaining', 'Remaining'))}</dt><dd>${escapeHtml(formatMinutes(data.remaining_minutes || 0))}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.overage', 'Overage'))}</dt><dd>${escapeHtml(formatMinutes(data.overage_minutes || 0))} · ${escapeHtml(Number(data.amount_overage || 0).toFixed(2))} ${escapeHtml(data.currency || '')}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.month_total', 'Month total'))}</dt><dd>${escapeHtml(formatMinutes((data.included_minutes_used || 0) + (data.overage_minutes || 0)))}</dd>
+                <dt>${escapeHtml(t('commercialization.preview.timezone', 'Timezone'))}</dt><dd>${escapeHtml(data.timezone || 'UTC')}</dd>`;
         }
     }
 
@@ -335,16 +335,16 @@
             tr.innerHTML = `
                 <td data-column="name">${escapeHtml(p.name)}</td>
                 <td>${escapeHtml(companies || '—')}</td>
-                <td>${prev.device_count != null ? prev.device_count : '—'}</td>
-                <td>${p.included_minutes}</td>
-                <td>${formatMinutes(prev.included_minutes_used || 0)}</td>
-                <td>${formatMinutes(prev.remaining_minutes != null ? prev.remaining_minutes : p.included_minutes)}</td>
-                <td>${p.overage_rate}</td>
+                <td>${escapeHtml(prev.device_count != null ? prev.device_count : '—')}</td>
+                <td>${escapeHtml(p.included_minutes)}</td>
+                <td>${escapeHtml(formatMinutes(prev.included_minutes_used || 0))}</td>
+                <td>${escapeHtml(formatMinutes(prev.remaining_minutes != null ? prev.remaining_minutes : p.included_minutes))}</td>
+                <td>${escapeHtml(p.overage_rate)}</td>
                 <td>${escapeHtml(p.currency)}</td>
                 <td class="actions-cell">
-                    <button type="button" class="btn-link" data-preview-package="${escapeHtml(p.id)}">${t('commercialization.preview.open', 'Preview')}</button>
-                    <button type="button" class="btn-link" data-edit-package="${escapeHtml(p.id)}">${t('commercialization.actions.edit', 'Edit')}</button>
-                    <button type="button" class="btn-link danger" data-delete-package="${escapeHtml(p.id)}">${t('commercialization.actions.delete', 'Delete')}</button>
+                    <button type="button" class="btn-link" data-preview-package="${escapeHtml(p.id)}">${escapeHtml(t('commercialization.preview.open', 'Preview'))}</button>
+                    <button type="button" class="btn-link" data-edit-package="${escapeHtml(p.id)}">${escapeHtml(t('commercialization.actions.edit', 'Edit'))}</button>
+                    <button type="button" class="btn-link danger" data-delete-package="${escapeHtml(p.id)}">${escapeHtml(t('commercialization.actions.delete', 'Delete'))}</button>
                 </td>`;
             tr.addEventListener('contextmenu', (e) => {
                 if (e.target.closest('.actions-cell')) return;
@@ -408,7 +408,7 @@
         }
         contracts.forEach((c) => {
             const tr = document.createElement('tr');
-            const targetLabel = `${targetTypeLabel(c.target_type)}: ${escapeHtml(c.target_name || c.target_key)}`;
+            const targetLabel = `${escapeHtml(targetTypeLabel(c.target_type))}: ${escapeHtml(c.target_name || c.target_key)}`;
             const isSuspended = c.status === 'suspended';
             const toggleLabel = isSuspended
                 ? t('commercialization.contracts.activate', 'Activate')
@@ -416,13 +416,13 @@
             tr.innerHTML = `
                 <td>${targetLabel}</td>
                 <td>${escapeHtml(c.package_name || c.package_id)}</td>
-                <td>${formatMinutes(c.remaining_minutes)}</td>
+                <td>${escapeHtml(formatMinutes(c.remaining_minutes))}</td>
                 <td>${escapeHtml(c.status)}</td>
-                <td>${formatValidity(c)}</td>
+                <td>${escapeHtml(formatValidity(c))}</td>
                 <td class="actions-cell">
-                    <button type="button" class="btn-link" data-edit-contract="${escapeHtml(c.id)}">${t('commercialization.actions.edit', 'Edit')}</button>
-                    <button type="button" class="btn-link ${isSuspended ? '' : 'danger'}" data-contract-id="${escapeHtml(c.id)}" data-status="${isSuspended ? 'active' : 'suspended'}">${toggleLabel}</button>
-                    <button type="button" class="btn-link danger" data-delete-contract="${escapeHtml(c.id)}">${t('commercialization.actions.delete', 'Delete')}</button>
+                    <button type="button" class="btn-link" data-edit-contract="${escapeHtml(c.id)}">${escapeHtml(t('commercialization.actions.edit', 'Edit'))}</button>
+                    <button type="button" class="btn-link ${isSuspended ? '' : 'danger'}" data-contract-id="${escapeHtml(c.id)}" data-status="${isSuspended ? 'active' : 'suspended'}">${escapeHtml(toggleLabel)}</button>
+                    <button type="button" class="btn-link danger" data-delete-contract="${escapeHtml(c.id)}">${escapeHtml(t('commercialization.actions.delete', 'Delete'))}</button>
                 </td>`;
             tbody.appendChild(tr);
         });
@@ -515,10 +515,10 @@
             const reportCell = report
                 ? escapeHtml(report.summary || '')
                 : (s.status === 'pending_report'
-                    ? `<span class="status-pill pending_report">${t('commercialization.status.pending_report', 'Pending report')}</span>`
+                    ? `<span class="status-pill pending_report">${escapeHtml(t('commercialization.status.pending_report', 'Pending report'))}</span>`
                     : '—');
             const actions = s.status === 'pending_report'
-                ? `<button type="button" class="btn-link" data-complete-report="${escapeHtml(s.id)}">${t('commercialization.sessions.complete_report', 'Complete report')}</button>`
+                ? `<button type="button" class="btn-link" data-complete-report="${escapeHtml(s.id)}">${escapeHtml(t('commercialization.sessions.complete_report', 'Complete report'))}</button>`
                 : '';
             const started = s.started_at ? new Date(s.started_at).toLocaleString() : '';
             const ended = s.ended_at ? new Date(s.ended_at).toLocaleString() : '';
@@ -528,7 +528,7 @@
                 <td>${escapeHtml(s.operator_name || s.operator_id || '')}</td>
                 <td>${escapeHtml(started)}</td>
                 <td>${escapeHtml(ended)}</td>
-                <td>${formatMinutes(s.billed_minutes)}</td>
+                <td>${escapeHtml(formatMinutes(s.billed_minutes))}</td>
                 <td>${reportCell}</td>
                 <td class="actions-cell">${actions}</td>`;
             tbody.appendChild(tr);
@@ -836,7 +836,7 @@
         if (!selectEl) return;
         const data = await api('/api/org');
         const current = selectEl.value;
-        selectEl.innerHTML = `<option value="">${t('commercialization.filters.all_orgs', 'All organizations')}</option>`;
+        selectEl.innerHTML = `<option value="">${escapeHtml(t('commercialization.filters.all_orgs', 'All organizations'))}</option>`;
         (data.organizations || data.orgs || []).forEach((org) => {
             const opt = document.createElement('option');
             opt.value = org.id;

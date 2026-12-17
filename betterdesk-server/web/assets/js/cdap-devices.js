@@ -248,11 +248,11 @@
         var icon = TYPE_ICONS[type] || 'developer_board';
         var connected = dev.connected !== false;
         var statusClass = connected ? 'online' : 'offline';
-        var statusText = connected ? _i18n('cdap.connected') : _i18n('cdap.disconnected');
+        var statusText = escapeHtml(connected ? _i18n('cdap.connected') : _i18n('cdap.disconnected'));
         var widgetCount = countWidgets(dev);
-        var uptime = formatUptime(dev.connected_at);
+        var uptime = escapeHtml(formatUptime(dev.connected_at));
         var ip = escapeHtml(dev.client_ip || '—');
-        var heartbeats = dev.heartbeat_count || 0;
+        var heartbeats = Number(dev.heartbeat_count) || 0;
 
         return '<div class="cdap-device-card ' + statusClass + '" data-id="' + id + '">' +
             '<div class="cdap-card-header">' +
@@ -273,7 +273,7 @@
                 '</div>' +
                 '<div class="cdap-card-meta-item">' +
                     '<span class="material-icons">widgets</span>' +
-                    '<span>' + widgetCount + ' ' + _i18n('cdap.widgets') + '</span>' +
+                    '<span>' + widgetCount + ' ' + escapeHtml(_i18n('cdap.widgets')) + '</span>' +
                 '</div>' +
                 (connected ? '<div class="cdap-card-meta-item">' +
                     '<span class="material-icons">schedule</span>' +
@@ -290,7 +290,7 @@
                 '</span>' +
                 '<span class="material-icons cdap-card-arrow">chevron_right</span>' +
             '</div>' : '<div class="cdap-card-footer">' +
-                '<span class="cdap-card-hb muted">' + _i18n('cdap.disconnected') + '</span>' +
+                '<span class="cdap-card-hb muted">' + escapeHtml(_i18n('cdap.disconnected')) + '</span>' +
                 '<span class="material-icons cdap-card-arrow">chevron_right</span>' +
             '</div>') +
         '</div>';
@@ -338,9 +338,9 @@
     }
 
     function escapeHtml(str) {
-        var div = document.createElement('div');
-        div.textContent = str;
-        return div.innerHTML;
+        return String(str == null ? '' : str).replace(/[&<>"']/g, function (c) {
+            return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+        });
     }
 
     // ── Public API ───────────────────────────────────────────────────────
