@@ -17,7 +17,7 @@
 #   5000  - Web Console (Node.js admin panel)
 
 # ============= Stage 1: Build Go server =============
-FROM golang:1.26.12-alpine AS go-builder
+FROM golang:1.27.4-alpine AS go-builder
 ARG TARGETARCH
 
 # Retry apk in case of transient DNS failures (common on AlmaLinux/CentOS Docker)
@@ -40,7 +40,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
 # TEMPORARY: Node 24.19.0 triggers a native better-sqlite3 cleanup-hook
 # assertion during Statement GC. Keep the production console on the latest
 # Node 22 LTS patch until the Node 24 backport is released and validated.
-FROM node:22.23.2-alpine3.24 AS node-builder
+FROM node:26.15.0-alpine3.24 AS node-builder
 
 WORKDIR /app
 
@@ -55,7 +55,7 @@ RUN npm ci --omit=dev
 # Note: supervisord requires root to manage child processes with user= directive.
 # Both betterdesk-server and betterdesk-console run as non-root 'betterdesk' user
 # via supervisord configuration (user=betterdesk).
-FROM node:22.23.2-alpine3.24
+FROM node:26.15.0-alpine3.24
 
 LABEL maintainer="UNITRONIX"
 LABEL description="BetterDesk — All-in-One (Go Server + Node.js Console)"
