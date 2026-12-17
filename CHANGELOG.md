@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.75] — 2026-12-17
+
 ### Security
 - **Dev-branch CodeQL scan findings remediated (17 alerts):** Go console chat, commercialization and CDAP device pages now escape translated labels before inserting them into `innerHTML` (the translations are read from DOM text) and escape contact names, initials, presence classes, message timestamps, file sizes and reaction lists, with a pure-string `Utils.escapeHtml` (`js/xss-through-dom`, `js/xss`); the signed panel-handoff middleware now runs behind a dedicated `panelHandoffLimiter` that only counts requests carrying the handoff header (`js/missing-rate-limiting`).
 
@@ -6800,3 +6807,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.72]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.71...v3.6.72
 [3.6.73]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.72...v3.6.73
 [3.6.74]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.73...v3.6.74
+[3.6.75]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.74...v3.6.75
