@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.78] — 2026-12-17
+
 ### Security
 - **Go dependency patched:** `golang.org/x/crypto` is updated to v0.62.0, clearing GO-2026-5932 in the server and all-in-one container binaries.
 
@@ -6830,3 +6837,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.75]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.74...v3.6.75
 [3.6.76]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.75...v3.6.76
 [3.6.77]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.76...v3.6.77
+[3.6.78]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.77...v3.6.78
