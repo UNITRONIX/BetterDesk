@@ -172,7 +172,9 @@ func Send(cfg Config, msg Message) error {
 	body := strings.ReplaceAll(strings.ReplaceAll(msg.Body, "\r\n", "\n"), "\n", "\r\n")
 	headers := []string{
 		"From: " + sanitizeHeader(cfg.From),
-		"To: " + sanitizeHeader(strings.Join(msg.To, ", ")),
+		// Recipients travel in the SMTP envelope (RCPT TO) only, so
+		// request-supplied addresses never reach the header block.
+		"To: undisclosed-recipients:;",
 		"Subject: " + mime.QEncoding.Encode("utf-8", sanitizeHeader(msg.Subject)),
 		"Date: " + time.Now().Format(time.RFC1123Z),
 		"MIME-Version: 1.0",

@@ -144,7 +144,6 @@
     const totpRecommended = document.getElementById("totp-recommended");
     const totpBackLink = document.getElementById("totp-back-link");
     let pendingToken = "";
-    let returnURL = "";
     let oidcTotpPending = false;
 
     function showError(text) {
@@ -160,7 +159,12 @@
     }
 
     function redirectAfterLogin(body) {
-        window.location.replace((body && body.return_url) || returnURL || "/");
+        const target = body && typeof body.return_url === "string" ? body.return_url : "";
+        if (target.startsWith("/") && !target.startsWith("//") && !target.includes("\\") && !/^\s*javascript:/i.test(target)) {
+            window.location.replace(target);
+            return;
+        }
+        window.location.replace("/");
     }
 
     function showTotpPrompt(recommended) {
@@ -315,7 +319,6 @@
         const pending = params.get("pending") || "";
         if (pending) {
             pendingToken = pending;
-            returnURL = params.get("return_url") || "";
             oidcTotpPending = true;
             loginForm.classList.add("hidden");
             showTotpPrompt(true);

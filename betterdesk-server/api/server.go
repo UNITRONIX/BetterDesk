@@ -1163,8 +1163,7 @@ func (s *Server) handleQuickSupportSign(w http.ResponseWriter, r *http.Request) 
 
 	// NaCl combined form: [64-byte signature][message], base64 — what the client
 	// expects in custom.txt.
-	combined := make([]byte, 0, len(sig)+len(canonical))
-	combined = append(combined, sig...)
+	combined := append([]byte(nil), sig...)
 	combined = append(combined, canonical...)
 
 	publicKey := set.Profile.PublicKeyBase64()

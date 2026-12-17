@@ -237,3 +237,15 @@ func TestPanelAccountTOTP(t *testing.T) {
 		t.Fatal("totp state was not cleared")
 	}
 }
+
+func TestConsoleBaseURLPrefersConfiguredPublicURL(t *testing.T) {
+	srv, _ := panelGroupTestServer(t, 19990)
+	if err := srv.db.SetConfig("oidc.panel_url", "https://panel.example.com"); err != nil {
+		t.Fatalf("set panel url: %v", err)
+	}
+	req := httptest.NewRequest(http.MethodPost, "http://evil.example/api/panel/auth/forgot", nil)
+	req.Host = "evil.example"
+	if got := srv.consoleBaseURL(req); got != "https://panel.example.com" {
+		t.Fatalf("consoleBaseURL = %q, want configured public URL", got)
+	}
+}

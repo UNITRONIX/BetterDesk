@@ -18,7 +18,6 @@ const backupService = require('../services/backupService');
 const scheduledBackupService = require('../services/scheduledBackupService');
 const updateService = require('../services/updateService');
 const consoleNativeInstall = require('../lib/consoleNpmInstall');
-const { resolveChildPath } = require('../lib/safePath');
 const { unlinkMulterFiles } = require('../lib/multerCleanup');
 const { canScheduleConsoleRestart } = require('../lib/updateFailurePolicy');
 const {
@@ -857,13 +856,13 @@ router.post('/api/settings/themes/:id/apply', requireAuth, requirePermission('br
             return res.status(400).json({ success: false, error: 'Invalid theme id' });
         }
         const themesDir = path.resolve(__dirname, '..', 'themes');
-        const themeFile = resolveChildPath(themesDir, `${themeId}.json`);
+        const themeFile = fs.readdirSync(themesDir).find((file) => file === `${themeId}.json`);
 
-        if (!fs.existsSync(themeFile)) {
+        if (!themeFile) {
             return res.status(404).json({ success: false, error: 'Theme not found' });
         }
 
-        const preset = JSON.parse(fs.readFileSync(themeFile, 'utf8'));
+        const preset = JSON.parse(fs.readFileSync(path.join(themesDir, themeFile), 'utf8'));
         const success = await panelBranding.importPreset(preset, req);
 
         if (!success) {

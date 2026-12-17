@@ -1,5 +1,9 @@
 ## [Unreleased]
 
+### Security
+- **All open CodeQL code-scanning alerts remediated (18 findings):** compressed responses now carry an explicit `Content-Type` before the wrapper writes to the client (`go/reflected-xss`), browser-session cookies cleared on logout keep `Secure`/`SameSite` matching the request scheme (`go/cookie-secure-not-set`), quick-support signing and hostd framing no longer compute allocation sizes with unchecked additions (`go/allocation-size-overflow`), and the email sender puts recipients only in the SMTP envelope with a fixed header block while console links prefer the configured public URL (`go/email-injection`). Console path handling resolves ticket attachments by random storage name, looks up themes through the directory listing, uses the persisted agent id for quick-support downloads and validates confined paths with an inline root-prefix check (`js/path-injection`); logging uses a static format string (`js/tainted-format-string`); the login redirect accepts only server-returned relative paths (`js/xss`, `js/client-side-unvalidated-url-redirection`). Covered by the existing Go API, safePath, ticket, quick-support and login suites.
+- **Local npm audit clean:** `semver` ReDoS (GHSA-rfgr-cjwv-66j6, dev dependency) fixed by updating the locked versions (semver 7.8.6 / 6.3.2); `npm audit` now reports 0 vulnerabilities.
+
 ### Changed
 - _(none yet)_
 

@@ -156,6 +156,10 @@ func (w *compressResponseWriter) Write(p []byte) (int, error) {
 		if w.gz != nil {
 			return w.gz.Write(p)
 		}
+		header := w.ResponseWriter.Header()
+		if header.Get("Content-Type") == "" && len(p) > 0 {
+			header.Set("Content-Type", http.DetectContentType(p))
+		}
 		return w.ResponseWriter.Write(p)
 	}
 
@@ -238,6 +242,9 @@ func (w *compressResponseWriter) commit(compress bool) error {
 		header.Del("Content-Encoding")
 	}
 
+	if header.Get("Content-Type") == "" && len(w.buf) > 0 {
+		header.Set("Content-Type", http.DetectContentType(w.buf))
+	}
 	header.Del("Content-Length")
 	if compress {
 		header.Set("Content-Encoding", "gzip")
@@ -249,6 +256,9 @@ func (w *compressResponseWriter) commit(compress bool) error {
 		if gz == nil {
 			// Pool exhausted or misconfigured: send identity rather than fail.
 			header.Del("Content-Encoding")
+			if header.Get("Content-Type") == "" && len(w.buf) > 0 {
+				header.Set("Content-Type", http.DetectContentType(w.buf))
+			}
 			_, err := w.ResponseWriter.Write(w.buf)
 			w.buf = nil
 			return err

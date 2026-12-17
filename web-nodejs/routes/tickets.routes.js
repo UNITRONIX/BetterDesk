@@ -484,7 +484,7 @@ router.post('/:id(\\d+)/attachments', uploadLimiter, requireAdminOrOperator, asy
 
         // Sanitize filename
         const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, '_');
-        const uniqueName = `${ticket.id}_${crypto.randomBytes(8).toString('hex')}_${safeName}`;
+        const uniqueName = `${ticket.id}_${crypto.randomBytes(16).toString('hex')}`;
         const storagePath = resolveChildPath(UPLOAD_DIR, uniqueName);
         pendingFilePath = storagePath;
 

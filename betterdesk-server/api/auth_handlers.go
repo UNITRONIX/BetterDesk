@@ -1511,7 +1511,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			user, err := s.db.GetUser(session.Username)
 			if err != nil || user == nil {
 				s.browserSessions.delete(sessionID)
-				s.clearBrowserSessionCookies(w)
+				s.clearBrowserSessionCookies(w, r)
 				writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or missing credentials"})
 				return
 			}
