@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.76] — 2026-12-17
+
 ### Security
 - **Container runtime packages refreshed:** the server, console and all-in-one images run `apk upgrade --no-cache` before installing runtime packages, and the server runtime stage moves to Alpine 3.24, picking up patched curl, OpenSSL, SQLite and related Alpine packages reported by Trivy on the previous images.
 
@@ -6811,3 +6818,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.73]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.72...v3.6.73
 [3.6.74]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.73...v3.6.74
 [3.6.75]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.74...v3.6.75
+[3.6.76]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.75...v3.6.76
