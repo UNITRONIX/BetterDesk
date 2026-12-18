@@ -398,7 +398,7 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		return err
 	}
 	for _, table := range tableNames {
-		if table == "sqlite_sequence" || table == "address_books" || table == "users" {
+		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" {
 			continue
 		}
 		if err := copyCompatibleTable(candidate, table); err != nil {
@@ -418,6 +418,18 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 	}
 	if mergedUsers > 0 {
 		*copied = append(*copied, "users")
+	}
+
+	// audit_log is append-only and both databases number its rows from 1, so a
+	// shared primary key is two different events, not a conflict.
+	if _, hasAuditLog := sourceTables["audit_log"]; hasAuditLog {
+		mergedAudit, err := mergeAuditLog(candidate)
+		if err != nil {
+			return fmt.Errorf("merge legacy table audit_log: %w", err)
+		}
+		if mergedAudit > 0 {
+			*copied = append(*copied, "audit_log")
+		}
 	}
 
 	if _, hasAddressBooks := sourceTables["address_books"]; hasAddressBooks {
@@ -874,6 +886,82 @@ func copyCompatibleTable(candidate *sql.DB, table string) error {
 		SELECT ` + columnsSQL + ` FROM legacy_auth."` + table + `" source
 		WHERE NOT EXISTS (SELECT 1 FROM main."` + table + `" target WHERE ` + strings.Join(predicates, " AND ") + `)`)
 	return err
+}
+
+// mergeAuditLog appends legacy audit_log rows to the consolidated database.
+// Rows keep their id where it is free, a row colliding with a different event
+// is appended under a new id, and a row whose content is already present is
+// skipped so a repeated attempt stays idempotent. Audit rows are never dropped
+// or compared as conflicts: the two databases simply count independently.
+func mergeAuditLog(candidate *sql.DB) (int64, error) {
+	sourceCols, err := sqliteColumns(candidate, "legacy_auth", "audit_log")
+	if err != nil {
+		return 0, err
+	}
+	targetCols, err := sqliteColumns(candidate, "main", "audit_log")
+	if err != nil {
+		return 0, err
+	}
+	targetSet := make(map[string]bool, len(targetCols))
+	for _, col := range targetCols {
+		targetSet[col.Name] = true
+	}
+	var primary []string
+	var cols []string
+	for _, col := range sourceCols {
+		if !targetSet[col.Name] {
+			continue
+		}
+		if !sqliteIdentifier.MatchString(col.Name) {
+			return 0, fmt.Errorf("unsafe column name %q", col.Name)
+		}
+		if col.PK > 0 {
+			primary = append(primary, col.Name)
+			continue
+		}
+		cols = append(cols, col.Name)
+	}
+	if len(primary) != 1 || len(cols) == 0 {
+		// Unexpected shape (no surrogate key or nothing comparable): keep the
+		// strict copy so a real divergence still surfaces.
+		return 0, copyCompatibleTable(candidate, "audit_log")
+	}
+
+	pk := `"` + primary[0] + `"`
+	sourceValues := make([]string, len(cols))
+	contentMatch := make([]string, len(cols))
+	for i, col := range cols {
+		quoted := `"` + col + `"`
+		sourceValues[i] = "s." + quoted
+		contentMatch[i] = "t." + quoted + " IS s." + quoted
+	}
+	contentSQL := strings.Join(contentMatch, " AND ")
+	columnsSQL := quoteIdentifiers(cols)
+
+	// Free id and unseen content: keep the original id.
+	keepID := `INSERT INTO main."audit_log" (` + pk + `, ` + columnsSQL + `)
+		SELECT s.` + pk + `, ` + strings.Join(sourceValues, ", ") + `
+		FROM legacy_auth."audit_log" s
+		WHERE NOT EXISTS (SELECT 1 FROM main."audit_log" t WHERE t.` + pk + ` = s.` + pk + `)
+		  AND NOT EXISTS (SELECT 1 FROM main."audit_log" t WHERE ` + contentSQL + `)`
+	kept, err := candidate.Exec(keepID)
+	if err != nil {
+		return 0, err
+	}
+	keptRows, _ := kept.RowsAffected()
+
+	// Taken id and unseen content: append under the next free id.
+	newID := `INSERT INTO main."audit_log" (` + columnsSQL + `)
+		SELECT ` + strings.Join(sourceValues, ", ") + `
+		FROM legacy_auth."audit_log" s
+		WHERE EXISTS (SELECT 1 FROM main."audit_log" t WHERE t.` + pk + ` = s.` + pk + `)
+		  AND NOT EXISTS (SELECT 1 FROM main."audit_log" t WHERE ` + contentSQL + `)`
+	appended, err := candidate.Exec(newID)
+	if err != nil {
+		return 0, err
+	}
+	appendedRows, _ := appended.RowsAffected()
+	return keptRows + appendedRows, nil
 }
 
 func createLegacyTable(candidate *sql.DB, ddl string) error {
