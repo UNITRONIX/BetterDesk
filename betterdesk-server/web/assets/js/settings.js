@@ -179,13 +179,20 @@
                     return;
                 }
                 setBusy(false);
+                var report = job.report || {};
                 if (job.status === 'failed') {
-                    showStatus('Migration failed: ' + (job.error || 'unknown error'));
+                    var failedTables = (report.tables || []).filter(function (table) {
+                        return table.error || table.failed;
+                    }).map(function (table) {
+                        return table.name + (table.error ? ' (' + table.error + ')' : ' (' + table.failed + ' failed)');
+                    }).join(', ');
+                    showStatus('Migration failed: ' + (job.error || 'unknown error') +
+                        (failedTables ? ' — ' + failedTables : ''));
                     return;
                 }
-                var report = job.report || {};
                 var missing = (report.tables || []).filter(function (table) { return table.missingInTarget; }).length;
                 showStatus('Migration completed: ' + (report.totalCopied || 0) + ' rows copied' +
+                    (report.totalSkipped ? ', ' + report.totalSkipped + ' duplicates skipped' : '') +
                     (missing ? '; ' + missing + ' source tables were not present in the target' : '') + '.');
                 if (job.restart_required) showSteps(job.steps || []);
                 if (input) input.value = '';

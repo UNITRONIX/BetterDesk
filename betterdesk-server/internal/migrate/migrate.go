@@ -56,6 +56,8 @@ type TableReport struct {
 	SourceRows      int      `json:"sourceRows"`
 	Copied          int      `json:"copied"`
 	Skipped         int      `json:"skipped"`
+	Failed          int      `json:"failed,omitempty"`
+	FailureReasons  []string `json:"failureReasons,omitempty"`
 	MissingInTarget bool     `json:"missingInTarget,omitempty"`
 	CopiedColumns   []string `json:"copiedColumns,omitempty"`
 	MissingColumns  []string `json:"missingColumns,omitempty"`
@@ -73,6 +75,8 @@ type Report struct {
 	Tables       []TableReport `json:"tables"`
 	TotalCopied  int           `json:"totalCopied"`
 	TotalSkipped int           `json:"totalSkipped"`
+	TotalFailed  int           `json:"totalFailed"`
+	Incomplete   bool          `json:"incomplete,omitempty"`
 	StartedAt    time.Time     `json:"startedAt"`
 	DurationMS   int64         `json:"durationMs"`
 }
@@ -158,6 +162,8 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 	}
 	logf("source tables: %d", len(tables))
 
+	tables = orderTablesByForeignKeys(ctx, pool, tables, logf)
+
 	for _, table := range tables {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
@@ -166,10 +172,120 @@ func Run(ctx context.Context, opts Options) (*Report, error) {
 		report.Tables = append(report.Tables, tr)
 		report.TotalCopied += tr.Copied
 		report.TotalSkipped += tr.Skipped
+		report.TotalFailed += tr.Failed
 	}
 
+	if !opts.DryRun {
+		report.Incomplete = migrationIncomplete(report)
+	}
 	report.DurationMS = time.Since(start).Milliseconds()
 	return report, nil
+}
+
+// migrationIncomplete reports whether the target is not a full copy of the
+// source: any failed row, table error, or source table absent from the target.
+func migrationIncomplete(report *Report) bool {
+	if report.TotalFailed > 0 {
+		return true
+	}
+	for _, tr := range report.Tables {
+		if tr.Error != "" || tr.MissingInTarget {
+			return true
+		}
+	}
+	return false
+}
+
+// orderTablesByForeignKeys puts referenced tables before the tables that point
+// at them, using the foreign keys of the target schema. Without this, a child
+// table that sorts before its parent loses every row to an FK violation.
+func orderTablesByForeignKeys(ctx context.Context, pool *pgxpool.Pool, tables []string, logf func(string, ...any)) []string {
+	edges, err := foreignKeyEdges(ctx, pool)
+	if err != nil {
+		logf("foreign key order unavailable, copying alphabetically: %v", err)
+		return tables
+	}
+	return orderTables(tables, edges)
+}
+
+// foreignKeyEdges maps each child table in the current schema to its parent
+// tables. Self-references are ignored because they cannot affect table order.
+func foreignKeyEdges(ctx context.Context, pool *pgxpool.Pool) (map[string][]string, error) {
+	rows, err := pool.Query(ctx, `
+		SELECT child.relname, parent.relname
+		FROM pg_constraint c
+		JOIN pg_class child ON child.oid = c.conrelid
+		JOIN pg_namespace child_ns ON child_ns.oid = child.relnamespace
+		JOIN pg_class parent ON parent.oid = c.confrelid
+		JOIN pg_namespace parent_ns ON parent_ns.oid = parent.relnamespace
+		WHERE c.contype = 'f'
+			AND child_ns.nspname = current_schema()
+			AND parent_ns.nspname = current_schema()`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	edges := make(map[string][]string)
+	for rows.Next() {
+		var child, parent string
+		if err := rows.Scan(&child, &parent); err != nil {
+			return nil, err
+		}
+		if child != parent {
+			edges[child] = append(edges[child], parent)
+		}
+	}
+	return edges, rows.Err()
+}
+
+// orderTables is a deterministic topological sort: parents first, ties broken
+// by the incoming alphabetical order. Tables left in a dependency cycle are
+// appended in their incoming order; their rows are then reported per row
+// instead of disappearing.
+func orderTables(tables []string, edges map[string][]string) []string {
+	inScope := make(map[string]bool, len(tables))
+	for _, t := range tables {
+		inScope[t] = true
+	}
+	children := make(map[string][]string, len(tables))
+	pending := make(map[string]int, len(tables))
+	for _, t := range tables {
+		seen := make(map[string]bool)
+		for _, p := range edges[t] {
+			if !inScope[p] || seen[p] {
+				continue
+			}
+			seen[p] = true
+			children[p] = append(children[p], t)
+			pending[t]++
+		}
+	}
+	ordered := make([]string, 0, len(tables))
+	placed := make(map[string]bool, len(tables))
+	for len(ordered) < len(tables) {
+		next := ""
+		for _, t := range tables {
+			if !placed[t] && pending[t] == 0 {
+				next = t
+				break
+			}
+		}
+		if next == "" {
+			for _, t := range tables {
+				if !placed[t] {
+					ordered = append(ordered, t)
+					placed[t] = true
+				}
+			}
+			break
+		}
+		placed[next] = true
+		ordered = append(ordered, next)
+		for _, c := range children[next] {
+			pending[c]--
+		}
+	}
+	return ordered
 }
 
 // IsPostgresDSN reports whether the DSN selects the PostgreSQL engine.
@@ -412,7 +528,7 @@ func copyTable(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table strin
 	}
 
 	if !dryRun {
-		tr.Copied, tr.Skipped, tr.Error = copyRows(ctx, src, pool, table, elected, electedCols, batchSize)
+		tr.Copied, tr.Skipped, tr.Failed, tr.FailureReasons, tr.Error = copyRows(ctx, src, pool, table, elected, electedCols, batchSize)
 		if tr.Copied > 0 {
 			if seq := resetSequence(ctx, pool, table, electedCols); seq != "" {
 				tr.SequenceReset = seq
@@ -422,12 +538,20 @@ func copyTable(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table strin
 	if tr.MissingColumns != nil {
 		sort.Strings(tr.MissingColumns)
 	}
-	logf("%s: %d copied, %d skipped of %d", table, tr.Copied, tr.Skipped, tr.SourceRows)
+	logf("%s: %d copied, %d skipped, %d failed of %d", table, tr.Copied, tr.Skipped, tr.Failed, tr.SourceRows)
 	return tr
 }
 
+// maxFailureReasons bounds the distinct error texts kept in a report so one
+// broken table cannot bloat the job status that the browser polls.
+const maxFailureReasons = 8
+
+// copyRows inserts every source row. A row already present in the target
+// (ON CONFLICT DO NOTHING, zero rows affected) is a benign duplicate from a
+// repeated migration; a row rejected with an error is counted and recorded as
+// failed so the copy can never look complete while rows were dropped.
 func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string,
-	columns []string, targetCols []targetColumn, batchSize int) (copied, skipped int, errMsg string) {
+	columns []string, targetCols []targetColumn, batchSize int) (copied, skipped, failed int, reasons []string, errMsg string) {
 	selectList := make([]string, len(columns))
 	insertList := make([]string, len(columns))
 	placeholders := make([]string, len(columns))
@@ -441,7 +565,7 @@ func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string
 
 	rows, err := src.QueryContext(ctx, `SELECT `+strings.Join(selectList, ", ")+` FROM `+quoteIdent(table))
 	if err != nil {
-		return 0, 0, err.Error()
+		return 0, 0, 0, nil, err.Error()
 	}
 	defer rows.Close()
 
@@ -449,6 +573,18 @@ func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string
 	values := make([]any, len(columns))
 	for i := range scan {
 		scan[i] = &values[i]
+	}
+
+	fail := func(reason string) {
+		failed++
+		for _, r := range reasons {
+			if r == reason {
+				return
+			}
+		}
+		if len(reasons) < maxFailureReasons {
+			reasons = append(reasons, reason)
+		}
 	}
 
 	count := 0
@@ -459,9 +595,13 @@ func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string
 		}
 		results := pool.SendBatch(ctx, batch)
 		for i := 0; i < batch.Len(); i++ {
-			if _, err := results.Exec(); err != nil {
+			tag, err := results.Exec()
+			switch {
+			case err != nil:
+				fail(err.Error())
+			case tag.RowsAffected() == 0:
 				skipped++
-			} else {
+			default:
 				copied++
 			}
 		}
@@ -471,24 +611,26 @@ func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string
 
 	for rows.Next() {
 		if ctx.Err() != nil {
-			return copied, skipped, ctx.Err().Error()
+			return copied, skipped, failed, reasons, ctx.Err().Error()
 		}
 		if err := rows.Scan(scan...); err != nil {
-			skipped++
+			fail("row scan failed: " + err.Error())
 			continue
 		}
 		args := make([]any, len(values))
 		ok := true
+		var convErr error
 		for i, raw := range values {
 			converted, err := convertValue(raw, targetCols[i])
 			if err != nil {
 				ok = false
+				convErr = err
 				break
 			}
 			args[i] = converted
 		}
 		if !ok {
-			skipped++
+			fail("value conversion failed: " + convErr.Error())
 			continue
 		}
 		batch.Queue(query, args...)
@@ -499,9 +641,9 @@ func copyRows(ctx context.Context, src *sql.DB, pool *pgxpool.Pool, table string
 	}
 	flush()
 	if err := rows.Err(); err != nil {
-		return copied, skipped, err.Error()
+		return copied, skipped, failed, reasons, err.Error()
 	}
-	return copied, skipped, ""
+	return copied, skipped, failed, reasons, ""
 }
 
 func resetSequence(ctx context.Context, pool *pgxpool.Pool, table string, columns []targetColumn) string {

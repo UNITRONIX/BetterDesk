@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
@@ -191,8 +192,33 @@ func (s *Server) runDatabaseMigrateJob(jobID string, sqlite *db.SQLiteDB, workDi
 		// Driver errors can echo the connection string; never let the password
 		// reach the job status that the browser polls.
 		err = errors.New(strings.ReplaceAll(err.Error(), target, migrate.RedactedDSN(target)))
+	} else if report != nil && report.Incomplete {
+		err = incompleteMigrationError(report)
 	}
 	s.finishMigrateJob(jobID, report, err)
+}
+
+// incompleteMigrationError turns a partial copy into a failed job instead of
+// a green "completed" status, so dropped rows cannot go unnoticed.
+func incompleteMigrationError(report *migrate.Report) error {
+	failedTables := 0
+	missingTables := 0
+	for _, tr := range report.Tables {
+		if tr.Error != "" || tr.Failed > 0 {
+			failedTables++
+		}
+		if tr.MissingInTarget {
+			missingTables++
+		}
+	}
+	parts := make([]string, 0, 2)
+	if report.TotalFailed > 0 || failedTables > 0 {
+		parts = append(parts, fmt.Sprintf("%d row(s) failed in %d table(s)", report.TotalFailed, failedTables))
+	}
+	if missingTables > 0 {
+		parts = append(parts, fmt.Sprintf("%d source table(s) missing in target", missingTables))
+	}
+	return fmt.Errorf("migration incomplete: %s; the target database is not a full copy", strings.Join(parts, ", "))
 }
 
 func (s *Server) finishMigrateJob(jobID string, report *migrate.Report, runErr error) {

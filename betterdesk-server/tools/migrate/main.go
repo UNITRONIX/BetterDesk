@@ -369,7 +369,10 @@ func runSQLite2PG(srcPath, dstDSN string) {
 		log.Fatalf("Encode report: %v", err)
 	}
 	fmt.Println(string(encoded))
-	log.Printf("Migration complete: %d rows copied, %d skipped", report.TotalCopied, report.TotalSkipped)
+	log.Printf("Migration complete: %d rows copied, %d skipped, %d failed", report.TotalCopied, report.TotalSkipped, report.TotalFailed)
+	if report.Incomplete {
+		log.Fatalf("SQLite -> PostgreSQL migration incomplete: %d row(s) failed; the target database is not a full copy", report.TotalFailed)
+	}
 }
 
 // ── Mode: pg2sqlite ───────────────────────────────────────────────────

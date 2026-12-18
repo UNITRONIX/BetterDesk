@@ -218,6 +218,9 @@ func main() {
 			log.Fatalf("Encode migration report: %v", err)
 		}
 		fmt.Println(string(encoded))
+		if report.Incomplete {
+			log.Fatalf("SQLite -> PostgreSQL migration incomplete: %d row(s) failed; the target database is not a full copy", report.TotalFailed)
+		}
 		return
 	}
 
