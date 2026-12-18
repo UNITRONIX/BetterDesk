@@ -145,7 +145,8 @@ device still goes through enrollment (bans, pending approval, key proof all appl
 | Symptom | Cause | Fix |
 |---------|-------|-----|
 | `:5000` reachable from the internet | Panel bound to `0.0.0.0` | `HOST=127.0.0.1`, put a proxy in front (profile B). |
-| Login works, connecting fails with `initiator_token_rejected` | `API Server` points at the panel, or the proxy splits `/api/login` from `/api/ws/` | Point the client at `443`/`21114`, keep all `/api` on Go. |
+| Login works, connecting fails with `initiator_token_rejected` | Expired/revoked client token, wrong API backend, or the proxy splits `/api/login` from `/api/ws/` | Restore Client API access, keep client API routes on Go, then sign out and sign in again. |
+| Native clients report "ID does not exist", but BDclient Web connects | Outbound initiator authorization may be rejected even when the target is online; an unreachable legacy API can prevent re-login | Follow the checks below before changing device IDs or signal/relay settings. |
 | Web Remote socket closes immediately with code 1000 | `/ws/rendezvous` routed to Go `:21118` | `/ws/rendezvous` belongs to the panel `:5000`. |
 | `ws://` fails with HTTP 308 | Proxy forces HTTPS | Use WebSocket Mode with an `https://` host so the client builds `wss://`. |
 | Clients time out with no error | 21116 UDP blocked | Open UDP 21116; TCP alone is not enough for hole punching. |
@@ -159,6 +160,44 @@ client (`/remote*`), every `/ws/*` path and the MeshCentral `.ashx` endpoints, a
 the Go console proxies those to it. Reverse-proxy targets therefore do not change —
 point the proxy at `:5000` and it reaches both consoles. `CONSOLE_UI=node` keeps
 the Node console serving every page.
+
+### Native clients report "ID does not exist", but BDclient Web works
+
+**Do not assume the target ID is missing.** BetterDesk can return this message when
+outbound initiator authorization fails, including when a native client presents an
+expired or revoked login token. BDclient Web uses a separately authenticated panel
+session and signal proxy, so it can still connect to the same target.
+
+An explicit legacy **API Server** address on `21121` can make this harder to diagnose:
+signal on `21116` and relay on `21117` may remain reachable while the client cannot
+reach the API to log in again. A successful local API check on the server does not
+prove that the client's network path is working.
+
+**Recovery steps:**
+
+1. Confirm in the panel that the target is online, approved, enabled, and not banned.
+2. Check **Settings → Network → API Server** in BetterDesk Client or RustDesk. From the
+   affected client's network, verify the configured API's `/api/health` endpoint:
+   `curl --fail --show-error --max-time 10 https://desk.example.com/api/health`.
+   Replace the example hostname with the deployment's actual HTTPS API hostname.
+   A health response proves reachability, not that login routes use the correct backend.
+3. If the configured API is unreachable, point the client at the deployment's working
+   HTTPS Client API (profile B). For a test inside a trusted LAN or VPN only, the server's
+   LAN address on HTTP port `21114` can be used; do not send credentials over public HTTP.
+   Leave **ID Server**, **Relay Server**, and the server public key unchanged.
+4. Save the setting, sign out of the native client's account, sign in again to obtain a
+   fresh token, and retry the connection. Repeat for each affected native client.
+5. If legacy clients must retain `21121`, verify its listener/proxy and TCP forwarding to
+   the BetterDesk host's `21121` port. If it works in the LAN but not through the public
+   address, check router NAT/hairpin support and upstream firewall rules before changing
+   the server. Prefer migrating clients to the HTTPS API.
+
+If the error persists, inspect signal logs for `initiator_token_rejected`,
+`initiator_login_required`, enrollment denials, and role denials. With `LOG_LEVEL=warn`,
+these diagnostic messages can be filtered out; use `info` temporarily during a controlled
+retest and restore the previous level afterward. Confirm that the initiator is approved
+and has the permissions required by the configured outbound policy. Do not delete device
+records, reset identities, or disable enrollment/login gates to work around this error.
 
 ---
 

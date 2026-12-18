@@ -35,6 +35,25 @@ This has been fixed. Signal handlers now check `IsPeerSoftDeleted()` — deleted
 
 ## Connection Issues
 
+### "ID does not exist" in Native Clients, but BDclient Web Works
+
+This message in BetterDesk Client or RustDesk can mean that the server rejected the
+**initiating client's authorization**, not that the target device is missing. An expired
+or revoked client login token is one possible cause. BDclient Web uses a separate,
+authenticated panel session, so its success does not prove the native token is valid.
+
+1. Confirm that the target is online, approved, enabled, and not banned.
+2. In the native client's **Settings → Network**, check **API Server**. Use the deployment's
+   working HTTPS Client API; a legacy `:21121` address may be unreachable even when signal
+   and relay work. Plain HTTP on `21114` is only suitable inside a trusted LAN or VPN.
+3. Save the API setting, sign out of the client account, sign in again, and retry the connection.
+   Leave **ID Server**, **Relay Server**, and the server public key unchanged.
+4. If it still fails, check server authorization logs and the initiator's enrollment/permissions.
+   Do not remove devices or disable security gates to bypass the error.
+
+See [Connection ports: native-client authorization troubleshooting](../CONNECTION_PORTS.md#native-clients-report-id-does-not-exist-but-bdclient-web-works)
+for API reachability checks, legacy port forwarding, and log-level caveats.
+
 ### "Failed to secure TCP: deadline has elapsed"
 
 **Cause:** The TCP signal handler is not sending immediate responses for punch hole/relay requests.
