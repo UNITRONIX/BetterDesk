@@ -7,7 +7,15 @@
 
     var canWrite = page.getAttribute('data-can-write') === 'true';
     var self = page.getAttribute('data-self') || '';
-    var state = { tickets: [], current: null };
+    var state = { tickets: [], current: null, caps: null, timer: null };
+
+    function msg (key, fallback) {
+        if (typeof window._ === 'function') {
+            var translated = window._(key);
+            if (translated && translated !== key) return translated;
+        }
+        return fallback;
+    }
 
     function csrf () {
         return (window.BetterDesk && window.BetterDesk.csrfToken) || '';
@@ -175,7 +183,17 @@
                 priorityCell.appendChild(el('span', 'ticket-priority ticket-priority-' + (ticket.priority || 'medium'), ticket.priority || '-'));
                 row.appendChild(priorityCell);
                 row.appendChild(el('td', null, ticket.category || '-'));
-                row.appendChild(el('td', null, ticket.assigned_to || '-'));
+                var assigneeCell = el('td');
+                assigneeCell.appendChild(document.createTextNode(ticket.assigned_to || '-'));
+                if (ticket.lead) {
+                    var leadChip = el('span', 'tag');
+                    leadChip.appendChild(el('span', 'material-icons', 'account_circle'));
+                    leadChip.appendChild(el('span', 'tag-text', ticket.lead));
+                    leadChip.title = msg('tickets.lead', 'Lead') + ': ' + ticket.lead;
+                    assigneeCell.appendChild(document.createTextNode(' '));
+                    assigneeCell.appendChild(leadChip);
+                }
+                row.appendChild(assigneeCell);
                 row.appendChild(el('td', null, formatDate(ticket.created_at)));
                 var actions = el('td', 'col-actions');
                 actions.appendChild(actionButton('visibility', 'Open', function () { openDetail(ticket.id); }));
@@ -239,34 +257,288 @@
 
     function openDetail (id) {
         api('/api/panel/tickets/' + id).then(function (payload) {
-            state.current = payload.ticket || null;
-            if (!state.current) return;
-            var ticket = state.current;
-            text('ticket-detail-id', '#' + ticket.id);
-            text('ticket-detail-creator', ticket.created_by);
-            text('ticket-detail-device', ticket.device_id);
-            text('ticket-detail-sla', ticket.sla_due_at ? formatDate(ticket.sla_due_at) : '-');
-            text('ticket-detail-created', formatDate(ticket.created_at));
-            text('ticket-detail-updated', formatDate(ticket.updated_at));
-            text('ticket-detail-subject', ticket.title || '-');
-            var description = document.getElementById('ticket-detail-description');
-            if (description) description.textContent = ticket.description || '';
-            var status = document.getElementById('ticket-detail-status');
-            if (status) status.value = ticket.status || 'open';
-            var priority = document.getElementById('ticket-detail-priority');
-            if (priority) priority.value = ticket.priority || 'medium';
-            var category = document.getElementById('ticket-detail-category');
-            if (category) category.value = ticket.category || 'general';
-            var assignee = document.getElementById('ticket-detail-assignee');
-            if (assignee) assignee.value = ticket.assigned_to || '';
-            renderAttachments(payload.attachments || []);
-            renderComments(payload.comments || []);
-            var error = document.getElementById('ticket-detail-error');
-            if (error) { error.hidden = true; error.textContent = ''; }
+            renderDetail(payload);
             openModal('ticket-detail-modal');
         }).catch(function (err) {
             toast(err.message || 'Could not load ticket', 'error');
         });
+    }
+
+    function reloadDetail () {
+        if (!state.current) return Promise.resolve();
+        return api('/api/panel/tickets/' + state.current.id).then(function (payload) {
+            renderDetail(payload);
+        }).catch(function (err) {
+            toast(err.message || 'Could not load ticket', 'error');
+        });
+    }
+
+    function renderDetail (payload) {
+        var ticket = (payload && payload.ticket) || null;
+        stopWorkTimer();
+        state.current = ticket;
+        if (!ticket) return;
+        var caps = payload.capabilities || null;
+        state.caps = caps;
+        text('ticket-detail-id', '#' + ticket.id);
+        text('ticket-detail-creator', ticket.created_by);
+        text('ticket-detail-company', ticket.company_name || ticket.company_guid || '—');
+        text('ticket-detail-reporter', ticket.reporter_name || '—');
+        text('ticket-detail-lead', ticket.lead || '—');
+        text('ticket-detail-preferred', formatPreferredWindow(ticket));
+        text('ticket-detail-device', ticket.device_id);
+        text('ticket-detail-sla', ticket.sla_due_at ? formatDate(ticket.sla_due_at) : '-');
+        text('ticket-detail-created', formatDate(ticket.created_at));
+        text('ticket-detail-updated', formatDate(ticket.updated_at));
+        text('ticket-detail-subject', ticket.title || '-');
+        var description = document.getElementById('ticket-detail-description');
+        if (description) description.textContent = ticket.description || '';
+        var status = document.getElementById('ticket-detail-status');
+        if (status) status.value = ticket.status || 'open';
+        var priority = document.getElementById('ticket-detail-priority');
+        if (priority) priority.value = ticket.priority || 'medium';
+        var category = document.getElementById('ticket-detail-category');
+        if (category) category.value = ticket.category || 'general';
+        var assignee = document.getElementById('ticket-detail-assignee');
+        if (assignee) assignee.value = ticket.assigned_to || '';
+        renderVerification(ticket, caps);
+        renderHelpers(ticket, caps);
+        renderWorkflowActions(ticket, caps);
+        renderAttachments(payload.attachments || []);
+        renderComments(payload.comments || []);
+        renderHistory(payload.history || []);
+        var commentForm = document.getElementById('ticket-comment-form');
+        if (commentForm) commentForm.hidden = caps ? !caps.comment : false;
+        var error = document.getElementById('ticket-detail-error');
+        if (error) { error.hidden = true; error.textContent = ''; }
+        startWorkTimer(ticket, payload.time);
+    }
+
+    function renderVerification (ticket, caps) {
+        var select = document.getElementById('ticket-detail-verification');
+        if (select) {
+            select.value = ticket.verification || 'unverified';
+            select.disabled = caps ? !caps.write : !canWrite;
+        }
+        var hint = document.getElementById('ticket-detail-verified-hint');
+        if (hint) {
+            hint.textContent = ticket.verified_by
+                ? msg('tickets.verified_by', 'Verified by') + ' ' + ticket.verified_by + ' · ' + formatDate(ticket.verified_at)
+                : '';
+        }
+    }
+
+    function renderHelpers (ticket, caps) {
+        var host = document.getElementById('ticket-detail-helpers');
+        if (!host) return;
+        host.innerHTML = '';
+        var helpers = ticket.helpers || [];
+        if (!helpers.length) {
+            host.appendChild(el('span', 'tickets-muted', msg('tickets.no_helpers', 'No helpers assigned')));
+            return;
+        }
+        helpers.forEach(function (username) {
+            var chip = el('span', 'tag');
+            chip.appendChild(el('span', 'tag-text', username));
+            if (caps && caps.assign) {
+                chip.appendChild(actionButton('close', msg('tickets.remove_helper', 'Remove helper'), function () {
+                    setHelper(username, true);
+                }));
+            }
+            host.appendChild(chip);
+        });
+    }
+
+    function renderWorkflowActions (ticket, caps) {
+        var start = document.getElementById('ticket-btn-start');
+        if (start) start.hidden = !(caps && caps.start);
+        var finish = document.getElementById('ticket-btn-finish');
+        if (finish) finish.hidden = !(caps && caps.finish);
+        var reopen = document.getElementById('ticket-btn-reopen');
+        if (reopen) {
+            reopen.hidden = !(caps && caps.status && (ticket.status === 'resolved' || ticket.status === 'closed'));
+        }
+        var addHelper = document.getElementById('ticket-detail-add-helper');
+        if (addHelper) addHelper.hidden = !(caps && caps.assign);
+    }
+
+    function renderHistory (history) {
+        var block = document.getElementById('ticket-detail-activity');
+        var list = document.getElementById('ticket-detail-history');
+        if (!block || !list) return;
+        list.innerHTML = '';
+        var latest = history.slice(-15).reverse();
+        block.hidden = !latest.length;
+        block.open = false;
+        latest.forEach(function (entry) {
+            var item = el('li');
+            var field = entry.field || '-';
+            item.appendChild(el('span', null,
+                (entry.actor || '-') + ': ' + msg('tickets.history_' + field, field) + ' ' +
+                (entry.old_value || '—') + ' → ' + (entry.new_value || '—')));
+            item.appendChild(el('span', 'tickets-muted', ' ' + formatDate(entry.created_at)));
+            list.appendChild(item);
+        });
+    }
+
+    function formatPreferredWindow (ticket) {
+        var from = ticket.preferred_from ? new Date(ticket.preferred_from) : null;
+        var to = ticket.preferred_to ? new Date(ticket.preferred_to) : null;
+        if (from && isNaN(from.getTime())) from = null;
+        if (to && isNaN(to.getTime())) to = null;
+        if (!from && !to) return '—';
+        if (from && to && typeof Intl !== 'undefined' && Intl.DateTimeFormat && Intl.DateTimeFormat.prototype.formatRange) {
+            try {
+                return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).formatRange(from, to);
+            } catch (e) { /* fall back to the plain listing below */ }
+        }
+        return (from ? from.toLocaleString() : '—') + ' → ' + (to ? to.toLocaleString() : '—');
+    }
+
+    function formatDuration (value) {
+        var total = Math.max(0, Math.floor(Number(value) || 0));
+        var hours = Math.floor(total / 3600000);
+        var minutes = Math.floor(total / 60000) % 60;
+        var seconds = Math.floor(total / 1000) % 60;
+        return hours + 'h ' + minutes + 'm ' + seconds + 's';
+    }
+
+    function stopWorkTimer () {
+        if (state.timer) {
+            window.clearInterval(state.timer);
+            state.timer = null;
+        }
+    }
+
+    function startWorkTimer (ticket, time) {
+        var node = document.getElementById('ticket-detail-work-time');
+        if (!node) return;
+        var elapsed = Number(time && time.elapsed_ms);
+        if (isNaN(elapsed)) elapsed = Number(ticket.handling_ms) || 0;
+        var live = Boolean(ticket.work_started_at) && ticket.status === 'in_progress';
+        if (!live) {
+            node.textContent = formatDuration(elapsed);
+            return;
+        }
+        var base = elapsed;
+        var anchor = time && time.server_now ? new Date(time.server_now).getTime() : Date.now();
+        if (isNaN(anchor)) anchor = Date.now();
+        var tick = function () {
+            node.textContent = formatDuration(base + (Date.now() - anchor));
+        };
+        tick();
+        state.timer = window.setInterval(tick, 1000);
+    }
+
+    function closeDetail () {
+        stopWorkTimer();
+        closeModal('ticket-detail-modal');
+    }
+
+    /* ── Workflow mutations ──────────────────────────────── */
+
+    function patchTicket (body) {
+        if (!state.current) return;
+        api('/api/panel/tickets/' + state.current.id, { method: 'PATCH', body: body }).then(function () {
+            loadStats();
+            loadTickets();
+            return reloadDetail();
+        }).catch(function (err) {
+            toast(err.status === 409 ? msg('tickets.workflow_conflict', 'Another operator already leads this ticket or it is closed.') : (err.message || 'Could not update ticket'), 'error');
+            loadTickets();
+            return reloadDetail();
+        });
+    }
+
+    function startWork () {
+        if (!state.current) return;
+        api('/api/panel/tickets/' + state.current.id + '/start', { method: 'POST', body: {} }).then(function () {
+            loadStats();
+            loadTickets();
+            return reloadDetail();
+        }).catch(function (err) {
+            toast(err.status === 409 ? msg('tickets.workflow_conflict', 'Another operator already leads this ticket or it is closed.') : (err.message || 'Could not start work'), 'error');
+            return reloadDetail();
+        });
+    }
+
+    function reopenTicket () {
+        if (!state.current) return;
+        var next = state.current.status === 'closed' ? 'open' : (state.current.lead ? 'in_progress' : 'open');
+        patchTicket({ status: next });
+    }
+
+    function setHelper (username, remove) {
+        if (!state.current) return;
+        api('/api/panel/tickets/' + state.current.id + '/helpers', {
+            method: 'POST',
+            body: { username: username, remove: Boolean(remove) }
+        }).then(function () {
+            loadStats();
+            loadTickets();
+            return reloadDetail();
+        }).catch(function (err) {
+            toast(err.status === 409 ? msg('tickets.workflow_conflict', 'Another operator already leads this ticket or it is closed.') : (err.message || 'Could not update helpers'), 'error');
+            return reloadDetail();
+        });
+    }
+
+    function openHelperPicker () {
+        if (!state.current) return;
+        var error = document.getElementById('ticket-helper-error');
+        if (error) { error.hidden = true; error.textContent = ''; }
+        api('/api/panel/tickets/operators').then(function (payload) {
+            var select = document.getElementById('ticket-helper-select');
+            var submit = document.getElementById('ticket-helper-submit');
+            if (!select) return;
+            select.innerHTML = '';
+            var taken = {};
+            if (state.current.lead) taken[state.current.lead] = true;
+            (state.current.helpers || []).forEach(function (username) { taken[username] = true; });
+            var options = (payload && payload.operators || []).filter(function (operator) {
+                return operator && operator.username && !taken[operator.username];
+            });
+            if (!options.length) {
+                select.appendChild(el('option', null, msg('tickets.no_helpers', 'No helpers available')));
+                select.disabled = true;
+                if (submit) submit.disabled = true;
+            } else {
+                select.disabled = false;
+                if (submit) submit.disabled = false;
+                options.forEach(function (operator) {
+                    var option = el('option', null, operator.username);
+                    option.value = operator.username;
+                    select.appendChild(option);
+                });
+            }
+            openModal('ticket-helper-modal');
+        }).catch(function (err) {
+            toast(err.message || 'Could not load operators', 'error');
+        });
+    }
+
+    function submitHelper () {
+        var select = document.getElementById('ticket-helper-select');
+        var username = select ? select.value : '';
+        if (!username || select.disabled) return;
+        closeModal('ticket-helper-modal');
+        setHelper(username, false);
+    }
+
+    function changeVerification (event) {
+        var select = event.currentTarget;
+        var previous = (state.current && state.current.verification) || 'unverified';
+        if (!state.current) return;
+        api('/api/panel/tickets/' + state.current.id, { method: 'PATCH', body: { verification: select.value } })
+            .then(function () {
+                loadStats();
+                loadTickets();
+                return reloadDetail();
+            })
+            .catch(function (err) {
+                select.value = previous;
+                toast(err.message || 'Could not update ticket', 'error');
+            });
     }
 
     function text (id, value) {
@@ -285,10 +557,17 @@
         }
         attachments.forEach(function (attachment) {
             var item = el('li');
-            var link = el('a', null, attachment.filename || ('attachment-' + attachment.id));
-            link.href = '/api/panel/ticket-attachments/' + attachment.id;
-            link.target = '_blank';
+            var label = attachment.filename || ('attachment-' + attachment.id);
+            var link = el('a', null, label);
+            if (attachment.public_id) {
+                link.href = '/api/panel/ticket-attachments/' + encodeURIComponent(attachment.public_id) + '/download';
+                link.download = label;
+            } else {
+                link.href = '/api/panel/ticket-attachments/' + attachment.id;
+                link.target = '_blank';
+            }
             link.rel = 'noopener noreferrer';
+            link.title = msg('tickets.download_attachment', 'Download attachment');
             item.appendChild(link);
             item.appendChild(document.createTextNode(' · ' + formatBytes(attachment.size_bytes) + ' · ' + formatDate(attachment.created_at)));
             list.appendChild(item);
@@ -336,9 +615,9 @@
         if (error) { error.hidden = true; error.textContent = ''; }
         api('/api/panel/tickets/' + state.current.id, { method: 'PATCH', body: body }).then(function () {
             toast('Ticket updated');
-            closeModal('ticket-detail-modal');
             loadStats();
             loadTickets();
+            return reloadDetail();
         }).catch(function (err) {
             if (error) { error.textContent = err.message || 'Could not update ticket'; error.hidden = false; }
         });
@@ -349,7 +628,8 @@
         if (!window.confirm('Delete ticket #' + state.current.id + '?')) return;
         api('/api/panel/tickets/' + state.current.id, { method: 'DELETE' }).then(function () {
             toast('Ticket deleted');
-            closeModal('ticket-detail-modal');
+            closeDetail();
+            state.current = null;
             loadStats();
             loadTickets();
         }).catch(function (err) {
@@ -373,13 +653,7 @@
             if (field) field.value = '';
             if (internal) internal.checked = false;
             toast('Comment added');
-            return api('/api/panel/tickets/' + state.current.id);
-        }).then(function (payload) {
-            if (payload) {
-                state.current = payload.ticket || state.current;
-                renderComments(payload.comments || []);
-                renderAttachments(payload.attachments || []);
-            }
+            return reloadDetail();
         }).catch(function (err) {
             toast(err.message || 'Could not add comment', 'error');
         }).finally(function () {
@@ -471,17 +745,33 @@
         }
 
         var detailClose = document.getElementById('ticket-detail-close');
-        if (detailClose) detailClose.addEventListener('click', function () { closeModal('ticket-detail-modal'); });
+        if (detailClose) detailClose.addEventListener('click', closeDetail);
         var detailCloseBtn = document.getElementById('ticket-detail-close-btn');
-        if (detailCloseBtn) detailCloseBtn.addEventListener('click', function () { closeModal('ticket-detail-modal'); });
+        if (detailCloseBtn) detailCloseBtn.addEventListener('click', closeDetail);
         var save = document.getElementById('ticket-detail-save');
         if (save) save.addEventListener('click', saveDetail);
         var remove = document.getElementById('ticket-detail-delete');
         if (remove) remove.addEventListener('click', deleteTicket);
         var commentForm = document.getElementById('ticket-comment-form');
         if (commentForm) commentForm.addEventListener('submit', submitComment);
+        var startButton = document.getElementById('ticket-btn-start');
+        if (startButton) startButton.addEventListener('click', startWork);
+        var finishButton = document.getElementById('ticket-btn-finish');
+        if (finishButton) finishButton.addEventListener('click', function () { patchTicket({ status: 'resolved' }); });
+        var reopenButton = document.getElementById('ticket-btn-reopen');
+        if (reopenButton) reopenButton.addEventListener('click', reopenTicket);
+        var addHelper = document.getElementById('ticket-detail-add-helper');
+        if (addHelper) addHelper.addEventListener('click', openHelperPicker);
+        var helperClose = document.getElementById('ticket-helper-close');
+        if (helperClose) helperClose.addEventListener('click', function () { closeModal('ticket-helper-modal'); });
+        var helperCancel = document.getElementById('ticket-helper-cancel');
+        if (helperCancel) helperCancel.addEventListener('click', function () { closeModal('ticket-helper-modal'); });
+        var helperSubmit = document.getElementById('ticket-helper-submit');
+        if (helperSubmit) helperSubmit.addEventListener('click', submitHelper);
+        var verification = document.getElementById('ticket-detail-verification');
+        if (verification) verification.addEventListener('change', changeVerification);
         if (!canWrite) {
-            ['ticket-detail-status', 'ticket-detail-priority', 'ticket-detail-category', 'ticket-detail-assignee'].forEach(function (id) {
+            ['ticket-detail-status', 'ticket-detail-priority', 'ticket-detail-category', 'ticket-detail-assignee', 'ticket-detail-verification'].forEach(function (id) {
                 var node = document.getElementById(id);
                 if (node) node.disabled = true;
             });
@@ -492,17 +782,22 @@
         var helpStatus = document.getElementById('help-filter-status');
         if (helpStatus) helpStatus.addEventListener('change', loadHelpRequests);
 
-        ['ticket-create-modal', 'ticket-detail-modal'].forEach(function (id) {
+        ['ticket-create-modal', 'ticket-helper-modal'].forEach(function (id) {
             var modal = document.getElementById(id);
             if (!modal) return;
             modal.addEventListener('click', function (event) {
                 if (event.target === modal) closeModal(id);
             });
         });
+        var detailModal = document.getElementById('ticket-detail-modal');
+        if (detailModal) detailModal.addEventListener('click', function (event) {
+            if (event.target === detailModal) closeDetail();
+        });
         document.addEventListener('keydown', function (event) {
             if (event.key !== 'Escape') return;
             closeModal('ticket-create-modal');
-            closeModal('ticket-detail-modal');
+            closeModal('ticket-helper-modal');
+            closeDetail();
         });
     }
 

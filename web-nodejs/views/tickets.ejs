@@ -1,161 +1,207 @@
 <% const helpdeskTabsHtml = include('partials/helpdesk-tabs'); %>
+<% const helpdeskViewTabsHtml = include('partials/helpdesk-view-tabs'); %>
+<% const hdView = (typeof helpdeskView !== 'undefined' && helpdeskView) ? helpdeskView : 'all'; %>
+<% const hdCanWrite = (typeof hasPermission === 'function') && hasPermission('helpdesk.write'); %>
+<% const hdSelf = (typeof escapeHtml === 'function' && user && user.username) ? escapeHtml(user.username) : ''; %>
+<% const hdCreateButton = hdCanWrite ? `<button type="button" class="btn btn-primary" id="hd-new-ticket"><span class="material-icons" aria-hidden="true">add</span><span>${_('tickets.create')}</span></button>` : ''; %>
+<% const hdCreateModal = hdCanWrite ? `
+            <div class="hd-modal-overlay" id="hd-create-modal" hidden>
+                <div class="hd-modal" role="dialog" aria-modal="true" aria-labelledby="hd-create-title">
+                    <div class="hd-modal-head">
+                        <h3 id="hd-create-title">${_('tickets.create')}</h3>
+                        <button type="button" class="btn-icon" id="hd-create-close" aria-label="${_('actions.close')}">
+                            <span class="material-icons" aria-hidden="true">close</span>
+                        </button>
+                    </div>
+                    <form id="hd-create-form" class="hd-create-form" novalidate>
+                        <div class="hd-create-main">
+                            <div class="form-group">
+                                <label for="hd-create-ticket-title">${_('tickets.ticket_title')} *</label>
+                                <input type="text" class="form-input" id="hd-create-ticket-title" maxlength="200" required autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label for="hd-create-description">${_('tickets.description')} *</label>
+                                <textarea class="form-input hd-textarea" id="hd-create-description" rows="8" maxlength="20000" required></textarea>
+                                <span class="hd-hint"><span id="hd-create-desc-count">0</span> / 20000</span>
+                            </div>
+                            <div class="form-group">
+                                <label for="hd-create-category">${_('tickets.category')}</label>
+                                <select class="form-input" id="hd-create-category">
+                                    <option value="general">${_('tickets.category_general')}</option>
+                                    <option value="hardware">${_('tickets.category_hardware')}</option>
+                                    <option value="software">${_('tickets.category_software')}</option>
+                                    <option value="network">${_('tickets.category_network')}</option>
+                                    <option value="access">${_('tickets.category_access')}</option>
+                                    <option value="other">${_('tickets.category_other')}</option>
+                                </select>
+                            </div>
+                            <div class="hd-form-row">
+                                <div class="form-group">
+                                    <label for="hd-create-assignee">${_('tickets.assigned_to')}</label>
+                                    <input type="text" class="form-input" id="hd-create-assignee" maxlength="128" autocomplete="off" placeholder="${_('helpdesk.assignee_placeholder') || 'Username (optional)'}">
+                                </div>
+                                <div class="form-group">
+                                    <label for="hd-create-device">${_('tickets.device')}</label>
+                                    <input type="text" class="form-input" id="hd-create-device" maxlength="128" autocomplete="off" placeholder="${_('helpdesk.device_placeholder') || 'Device ID (optional)'}">
+                                </div>
+                            </div>
+                        </div>
+                        <div class="hd-create-side">
+                            <div class="form-group">
+                                <label>${_('tickets.priority')}</label>
+                                <div class="hd-priority-cards" id="hd-priority-cards">
+                                    <label class="hd-priority-card">
+                                        <input type="radio" name="hd-priority" value="low">
+                                        <span class="hd-priority-title">${_('tickets.priority_low')}</span>
+                                        <span class="hd-priority-hint">${_('helpdesk.priority_low_hint') || 'General question'}</span>
+                                        <span class="hd-priority-sla">SLA 72h</span>
+                                    </label>
+                                    <label class="hd-priority-card">
+                                        <input type="radio" name="hd-priority" value="medium" checked>
+                                        <span class="hd-priority-title">${_('tickets.priority_medium')}</span>
+                                        <span class="hd-priority-hint">${_('helpdesk.priority_medium_hint') || 'Normal issue'}</span>
+                                        <span class="hd-priority-sla">SLA 24h</span>
+                                    </label>
+                                    <label class="hd-priority-card">
+                                        <input type="radio" name="hd-priority" value="high">
+                                        <span class="hd-priority-title">${_('tickets.priority_high')}</span>
+                                        <span class="hd-priority-hint">${_('helpdesk.priority_high_hint') || 'Blocking work'}</span>
+                                        <span class="hd-priority-sla">SLA 8h</span>
+                                    </label>
+                                    <label class="hd-priority-card">
+                                        <input type="radio" name="hd-priority" value="critical">
+                                        <span class="hd-priority-title">${_('tickets.priority_critical')}</span>
+                                        <span class="hd-priority-hint">${_('helpdesk.priority_critical_hint') || 'Service is down'}</span>
+                                        <span class="hd-priority-sla">SLA 4h</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <p class="hd-hint" id="hd-create-sla"></p>
+                            <p class="hd-hint">${_('helpdesk.attachments_after_create') || 'Attachments can be added after the ticket is created.'}</p>
+                            <div class="hd-alert hd-alert-error" id="hd-create-error" role="alert" hidden></div>
+                        </div>
+                        <div class="hd-modal-foot">
+                            <button type="button" class="btn btn-secondary" id="hd-create-cancel">${_('common.cancel')}</button>
+                            <button type="submit" class="btn btn-primary" id="hd-create-submit">${_('tickets.create')}</button>
+                        </div>
+                    </form>
+                </div>
+            </div>` : ''; %>
 <%- include('layouts/main', {
     title: _('tickets.title'),
-    pageStyles: ['tickets'],
+    pageStyles: ['tickets', 'helpdesk'],
     pageScripts: ['tickets'],
     currentPage: 'tickets',
-    breadcrumb: [{ label: _('tickets.title') }],
+    breadcrumb: [{ label: _('helpdesk.nav') || 'Helpdesk' }, { label: _('nav.tickets') }],
     body: `
-        <div class="tickets-page">
-            <!-- Header -->
-            <div class="page-header">
-                <div class="page-title">
-                    <h1>${_('tickets.title')}</h1>
-                </div>
-                <p class="page-subtitle">${_('tickets.subtitle')}</p>
-            </div>
-
+        <div class="hd-page hd-tickets" id="helpdesk-tickets-page"
+            data-view="${hdView}"
+            data-can-write="${hdCanWrite ? 'true' : 'false'}"
+            data-self="${hdSelf}">
             ${helpdeskTabsHtml}
 
-            <!-- Stats -->
-            <div class="tickets-stats" id="tickets-stats">
-                <div class="stat-card stat-total">
-                    <span class="stat-value" id="stat-total">0</span>
-                    <span class="stat-label">${_('tickets.stats_total')}</span>
+            <div class="page-header hd-page-header">
+                <div class="page-title">
+                    <h1>${_('nav.tickets')}</h1>
                 </div>
-                <div class="stat-card stat-open">
-                    <span class="stat-value" id="stat-open">0</span>
-                    <span class="stat-label">${_('tickets.stats_open')}</span>
-                </div>
-                <div class="stat-card stat-progress">
-                    <span class="stat-value" id="stat-progress">0</span>
-                    <span class="stat-label">${_('tickets.stats_in_progress')}</span>
-                </div>
-                <div class="stat-card stat-resolved">
-                    <span class="stat-value" id="stat-resolved">0</span>
-                    <span class="stat-label">${_('tickets.stats_resolved')}</span>
+                <p class="page-subtitle">${_('tickets.subtitle')}</p>
+                <div class="hd-page-actions">
+                    ${hdCreateButton}
                 </div>
             </div>
 
-            <!-- Filters -->
-            <div class="page-filters">
-                <div class="search-wrapper">
-                    <span class="material-icons">search</span>
-                    <input type="text" class="form-input" id="search-input"
-                        placeholder="${_('tickets.search_placeholder')}">
+            <section class="hd-kpi-grid hd-kpi-grid-compact" aria-label="${_('helpdesk.kpi_label') || 'Ticket summary'}">
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('tickets.status_open')}</span>
+                    <strong class="hd-kpi-value" id="hd-stat-open">—</strong>
+                </article>
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('tickets.status_in_progress')}</span>
+                    <strong class="hd-kpi-value" id="hd-stat-progress">—</strong>
+                </article>
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('helpdesk.view_unassigned') || 'Unassigned'}</span>
+                    <strong class="hd-kpi-value" id="hd-stat-unassigned">—</strong>
+                </article>
+                <article class="hd-kpi-card hd-kpi-danger">
+                    <span class="hd-kpi-label">${_('helpdesk.kpi_overdue') || 'SLA overdue'}</span>
+                    <strong class="hd-kpi-value" id="hd-stat-overdue">—</strong>
+                </article>
+            </section>
+
+            ${helpdeskViewTabsHtml}
+
+            <div class="hd-toolbar">
+                <div class="hd-search">
+                    <span class="material-icons" aria-hidden="true">search</span>
+                    <label class="sr-only" for="hd-search">${_('tickets.search_placeholder')}</label>
+                    <input type="search" class="form-input" id="hd-search" placeholder="${_('tickets.search_placeholder')}" autocomplete="off">
                 </div>
-                <div class="filter-buttons">
-                    <button class="btn filter-btn active" data-status="">${_('tickets.filter_all')}</button>
-                    <button class="btn filter-btn" data-status="open">${_('tickets.status_open')}</button>
-                    <button class="btn filter-btn" data-status="in_progress">${_('tickets.status_in_progress')}</button>
-                    <button class="btn filter-btn" data-status="resolved">${_('tickets.status_resolved')}</button>
-                    <button class="btn filter-btn" data-status="closed">${_('tickets.status_closed')}</button>
-                </div>
-                <button class="btn btn-primary" id="create-ticket-btn">
-                    <span class="material-icons">add</span>
-                    <span>${_('tickets.create')}</span>
-                </button>
+                <select class="form-input hd-filter" id="hd-filter-priority" aria-label="${_('tickets.priority')}">
+                    <option value="">${_('helpdesk.filter_any_priority') || 'Any priority'}</option>
+                    <option value="low">${_('tickets.priority_low')}</option>
+                    <option value="medium">${_('tickets.priority_medium')}</option>
+                    <option value="high">${_('tickets.priority_high')}</option>
+                    <option value="critical">${_('tickets.priority_critical')}</option>
+                </select>
+                <select class="form-input hd-filter" id="hd-filter-category" aria-label="${_('tickets.category')}">
+                    <option value="">${_('helpdesk.filter_any_category') || 'Any category'}</option>
+                    <option value="general">${_('tickets.category_general')}</option>
+                    <option value="hardware">${_('tickets.category_hardware')}</option>
+                    <option value="software">${_('tickets.category_software')}</option>
+                    <option value="network">${_('tickets.category_network')}</option>
+                    <option value="access">${_('tickets.category_access')}</option>
+                    <option value="other">${_('tickets.category_other')}</option>
+                </select>
+                <button type="button" class="btn btn-secondary btn-sm" id="hd-clear-filters">${_('helpdesk.clear_filters') || 'Clear'}</button>
             </div>
 
-            <!-- Tickets Table -->
-            <div class="table-wrapper">
-                <table class="data-table" id="tickets-table">
-                    <thead>
-                        <tr>
-                            <th>#</th>
-                            <th>${_('tickets.ticket_title')}</th>
-                            <th>${_('tickets.status')}</th>
-                            <th>${_('tickets.priority')}</th>
-                            <th>${_('tickets.category')}</th>
-                            <th>${_('tickets.assigned_to')}</th>
-                            <th>${_('tickets.device')}</th>
-                            <th>${_('tickets.created_at')}</th>
-                            <th>${_('common.actions')}</th>
-                        </tr>
-                    </thead>
-                    <tbody id="tickets-body">
-                        <tr class="empty-row">
-                            <td colspan="9">
-                                <div class="empty-state">
-                                    <span class="material-icons">confirmation_number</span>
-                                    <p>${_('tickets.no_tickets')}</p>
-                                </div>
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Create/Edit Modal -->
-            <div class="modal-overlay" id="ticket-modal" style="display: none;">
-                <div class="modal modal-lg">
-                    <div class="modal-header">
-                        <h3 id="ticket-modal-title">${_('tickets.create')}</h3>
-                        <button class="btn-icon modal-close" data-modal="ticket-modal">
-                            <span class="material-icons">close</span>
-                        </button>
-                    </div>
-                    <div class="modal-body">
-                        <form id="ticket-form">
-                            <input type="hidden" id="ticket-id">
-                            <div class="form-group">
-                                <label for="ticket-title">${_('tickets.ticket_title')} *</label>
-                                <input type="text" class="form-input" id="ticket-title" required maxlength="200">
-                            </div>
-                            <div class="form-group">
-                                <label for="ticket-desc">${_('tickets.description')}</label>
-                                <textarea class="form-input" id="ticket-desc" rows="4" maxlength="5000"></textarea>
-                            </div>
-                            <div class="form-row">
-                                <div class="form-group">
-                                    <label for="ticket-priority">${_('tickets.priority')}</label>
-                                    <select class="form-input" id="ticket-priority">
-                                        <option value="low">${_('tickets.priority_low')}</option>
-                                        <option value="medium" selected>${_('tickets.priority_medium')}</option>
-                                        <option value="high">${_('tickets.priority_high')}</option>
-                                        <option value="critical">${_('tickets.priority_critical')}</option>
-                                    </select>
-                                </div>
-                                <div class="form-group">
-                                    <label for="ticket-category">${_('tickets.category')}</label>
-                                    <select class="form-input" id="ticket-category">
-                                        <option value="general">${_('tickets.category_general')}</option>
-                                        <option value="hardware">${_('tickets.category_hardware')}</option>
-                                        <option value="software">${_('tickets.category_software')}</option>
-                                        <option value="network">${_('tickets.category_network')}</option>
-                                        <option value="access">${_('tickets.category_access')}</option>
-                                        <option value="other">${_('tickets.category_other')}</option>
-                                    </select>
-                                </div>
-                            </div>
-                            <div class="form-group">
-                                <label for="ticket-device">${_('tickets.device')}</label>
-                                <input type="text" class="form-input" id="ticket-device" placeholder="Device ID (optional)">
-                            </div>
-                        </form>
-                    </div>
-                    <div class="modal-footer">
-                        <button class="btn btn-secondary modal-close" data-modal="ticket-modal">${_('common.cancel')}</button>
-                        <button class="btn btn-primary" id="ticket-save-btn">${_('common.save')}</button>
+            <div class="hd-table-card card">
+                <div class="hd-table-wrap">
+                    <table class="hd-table" id="hd-tickets-table">
+                        <thead>
+                            <tr>
+                                <th><button type="button" class="hd-sort" data-sort="title">${_('tickets.ticket_title')}<span class="hd-sort-ind"></span></button></th>
+                                <th><button type="button" class="hd-sort" data-sort="status">${_('tickets.status')}<span class="hd-sort-ind"></span></button></th>
+                                <th><button type="button" class="hd-sort" data-sort="priority">${_('tickets.priority')}<span class="hd-sort-ind"></span></button></th>
+                                <th>${_('tickets.category')}</th>
+                                <th>${_('tickets.assigned_to')}</th>
+                                <th>${_('helpdesk.lead') || 'Lead'}</th>
+                                <th>${_('tickets.device')}</th>
+                                <th><button type="button" class="hd-sort" data-sort="sla_due_at">SLA<span class="hd-sort-ind"></span></button></th>
+                                <th><button type="button" class="hd-sort" data-sort="updated_at">${_('helpdesk.updated') || 'Updated'}<span class="hd-sort-ind"></span></button></th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="hd-tickets-body">
+                            <tr class="hd-loading-row"><td colspan="10">${_('common.loading')}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="hd-table-foot">
+                    <span class="hd-muted" id="hd-range"></span>
+                    <div class="hd-pagination">
+                        <label class="sr-only" for="hd-page-size">${_('helpdesk.page_size') || 'Rows per page'}</label>
+                        <select class="form-input form-input-sm" id="hd-page-size">
+                            <option value="10">10</option>
+                            <option value="25">25</option>
+                            <option value="50">50</option>
+                        </select>
+                        <button type="button" class="btn btn-secondary btn-sm" id="hd-prev-btn">${_('helpdesk.previous') || 'Previous'}</button>
+                        <span class="hd-muted" id="hd-page-info"></span>
+                        <button type="button" class="btn btn-secondary btn-sm" id="hd-next-btn">${_('helpdesk.next') || 'Next'}</button>
                     </div>
                 </div>
             </div>
 
-            <!-- Detail Modal -->
-            <div class="modal-overlay" id="detail-modal" style="display: none;">
-                <div class="modal modal-lg">
-                    <div class="modal-header">
-                        <h3 id="detail-title">${_('tickets.detail')}</h3>
-                        <button class="btn-icon modal-close" data-modal="detail-modal">
-                            <span class="material-icons">close</span>
-                        </button>
-                    </div>
-                    <div class="modal-body" id="detail-body"></div>
-                    <div class="modal-footer">
-                        <button class="btn btn-secondary modal-close" data-modal="detail-modal">${_('actions.close')}</button>
-                    </div>
+            <div class="hd-drawer-overlay" id="hd-drawer-overlay" hidden></div>
+            <aside class="hd-drawer" id="hd-drawer" role="dialog" aria-modal="true" aria-labelledby="hd-drawer-title" hidden>
+                <div class="hd-drawer-panel">
+                    <div class="hd-drawer-content" id="hd-drawer-content"></div>
                 </div>
-            </div>
+            </aside>
+
+            ${hdCreateModal}
         </div>
     `
 }) %>

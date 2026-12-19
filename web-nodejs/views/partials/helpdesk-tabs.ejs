@@ -1,17 +1,25 @@
 <%#
-  Shared Tickets / Help Requests tab strip.
-  Expects: helpdeskTab ('tickets' | 'help-requests'), hasSectionAccess, _
+  Shared Helpdesk module tab strip: Overview | Tickets | Help requests.
+  Expects: helpdeskTab ('overview' | 'tickets' | 'help-requests'), hasSectionAccess, _, currentPage
 %>
 <%
     const _hdTab = (typeof helpdeskTab !== 'undefined' && helpdeskTab === 'help-requests')
         ? 'help-requests'
-        : 'tickets';
+        : (((typeof helpdeskTab !== 'undefined' && helpdeskTab === 'overview') ||
+            (typeof currentPage !== 'undefined' && currentPage === 'helpdesk')) ? 'overview' : 'tickets');
     const _showTicketsTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('tickets');
     const _showHelpTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('help-requests');
 %>
 <% if (_showTicketsTab || _showHelpTab) { %>
-<nav class="helpdesk-tabs" role="tablist" aria-label="<%= _('nav.tickets') %>">
+<nav class="helpdesk-tabs hd-module-tabs" role="tablist" aria-label="<%= _('nav.tickets') %>">
     <% if (_showTicketsTab) { %>
+    <a href="/helpdesk"
+       role="tab"
+       class="tab-btn <%= _hdTab === 'overview' ? 'active' : '' %>"
+       aria-selected="<%= _hdTab === 'overview' ? 'true' : 'false' %>">
+        <span class="material-icons" aria-hidden="true">space_dashboard</span>
+        <span><%= _('helpdesk.overview_tab') || 'Overview' %></span>
+    </a>
     <a href="/tickets"
        role="tab"
        class="tab-btn <%= _hdTab === 'tickets' ? 'active' : '' %>"

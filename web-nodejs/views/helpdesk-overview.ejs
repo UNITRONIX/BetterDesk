@@ -1,0 +1,128 @@
+<% const helpdeskTabsHtml = include('partials/helpdesk-tabs'); %>
+<%- include('layouts/main', {
+    title: _('helpdesk.overview_title') || 'Helpdesk overview',
+    pageStyles: ['tickets', 'helpdesk'],
+    pageScripts: ['helpdesk-overview'],
+    currentPage: 'helpdesk',
+    breadcrumb: [{ label: _('helpdesk.nav') || 'Helpdesk' }, { label: _('helpdesk.overview_tab') || 'Overview' }],
+    body: `
+        <div class="hd-page hd-overview" id="helpdesk-overview-page" data-can-write="${hasPermission('helpdesk.write') ? 'true' : 'false'}">
+            ${helpdeskTabsHtml}
+
+            <div class="page-header hd-page-header">
+                <div class="page-title">
+                    <h1>${_('helpdesk.overview_title') || 'Helpdesk overview'}</h1>
+                </div>
+                <p class="page-subtitle">${_('helpdesk.overview_subtitle') || 'Track tickets, SLA and team performance at a glance.'}</p>
+                <div class="hd-page-actions">
+                    ${hasPermission('helpdesk.write') ? `<a class="btn btn-primary" href="/tickets?new=1"><span class="material-icons" aria-hidden="true">add</span><span>${_('tickets.create')}</span></a>` : ''}
+                </div>
+            </div>
+
+            <section class="hd-kpi-grid" aria-label="${_('helpdesk.kpi_label') || 'Ticket summary'}">
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('tickets.status_open')}</span>
+                    <strong class="hd-kpi-value" id="hd-kpi-open">—</strong>
+                    <span class="hd-kpi-hint">${_('helpdesk.kpi_open_hint') || 'Waiting for an agent'}</span>
+                </article>
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('tickets.status_in_progress')}</span>
+                    <strong class="hd-kpi-value" id="hd-kpi-progress">—</strong>
+                    <span class="hd-kpi-hint">${_('helpdesk.kpi_progress_hint') || 'Being worked on'}</span>
+                </article>
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('helpdesk.view_unassigned') || 'Unassigned'}</span>
+                    <strong class="hd-kpi-value" id="hd-kpi-unassigned">—</strong>
+                    <span class="hd-kpi-hint">${_('helpdesk.kpi_unassigned_hint') || 'Nobody picked them up yet'}</span>
+                </article>
+                <article class="hd-kpi-card hd-kpi-danger">
+                    <span class="hd-kpi-label">${_('helpdesk.kpi_overdue') || 'SLA overdue'}</span>
+                    <strong class="hd-kpi-value" id="hd-kpi-overdue">—</strong>
+                    <span class="hd-kpi-hint">${_('helpdesk.kpi_overdue_hint') || 'Past the response target'}</span>
+                </article>
+                <article class="hd-kpi-card">
+                    <span class="hd-kpi-label">${_('helpdesk.kpi_resolved_week') || 'Resolved (7 days)'}</span>
+                    <strong class="hd-kpi-value" id="hd-kpi-resolved-week">—</strong>
+                    <span class="hd-kpi-hint">${_('helpdesk.kpi_resolved_hint') || 'Closed in the last week'}</span>
+                </article>
+            </section>
+
+            <div class="hd-overview-layout">
+                <div class="hd-overview-main">
+                    <section class="card hd-card">
+                        <div class="hd-card-head">
+                            <div>
+                                <h3 class="hd-card-title">${_('helpdesk.sla_title') || 'SLA compliance'}</h3>
+                                <p class="hd-card-subtitle">${_('helpdesk.sla_subtitle') || 'Resolved tickets answered within their SLA target.'}</p>
+                            </div>
+                            <span class="hd-sla-percent" id="hd-sla-percent">—</span>
+                        </div>
+                        <div class="hd-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hd-sla-meter">
+                            <span class="hd-meter-fill" id="hd-sla-fill"></span>
+                        </div>
+                        <p class="hd-card-foot" id="hd-sla-detail">${_('common.loading')}</p>
+                    </section>
+
+                    <section class="card hd-card">
+                        <div class="hd-card-head">
+                            <div>
+                                <h3 class="hd-card-title">${_('helpdesk.resolved_title') || 'Resolved in the last 7 days'}</h3>
+                                <p class="hd-card-subtitle">${_('helpdesk.resolved_subtitle') || 'Tickets closed per day.'}</p>
+                            </div>
+                        </div>
+                        <div class="hd-bars" id="hd-resolved-bars" aria-hidden="true"></div>
+                        <div class="hd-bars-labels" id="hd-resolved-labels"></div>
+                    </section>
+
+                    <section class="card hd-card">
+                        <div class="hd-card-head">
+                            <div>
+                                <h3 class="hd-card-title">${_('helpdesk.attention_title') || 'Needs attention'}</h3>
+                                <p class="hd-card-subtitle">${_('helpdesk.attention_subtitle') || 'Overdue or critical tickets that are still open.'}</p>
+                            </div>
+                            <a class="hd-link" href="/tickets?tab=escalated">${_('helpdesk.view_escalated') || 'Escalated'}</a>
+                        </div>
+                        <div id="hd-attention-list" class="hd-attention-list"></div>
+                        <p class="hd-muted" id="hd-attention-empty" hidden>${_('helpdesk.attention_empty') || 'Nothing needs urgent attention.'}</p>
+                    </section>
+                </div>
+
+                <div class="hd-overview-side">
+                    <section class="card hd-card">
+                        <div class="hd-card-head">
+                            <div>
+                                <h3 class="hd-card-title">${_('helpdesk.by_status_title') || 'Tickets by status'}</h3>
+                            </div>
+                        </div>
+                        <div id="hd-status-breakdown" class="hd-status-list"></div>
+                    </section>
+
+                    <section class="card hd-card">
+                        <div class="hd-card-head">
+                            <div>
+                                <h3 class="hd-card-title">${_('helpdesk.team_title') || 'Team performance'}</h3>
+                                <p class="hd-card-subtitle">${_('helpdesk.team_subtitle') || 'Assigned vs resolved per assignee.'}</p>
+                            </div>
+                        </div>
+                        <div class="hd-team-wrap">
+                            <table class="hd-team-table">
+                                <thead>
+                                    <tr>
+                                        <th>${_('tickets.assigned_to')}</th>
+                                        <th class="hd-num">${_('helpdesk.team_assigned') || 'Assigned'}</th>
+                                        <th class="hd-num">${_('helpdesk.team_resolved') || 'Resolved'}</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="hd-team-body">
+                                    <tr><td colspan="3" class="hd-muted">${_('common.loading')}</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                </div>
+            </div>
+
+            <div class="hd-alert hd-alert-error" id="hd-overview-error" role="alert" hidden></div>
+        </div>
+    `
+}) %>

@@ -1,0 +1,27 @@
+<%#
+  Ticket view tabs for the Helpdesk tickets page.
+  Expects: helpdeskView ('all' | 'my' | 'unassigned' | 'open' | 'in_progress' | 'resolved' | 'closed' | 'escalated'), _
+%>
+<%
+    const _view = (typeof helpdeskView !== 'undefined' && helpdeskView) ? helpdeskView : 'all';
+    const views = [
+        { key: 'all', label: _('helpdesk.view_all') || 'All tickets' },
+        { key: 'my', label: _('helpdesk.view_my') || 'My tickets' },
+        { key: 'unassigned', label: _('helpdesk.view_unassigned') || 'Unassigned' },
+        { key: 'open', label: _('tickets.status_open') || 'Open' },
+        { key: 'in_progress', label: _('tickets.status_in_progress') || 'In progress' },
+        { key: 'resolved', label: _('tickets.status_resolved') || 'Resolved' },
+        { key: 'closed', label: _('tickets.status_closed') || 'Closed' },
+        { key: 'escalated', label: _('helpdesk.view_escalated') || 'Escalated' },
+    ];
+%>
+<nav class="hd-view-tabs" aria-label="<%= _('helpdesk.views_label') || 'Ticket views' %>">
+    <% views.forEach(view => { %>
+    <a href="<%= view.key === 'all' ? '/tickets' : '/tickets?tab=' + view.key %>"
+       class="hd-view-tab <%= _view === view.key ? 'is-active' : '' %>"
+       <%- _view === view.key ? 'aria-current="page"' : '' %>>
+        <span><%= view.label %></span>
+        <span class="hd-view-count" data-view-count="<%= view.key %>">0</span>
+    </a>
+    <% }); %>
+</nav>

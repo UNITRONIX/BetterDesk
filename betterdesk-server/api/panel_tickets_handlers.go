@@ -79,22 +79,26 @@ func (s *Server) requirePanelTicketStore(w http.ResponseWriter) (db.PanelTicketS
 
 func (s *Server) registerPanelTicketRoutes(rs *routereg.Set) {
 	read := func(handler http.HandlerFunc) http.HandlerFunc {
-		return s.requirePermission(auth.PermDeviceView, handler)
+		return s.requireTicketPermission(auth.PermHelpdeskRead, handler)
 	}
 	write := func(handler http.HandlerFunc) http.HandlerFunc {
-		return s.requirePermission(auth.PermDeviceEdit, handler)
+		return s.requireTicketPermission(auth.PermHelpdeskWrite, handler)
 	}
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets", "perm:device.view", read(s.handlePanelTicketsList))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/stats", "perm:device.view", read(s.handlePanelTicketsStats))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets", "perm:device.edit", write(s.handlePanelTicketsCreate))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}", "perm:device.view", read(s.handlePanelTicketGet))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/tickets/{id}", "perm:device.edit", write(s.handlePanelTicketUpdate))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/tickets/{id}", "perm:device.edit", write(s.handlePanelTicketDelete))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/comments", "perm:device.view", read(s.handlePanelTicketCommentsList))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/comments", "perm:device.view", read(s.handlePanelTicketCommentCreate))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/attachments", "perm:device.view", read(s.handlePanelTicketAttachmentsList))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/attachments", "perm:device.edit", write(s.handlePanelTicketAttachmentCreate))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/ticket-attachments/{id}", "perm:device.view", read(s.handlePanelTicketAttachmentGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets", "perm:helpdesk.read", read(s.handlePanelTicketsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/stats", "perm:helpdesk.read", read(s.handlePanelTicketsStats))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/operators", "perm:helpdesk.read", read(s.handleTicketOperators))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/start", "perm:helpdesk.write", write(s.handleTicketStart))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/helpers", "perm:helpdesk.write", write(s.handleTicketHelper))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/ticket-attachments/{public_id}/download", "perm:helpdesk.read", read(s.handleTicketAttachmentDownload))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets", "perm:helpdesk.write", write(s.handlePanelTicketsCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}", "perm:helpdesk.read", read(s.handlePanelTicketGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PATCH /api/panel/tickets/{id}", "perm:helpdesk.write", write(s.handlePanelTicketUpdate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/panel/tickets/{id}", "perm:helpdesk.write", write(s.handlePanelTicketDelete))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/comments", "perm:helpdesk.read", read(s.handlePanelTicketCommentsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/comments", "perm:helpdesk.write", write(s.handlePanelTicketCommentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/attachments", "perm:helpdesk.read", read(s.handlePanelTicketAttachmentsList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/attachments", "perm:helpdesk.write", write(s.handlePanelTicketAttachmentCreate))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/ticket-attachments/{id}", "perm:helpdesk.read", read(s.handlePanelTicketAttachmentGet))
 }
 
 func parsePanelTicketID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -136,7 +140,7 @@ func panelTicketAttachmentView(attachments []*db.PanelTicketAttachment) []map[st
 	out := make([]map[string]any, 0, len(attachments))
 	for _, attachment := range attachments {
 		out = append(out, map[string]any{
-			"id": attachment.ID, "filename": attachment.Filename, "mimetype": attachment.Mimetype,
+			"id": attachment.ID, "public_id": attachment.PublicID, "company_guid": attachment.CompanyGUID, "checksum": attachment.Checksum, "filename": attachment.Filename, "mimetype": attachment.Mimetype,
 			"size_bytes": attachment.SizeBytes, "uploaded_by": attachment.UploadedBy,
 			"created_at": attachment.CreatedAt,
 		})
@@ -153,19 +157,14 @@ func (s *Server) handlePanelTicketsList(w http.ResponseWriter, r *http.Request) 
 		Status: r.URL.Query().Get("status"), Priority: r.URL.Query().Get("priority"),
 		Category: r.URL.Query().Get("category"), AssignedTo: r.URL.Query().Get("assigned_to"),
 		DeviceID: r.URL.Query().Get("device_id"), Search: r.URL.Query().Get("search"),
-	}
-	if getRoleFromCtx(r) == auth.RoleViewer {
-		filter.AssignedTo = getUsernameFromCtx(r)
-		if filter.AssignedTo == "" {
-			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Ticket visibility cannot be determined"})
-			return
-		}
+		CompanyGUID: r.URL.Query().Get("company_guid"), CreatedBy: r.URL.Query().Get("created_by"),
 	}
 	tickets, err := store.ListPanelTickets(filter)
 	if err != nil {
 		writeInternalError(w, err, "ListPanelTickets")
 		return
 	}
+	s.enrichTickets(tickets)
 	writeJSON(w, http.StatusOK, map[string]any{"tickets": tickets, "total": len(tickets)})
 }
 
@@ -215,9 +214,19 @@ func (s *Server) handlePanelTicketsCreate(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid category"})
 		return
 	}
-	if body.SLADueAt != nil && strings.TrimSpace(*body.SLADueAt) != "" {
-		if _, err := time.Parse(time.RFC3339, *body.SLADueAt); err != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sla_due_at must be an RFC3339 timestamp"})
+	if body.SLADueAt == nil || strings.TrimSpace(*body.SLADueAt) == "" {
+		due := db.DefaultPanelTicketSLA(body.Priority, time.Now())
+		body.SLADueAt = &due
+	} else if _, err := time.Parse(time.RFC3339, *body.SLADueAt); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "sla_due_at must be an RFC3339 timestamp"})
+		return
+	}
+	if body.AssignedTo != nil && strings.TrimSpace(*body.AssignedTo) != "" {
+		if !auth.IsSuperAdminRole(getRoleFromCtx(r)) {
+			writeJSON(w, 403, map[string]string{"error": "Only administrators can assign unstarted tickets"})
+			return
+		}
+		if !s.validTicketAssignee(w, strings.TrimSpace(*body.AssignedTo)) {
 			return
 		}
 	}
@@ -283,16 +292,29 @@ func (s *Server) handlePanelTicketGet(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "ListPanelTicketAttachments")
 		return
 	}
+	s.enrichTickets([]*db.PanelTicket{ticket})
+	history := []*db.TicketHistory{}
+	if workflow, ok := store.(db.TicketWorkflowStore); ok {
+		history, err = workflow.ListTicketHistory(id)
+		if err != nil {
+			writeJSON(w, 503, map[string]string{"error": "Ticket history unavailable"})
+			return
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"ticket":      ticket,
-		"comments":    panelTicketCommentView(comments, getRoleFromCtx(r)),
-		"attachments": panelTicketAttachmentView(attachments),
+		"ticket": ticket, "comments": panelTicketCommentView(comments, getRoleFromCtx(r)), "attachments": panelTicketAttachmentView(attachments),
+		"history": history, "capabilities": s.ticketCapabilities(r, ticket), "time": ticketElapsedView(ticket),
 	})
 }
 
 func panelTicketPatchFields(raw map[string]json.RawMessage) (map[string]*string, error) {
 	fields := make(map[string]*string)
-	for _, key := range []string{"title", "description", "status", "priority", "category", "assigned_to", "sla_due_at"} {
+	for key := range raw {
+		if key != "title" && key != "description" && key != "status" && key != "priority" && key != "category" && key != "assigned_to" && key != "sla_due_at" && key != "verification" {
+			return nil, fmt.Errorf("unsupported ticket field: %s", key)
+		}
+	}
+	for _, key := range []string{"title", "description", "status", "priority", "category", "assigned_to", "sla_due_at", "verification"} {
 		value, exists := raw[key]
 		if !exists {
 			continue
@@ -322,6 +344,15 @@ func panelTicketPatchFields(raw map[string]json.RawMessage) (map[string]*string,
 		}
 		if key == "status" && !panelTicketStatuses[text] {
 			return nil, errors.New("invalid status")
+		}
+		if key == "verification" && text != "unverified" && text != "confirmed" && text != "not_reproduced" {
+			return nil, errors.New("invalid verification")
+		}
+		if key == "assigned_to" {
+			text = strings.TrimSpace(text)
+			if len(text) > 128 {
+				return nil, errors.New("invalid assignee")
+			}
 		}
 		if key == "priority" && !panelTicketPriorities[text] {
 			return nil, errors.New("invalid priority")
@@ -367,11 +398,10 @@ func (s *Server) handlePanelTicketUpdate(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if err := store.UpdatePanelTicket(id, fields); err != nil {
-		writeInternalError(w, err, "UpdatePanelTicket")
+	if assignee, exists := fields["assigned_to"]; exists && assignee != nil && !s.validTicketAssignee(w, *assignee) {
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"success": true})
+	s.mutateTicket(w, r, id, db.TicketMutation{Fields: fields})
 }
 
 func (s *Server) handlePanelTicketDelete(w http.ResponseWriter, r *http.Request) {
@@ -390,6 +420,10 @@ func (s *Server) handlePanelTicketDelete(w http.ResponseWriter, r *http.Request)
 	}
 	if ticket == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Ticket not found"})
+		return
+	}
+	if !auth.IsSuperAdminRole(getRoleFromCtx(r)) && !ticket.IsParticipant(getUsernameFromCtx(r)) {
+		writeJSON(w, 403, map[string]string{"error": "Ticket participation required"})
 		return
 	}
 	if err := store.DeletePanelTicket(id); err != nil {
@@ -455,34 +489,8 @@ func (s *Server) handlePanelTicketCommentCreate(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "comment exceeds the allowed length"})
 		return
 	}
-	internal := body.IsInternal
-	if internal {
-		role := getRoleFromCtx(r)
-		allowed, overridden, err := s.resolvePermission(role, auth.PermDeviceEdit)
-		if err != nil {
-			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Permission service unavailable"})
-			return
-		}
-		if overridden {
-			internal = allowed
-		} else {
-			internal = auth.RoleHasPermission(role, auth.PermDeviceEdit)
-		}
-	}
-	comment := &db.PanelTicketComment{
-		TicketID: id, Author: getUsernameFromCtx(r), Body: body.Body, IsInternal: internal,
-	}
-	if comment.Author == "" {
-		comment.Author = "unknown"
-	}
-	if err := store.CreatePanelTicketComment(comment); err != nil {
-		writeInternalError(w, err, "CreatePanelTicketComment")
-		return
-	}
-	writeJSON(w, http.StatusCreated, map[string]any{
-		"success": true,
-		"comment": map[string]any{"id": comment.ID},
-	})
+	comment := &db.PanelTicketComment{Body: body.Body, IsInternal: body.IsInternal, AuthorKind: "agent"}
+	s.mutateTicket(w, r, id, db.TicketMutation{Comment: comment})
 }
 
 func (s *Server) handlePanelTicketAttachmentsList(w http.ResponseWriter, r *http.Request) {
@@ -494,9 +502,13 @@ func (s *Server) handlePanelTicketAttachmentsList(w http.ResponseWriter, r *http
 	if !ok {
 		return
 	}
+	if ticket, err := store.GetPanelTicket(id); err != nil || ticket == nil {
+		writeJSON(w, 404, map[string]string{"error": "Ticket not found"})
+		return
+	}
 	attachments, err := store.ListPanelTicketAttachments(id)
 	if err != nil {
-		writeInternalError(w, err, "ListPanelTicketAttachments")
+		writeJSON(w, 500, map[string]string{"error": "Internal server error"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"attachments": panelTicketAttachmentView(attachments)})
@@ -575,7 +587,7 @@ func (s *Server) handlePanelTicketAttachmentGet(w http.ResponseWriter, r *http.R
 		"attachment": map[string]any{
 			"id": attachment.ID, "ticket_id": attachment.TicketID,
 			"filename": attachment.Filename, "mimetype": attachment.Mimetype,
-			"size_bytes":  attachment.SizeBytes,
+			"size_bytes": attachment.SizeBytes, "public_id": attachment.PublicID, "checksum": attachment.Checksum,
 			"uploaded_by": attachment.UploadedBy, "created_at": attachment.CreatedAt,
 		},
 	})

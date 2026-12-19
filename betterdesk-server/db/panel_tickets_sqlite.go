@@ -7,6 +7,8 @@ import (
 	"os"
 	"strings"
 	"sync"
+
+	"github.com/google/uuid"
 )
 
 type sqlitePanelTicketStore struct {
@@ -52,6 +54,8 @@ func migrateSQLitePanelTickets(database *sql.DB) error {
 			created_at TEXT DEFAULT (datetime('now')),
 			FOREIGN KEY (ticket_id) REFERENCES tickets(id) ON DELETE CASCADE
 		)`,
+		ticketHistoryDDL,
+		`CREATE INDEX IF NOT EXISTS idx_ticket_history_ticket ON ticket_history(ticket_id,created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_tickets_created_at ON tickets(created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket ON ticket_comments(ticket_id, created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_ticket_attachments_ticket ON ticket_attachments(ticket_id, created_at)`,
@@ -59,6 +63,40 @@ func migrateSQLitePanelTickets(database *sql.DB) error {
 	for _, statement := range statements {
 		if _, err := database.Exec(statement); err != nil {
 			return fmt.Errorf("db: SQLite ticket migration failed: %w\nStatement: %s", err, statement)
+		}
+	}
+	columns := append([]struct{ table, name, definition string }{}, companyAccountColumns...)
+	for _, col := range ticketWorkflowColumns {
+		columns = append(columns, struct{ table, name, definition string }{"tickets", col.name, col.definition})
+	}
+	for _, col := range columns {
+		if col.table != "tickets" && col.table != "ticket_comments" && col.table != "ticket_attachments" {
+			continue
+		}
+		rows, err := database.Query("PRAGMA table_info(" + col.table + ")")
+		if err != nil {
+			return err
+		}
+		found := false
+		for rows.Next() {
+			var cid, notnull, pk int
+			var name, typ string
+			var def any
+			if err := rows.Scan(&cid, &name, &typ, &notnull, &def, &pk); err != nil {
+				rows.Close()
+				return err
+			}
+			found = found || name == col.name
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return err
+		}
+		if !found {
+			if _, err := database.Exec("ALTER TABLE " + col.table + " ADD COLUMN " + col.name + " " + col.definition); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
@@ -71,11 +109,13 @@ type panelTicketScanner interface {
 func scanSQLitePanelTicket(scanner panelTicketScanner) (*PanelTicket, error) {
 	var ticket PanelTicket
 	var deviceID, assignedTo, slaDueAt, resolvedAt, closedAt sql.NullString
+	var helpers string
 	err := scanner.Scan(
 		&ticket.ID, &ticket.Title, &ticket.Description, &ticket.Status,
 		&ticket.Priority, &ticket.Category, &deviceID, &ticket.CreatedBy,
 		&assignedTo, &slaDueAt, &resolvedAt, &closedAt,
-		&ticket.CreatedAt, &ticket.UpdatedAt,
+		&ticket.CreatedAt, &ticket.UpdatedAt, &ticket.CompanyGUID, &ticket.PreferredFrom, &ticket.PreferredTo,
+		&ticket.Lead, &ticket.StartedAt, &ticket.WorkStartedAt, &ticket.HandlingMS, &ticket.Verification, &ticket.VerifiedBy, &ticket.VerifiedAt, &helpers,
 	)
 	if err != nil {
 		return nil, err
@@ -85,6 +125,9 @@ func scanSQLitePanelTicket(scanner panelTicketScanner) (*PanelTicket, error) {
 	ticket.SLADueAt = nullableTicketString(slaDueAt)
 	ticket.ResolvedAt = nullableTicketString(resolvedAt)
 	ticket.ClosedAt = nullableTicketString(closedAt)
+	if err := decodeTicketHelpers(&ticket, helpers); err != nil {
+		return nil, err
+	}
 	return &ticket, nil
 }
 
@@ -98,7 +141,8 @@ func nullableTicketString(value sql.NullString) *string {
 
 const sqlitePanelTicketColumns = `id, title, description, status, priority, category,
 	device_id, created_by, assigned_to, sla_due_at, resolved_at, closed_at,
-	created_at, updated_at`
+	created_at, updated_at, company_guid, preferred_from, preferred_to,
+	lead,started_at,work_started_at,handling_ms,verification,verified_by,verified_at,helpers`
 
 func (s *sqlitePanelTicketStore) ListPanelTickets(filter PanelTicketFilter) ([]*PanelTicket, error) {
 	s.mu.RLock()
@@ -115,6 +159,8 @@ func (s *sqlitePanelTicketStore) ListPanelTickets(filter PanelTicketFilter) ([]*
 		{"category", filter.Category},
 		{"assigned_to", filter.AssignedTo},
 		{"device_id", filter.DeviceID},
+		{"created_by", filter.CreatedBy},
+		{"company_guid", filter.CompanyGUID},
 	} {
 		if field.value != "" {
 			clauses = append(clauses, field.column+" = ?")
@@ -162,10 +208,10 @@ func (s *sqlitePanelTicketStore) CreatePanelTicket(ticket *PanelTicket) error {
 	defer s.mu.Unlock()
 	result, err := s.db.Exec(`
 		INSERT INTO tickets
-			(title, description, status, priority, category, device_id, created_by, assigned_to, sla_due_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			(title, description, status, priority, category, device_id, created_by, assigned_to, sla_due_at, company_guid, preferred_from, preferred_to)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		ticket.Title, ticket.Description, ticket.Status, ticket.Priority,
-		ticket.Category, ticket.DeviceID, ticket.CreatedBy, ticket.AssignedTo, ticket.SLADueAt,
+		ticket.Category, ticket.DeviceID, ticket.CreatedBy, ticket.AssignedTo, ticket.SLADueAt, ticket.CompanyGUID, ticket.PreferredFrom, ticket.PreferredTo,
 	)
 	if err != nil {
 		return err
@@ -221,6 +267,9 @@ func (s *sqlitePanelTicketStore) DeletePanelTicket(id int64) error {
 	if _, err := tx.Exec(`DELETE FROM ticket_attachments WHERE ticket_id = ?`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(`DELETE FROM ticket_history WHERE ticket_id = ?`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(`DELETE FROM tickets WHERE id = ?`, id); err != nil {
 		return err
 	}
@@ -230,20 +279,24 @@ func (s *sqlitePanelTicketStore) DeletePanelTicket(id int64) error {
 func (s *sqlitePanelTicketStore) GetPanelTicketStats() (map[string]int64, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	var total, open, inProgress, resolved, closed int64
+	var total, open, inProgress, resolved, closed, unassigned, overdue int64
 	err := s.db.QueryRow(`
 		SELECT COUNT(*),
 			COALESCE(SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN status = 'resolved' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END), 0)
-		FROM tickets`).Scan(&total, &open, &inProgress, &resolved, &closed)
+			COALESCE(SUM(CASE WHEN status = 'closed' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN assigned_to IS NULL OR assigned_to = '' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN status IN ('open', 'in_progress') AND sla_due_at IS NOT NULL AND sla_due_at != ''
+				AND datetime(sla_due_at) < datetime('now') THEN 1 ELSE 0 END), 0)
+		FROM tickets`).Scan(&total, &open, &inProgress, &resolved, &closed, &unassigned, &overdue)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]int64{
 		"total": total, "open": open, "in_progress": inProgress,
 		"resolved": resolved, "closed": closed,
+		"unassigned": unassigned, "overdue": overdue,
 	}, nil
 }
 
@@ -251,7 +304,7 @@ func (s *sqlitePanelTicketStore) ListPanelTicketComments(ticketID int64) ([]*Pan
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
-		SELECT id, ticket_id, author, body, is_internal, created_at
+		SELECT id, ticket_id, author, body, is_internal, created_at, public_id, author_kind, company_guid
 		FROM ticket_comments WHERE ticket_id = ? ORDER BY created_at ASC, id ASC`, ticketID)
 	if err != nil {
 		return nil, err
@@ -260,7 +313,7 @@ func (s *sqlitePanelTicketStore) ListPanelTicketComments(ticketID int64) ([]*Pan
 	out := make([]*PanelTicketComment, 0)
 	for rows.Next() {
 		var comment PanelTicketComment
-		if err := rows.Scan(&comment.ID, &comment.TicketID, &comment.Author, &comment.Body, &comment.IsInternal, &comment.CreatedAt); err != nil {
+		if err := rows.Scan(&comment.ID, &comment.TicketID, &comment.Author, &comment.Body, &comment.IsInternal, &comment.CreatedAt, &comment.PublicID, &comment.AuthorKind, &comment.CompanyGUID); err != nil {
 			return nil, err
 		}
 		out = append(out, &comment)
@@ -276,9 +329,15 @@ func (s *sqlitePanelTicketStore) CreatePanelTicketComment(comment *PanelTicketCo
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
+	if comment.PublicID == "" {
+		comment.PublicID = uuid.New().String()
+	}
+	if comment.AuthorKind == "" {
+		comment.AuthorKind = "agent"
+	}
 	result, err := tx.Exec(
-		`INSERT INTO ticket_comments (ticket_id, author, body, is_internal) VALUES (?, ?, ?, ?)`,
-		comment.TicketID, comment.Author, comment.Body, comment.IsInternal,
+		`INSERT INTO ticket_comments (ticket_id, author, body, is_internal, public_id, author_kind, company_guid) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		comment.TicketID, comment.Author, comment.Body, comment.IsInternal, comment.PublicID, comment.AuthorKind, comment.CompanyGUID,
 	)
 	if err != nil {
 		return err
@@ -297,7 +356,7 @@ func (s *sqlitePanelTicketStore) ListPanelTicketAttachments(ticketID int64) ([]*
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	rows, err := s.db.Query(`
-		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at
+		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at, public_id, company_guid, message_id, checksum
 		FROM ticket_attachments WHERE ticket_id = ? ORDER BY created_at ASC, id ASC`, ticketID)
 	if err != nil {
 		return nil, err
@@ -308,7 +367,7 @@ func (s *sqlitePanelTicketStore) ListPanelTicketAttachments(ticketID int64) ([]*
 		var attachment PanelTicketAttachment
 		if err := rows.Scan(
 			&attachment.ID, &attachment.TicketID, &attachment.Filename, &attachment.Mimetype,
-			&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt,
+			&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt, &attachment.PublicID, &attachment.CompanyGUID, &attachment.MessageID, &attachment.Checksum,
 		); err != nil {
 			return nil, err
 		}
@@ -322,10 +381,10 @@ func (s *sqlitePanelTicketStore) GetPanelTicketAttachment(id int64) (*PanelTicke
 	defer s.mu.RUnlock()
 	var attachment PanelTicketAttachment
 	err := s.db.QueryRow(`
-		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at
+		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at, public_id, company_guid, message_id, checksum
 		FROM ticket_attachments WHERE id = ?`, id).Scan(
 		&attachment.ID, &attachment.TicketID, &attachment.Filename, &attachment.Mimetype,
-		&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt,
+		&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt, &attachment.PublicID, &attachment.CompanyGUID, &attachment.MessageID, &attachment.Checksum,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -336,11 +395,14 @@ func (s *sqlitePanelTicketStore) GetPanelTicketAttachment(id int64) (*PanelTicke
 func (s *sqlitePanelTicketStore) CreatePanelTicketAttachment(attachment *PanelTicketAttachment) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if attachment.PublicID == "" {
+		attachment.PublicID = uuid.New().String()
+	}
 	result, err := s.db.Exec(`
-		INSERT INTO ticket_attachments (ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by)
-		VALUES (?, ?, ?, ?, ?, ?)`,
+		INSERT INTO ticket_attachments (ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, public_id, company_guid, message_id, checksum)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		attachment.TicketID, attachment.Filename, attachment.Mimetype,
-		attachment.SizeBytes, attachment.StoragePath, attachment.UploadedBy,
+		attachment.SizeBytes, attachment.StoragePath, attachment.UploadedBy, attachment.PublicID, attachment.CompanyGUID, attachment.MessageID, attachment.Checksum,
 	)
 	if err != nil {
 		return err
@@ -433,6 +495,27 @@ func OpenConsoleTickets(path string) (*ConsoleTicketDB, error) {
 	}, nil
 }
 
+func (c *ConsoleTicketDB) BindLegacyTicketCompany(guid string, accounts []*CompanyAccount) error {
+	c.store.mu.Lock()
+	defer c.store.mu.Unlock()
+	tx, err := c.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, account := range accounts {
+		if _, err := tx.Exec(`UPDATE tickets SET company_guid = ? WHERE created_by = ? AND company_guid = ''`, guid, account.Username); err != nil {
+			return err
+		}
+	}
+	for _, table := range []string{"ticket_comments", "ticket_attachments"} {
+		if _, err := tx.Exec("UPDATE " + table + " SET company_guid = COALESCE((SELECT company_guid FROM tickets WHERE id = " + table + ".ticket_id), '') WHERE company_guid = ''"); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
 func (c *ConsoleTicketDB) Close() error {
 	if c == nil || c.db == nil {
 		return nil
@@ -500,6 +583,23 @@ func (c *ConsoleTicketDB) ListPanelRemoteCommands(filter PanelRemoteCommandFilte
 }
 func (c *ConsoleTicketDB) GetPanelRemoteCommand(id int64) (*PanelRemoteCommand, error) {
 	return (&sqlitePanelOpsStore{db: c.db, mu: c.store.mu}).GetPanelRemoteCommand(id)
+}
+
+func (s *sqlitePanelTicketStore) GetPanelTicketAttachmentByPublicID(publicID string) (*PanelTicketAttachment, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var a PanelTicketAttachment
+	err := s.db.QueryRow(`SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at, public_id, company_guid, message_id, checksum FROM ticket_attachments WHERE public_id = ? AND public_id <> ''`, publicID).Scan(&a.ID, &a.TicketID, &a.Filename, &a.Mimetype, &a.SizeBytes, &a.StoragePath, &a.UploadedBy, &a.CreatedAt, &a.PublicID, &a.CompanyGUID, &a.MessageID, &a.Checksum)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	return &a, err
+}
+func (s *SQLiteDB) GetPanelTicketAttachmentByPublicID(publicID string) (*PanelTicketAttachment, error) {
+	return (&sqlitePanelTicketStore{db: s.db, mu: &s.mu}).GetPanelTicketAttachmentByPublicID(publicID)
+}
+func (c *ConsoleTicketDB) GetPanelTicketAttachmentByPublicID(publicID string) (*PanelTicketAttachment, error) {
+	return c.store.GetPanelTicketAttachmentByPublicID(publicID)
 }
 
 var (

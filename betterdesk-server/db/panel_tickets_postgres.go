@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 )
 
@@ -45,6 +46,8 @@ func migratePostgresPanelTickets(pg *PostgresDB) error {
 			uploaded_by TEXT NOT NULL,
 			created_at TIMESTAMPTZ DEFAULT NOW()
 		)`,
+		ticketHistoryDDL,
+		`CREATE INDEX IF NOT EXISTS idx_ticket_history_ticket ON ticket_history(ticket_id,created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_tickets_created_at ON tickets(created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_ticket_comments_ticket ON ticket_comments(ticket_id, created_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_ticket_attachments_ticket ON ticket_attachments(ticket_id, created_at)`,
@@ -54,17 +57,24 @@ func migratePostgresPanelTickets(pg *PostgresDB) error {
 			return fmt.Errorf("db: PostgreSQL ticket migration failed: %w\nStatement: %s", err, statement)
 		}
 	}
+	for _, col := range ticketWorkflowColumns {
+		if _, err := pg.pool.Exec(pg.ctx, "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS "+col.name+" "+col.definition); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func scanPostgresPanelTicket(scanner panelTicketScanner) (*PanelTicket, error) {
 	var ticket PanelTicket
 	var deviceID, assignedTo, slaDueAt, resolvedAt, closedAt sql.NullString
+	var helpers string
 	err := scanner.Scan(
 		&ticket.ID, &ticket.Title, &ticket.Description, &ticket.Status,
 		&ticket.Priority, &ticket.Category, &deviceID, &ticket.CreatedBy,
 		&assignedTo, &slaDueAt, &resolvedAt, &closedAt,
-		&ticket.CreatedAt, &ticket.UpdatedAt,
+		&ticket.CreatedAt, &ticket.UpdatedAt, &ticket.CompanyGUID, &ticket.PreferredFrom, &ticket.PreferredTo,
+		&ticket.Lead, &ticket.StartedAt, &ticket.WorkStartedAt, &ticket.HandlingMS, &ticket.Verification, &ticket.VerifiedBy, &ticket.VerifiedAt, &helpers,
 	)
 	if err != nil {
 		return nil, err
@@ -74,12 +84,16 @@ func scanPostgresPanelTicket(scanner panelTicketScanner) (*PanelTicket, error) {
 	ticket.SLADueAt = nullableTicketString(slaDueAt)
 	ticket.ResolvedAt = nullableTicketString(resolvedAt)
 	ticket.ClosedAt = nullableTicketString(closedAt)
+	if err := decodeTicketHelpers(&ticket, helpers); err != nil {
+		return nil, err
+	}
 	return &ticket, nil
 }
 
 const postgresPanelTicketColumns = `id, title, description, status, priority, category,
 	device_id, created_by, assigned_to, sla_due_at::text, resolved_at::text, closed_at::text,
-	created_at::text, updated_at::text`
+	created_at::text, updated_at::text, company_guid, preferred_from, preferred_to,
+	lead,started_at,work_started_at,handling_ms,verification,verified_by,verified_at,helpers`
 
 func (pg *PostgresDB) ListPanelTickets(filter PanelTicketFilter) ([]*PanelTicket, error) {
 	ctx, cancel := pg.opCtx()
@@ -98,6 +112,8 @@ func (pg *PostgresDB) ListPanelTickets(filter PanelTicketFilter) ([]*PanelTicket
 	addFilter("category", filter.Category)
 	addFilter("assigned_to", filter.AssignedTo)
 	addFilter("device_id", filter.DeviceID)
+	addFilter("created_by", filter.CreatedBy)
+	addFilter("company_guid", filter.CompanyGUID)
 	if filter.Search != "" {
 		escaped := strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(filter.Search)
 		args = append(args, "%"+escaped+"%")
@@ -140,10 +156,10 @@ func (pg *PostgresDB) CreatePanelTicket(ticket *PanelTicket) error {
 	defer cancel()
 	return pg.pool.QueryRow(ctx, `
 		INSERT INTO tickets
-			(title, description, status, priority, category, device_id, created_by, assigned_to, sla_due_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			(title, description, status, priority, category, device_id, created_by, assigned_to, sla_due_at, company_guid, preferred_from, preferred_to)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) RETURNING id`,
 		ticket.Title, ticket.Description, ticket.Status, ticket.Priority,
-		ticket.Category, ticket.DeviceID, ticket.CreatedBy, ticket.AssignedTo, ticket.SLADueAt,
+		ticket.Category, ticket.DeviceID, ticket.CreatedBy, ticket.AssignedTo, ticket.SLADueAt, ticket.CompanyGUID, ticket.PreferredFrom, ticket.PreferredTo,
 	).Scan(&ticket.ID)
 }
 
@@ -188,6 +204,9 @@ func (pg *PostgresDB) DeletePanelTicket(id int64) error {
 	if _, err := tx.Exec(ctx, `DELETE FROM ticket_attachments WHERE ticket_id = $1`, id); err != nil {
 		return err
 	}
+	if _, err := tx.Exec(ctx, `DELETE FROM ticket_history WHERE ticket_id=$1`, id); err != nil {
+		return err
+	}
 	if _, err := tx.Exec(ctx, `DELETE FROM tickets WHERE id = $1`, id); err != nil {
 		return err
 	}
@@ -197,20 +216,23 @@ func (pg *PostgresDB) DeletePanelTicket(id int64) error {
 func (pg *PostgresDB) GetPanelTicketStats() (map[string]int64, error) {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	var total, open, inProgress, resolved, closed int64
+	var total, open, inProgress, resolved, closed, unassigned, overdue int64
 	err := pg.pool.QueryRow(ctx, `
 		SELECT COUNT(*),
 			COUNT(*) FILTER (WHERE status = 'open'),
 			COUNT(*) FILTER (WHERE status = 'in_progress'),
 			COUNT(*) FILTER (WHERE status = 'resolved'),
-			COUNT(*) FILTER (WHERE status = 'closed')
-		FROM tickets`).Scan(&total, &open, &inProgress, &resolved, &closed)
+			COUNT(*) FILTER (WHERE status = 'closed'),
+			COUNT(*) FILTER (WHERE assigned_to IS NULL OR assigned_to = ''),
+			COUNT(*) FILTER (WHERE status IN ('open', 'in_progress') AND sla_due_at IS NOT NULL AND sla_due_at < NOW())
+		FROM tickets`).Scan(&total, &open, &inProgress, &resolved, &closed, &unassigned, &overdue)
 	if err != nil {
 		return nil, err
 	}
 	return map[string]int64{
 		"total": total, "open": open, "in_progress": inProgress,
 		"resolved": resolved, "closed": closed,
+		"unassigned": unassigned, "overdue": overdue,
 	}, nil
 }
 
@@ -218,7 +240,7 @@ func (pg *PostgresDB) ListPanelTicketComments(ticketID int64) ([]*PanelTicketCom
 	ctx, cancel := pg.opCtx()
 	defer cancel()
 	rows, err := pg.pool.Query(ctx, `
-		SELECT id, ticket_id, author, body, is_internal, created_at::text
+		SELECT id, ticket_id, author, body, is_internal, created_at::text, public_id, author_kind, company_guid
 		FROM ticket_comments WHERE ticket_id = $1 ORDER BY created_at ASC, id ASC`, ticketID)
 	if err != nil {
 		return nil, err
@@ -227,7 +249,7 @@ func (pg *PostgresDB) ListPanelTicketComments(ticketID int64) ([]*PanelTicketCom
 	out := make([]*PanelTicketComment, 0)
 	for rows.Next() {
 		var comment PanelTicketComment
-		if err := rows.Scan(&comment.ID, &comment.TicketID, &comment.Author, &comment.Body, &comment.IsInternal, &comment.CreatedAt); err != nil {
+		if err := rows.Scan(&comment.ID, &comment.TicketID, &comment.Author, &comment.Body, &comment.IsInternal, &comment.CreatedAt, &comment.PublicID, &comment.AuthorKind, &comment.CompanyGUID); err != nil {
 			return nil, err
 		}
 		out = append(out, &comment)
@@ -243,10 +265,16 @@ func (pg *PostgresDB) CreatePanelTicketComment(comment *PanelTicketComment) erro
 		return err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
+	if comment.PublicID == "" {
+		comment.PublicID = uuid.New().String()
+	}
+	if comment.AuthorKind == "" {
+		comment.AuthorKind = "agent"
+	}
 	if err := tx.QueryRow(ctx, `
-		INSERT INTO ticket_comments (ticket_id, author, body, is_internal)
-		VALUES ($1, $2, $3, $4) RETURNING id`,
-		comment.TicketID, comment.Author, comment.Body, comment.IsInternal,
+		INSERT INTO ticket_comments (ticket_id, author, body, is_internal, public_id, author_kind, company_guid)
+		VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+		comment.TicketID, comment.Author, comment.Body, comment.IsInternal, comment.PublicID, comment.AuthorKind, comment.CompanyGUID,
 	).Scan(&comment.ID); err != nil {
 		return err
 	}
@@ -260,7 +288,7 @@ func (pg *PostgresDB) ListPanelTicketAttachments(ticketID int64) ([]*PanelTicket
 	ctx, cancel := pg.opCtx()
 	defer cancel()
 	rows, err := pg.pool.Query(ctx, `
-		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at::text
+		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at::text, public_id, company_guid, message_id, checksum
 		FROM ticket_attachments WHERE ticket_id = $1 ORDER BY created_at ASC, id ASC`, ticketID)
 	if err != nil {
 		return nil, err
@@ -271,7 +299,7 @@ func (pg *PostgresDB) ListPanelTicketAttachments(ticketID int64) ([]*PanelTicket
 		var attachment PanelTicketAttachment
 		if err := rows.Scan(
 			&attachment.ID, &attachment.TicketID, &attachment.Filename, &attachment.Mimetype,
-			&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt,
+			&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt, &attachment.PublicID, &attachment.CompanyGUID, &attachment.MessageID, &attachment.Checksum,
 		); err != nil {
 			return nil, err
 		}
@@ -285,10 +313,10 @@ func (pg *PostgresDB) GetPanelTicketAttachment(id int64) (*PanelTicketAttachment
 	defer cancel()
 	var attachment PanelTicketAttachment
 	err := pg.pool.QueryRow(ctx, `
-		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at::text
+		SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at::text, public_id, company_guid, message_id, checksum
 		FROM ticket_attachments WHERE id = $1`, id).Scan(
 		&attachment.ID, &attachment.TicketID, &attachment.Filename, &attachment.Mimetype,
-		&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt,
+		&attachment.SizeBytes, &attachment.StoragePath, &attachment.UploadedBy, &attachment.CreatedAt, &attachment.PublicID, &attachment.CompanyGUID, &attachment.MessageID, &attachment.Checksum,
 	)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
@@ -299,12 +327,26 @@ func (pg *PostgresDB) GetPanelTicketAttachment(id int64) (*PanelTicketAttachment
 func (pg *PostgresDB) CreatePanelTicketAttachment(attachment *PanelTicketAttachment) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
+	if attachment.PublicID == "" {
+		attachment.PublicID = uuid.New().String()
+	}
 	return pg.pool.QueryRow(ctx, `
-		INSERT INTO ticket_attachments (ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by)
-		VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+		INSERT INTO ticket_attachments (ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, public_id, company_guid, message_id, checksum)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 		attachment.TicketID, attachment.Filename, attachment.Mimetype,
-		attachment.SizeBytes, attachment.StoragePath, attachment.UploadedBy,
+		attachment.SizeBytes, attachment.StoragePath, attachment.UploadedBy, attachment.PublicID, attachment.CompanyGUID, attachment.MessageID, attachment.Checksum,
 	).Scan(&attachment.ID)
+}
+
+func (pg *PostgresDB) GetPanelTicketAttachmentByPublicID(publicID string) (*PanelTicketAttachment, error) {
+	ctx, cancel := pg.opCtx()
+	defer cancel()
+	var a PanelTicketAttachment
+	err := pg.pool.QueryRow(ctx, `SELECT id, ticket_id, filename, mimetype, size_bytes, storage_path, uploaded_by, created_at::text, public_id, company_guid, message_id, checksum FROM ticket_attachments WHERE public_id = $1 AND public_id <> ''`, publicID).Scan(&a.ID, &a.TicketID, &a.Filename, &a.Mimetype, &a.SizeBytes, &a.StoragePath, &a.UploadedBy, &a.CreatedAt, &a.PublicID, &a.CompanyGUID, &a.MessageID, &a.Checksum)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	return &a, err
 }
 
 var _ PanelTicketStore = (*PostgresDB)(nil)
