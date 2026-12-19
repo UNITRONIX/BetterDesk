@@ -304,7 +304,7 @@
                 request = api('PUT', '/api/org/' + encodeURIComponent(org.id), payload);
             } else {
                 request = api('POST', '/api/org', payload).then(function (created) {
-                    if (created && created.id && can.deviceEdit) {
+                    if (created && created.id && !created.company_group_guid && can.deviceEdit) {
                         return api('POST', '/api/panel/device-groups', {
                             name: created.name || name,
                             team_id: created.id,

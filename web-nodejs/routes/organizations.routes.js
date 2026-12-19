@@ -135,7 +135,7 @@ router.post('/api/panel/org', requireAuth, requirePermission('org.create'), asyn
     try {
         const resp = await apiClient({ method: 'post', url: '/org', data: req.body });
         const org = resp.data;
-        if (org && org.id) {
+        if (org && org.id && !org.company_group_guid) {
             try {
                 const groupName = String(org.name || 'Organization').trim() || 'Organization';
                 await db.createDeviceGroup(deviceGroupService.buildDeviceGroupCreateFields({

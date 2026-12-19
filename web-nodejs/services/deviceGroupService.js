@@ -55,7 +55,10 @@ function normalizeGroupGuids(value) {
 }
 
 function normalizeGroupPayload(body = {}) {
-    const sourceType = body.source_type === 'tag' || body.dynamic === true ? 'tag' : 'manual';
+    const requestedSource = String(body.source_type || '').trim().toLowerCase();
+    const sourceType = body.dynamic === true || requestedSource === 'tag'
+        ? 'tag'
+        : (requestedSource === 'company' ? 'company' : 'manual');
     const tagFilter = sourceType === 'tag' ? String(body.tag_filter || body.tag || '').trim().slice(0, 50) : '';
     const payload = {
         guid: body.guid ? String(body.guid).trim().slice(0, 64) : '',
