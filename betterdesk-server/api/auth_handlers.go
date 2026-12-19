@@ -137,8 +137,22 @@ func (s *Server) requirePermission(perm string, handler http.HandlerFunc) http.H
 			return
 		}
 
-		if auth.IsProRole(userRole) && auth.ProRoleBlocksPermission(perm) {
+		if auth.IsProRole(userRole) || userRole == auth.RoleHelpdesk {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
+			return
+		}
+
+		if userRole == auth.RoleUser {
+			allowed, err := s.userPanelPermission(r, perm)
+			if err != nil {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Panel access policy unavailable"})
+				return
+			}
+			if !allowed {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
+				return
+			}
+			handler(w, r)
 			return
 		}
 
@@ -656,7 +670,7 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Role == "" {
-		body.Role = auth.RoleViewer
+		body.Role = auth.RoleUser
 	}
 	if !auth.ValidRole(body.Role) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
@@ -708,6 +722,11 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	user, err := s.db.GetUserByID(id)
 	if err != nil || user == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+
+	if !auth.CanAssignRole(getRoleFromCtx(r), user.Role) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cannot modify this account"})
 		return
 	}
 
@@ -778,7 +797,7 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		user.PasswordHash = hash
 	}
-	if body.Role != "" {
+	if body.Role != "" && body.Role != user.Role {
 		if !auth.ValidRole(body.Role) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
 			return
@@ -859,6 +878,11 @@ func (s *Server) handleDeleteUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !auth.CanAssignRole(getRoleFromCtx(r), user.Role) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cannot modify this account"})
+		return
+	}
+
 	// Prevent deleting the last super-admin/admin (Discussion #99).
 	if auth.IsSuperAdminRole(user.Role) {
 		users, listErr := s.db.ListUsers()
@@ -919,6 +943,11 @@ func (s *Server) handleResetUserPassword(w http.ResponseWriter, r *http.Request)
 	user, err := s.db.GetUserByID(id)
 	if err != nil || user == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "User not found"})
+		return
+	}
+
+	if !auth.CanAssignRole(getRoleFromCtx(r), user.Role) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Cannot modify this account"})
 		return
 	}
 
@@ -1145,7 +1174,7 @@ func (s *Server) handleCreateAPIKey(w http.ResponseWriter, r *http.Request) {
 	if body.Role == "" {
 		body.Role = auth.RoleViewer
 	}
-	if !auth.ValidRole(body.Role) {
+	if !auth.ValidRole(auth.NextAccountRole(body.Role)) || body.Role == auth.RoleUser || body.Role == auth.RoleHelpdesk {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
 		return
 	}
@@ -1370,6 +1399,13 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 		if s.jwtManager != nil {
 			claims, err := s.jwtManager.Validate(token)
 			if err == nil && claims.Role != "__2fa_pending__" {
+				if claims.OrgID == "" && claims.Role != auth.RoleDevice && s.db != nil {
+					user, err := s.db.GetUser(claims.Sub)
+					if err != nil || user == nil {
+						return "", "", false
+					}
+					return user.Username, user.Role, true
+				}
 				return claims.Sub, claims.Role, true
 			}
 		}
@@ -1516,7 +1552,7 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			s.browserSessions.touch(sessionID)
-			if auth.IsDeviceRole(user.Role) {
+			if !auth.IsPanelAccountRole(user.Role) {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device credentials cannot access this endpoint"})
 				return
 			}

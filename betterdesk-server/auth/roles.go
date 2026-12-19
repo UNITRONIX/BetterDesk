@@ -15,7 +15,9 @@ const (
 	RoleGlobalAdmin = "global_admin"
 
 	// Legacy global roles (backward-compatible)
-	RoleAdmin       = "admin" // maps to super_admin in permission terms
+	RoleAdmin       = "admin"
+	RoleUser        = "user"
+	RoleHelpdesk    = "helpdesk"
 	RoleOperator    = "operator"
 	RoleViewer      = "viewer"
 	RolePro         = "pro"          // API-only RustDesk PRO activation; no device access
@@ -39,6 +41,8 @@ func RoleLevel(role string) int {
 		return 5
 	case RoleOperator:
 		return 2
+	case RoleUser:
+		return 0
 	case RoleViewer:
 		return 1
 	case RolePro:
@@ -70,12 +74,14 @@ func CanAssignRole(callerRole, targetRole string) bool {
 	// Super Admin (and legacy admin) can assign ANY role
 	case IsSuperAdminRole(callerRole):
 		return true
+	case callerRole == RoleUser:
+		return targetRole == RoleHelpdesk
 
-	// Global Admin can assign roles below global_admin
-	// (operator, viewer, pro — NOT super_admin, server_admin, global_admin, admin)
+	// Global Admin can assign roles below global_admin: the new account types
+	// plus the legacy lower roles (NOT super_admin, server_admin, global_admin, admin)
 	case callerRole == RoleGlobalAdmin:
-		return targetRole == RoleOperator || targetRole == RoleViewer || targetRole == RolePro ||
-			targetRole == RoleGuestIssuer
+		return targetRole == RoleUser || targetRole == RoleHelpdesk || targetRole == RolePro ||
+			targetRole == RoleOperator || targetRole == RoleViewer || targetRole == RoleGuestIssuer
 
 	// Server Admin cannot assign any roles
 	case callerRole == RoleServerAdmin:
@@ -95,6 +101,9 @@ func HasPermission(userRole, requiredRole string) bool {
 	if IsDeviceRole(userRole) {
 		return userRole == requiredRole
 	}
+	if userRole == RoleUser {
+		return false
+	}
 	return RoleLevel(userRole) >= RoleLevel(requiredRole)
 }
 
@@ -106,8 +115,7 @@ func IsDeviceRole(role string) bool {
 // ValidRole returns true if the given string is a recognised role.
 func ValidRole(r string) bool {
 	switch r {
-	case RoleSuperAdmin, RoleServerAdmin, RoleGlobalAdmin,
-		RoleAdmin, RoleOperator, RoleViewer, RolePro, RoleGuestIssuer:
+	case RoleAdmin, RoleUser, RolePro, RoleHelpdesk:
 		return true
 	}
 	return false

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
@@ -371,6 +372,13 @@ type EnrollmentRequest struct {
 	Tags       string `json:"tags,omitempty"` // comma-separated enrollment metadata
 	PublicKey  string `json:"public_key,omitempty"`
 	Token      string `json:"token,omitempty"` // Optional enrollment credential, POST body only
+
+	// CompanyToken is the per-company download token from the client link. The
+	// server resolves it to a company group; it is never trusted as a group name.
+	CompanyToken string `json:"company_token,omitempty"`
+	// Server-resolved company assignment. Never accepted from the request body.
+	CompanyGroupGUID string `json:"-"`
+	CompanyGroupSlug string `json:"-"`
 }
 
 // EnrollmentResponse is returned to the desktop client.
@@ -504,6 +512,29 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Company download link: when present, the token is authoritative. An
+	// invalid or revoked token is rejected here and never falls back to the
+	// open/managed queue.
+	companyToken := companyTokenFromRequest(r, &req)
+	if companyToken != "" {
+		if !validCompanyDownloadTokenShape(companyToken) {
+			s.writeCompanyTokenRejection(w, clientIP, req.DeviceID, "invalid_token_format")
+			return
+		}
+		group, _, err := s.resolveCompanyEnrollmentToken(companyToken)
+		if err != nil {
+			log.Printf("[API] company token lookup failed: %v", err)
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "company enrollment unavailable"})
+			return
+		}
+		if group == nil {
+			s.writeCompanyTokenRejection(w, clientIP, req.DeviceID, "invalid_or_revoked_token")
+			return
+		}
+		req.CompanyGroupGUID = group.GUID
+		req.CompanyGroupSlug = group.Slug
+	}
+
 	// Check if device already exists (re-registration = always approve)
 	existing, _ := s.db.GetPeer(req.DeviceID)
 	if existing != nil {
@@ -570,6 +601,87 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 
+		if req.CompanyGroupGUID != "" {
+			store, ok := s.db.(db.CompanyGroupStore)
+			if !ok {
+				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "company groups unavailable"})
+				return
+			}
+			group, err := store.GetCompanyGroup(req.CompanyGroupGUID)
+			if err != nil {
+				writeInternalError(w, err, "GetCompanyGroup")
+				return
+			}
+			if group == nil {
+				s.writeCompanyTokenRejection(w, clientIP, req.DeviceID, "company_group_missing")
+				return
+			}
+			member, permitted, err := s.checkCompanyOwnership(store, group, req.DeviceID)
+			if err != nil {
+				writeInternalError(w, err, "GetCompanyGroupForDevice")
+				return
+			}
+			if !permitted {
+				s.writeCompanyTokenRejection(w, clientIP, req.DeviceID, "device_in_other_company")
+				return
+			}
+			if !member {
+				_, overLimit, err := store.ReserveCompanyGroupDevice(group.GUID, req.DeviceID)
+				if err != nil {
+					if errors.Is(err, db.ErrCompanyGroupNotFound) {
+						s.writeCompanyTokenRejection(w, clientIP, req.DeviceID, "company_group_missing")
+						return
+					}
+					writeInternalError(w, err, "ReserveCompanyGroupDevice")
+					return
+				}
+				if overLimit {
+					if err := s.storePendingDevice(&req, clientIP); err != nil {
+						s.pendingCompanyConflictResponse(w, req.DeviceID)
+						return
+					}
+					resp := EnrollmentResponse{
+						Status:       "pending",
+						DeviceID:     req.DeviceID,
+						ServerTime:   timeNowUnixMilli(),
+						HeartbeatSec: 5,
+						Message:      "Waiting for operator approval — company seat limit reached",
+					}
+					w.Header().Set("Content-Type", "application/json")
+					w.WriteHeader(http.StatusAccepted)
+					json.NewEncoder(w).Encode(resp)
+					if s.auditLog != nil {
+						s.auditLog.Log("device_pending", clientIP, req.DeviceID, map[string]string{
+							"hostname":           req.Hostname,
+							"platform":           req.Platform,
+							"mode":               "company",
+							"method":             "company_token",
+							"reason":             "seat_limit",
+							"company_group_guid": group.GUID,
+							"company_group_slug": group.Slug,
+							"seat_limit":         strconv.Itoa(group.SeatLimit),
+						})
+					}
+					s.publishEnrollmentPendingEvent(req.DeviceID, req.Hostname, req.Platform, clientIP)
+					return
+				}
+				if group.OrganizationID != "" {
+					s.ensureOrgDevice(group.OrganizationID, req.DeviceID)
+				}
+				if s.auditLog != nil {
+					s.auditLog.Log("company_device_assigned", clientIP, req.DeviceID, map[string]string{
+						"hostname":           req.Hostname,
+						"platform":           req.Platform,
+						"method":             "company_token",
+						"company_group_guid": group.GUID,
+						"company_group_slug": group.Slug,
+					})
+				}
+			} else if group.OrganizationID != "" {
+				s.ensureOrgDevice(group.OrganizationID, req.DeviceID)
+			}
+		}
+
 		// Device already known — return approved with current config
 		syncMode, _ := s.db.GetConfig("device_sync_mode_" + req.DeviceID)
 		if syncMode == "" {
@@ -614,6 +726,11 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		s.signInstanceEnrollmentResponse(r, req, &resp)
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
+		return
+	}
+
+	if req.CompanyGroupGUID != "" {
+		s.admitNewDeviceByCompanyToken(w, r, &req, clientIP)
 		return
 	}
 
@@ -853,6 +970,23 @@ func (s *Server) handleDeviceRegisterStatus(w http.ResponseWriter, r *http.Reque
 		w.WriteHeader(http.StatusForbidden)
 		json.NewEncoder(w).Encode(resp)
 		return
+	}
+
+	// A device waiting for company seat overage approval must keep reporting
+	// pending even if it already has a peer row from before the transfer.
+	if pendingRaw, _ := s.db.GetConfig(pendingDevicePrefix + deviceID); pendingRaw != "" {
+		if meta := parsePendingEnrollmentMeta(pendingRaw); meta.CompanyGroupGUID != "" {
+			resp := EnrollmentResponse{
+				Status:       "pending",
+				DeviceID:     deviceID,
+				ServerTime:   timeNowUnixMilli(),
+				HeartbeatSec: 5,
+				Message:      "Waiting for operator approval",
+			}
+			w.Header().Set("Content-Type", "application/json")
+			json.NewEncoder(w).Encode(resp)
+			return
+		}
 	}
 
 	// Check if approved (exists in peers table)
@@ -1134,6 +1268,9 @@ type enrollmentDecision struct {
 	DecidedAt  string `json:"decided_at"`
 	CreatedAt  string `json:"created_at,omitempty"`
 	Actor      string `json:"actor,omitempty"`
+
+	CompanyGroupGUID string `json:"company_group_guid,omitempty"`
+	CompanyGroupSlug string `json:"company_group_slug,omitempty"`
 }
 
 type pendingEnrollmentMeta struct {
@@ -1148,6 +1285,9 @@ type pendingEnrollmentMeta struct {
 	PublicKey  string `json:"public_key"`
 	IP         string `json:"ip"`
 	CreatedAt  string `json:"created_at"`
+
+	CompanyGroupGUID string `json:"company_group_guid,omitempty"`
+	CompanyGroupSlug string `json:"company_group_slug,omitempty"`
 }
 
 func parsePendingEnrollmentMeta(raw string) pendingEnrollmentMeta {
@@ -1397,24 +1537,85 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 		pending.DeviceID = deviceID
 	}
 
-	// Create the peer
-	enrollment := &EnrollmentRequest{
-		DeviceID:   pending.DeviceID,
-		UUID:       pending.UUID,
-		Hostname:   pending.Hostname,
-		Platform:   pending.Platform,
-		Version:    pending.Version,
-		DeviceType: pending.DeviceType,
-		BundleID:   pending.BundleID,
-		Tags:       pending.Tags,
-		PublicKey:  pending.PublicKey,
-	}
-	if err := s.createPeerFromEnrollment(enrollment, pending.IP, true); err != nil {
-		if writeSQLiteDeviceLimitError(w, err) {
+	companyGroupGUID := strings.TrimSpace(pending.CompanyGroupGUID)
+	hasCompany := companyGroupGUID != ""
+	var companyStore db.CompanyGroupStore
+	var companyGroup *db.CompanyGroup
+	if hasCompany {
+		store, ok := s.db.(db.CompanyGroupStore)
+		if !ok {
+			http.Error(w, "Company groups unavailable", http.StatusServiceUnavailable)
 			return
 		}
-		http.Error(w, "Failed to approve device", http.StatusInternalServerError)
-		return
+		companyStore = store
+		group, err := store.GetCompanyGroup(companyGroupGUID)
+		if err != nil {
+			log.Printf("[API] handleApproveDevice: GetCompanyGroup %s: %v", companyGroupGUID, err)
+			http.Error(w, "Failed to approve device", http.StatusInternalServerError)
+			return
+		}
+		if group == nil {
+			http.Error(w, "Company group not found", http.StatusConflict)
+			return
+		}
+		if other, err := store.GetCompanyGroupForDevice(deviceID); err != nil {
+			log.Printf("[API] handleApproveDevice: GetCompanyGroupForDevice %s: %v", deviceID, err)
+			http.Error(w, "Failed to approve device", http.StatusInternalServerError)
+			return
+		} else if other != nil && other.GUID != group.GUID {
+			http.Error(w, "Device already belongs to another company", http.StatusConflict)
+			return
+		}
+		companyGroup = group
+		if pending.CompanyGroupSlug == "" {
+			pending.CompanyGroupSlug = group.Slug
+		}
+	}
+
+	existingPeer, peerErr := s.db.GetPeer(deviceID)
+	if peerErr != nil {
+		log.Printf("[API] handleApproveDevice: GetPeer %s: %v", deviceID, peerErr)
+	}
+	// A device queued for company seat overage may already have a peer row; do
+	// not recreate/reset it, only attach the company group membership.
+	if !hasCompany || existingPeer == nil {
+		enrollment := &EnrollmentRequest{
+			DeviceID:   pending.DeviceID,
+			UUID:       pending.UUID,
+			Hostname:   pending.Hostname,
+			Platform:   pending.Platform,
+			Version:    pending.Version,
+			DeviceType: pending.DeviceType,
+			BundleID:   pending.BundleID,
+			Tags:       pending.Tags,
+			PublicKey:  pending.PublicKey,
+		}
+		if err := s.createPeerFromEnrollment(enrollment, pending.IP, true); err != nil {
+			if writeSQLiteDeviceLimitError(w, err) {
+				return
+			}
+			http.Error(w, "Failed to approve device", http.StatusInternalServerError)
+			return
+		}
+	}
+
+	companyCountBefore := 0
+	overLimit := false
+	if hasCompany && companyGroup != nil {
+		companyCountBefore = companyGroup.DeviceCount
+		overLimit = companyGroup.SeatLimit > 0 && companyCountBefore >= companyGroup.SeatLimit
+		if err := companyStore.AddCompanyGroupDevice(companyGroup.GUID, deviceID); err != nil {
+			if errors.Is(err, db.ErrCompanyGroupNotFound) {
+				http.Error(w, "Company group not found", http.StatusConflict)
+				return
+			}
+			log.Printf("[API] handleApproveDevice: AddCompanyGroupDevice %s: %v", deviceID, err)
+			http.Error(w, "Failed to approve device", http.StatusInternalServerError)
+			return
+		}
+		if companyGroup.OrganizationID != "" {
+			s.ensureOrgDevice(companyGroup.OrganizationID, deviceID)
+		}
 	}
 
 	// Store sync mode and display name
@@ -1442,46 +1643,66 @@ func (s *Server) handleApproveDevice(w http.ResponseWriter, r *http.Request) {
 
 	actor := getUsernameFromCtx(r)
 	s.storeEnrollmentDecision(enrollmentDecision{
-		DeviceID:   deviceID,
-		UUID:       pending.UUID,
-		Hostname:   pending.Hostname,
-		Platform:   pending.Platform,
-		Version:    pending.Version,
-		DeviceType: pending.DeviceType,
-		BundleID:   pending.BundleID,
-		Tags:       tags,
-		IP:         pending.IP,
-		Status:     "approved",
-		Banned:     false,
-		DecidedAt:  timeNowISO(),
-		CreatedAt:  pending.CreatedAt,
-		Actor:      actor,
+		DeviceID:         deviceID,
+		UUID:             pending.UUID,
+		Hostname:         pending.Hostname,
+		Platform:         pending.Platform,
+		Version:          pending.Version,
+		DeviceType:       pending.DeviceType,
+		BundleID:         pending.BundleID,
+		Tags:             tags,
+		IP:               pending.IP,
+		Status:           "approved",
+		Banned:           false,
+		DecidedAt:        timeNowISO(),
+		CreatedAt:        pending.CreatedAt,
+		Actor:            actor,
+		CompanyGroupGUID: companyGroupGUID,
+		CompanyGroupSlug: pending.CompanyGroupSlug,
 	})
 
 	if s.auditLog != nil {
-		s.auditLog.Log("device_approved", s.remoteIP(r), actor, map[string]string{
+		auditFields := map[string]string{
 			"device_id": deviceID, "sync_mode": syncMode, "display_name": req.DisplayName, "tags": tags,
-		})
+		}
+		if hasCompany && companyGroup != nil {
+			auditFields["company_group_guid"] = companyGroup.GUID
+			auditFields["company_group_slug"] = companyGroup.Slug
+			auditFields["seat_limit"] = strconv.Itoa(companyGroup.SeatLimit)
+			auditFields["device_count_before"] = strconv.Itoa(companyCountBefore)
+			auditFields["over_limit"] = strconv.FormatBool(overLimit)
+		}
+		s.auditLog.Log("device_approved", s.remoteIP(r), actor, auditFields)
 	}
 
 	// Emit event for real-time push
 	if s.eventBus != nil {
+		eventData := map[string]string{
+			"device_id":    deviceID,
+			"sync_mode":    syncMode,
+			"display_name": req.DisplayName,
+		}
+		if hasCompany && companyGroup != nil {
+			eventData["company_group_guid"] = companyGroup.GUID
+			eventData["company_group_slug"] = companyGroup.Slug
+		}
 		s.eventBus.Publish(events.Event{
 			Type: "device_approved",
-			Data: map[string]string{
-				"device_id":    deviceID,
-				"sync_mode":    syncMode,
-				"display_name": req.DisplayName,
-			},
+			Data: eventData,
 		})
 	}
 
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]interface{}{
+	response := map[string]interface{}{
 		"success":   true,
 		"device_id": deviceID,
 		"sync_mode": syncMode,
-	})
+	}
+	if hasCompany && companyGroup != nil {
+		response["company_group_guid"] = companyGroup.GUID
+		response["company_group_slug"] = companyGroup.Slug
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(response)
 }
 
 // handleRejectDevice rejects a pending enrollment request.
@@ -1510,19 +1731,21 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 
 	// Store rejection marker with metadata (status poll + history UI).
 	rejectedPayload, _ := json.Marshal(map[string]interface{}{
-		"rejected":    true,
-		"device_id":   deviceID,
-		"uuid":        pending.UUID,
-		"hostname":    pending.Hostname,
-		"platform":    pending.Platform,
-		"version":     pending.Version,
-		"device_type": pending.DeviceType,
-		"bundle_id":   pending.BundleID,
-		"tags":        pending.Tags,
-		"ip":          pending.IP,
-		"created_at":  pending.CreatedAt,
-		"banned":      req.Ban,
-		"decided_at":  timeNowISO(),
+		"rejected":           true,
+		"device_id":          deviceID,
+		"uuid":               pending.UUID,
+		"hostname":           pending.Hostname,
+		"platform":           pending.Platform,
+		"version":            pending.Version,
+		"device_type":        pending.DeviceType,
+		"bundle_id":          pending.BundleID,
+		"tags":               pending.Tags,
+		"ip":                 pending.IP,
+		"created_at":         pending.CreatedAt,
+		"banned":             req.Ban,
+		"decided_at":         timeNowISO(),
+		"company_group_guid": pending.CompanyGroupGUID,
+		"company_group_slug": pending.CompanyGroupSlug,
 	})
 	s.db.SetConfig(rejectedDevicePrefix+deviceID, string(rejectedPayload))
 
@@ -1560,27 +1783,34 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 
 	actor := getUsernameFromCtx(r)
 	s.storeEnrollmentDecision(enrollmentDecision{
-		DeviceID:   deviceID,
-		UUID:       pending.UUID,
-		Hostname:   pending.Hostname,
-		Platform:   pending.Platform,
-		Version:    pending.Version,
-		DeviceType: pending.DeviceType,
-		BundleID:   pending.BundleID,
-		Tags:       pending.Tags,
-		IP:         pending.IP,
-		Status:     "rejected",
-		Banned:     req.Ban,
-		DecidedAt:  timeNowISO(),
-		CreatedAt:  pending.CreatedAt,
-		Actor:      actor,
+		DeviceID:         deviceID,
+		UUID:             pending.UUID,
+		Hostname:         pending.Hostname,
+		Platform:         pending.Platform,
+		Version:          pending.Version,
+		DeviceType:       pending.DeviceType,
+		BundleID:         pending.BundleID,
+		Tags:             pending.Tags,
+		IP:               pending.IP,
+		Status:           "rejected",
+		Banned:           req.Ban,
+		DecidedAt:        timeNowISO(),
+		CreatedAt:        pending.CreatedAt,
+		Actor:            actor,
+		CompanyGroupGUID: pending.CompanyGroupGUID,
+		CompanyGroupSlug: pending.CompanyGroupSlug,
 	})
 
 	if s.auditLog != nil {
-		s.auditLog.Log("device_rejected", s.remoteIP(r), actor, map[string]string{
+		auditFields := map[string]string{
 			"device_id": deviceID,
 			"banned":    strconv.FormatBool(req.Ban),
-		})
+		}
+		if pending.CompanyGroupGUID != "" {
+			auditFields["company_group_guid"] = pending.CompanyGroupGUID
+			auditFields["company_group_slug"] = pending.CompanyGroupSlug
+		}
+		s.auditLog.Log("device_rejected", s.remoteIP(r), actor, auditFields)
 	}
 
 	if s.eventBus != nil {
@@ -1859,7 +2089,21 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 			normalizeEnrollmentBundleID(existing.BundleID) != normalizeEnrollmentBundleID(req.BundleID) {
 			return fmt.Errorf("pending device bundle ID does not match")
 		}
+		if existing.CompanyGroupGUID != "" && req.CompanyGroupGUID != "" &&
+			existing.CompanyGroupGUID != req.CompanyGroupGUID {
+			return fmt.Errorf("pending device company group does not match")
+		}
 		changed := false
+		if existing.CompanyGroupGUID == "" && req.CompanyGroupGUID != "" {
+			existing.CompanyGroupGUID = req.CompanyGroupGUID
+			existing.CompanyGroupSlug = req.CompanyGroupSlug
+			changed = true
+		}
+		if existing.CompanyGroupGUID != "" && existing.CompanyGroupGUID == req.CompanyGroupGUID &&
+			existing.CompanyGroupSlug == "" && req.CompanyGroupSlug != "" {
+			existing.CompanyGroupSlug = req.CompanyGroupSlug
+			changed = true
+		}
 		if existing.Hostname == "" && req.Hostname != "" {
 			existing.Hostname = req.Hostname
 			changed = true
@@ -1909,17 +2153,19 @@ func (s *Server) storePendingDevice(req *EnrollmentRequest, clientIP string) err
 	}
 
 	info := pendingDeviceInfo{
-		DeviceID:   req.DeviceID,
-		UUID:       db.NormalizeStoredPeerUUID(req.UUID),
-		Hostname:   req.Hostname,
-		Platform:   req.Platform,
-		Version:    req.Version,
-		DeviceType: strings.TrimSpace(req.DeviceType),
-		BundleID:   normalizeEnrollmentBundleID(req.BundleID),
-		Tags:       normalizeEnrollmentTags(req.Tags),
-		PublicKey:  req.PublicKey,
-		IP:         clientIP,
-		CreatedAt:  timeNowISO(),
+		DeviceID:         req.DeviceID,
+		UUID:             db.NormalizeStoredPeerUUID(req.UUID),
+		Hostname:         req.Hostname,
+		Platform:         req.Platform,
+		Version:          req.Version,
+		DeviceType:       strings.TrimSpace(req.DeviceType),
+		BundleID:         normalizeEnrollmentBundleID(req.BundleID),
+		Tags:             normalizeEnrollmentTags(req.Tags),
+		PublicKey:        req.PublicKey,
+		IP:               clientIP,
+		CreatedAt:        timeNowISO(),
+		CompanyGroupGUID: req.CompanyGroupGUID,
+		CompanyGroupSlug: req.CompanyGroupSlug,
 	}
 	data, err := json.Marshal(info)
 	if err != nil {

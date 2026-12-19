@@ -484,7 +484,7 @@ func parseGroupRoleMap(raw string) map[string]string {
 		}
 		dn := strings.TrimSpace(entry[:idx])
 		role := strings.TrimSpace(entry[idx+1:])
-		if dn != "" && role != "" && ValidRole(role) {
+		if dn != "" && role != "" && ValidRole(NextAccountRole(role)) {
 			result[dn] = role
 		}
 	}

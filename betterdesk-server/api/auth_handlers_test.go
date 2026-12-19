@@ -331,7 +331,7 @@ func TestDemoteUserSucceedsWithNullLastLoginSibling(t *testing.T) {
 	defer srv.Stop()
 	time.Sleep(100 * time.Millisecond)
 
-	body := `{"role":"viewer"}`
+	body := `{"role":"user"}`
 	req, err := http.NewRequest(http.MethodPut,
 		fmt.Sprintf("http://127.0.0.1:%d/api/users/%d", cfg.APIPort, operator.ID),
 		strings.NewReader(body))

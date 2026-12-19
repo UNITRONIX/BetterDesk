@@ -21,6 +21,12 @@ type SQLiteDB struct {
 	// codec encrypts configuration values at rest. Set once at startup
 	// (SetConfigCodec) before the store is shared; nil keeps plaintext rows.
 	codec ConfigCodec
+
+	// epochVal caches the server-wide client token epoch (db/client_builds.go).
+	// Loaded during migration and refreshed on bump; 0 when unknown never
+	// rejects a token.
+	epochMu  sync.Mutex
+	epochVal int64
 }
 
 // SetConfigCodec installs the configuration codec used by config and settings
@@ -370,6 +376,13 @@ func (s *SQLiteDB) Migrate() error {
 		panelSessionsSQLiteDDL,
 		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_expires ON go_console_sessions(expires_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_username ON go_console_sessions(username)`,
+
+		// Customer (helpdesk) panel browser sessions. Separate table, cookies
+		// and lifetime from the admin console sessions above.
+		helpdeskClientSessionsSQLiteDDL,
+		`CREATE INDEX IF NOT EXISTS idx_helpdesk_client_sessions_expires ON helpdesk_client_sessions(expires_at)`,
+		`CREATE INDEX IF NOT EXISTS idx_helpdesk_client_sessions_username ON helpdesk_client_sessions(username)`,
+		`CREATE INDEX IF NOT EXISTS idx_helpdesk_client_sessions_company ON helpdesk_client_sessions(company)`,
 
 		// Organizations (v3.0.0)
 		`CREATE TABLE IF NOT EXISTS organizations (
@@ -776,6 +789,7 @@ func (s *SQLiteDB) Migrate() error {
 		// users: is_server_admin flag (RBAC Phase 52)
 		{"users", "is_server_admin", `ALTER TABLE users ADD COLUMN is_server_admin INTEGER DEFAULT 0`},
 		{"users", "auth_provider", `ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local'`},
+		{"users", "must_change_password", `ALTER TABLE users ADD COLUMN must_change_password INTEGER NOT NULL DEFAULT 0`},
 		// users: OIDC identity binding (GHSA-c72v-gcpw-jq86)
 		{"users", "oidc_issuer", `ALTER TABLE users ADD COLUMN oidc_issuer TEXT DEFAULT ''`},
 		{"users", "oidc_subject", `ALTER TABLE users ADD COLUMN oidc_subject TEXT DEFAULT ''`},
@@ -863,7 +877,16 @@ func (s *SQLiteDB) Migrate() error {
 		return err
 	}
 
-	return nil
+	if err := s.migrateNextAccounts(); err != nil {
+		return err
+	}
+	if err := s.migrateNextCompanyGroups(); err != nil {
+		return err
+	}
+	if err := s.migrateNextClientBuilds(); err != nil {
+		return err
+	}
+	return s.migrateNextCompanyAccounts()
 }
 
 // usersHasLegacyRoleCheck detects upgraded SQLite installs that still enforce
@@ -919,7 +942,8 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		is_server_admin INTEGER DEFAULT 0,
 		guid TEXT DEFAULT '',
 		created_at TEXT DEFAULT (datetime('now')),
-		last_login TEXT DEFAULT ''`
+		last_login TEXT DEFAULT '',
+		must_change_password INTEGER NOT NULL DEFAULT 0`
 	for _, col := range preserve {
 		createUsersNew += ",\n\t\t" + col + " TEXT DEFAULT ''"
 	}
@@ -929,7 +953,7 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 	}
 
 	insertCols := `id, username, password_hash, role, auth_provider, oidc_issuer, oidc_subject, totp_secret, totp_enabled,
-		totp_recovery_codes, is_server_admin, guid, created_at, last_login`
+		totp_recovery_codes, is_server_admin, guid, created_at, last_login, must_change_password`
 	selectCols := `id, username, password_hash, role,
 		COALESCE(auth_provider, 'local'),
 		COALESCE(oidc_issuer, ''),
@@ -940,7 +964,7 @@ func (s *SQLiteDB) migrateUsersDropLegacyRoleCheck() error {
 		COALESCE(is_server_admin, 0),
 		COALESCE(guid, ''),
 		COALESCE(created_at, datetime('now')),
-		COALESCE(last_login, '')`
+		COALESCE(last_login, ''), COALESCE(must_change_password, 0)`
 	for _, col := range preserve {
 		insertCols += ", " + col
 		selectCols += ", COALESCE(" + col + ", '')"
@@ -2683,10 +2707,11 @@ func (s *SQLiteDB) CreateDeviceToken(t *DeviceToken) error {
 		expiresAt.String = t.ExpiresAt.Format(time.RFC3339)
 	}
 
+	t.Epoch = s.epochNow()
 	res, err := s.db.Exec(`
-		INSERT INTO device_tokens (token_hash, token_prefix, name, peer_id, status, max_uses, use_count, expires_at, created_by, note)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		t.TokenHash, t.Token[:8], t.Name, t.PeerID, t.Status, t.MaxUses, t.UseCount, expiresAt, t.CreatedBy, t.Note)
+		INSERT INTO device_tokens (token_hash, token_prefix, name, peer_id, status, max_uses, use_count, expires_at, created_by, note, epoch)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.TokenHash, t.Token[:8], t.Name, t.PeerID, t.Status, t.MaxUses, t.UseCount, expiresAt, t.CreatedBy, t.Note, t.Epoch)
 	if err != nil {
 		return fmt.Errorf("db: CreateDeviceToken: %w", err)
 	}
@@ -2700,7 +2725,7 @@ func (s *SQLiteDB) GetDeviceToken(id int64) (*DeviceToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.getDeviceTokenByQuery(`SELECT id, token_hash, token_prefix, name, peer_id, status, max_uses, use_count, 
-		created_at, expires_at, revoked_at, last_used_at, created_by, note 
+		created_at, expires_at, revoked_at, last_used_at, created_by, note, epoch
 		FROM device_tokens WHERE id = ?`, id)
 }
 
@@ -2709,7 +2734,7 @@ func (s *SQLiteDB) GetDeviceTokenByHash(tokenHash string) (*DeviceToken, error) 
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.getDeviceTokenByQuery(`SELECT id, token_hash, token_prefix, name, peer_id, status, max_uses, use_count, 
-		created_at, expires_at, revoked_at, last_used_at, created_by, note 
+		created_at, expires_at, revoked_at, last_used_at, created_by, note, epoch
 		FROM device_tokens WHERE token_hash = ?`, tokenHash)
 }
 
@@ -2718,7 +2743,7 @@ func (s *SQLiteDB) GetDeviceTokenByPeerID(peerID string) (*DeviceToken, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return s.getDeviceTokenByQuery(`SELECT id, token_hash, token_prefix, name, peer_id, status, max_uses, use_count, 
-		created_at, expires_at, revoked_at, last_used_at, created_by, note 
+		created_at, expires_at, revoked_at, last_used_at, created_by, note, epoch
 		FROM device_tokens WHERE peer_id = ? AND status IN ('active', 'pending')`, peerID)
 }
 
@@ -2729,7 +2754,7 @@ func (s *SQLiteDB) getDeviceTokenByQuery(query string, args ...interface{}) (*De
 
 	err := s.db.QueryRow(query, args...).Scan(
 		&t.ID, &t.TokenHash, &t.Token, &t.Name, &t.PeerID, &t.Status, &t.MaxUses, &t.UseCount,
-		&createdAt, &expiresAt, &revokedAt, &lastUsedAt, &t.CreatedBy, &t.Note)
+		&createdAt, &expiresAt, &revokedAt, &lastUsedAt, &t.CreatedBy, &t.Note, &t.Epoch)
 	if err == sql.ErrNoRows {
 		return nil, nil
 	}
@@ -2774,7 +2799,7 @@ func (s *SQLiteDB) ListDeviceTokens(includeRevoked bool) ([]*DeviceToken, error)
 	defer s.mu.RUnlock()
 
 	query := `SELECT id, token_hash, token_prefix, name, peer_id, status, max_uses, use_count, 
-		created_at, expires_at, revoked_at, last_used_at, created_by, note 
+		created_at, expires_at, revoked_at, last_used_at, created_by, note, epoch
 		FROM device_tokens`
 	if !includeRevoked {
 		query += ` WHERE status != 'revoked'`
@@ -2794,7 +2819,7 @@ func (s *SQLiteDB) ListDeviceTokens(includeRevoked bool) ([]*DeviceToken, error)
 
 		if err := rows.Scan(&t.ID, &t.TokenHash, &t.Token, &t.Name, &t.PeerID, &t.Status,
 			&t.MaxUses, &t.UseCount, &createdAt, &expiresAt, &revokedAt, &lastUsedAt,
-			&t.CreatedBy, &t.Note); err != nil {
+			&t.CreatedBy, &t.Note, &t.Epoch); err != nil {
 			return nil, err
 		}
 
@@ -2883,6 +2908,13 @@ func (s *SQLiteDB) ValidateToken(tokenHash string) (*DeviceToken, error) {
 
 	// Check status
 	if t.Status == TokenStatusRevoked {
+		return nil, nil
+	}
+
+	// System-issued tokens stamped before the current server-wide epoch are
+	// rejected: a peer ban or an operator token refresh invalidates them even
+	// if the bulk revoke raced with an in-flight validation.
+	if t.CreatedBy == "system" && t.Epoch < s.epochNow() {
 		return nil, nil
 	}
 

@@ -28,6 +28,7 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/billing"
 	"github.com/unitronix/betterdesk-server/cdap"
+	"github.com/unitronix/betterdesk-server/clientbuild"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
@@ -126,7 +127,8 @@ type Server struct {
 	// beside the server key with 0600. Never shared between instances: an agent
 	// built here must trust only this server.
 	instanceKeys      *instancekeys.Manager
-	addressBookMu     sync.Mutex // serializes legacy AB read/modify/write operations
+	clientBuild       *clientbuild.Manager // hybrid client-build pipeline (nil = panel routes answer 503)
+	addressBookMu     sync.Mutex           // serializes legacy AB read/modify/write operations
 	timeSync          *timesync.Service
 	billing           *billing.Service
 	peerVault         *peervault.Vault // AES-GCM for org peer credentials (#367)
@@ -158,6 +160,18 @@ func (s *Server) SetConsoleAuth(c *db.ConsoleAuthDB) {
 func (s *Server) SetPanelTicketStore(store db.PanelTicketStore) {
 	s.panelTicketStore = store
 	s.panelTicketStoreConfigured = true
+}
+
+// PanelTicketStore returns the ticket store selected for this deployment, or
+// nil when ticket storage is disabled or unsupported.
+func (s *Server) PanelTicketStore() db.PanelTicketStore {
+	if s.panelTicketStoreConfigured {
+		return s.panelTicketStore
+	}
+	if store, ok := s.db.(db.PanelTicketStore); ok {
+		return store
+	}
+	return nil
 }
 
 // SetPanelActivityStore attaches the activity read store selected for this deployment.
@@ -366,6 +380,13 @@ func (s *Server) SetInstanceKeyManager(m *instancekeys.Manager) {
 	s.instanceKeys = m
 }
 
+// SetClientBuildManager attaches the hybrid client-build pipeline (Next 4.0
+// package 5). Without it the panel client-build routes answer 503 and the
+// client-facing /api/software surface keeps its empty-object behaviour.
+func (s *Server) SetClientBuildManager(m *clientbuild.Manager) {
+	s.clientBuild = m
+}
+
 // SetCDAPGateway sets the CDAP gateway for serving CDAP REST endpoints.
 func (s *Server) SetCDAPGateway(gw *cdap.Gateway) {
 	s.cdapGw = gw
@@ -404,6 +425,8 @@ func (s *Server) InitOIDC() {
 // the same call: Start chains middleware on the mux it handed to routereg.New, and this
 // file no longer touches it directly.
 func (s *Server) registerAPIRoutes(rs *routereg.Set) {
+	rs.UseClassGuard(routereg.ClassPanel, s.requirePanelPrincipal)
+	rs.UseClassGuard(routereg.ClassAdmin, s.requirePanelPrincipal)
 	// Health and public key are needed for client bootstrap. The health response
 	// is deliberately minimal (status + version); the full operational payload
 	// lives on /api/health/detail behind the same policy as Prometheus metrics
@@ -616,8 +639,8 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Public key distribution stays anonymous (clients need it before login) but is rate-limited.
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/server-key", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleServerKey))
 	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/server-key/fingerprint", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleServerKeyFingerprint))
-	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software", "none", s.handleClientSoftware)
-	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software/client-download-link", "none", s.handleClientSoftwareDownloadLink)
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleClientSoftware))
+	rs.Add(routereg.ClassPublic, routereg.AudRustdeskClient, "GET /api/software/client-download-link", "limit:brandingLimiter", s.rateLimitPublic(s.brandingLimiter, s.handleClientSoftwareDownloadLink))
 	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/user/group", "none", s.handleClientUserGroup)
 	rs.Add(routereg.ClassClient, routereg.AudRustdeskClient, "GET /api/user-groups", "none", s.handleUserGroupsGet)
 	rs.Add(routereg.ClassAdmin, routereg.AudRustdeskClient, "POST /api/user-groups", "panel-admin", s.requirePanelAdmin(s.handleUserGroupsPost))
@@ -702,6 +725,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Go owns these writes (strangler stage P2); the RustDesk client reads the
 	// same tables through /api/device-group/accessible and /api/peers/list.
 	s.registerPanelGroupRoutes(rs)
+	s.registerCompanyGroupRoutes(rs)
+	s.registerClientBuildRoutes(rs)
+	s.registerHelpdeskAccountRoutes(rs)
 
 	// Panel strategies — the console's own view of access-control strategies
 	// and the user-group picker its dialogs need (strangler stage P2).
@@ -709,6 +735,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
+	s.registerPanelAccessRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(rs)
 	// Generated reports and CSV exports over the same database surfaces.
@@ -1906,11 +1933,34 @@ func (s *Server) handleBanPeer(w http.ResponseWriter, r *http.Request) {
 	// Also update database status to OFFLINE since the peer is now banned
 	s.db.UpdatePeerStatus(id, "OFFLINE", "", "admin")
 
-	if s.auditLog != nil {
-		s.auditLog.Log(audit.ActionPeerBanned, s.remoteIP(r), id, map[string]string{"reason": body.Reason})
+	// Hybrid builds (package 5): a banned client must not keep working with a
+	// stale enrollment token. Bump the server-wide epoch so active system tokens
+	// stamped with an older epoch stop validating. Best effort: the ban itself
+	// already stands even if the epoch bump fails.
+	var tokenEpoch int64
+	if store, ok := s.db.(db.ClientBuildStore); ok {
+		if epoch, err := store.BumpClientTokenEpoch("peer_ban:"+id, body.Reason); err != nil {
+			log.Printf("[api] client token epoch bump after ban %s failed: %v", id, err)
+		} else {
+			tokenEpoch = epoch
+		}
 	}
 
-	writeJSON(w, http.StatusOK, map[string]string{"status": "banned", "id": id})
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionPeerBanned, s.remoteIP(r), id, map[string]string{"reason": body.Reason})
+		if tokenEpoch > 0 {
+			s.auditLog.Log(audit.ActionClientTokenRefreshed, s.remoteIP(r), id, map[string]string{
+				"bumped_by": "peer_ban:" + id,
+				"epoch":     strconv.FormatInt(tokenEpoch, 10),
+			})
+		}
+	}
+
+	resp := map[string]any{"status": "banned", "id": id}
+	if tokenEpoch > 0 {
+		resp["token_epoch"] = tokenEpoch
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 func (s *Server) handleUnbanPeer(w http.ResponseWriter, r *http.Request) {
@@ -2104,6 +2154,14 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Private key material is never exposed through the API, regardless of role.
+	if config.IsProtectedSecret(key) {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "This setting holds private key material and cannot be read through the API",
+		})
+		return
+	}
+
 	val, err := s.db.GetConfig(key)
 	if err != nil {
 		writeInternalError(w, err, "GetConfig")
@@ -2130,6 +2188,14 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Private key material can never be overwritten through the API.
+	if config.IsProtectedSecret(key) {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "This setting holds private key material and cannot be written through the API",
+		})
+		return
+	}
+
 	var body struct {
 		Value string `json:"value"`
 	}
@@ -2138,7 +2204,19 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	def, catalogued := config.LookupSetting(key)
-	if catalogued && config.IsSensitiveMask(body.Value) {
+	if !catalogued {
+		writeJSON(w, http.StatusBadRequest, map[string]string{
+			"error": "Unknown config key; it must exist in the settings catalog",
+		})
+		return
+	}
+	if !config.SettingSettable(def) {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "This setting is read-only through the API",
+		})
+		return
+	}
+	if config.IsSensitiveMask(body.Value) {
 		// The client echoed the mask from a GET; keep the stored secret.
 		writeJSON(w, http.StatusOK, map[string]any{"status": "ok", "key": key, "unchanged": true})
 		return
@@ -2150,7 +2228,7 @@ func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
 
 	if s.auditLog != nil {
 		logValue := body.Value
-		if catalogued && (def.Sensitive || def.HideValue) {
+		if def.Sensitive || def.HideValue {
 			logValue = "[redacted]"
 		}
 		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), key, map[string]string{"value": logValue})

@@ -67,6 +67,7 @@ var bareAuthRoutes = map[string]bool{
 	"POST /api/panel/session/logout":         true,
 	"GET /api/panel/session":                 true,
 	"GET /api/panel/catalog":                 true,
+	"GET /api/panel/access/effective":        true,
 	"POST /api/panel/ws-ticket":              true,
 	"POST /api/panel/ws-publish":             true,
 	"GET /api/cdap/status":                   true,
@@ -82,7 +83,7 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 431 {
+	if len(entries) != 455 {
 		// 419 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
@@ -99,7 +100,12 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		//   (console migration phase C1, 2026-12-14).
 		// + POST /api/cdap/toggle (console migration phase C1, 2026-12-14).
 		// + 12 /api/browser-agents routes (browser support agent phase B1/B2/B3, 2026-12-15).
-		t.Errorf("the registry recorded %d routes, package api mounts 431 of them", len(entries))
+		// + 6 /api/panel/company-groups routes (company groups, Next 4.0 package 4, 2026-12-19).
+		// + 5 /api/panel/client-builds routes (hybrid client builds, Next 4.0 package 5, 2026-12-19).
+		// + 5 /api/panel/helpdesk-accounts routes (Next 4.0 package 6, 2026-12-19).
+		// + 4 ticket workflow routes: operators list, start, helpers and the
+		//   UUID attachment download (Next 4.0 package 7, 2026-12-19).
+		t.Errorf("the registry recorded %d routes, package api mounts 455 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

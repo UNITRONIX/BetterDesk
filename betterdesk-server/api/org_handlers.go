@@ -32,6 +32,7 @@ import (
 	"log"
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -127,9 +128,55 @@ func (s *Server) handleCreateOrg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	response := struct {
+		*db.Organization
+		CompanyGroupGUID     string `json:"company_group_guid,omitempty"`
+		CompanyGroupSlug     string `json:"company_group_slug,omitempty"`
+		CompanyDownloadToken string `json:"company_download_token,omitempty"`
+		CompanyDownloadPath  string `json:"company_download_path,omitempty"`
+		CompanyDownloadURL   string `json:"company_download_url,omitempty"`
+	}{Organization: org}
+	if store, ok := s.db.(db.CompanyGroupStore); ok {
+		slug, err := s.uniqueCompanySlug(store, deriveCompanySlug(org.Slug), "")
+		if err == nil {
+			token, terr := newCompanyDownloadToken()
+			if terr == nil {
+				group := &db.CompanyGroup{
+					OrganizationID: org.ID,
+					Slug:           slug,
+					Name:           org.Name,
+					Note:           "Company group for organization",
+					SeatLimit:      companySeatLimitFromOrgSettings(org.Settings),
+				}
+				if cerr := store.CreateCompanyGroup(group, db.HashCompanyGroupToken(token)); cerr == nil {
+					response.CompanyGroupGUID = group.GUID
+					response.CompanyGroupSlug = group.Slug
+					response.CompanyDownloadToken = token
+					response.CompanyDownloadPath = companyDownloadPath(group.Slug, token)
+					response.CompanyDownloadURL = s.companyDownloadURL(group.Slug, token)
+					if s.auditLog != nil {
+						s.auditLog.Log("company_group_created", s.remoteIP(r), group.GUID, map[string]string{
+							"name":            group.Name,
+							"slug":            group.Slug,
+							"organization_id": org.ID,
+							"seat_limit":      strconv.Itoa(group.SeatLimit),
+							"token_active":    "true",
+						})
+					}
+				} else {
+					log.Printf("[org] create company group error: %v", cerr)
+				}
+			} else {
+				log.Printf("[org] generate company download token error: %v", terr)
+			}
+		} else {
+			log.Printf("[org] resolve company group slug error: %v", err)
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(org)
+	json.NewEncoder(w).Encode(response)
 }
 
 // GET /api/org
@@ -245,6 +292,23 @@ func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"failed to update"}`, http.StatusInternalServerError)
 		return
 	}
+	if store, ok := s.db.(db.CompanyGroupStore); ok {
+		if group, err := store.GetCompanyGroupByOrganization(org.ID); err == nil && group != nil {
+			updated := *group
+			updated.Name = org.Name
+			if slug := deriveCompanySlug(org.Slug); slug != updated.Slug {
+				if unique, uerr := s.uniqueCompanySlug(store, slug, updated.GUID); uerr == nil {
+					updated.Slug = unique
+				}
+			}
+			if body.Settings != nil {
+				updated.SeatLimit = companySeatLimitFromOrgSettings(org.Settings)
+			}
+			if uerr := store.UpdateCompanyGroup(&updated); uerr != nil {
+				log.Printf("[org] sync company group error: %v", uerr)
+			}
+		}
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(org)
@@ -258,6 +322,15 @@ func (s *Server) handleDeleteOrg(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if store, ok := s.db.(db.CompanyGroupStore); ok {
+		if group, err := store.GetCompanyGroupByOrganization(id); err == nil && group != nil {
+			updated := *group
+			updated.OrganizationID = ""
+			if uerr := store.UpdateCompanyGroup(&updated); uerr != nil {
+				log.Printf("[org] unlink company group error: %v", uerr)
+			}
+		}
+	}
 	if err := s.db.DeleteOrganization(id); err != nil {
 		log.Printf("[org] DeleteOrganization error: %v", err)
 		http.Error(w, `{"error":"failed to delete"}`, http.StatusInternalServerError)
@@ -534,10 +607,53 @@ func (s *Server) handleAssignOrgDevice(w http.ResponseWriter, r *http.Request) {
 		Tags:           body.Tags,
 	}
 
+	var companyStore db.CompanyGroupStore
+	var companyGroup *db.CompanyGroup
+	var reserved bool
+	if store, ok := s.db.(db.CompanyGroupStore); ok {
+		companyStore = store
+		group, err := store.GetCompanyGroupByOrganization(orgID)
+		if err != nil {
+			log.Printf("[org] GetCompanyGroupByOrganization error: %v", err)
+			http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
+			return
+		}
+		if group != nil {
+			companyGroup = group
+			added, overLimit, err := store.ReserveCompanyGroupDevice(group.GUID, body.DeviceID)
+			if err != nil {
+				log.Printf("[org] ReserveCompanyGroupDevice error: %v", err)
+				http.Error(w, `{"error":"failed to assign device"}`, http.StatusInternalServerError)
+				return
+			}
+			if overLimit {
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusConflict)
+				json.NewEncoder(w).Encode(map[string]any{
+					"error":      "seat_limit_exceeded",
+					"seat_limit": group.SeatLimit,
+					"current":    group.DeviceCount,
+				})
+				return
+			}
+			reserved = added
+		}
+	}
+
 	if err := s.db.AssignDeviceToOrg(d); err != nil {
+		if reserved && companyStore != nil && companyGroup != nil {
+			_ = companyStore.RemoveCompanyGroupDevice(companyGroup.GUID, body.DeviceID)
+		}
 		log.Printf("[org] AssignDeviceToOrg error: %v", err)
 		http.Error(w, `{"error":"failed to assign device"}`, http.StatusInternalServerError)
 		return
+	}
+	if companyGroup != nil && s.auditLog != nil {
+		s.auditLog.Log("company_device_assigned", s.remoteIP(r), body.DeviceID, map[string]string{
+			"organization_id": orgID,
+			"company_group":   companyGroup.GUID,
+			"slug":            companyGroup.Slug,
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -574,6 +690,20 @@ func (s *Server) handleUnassignOrgDevice(w http.ResponseWriter, r *http.Request)
 		log.Printf("[org] UnassignDeviceFromOrg error: %v", err)
 		http.Error(w, `{"error":"failed to unassign device"}`, http.StatusInternalServerError)
 		return
+	}
+	if store, ok := s.db.(db.CompanyGroupStore); ok {
+		if group, err := store.GetCompanyGroupByOrganization(orgID); err == nil && group != nil {
+			if rerr := store.RemoveCompanyGroupDevice(group.GUID, deviceID); rerr != nil {
+				log.Printf("[org] RemoveCompanyGroupDevice error: %v", rerr)
+			}
+			if s.auditLog != nil {
+				s.auditLog.Log("company_device_unassigned", s.remoteIP(r), deviceID, map[string]string{
+					"organization_id": orgID,
+					"company_group":   group.GUID,
+					"slug":            group.Slug,
+				})
+			}
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

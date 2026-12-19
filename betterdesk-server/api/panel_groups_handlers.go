@@ -68,15 +68,15 @@ var folderMirrorGroupGUID = regexp.MustCompile(`^folder_[0-9]{1,18}$`)
 
 // panelGroupView is the JSON shape the console renders.
 type panelGroupView struct {
-	GUID           string   `json:"guid"`
-	Name           string   `json:"name"`
-	Note           string   `json:"note"`
-	TeamID         string   `json:"team_id"`
-	SourceType     string   `json:"source_type"`
-	TagFilter      string   `json:"tag_filter"`
-	MemberCount    int      `json:"member_count"`
-	AllowedUsers   []string `json:"allowed_users"`
-	AllowedGroups  []string `json:"allowed_groups"`
+	GUID          string   `json:"guid"`
+	Name          string   `json:"name"`
+	Note          string   `json:"note"`
+	TeamID        string   `json:"team_id"`
+	SourceType    string   `json:"source_type"`
+	TagFilter     string   `json:"tag_filter"`
+	MemberCount   int      `json:"member_count"`
+	AllowedUsers  []string `json:"allowed_users"`
+	AllowedGroups []string `json:"allowed_groups"`
 }
 
 func (s *Server) handlePanelDeviceGroupsList(w http.ResponseWriter, r *http.Request) {
@@ -158,6 +158,34 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 	note := truncStr(body.Note, 512)
 	teamID := truncStr(strings.TrimSpace(body.TeamID), 64)
 
+	companyStore, _ := s.db.(db.CompanyGroupStore)
+	var existing *db.DeviceGroup
+	var companyGroup *db.CompanyGroup
+	if body.GUID != "" {
+		var err error
+		existing, err = s.db.GetDeviceGroup(body.GUID)
+		if err != nil {
+			writeInternalError(w, err, "GetDeviceGroup")
+			return
+		}
+		if companyStore != nil && existing != nil {
+			companyGroup, err = companyStore.GetCompanyGroup(body.GUID)
+			if err != nil {
+				writeInternalError(w, err, "GetCompanyGroup")
+				return
+			}
+		}
+		if companyGroup != nil || (existing != nil && existing.SourceType == "company") {
+			// A company group keeps its source type and organization binding;
+			// the generic group form may rename it but not convert it.
+			sourceType = "company"
+			tagFilter = ""
+			if existing != nil {
+				teamID = existing.TeamID
+			}
+		}
+	}
+
 	var created bool
 	if body.GUID == "" {
 		g := &db.DeviceGroup{
@@ -174,11 +202,6 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 		body.GUID = g.GUID
 		created = true
 	} else {
-		existing, err := s.db.GetDeviceGroup(body.GUID)
-		if err != nil {
-			writeInternalError(w, err, "GetDeviceGroup")
-			return
-		}
 		switch {
 		case existing == nil && folderMirrorGroupGUID.MatchString(body.GUID):
 			g := &db.DeviceGroup{
@@ -212,6 +235,15 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 			}
 		}
 	}
+	if companyGroup != nil && companyStore != nil {
+		synced := *companyGroup
+		synced.Name = body.Name
+		synced.Note = note
+		if err := companyStore.UpdateCompanyGroup(&synced); err != nil {
+			writeInternalError(w, err, "UpdateCompanyGroup")
+			return
+		}
+	}
 
 	// The form may send either arrays or one comma-separated field.
 	users := body.AllowedUsers
@@ -243,13 +275,13 @@ func (s *Server) handlePanelDeviceGroupsSave(w http.ResponseWriter, r *http.Requ
 		status = http.StatusCreated
 	}
 	writeJSON(w, status, map[string]any{
-		"guid":          body.GUID,
-		"name":          body.Name,
-		"source_type":   sourceType,
-		"tag_filter":    tagFilter,
-		"allowed_users": dedupe(users),
+		"guid":           body.GUID,
+		"name":           body.Name,
+		"source_type":    sourceType,
+		"tag_filter":     tagFilter,
+		"allowed_users":  dedupe(users),
 		"allowed_groups": dedupe(groups),
-		"created":       created,
+		"created":        created,
 	})
 }
 
@@ -267,6 +299,28 @@ func (s *Server) handlePanelDeviceGroupsDelete(w http.ResponseWriter, r *http.Re
 	if existing == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
 		return
+	}
+	if companyStore, ok := s.db.(db.CompanyGroupStore); ok {
+		if companyGroup, err := companyStore.GetCompanyGroup(guid); err != nil {
+			writeInternalError(w, err, "GetCompanyGroup")
+			return
+		} else if companyGroup != nil {
+			if err := companyStore.DeleteCompanyGroup(guid); err != nil {
+				if err == db.ErrCompanyGroupNotFound {
+					writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
+					return
+				}
+				writeInternalError(w, err, "DeleteCompanyGroup")
+				return
+			}
+			if s.auditLog != nil {
+				s.auditLog.Log("device_group_deleted", s.remoteIP(r), guid, map[string]string{
+					"name": existing.Name, "source_type": "company",
+				})
+			}
+			writeJSON(w, http.StatusOK, map[string]any{"guid": guid, "deleted": true})
+			return
+		}
 	}
 	if err := s.db.DeleteDeviceGroup(guid); err != nil {
 		writeInternalError(w, err, "DeleteDeviceGroup")
@@ -315,6 +369,49 @@ func (s *Server) handlePanelDeviceGroupPeersPut(w http.ResponseWriter, r *http.R
 		return
 	} else if existing == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
+		return
+	}
+	companyStore, _ := s.db.(db.CompanyGroupStore)
+	var companyGroup *db.CompanyGroup
+	if companyStore != nil {
+		var err error
+		companyGroup, err = companyStore.GetCompanyGroup(guid)
+		if err != nil {
+			writeInternalError(w, err, "GetCompanyGroup")
+			return
+		}
+	}
+	var previousPeers []string
+	if companyGroup != nil {
+		previousPeers, _ = store.ListDeviceGroupPeerIDs(guid)
+		peers := dedupe(body.Peers)
+		if companyGroup.SeatLimit > 0 && len(peers) > companyGroup.SeatLimit {
+			writeJSON(w, http.StatusConflict, map[string]any{
+				"error":      "seat_limit_exceeded",
+				"seat_limit": companyGroup.SeatLimit,
+				"current":    companyGroup.DeviceCount,
+				"requested":  len(peers),
+			})
+			return
+		}
+		if err := store.SetDeviceGroupPeers(guid, peers); err != nil {
+			writeInternalError(w, err, "SetDeviceGroupPeers")
+			return
+		}
+		if companyGroup.OrganizationID != "" {
+			s.syncCompanyGroupOrgDevices(companyGroup.OrganizationID, previousPeers, peers)
+		}
+		if s.auditLog != nil {
+			s.auditLog.Log("company_group_peers_updated", s.remoteIP(r), guid, map[string]string{
+				"slug":  companyGroup.Slug,
+				"total": strconv.Itoa(len(peers)),
+			})
+		}
+		updated, _ := store.ListDeviceGroupPeerIDs(guid)
+		if updated == nil {
+			updated = []string{}
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"guid": guid, "peers": updated, "total": len(updated)})
 		return
 	}
 	if err := store.SetDeviceGroupPeers(guid, body.Peers); err != nil {

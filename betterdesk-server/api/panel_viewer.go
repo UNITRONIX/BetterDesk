@@ -28,13 +28,21 @@ func (s *Server) PanelViewer(r *http.Request) (*web.Viewer, bool) {
 		s.browserSessions.delete(session.ID)
 		return nil, false
 	}
-	if auth.IsDeviceRole(user.Role) {
+	if !auth.IsPanelAccountRole(user.Role) {
 		return nil, false
 	}
 	s.browserSessions.touch(session.ID)
 
 	permissions := map[string]bool{}
-	if auth.IsSuperAdminRole(user.Role) {
+	var sectionAccess map[string]int
+	if user.Role == auth.RoleUser {
+		levels, _, err := s.userPanelAccess(user)
+		if err != nil {
+			return nil, false
+		}
+		sectionAccess = levels
+		permissions = panelPermissions(levels)
+	} else if auth.IsSuperAdminRole(user.Role) {
 		for _, permission := range auth.AllPermissions {
 			permissions[permission] = true
 		}
@@ -68,9 +76,10 @@ func (s *Server) PanelViewer(r *http.Request) (*web.Viewer, bool) {
 	}
 
 	return &web.Viewer{
-		Username:    user.Username,
-		Role:        user.Role,
-		Permissions: permissions,
-		SectionRead: sectionRead,
+		Username:      user.Username,
+		Role:          user.Role,
+		Permissions:   permissions,
+		SectionRead:   sectionRead,
+		SectionAccess: sectionAccess,
 	}, true
 }

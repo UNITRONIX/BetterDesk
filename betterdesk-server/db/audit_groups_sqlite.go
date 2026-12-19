@@ -517,10 +517,16 @@ func auditOffset(offset int) int {
 	return offset
 }
 
-// normalizeSourceType coerces a device group source type to "tag" or "manual".
+// normalizeSourceType coerces a device group source type to "tag", "company"
+// or "manual". Company groups are created only through the company-group
+// store, never through the generic device-group save endpoint.
 func normalizeSourceType(src string) string {
-	if src == "tag" {
+	switch src {
+	case "tag":
 		return "tag"
+	case "company":
+		return "company"
+	default:
+		return "manual"
 	}
-	return "manual"
 }

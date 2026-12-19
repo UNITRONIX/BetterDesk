@@ -93,8 +93,9 @@ type Entry struct {
 
 // Set wraps a ServeMux and accumulates what was registered on it.
 type Set struct {
-	mux     *http.ServeMux
-	entries []Entry
+	mux         *http.ServeMux
+	entries     []Entry
+	classGuards map[AuthClass]func(http.HandlerFunc) http.HandlerFunc
 }
 
 // New returns a Set that registers on mux.
@@ -129,7 +130,11 @@ func (rs *Set) Add(class AuthClass, audience Audience, pattern, guard string, ha
 		panic("routereg: route " + pattern + " has no handler")
 	}
 
-	rs.mux.HandleFunc(pattern, handler)
+	mounted := handler
+	if guard := rs.classGuards[class]; guard != nil {
+		mounted = guard(handler)
+	}
+	rs.mux.HandleFunc(pattern, mounted)
 
 	method, path := splitPattern(pattern)
 	file, line := registrationSite()
@@ -152,6 +157,16 @@ func (rs *Set) Add(class AuthClass, audience Audience, pattern, guard string, ha
 // is what keeps this accessor from becoming the escape hatch — a file may only call
 // HandleFunc on it while it is listed there.
 func (rs *Set) Mux() *http.ServeMux { return rs.mux }
+
+func (rs *Set) UseClassGuard(class AuthClass, guard func(http.HandlerFunc) http.HandlerFunc) {
+	if len(rs.entries) != 0 || !class.valid() || guard == nil {
+		panic("routereg: class guards must be configured before registration")
+	}
+	if rs.classGuards == nil {
+		rs.classGuards = make(map[AuthClass]func(http.HandlerFunc) http.HandlerFunc)
+	}
+	rs.classGuards[class] = guard
+}
 
 // Entries returns the registrations in the order they were added. The slice is a
 // copy, so a caller cannot rewrite the recorded surface.

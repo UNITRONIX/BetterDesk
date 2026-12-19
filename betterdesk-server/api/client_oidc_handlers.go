@@ -231,9 +231,9 @@ func (s *Server) ensureOIDCUser(result *auth.OIDCResult, cfg *auth.OIDCConfig) (
 		return nil, "oidc_error"
 	}
 
-	role := result.Role
+	role := auth.NextAccountRole(result.Role)
 	if role == "" {
-		role = auth.RoleViewer
+		role = auth.RoleUser
 	}
 
 	newUser := &db.User{
@@ -267,8 +267,8 @@ func (s *Server) ensureOIDCUser(result *auth.OIDCResult, cfg *auth.OIDCConfig) (
 // the default role must not undo an administrator's choice.
 func (s *Server) finishOIDCUser(user *db.User, result *auth.OIDCResult) *db.User {
 	changed := false
-	if result.RoleFromGroup && result.Role != "" && result.Role != user.Role {
-		user.Role = result.Role
+	if result.RoleFromGroup && result.Role != "" && auth.NextAccountRole(result.Role) != user.Role {
+		user.Role = auth.NextAccountRole(result.Role)
 		changed = true
 		log.Printf("[OIDC] Updated role for %s to %s", result.Username, result.Role)
 	}

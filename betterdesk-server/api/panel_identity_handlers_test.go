@@ -119,7 +119,7 @@ func TestPanelInviteAccept(t *testing.T) {
 		t.Fatalf("accept status = %d, body = %#v", response.StatusCode, body)
 	}
 	user, err := srv.db.GetUser("invited-operator")
-	if err != nil || user == nil || user.Role != auth.RoleOperator {
+	if err != nil || user == nil || user.Role != auth.RoleUser {
 		t.Fatalf("invited user = %#v, err = %v", user, err)
 	}
 	if !auth.VerifyPassword(user.PasswordHash, "chosen-password") {

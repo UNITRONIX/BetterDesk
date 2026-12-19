@@ -260,6 +260,10 @@ func (s *Server) clearBrowserSessionCookies(w http.ResponseWriter, r *http.Reque
 
 // issueBrowserSession creates the session rows and sets both cookies.
 func (s *Server) issueBrowserSession(w http.ResponseWriter, r *http.Request, user *db.User) (string, bool) {
+	if !auth.IsPanelAccountRole(user.Role) {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "This account cannot access the operator console"})
+		return "", false
+	}
 	sessionID, err := randomToken(32)
 	if err != nil {
 		writeInternalError(w, err, "CreateBrowserSession")

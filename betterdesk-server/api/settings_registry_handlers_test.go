@@ -55,8 +55,14 @@ func TestSettingsRegistryListsAndMasks(t *testing.T) {
 	if !payload.SettingsStorage {
 		t.Fatal("settings storage must be available on SQLite")
 	}
-	if len(payload.Settings) != len(config.Registry()) {
-		t.Fatalf("listing has %d entries, catalog has %d", len(payload.Settings), len(config.Registry()))
+	wantVisible := 0
+	for _, def := range config.Registry() {
+		if !config.IsProtectedSecret(def.Name) {
+			wantVisible++
+		}
+	}
+	if len(payload.Settings) != wantVisible {
+		t.Fatalf("listing has %d entries, %d visible catalog entries", len(payload.Settings), wantVisible)
 	}
 
 	jwt := findRegistryView(t, payload.Settings, "jwt_secret")
@@ -164,7 +170,7 @@ func TestSetConfigAuditRedactsSensitiveValue(t *testing.T) {
 	}
 
 	put("oidc.client_secret", "leaked-secret")
-	put("custom_unlisted_key", "visible-value")
+	put("branding_company_name", "visible-value")
 
 	var secretEvent, plainEvent *audit.Event
 	recent := srv.auditLog.Recent(10)
@@ -172,7 +178,7 @@ func TestSetConfigAuditRedactsSensitiveValue(t *testing.T) {
 		switch recent[i].Target {
 		case "oidc.client_secret":
 			secretEvent = &recent[i]
-		case "custom_unlisted_key":
+		case "branding_company_name":
 			plainEvent = &recent[i]
 		}
 	}

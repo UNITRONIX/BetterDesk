@@ -8,6 +8,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
@@ -44,6 +45,25 @@ type Config struct {
 	ConsoleUIPort int
 	PanelUI       string
 	PanelNodeURL  string
+
+	// Customer (helpdesk) panel. It is a separate public web application on its
+	// own port, with its own session store, cookies and templates. It shares no
+	// routes with the admin console and only serves helpdesk accounts.
+	// HELPDESK_CLIENT_TENANTS ("company:port,company2:port2") gives each company
+	// its own dedicated port; when empty the primary port serves one company.
+	HelpdeskAttachmentDir           string
+	HelpdeskAttachmentMaxBytes      int64
+	HelpdeskAttachmentMaxTotalBytes int64
+	HelpdeskAttachmentMaxCount      int
+	HelpdeskAccountDefaultSeats     int
+	HelpdeskClientEnabled           bool
+	HelpdeskClientHost              string
+	HelpdeskClientPort              int
+	HelpdeskClientCompany           string
+	HelpdeskClientTenants           string
+	HelpdeskClientPublicURL         string // base URL of the public customer panel, used to build download links
+	HelpdeskClientDownloadDir       string // directory with the generic client installers offered on download pages
+	HelpdeskClientAPIURL            string // public Go API base URL embedded in the enrollment deep link
 
 	// PprofPort enables the Go profiler listener (CPU, heap, goroutine) on a
 	// loopback-only port. 0 disables it, which is the default: the profiler is
@@ -315,44 +335,54 @@ const DefaultPanelSignalProxyCIDRs = "127.0.0.0/8,::1/128"
 func DefaultConfig() *Config {
 	panelCIDRs, _ := ParseTrustedProxies(DefaultPanelSignalProxyCIDRs)
 	return &Config{
-		SignalPort:                21116,
-		RelayPort:                 21117,
-		APIPort:                   DefaultAPIPort,
-		Mode:                      "all",
-		ConsoleUI:                 "node",
-		ConsoleUIPort:             5001,
-		PanelUI:                   "node",
-		DBPath:                    "./db_v2.sqlite3",
-		KeyFile:                   "id_ed25519",
-		JWTExpiry:                 24,
-		ClientSessionExpiryDays:   7,
-		ClientSessionSliding:      true,
-		ClientSessionMaxDays:      30,
-		RelayMaxConnsIP:           20,
-		EnrollmentMode:            EnrollmentModeOpen, // Backward compatible default
-		PanelSignalProxyCIDRs:     panelCIDRs,
-		CDAPPort:                  21122,
-		CDAPEnabled:               true, // Enabled by default; set CDAP_ENABLED=N for minimal installs
-		CDAPRateLimit:             30,
-		MeshCentralEnabled:        true, // default on; set MESH_ENABLED=N to disable
-		MeshCoreVersion:           "1.2.0",
-		MeshAgentCertFile:         "mesh_agent_server.pem",
-		MeshRateLimit:             30,
-		GuacdAddress:              "127.0.0.1:4822",
-		SignalRateLimitPerIP:      IPRateLimitRegistrations,
-		SameNATRelay:              true,  // issue #121: auto-fallback to relay on shared public IP
-		LANRelay:                  false, // issue #549: do not advertise the LAN IP to RustDesk 1.5.x targets
-		AllowSharedNATInitiator:   false, // issue #399: opt-in stock multi-NAT initiator
-		LoggedInOnlyInitiator:     false, // issue #414: require client login for stock initiators
-		OperatorOnlyOutbound:      false, // issue #425: restrict outbound initiation to connected operators
-		P2PFirst:                  true,  // issue #157: give direct P2P a real chance before relay
-		P2PFallbackMs:             2000,  // grace period for target hole punch before relay fallback
-		LogLevel:                  "info",
-		BillingMaxClockSkewMS:     2000,
-		BillingRequireSyncedClock: true,
-		BillingTrustOSNTP:         runtime.GOOS == "linux",
-		BillingRoundingMinutes:    1,
-		BillingTimezone:           "", // empty → resolve from OS / UTC at use site
+		SignalPort:    21116,
+		RelayPort:     21117,
+		APIPort:       DefaultAPIPort,
+		Mode:          "all",
+		ConsoleUI:     "node",
+		ConsoleUIPort: 5001,
+		PanelUI:       "node",
+
+		// The client panel stays on loopback by default and is published under
+		// its own domain by a reverse proxy. Only helpdesk accounts can use it.
+		HelpdeskAttachmentMaxBytes:      10 << 20,
+		HelpdeskAttachmentMaxTotalBytes: 25 << 20,
+		HelpdeskAttachmentMaxCount:      10,
+		HelpdeskClientEnabled:           true,
+		HelpdeskClientHost:              "127.0.0.1",
+		HelpdeskClientPort:              DefaultHelpdeskClientPort,
+		HelpdeskClientCompany:           "default",
+		DBPath:                          "./db_v2.sqlite3",
+		KeyFile:                         "id_ed25519",
+		JWTExpiry:                       24,
+		ClientSessionExpiryDays:         7,
+		ClientSessionSliding:            true,
+		ClientSessionMaxDays:            30,
+		RelayMaxConnsIP:                 20,
+		EnrollmentMode:                  EnrollmentModeOpen, // Backward compatible default
+		PanelSignalProxyCIDRs:           panelCIDRs,
+		CDAPPort:                        21122,
+		CDAPEnabled:                     true, // Enabled by default; set CDAP_ENABLED=N for minimal installs
+		CDAPRateLimit:                   30,
+		MeshCentralEnabled:              true, // default on; set MESH_ENABLED=N to disable
+		MeshCoreVersion:                 "1.2.0",
+		MeshAgentCertFile:               "mesh_agent_server.pem",
+		MeshRateLimit:                   30,
+		GuacdAddress:                    "127.0.0.1:4822",
+		SignalRateLimitPerIP:            IPRateLimitRegistrations,
+		SameNATRelay:                    true,  // issue #121: auto-fallback to relay on shared public IP
+		LANRelay:                        false, // issue #549: do not advertise the LAN IP to RustDesk 1.5.x targets
+		AllowSharedNATInitiator:         false, // issue #399: opt-in stock multi-NAT initiator
+		LoggedInOnlyInitiator:           false, // issue #414: require client login for stock initiators
+		OperatorOnlyOutbound:            false, // issue #425: restrict outbound initiation to connected operators
+		P2PFirst:                        true,  // issue #157: give direct P2P a real chance before relay
+		P2PFallbackMs:                   2000,  // grace period for target hole punch before relay fallback
+		LogLevel:                        "info",
+		BillingMaxClockSkewMS:           2000,
+		BillingRequireSyncedClock:       true,
+		BillingTrustOSNTP:               runtime.GOOS == "linux",
+		BillingRoundingMinutes:          1,
+		BillingTimezone:                 "", // empty → resolve from OS / UTC at use site
 	}
 }
 
@@ -407,6 +437,37 @@ func (c *Config) LoadEnv() {
 	if v := strings.TrimSpace(os.Getenv("PANEL_NODE_URL")); v != "" {
 		c.PanelNodeURL = v
 	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_ENABLED")); v != "" {
+		switch strings.ToLower(v) {
+		case "y", "yes", "1", "true", "on":
+			c.HelpdeskClientEnabled = true
+		case "n", "no", "0", "false", "off":
+			c.HelpdeskClientEnabled = false
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_HOST")); v != "" {
+		c.HelpdeskClientHost = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_PORT")); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
+			c.HelpdeskClientPort = n
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_COMPANY")); v != "" {
+		c.HelpdeskClientCompany = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_TENANTS")); v != "" {
+		c.HelpdeskClientTenants = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_PUBLIC_URL")); v != "" {
+		c.HelpdeskClientPublicURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_DOWNLOAD_DIR")); v != "" {
+		c.HelpdeskClientDownloadDir = v
+	}
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_CLIENT_API_URL")); v != "" {
+		c.HelpdeskClientAPIURL = strings.TrimRight(v, "/")
+	}
 	if v := strings.TrimSpace(os.Getenv("PPROF_PORT")); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 65535 {
 			c.PprofPort = n
@@ -420,6 +481,22 @@ func (c *Config) LoadEnv() {
 	}
 	if v := os.Getenv("KEY_FILE"); v != "" {
 		c.KeyFile = v
+	}
+	c.HelpdeskAttachmentDir = filepath.Join(filepath.Dir(c.KeyFile), "helpdesk-attachments")
+	if v := strings.TrimSpace(os.Getenv("HELPDESK_ATTACHMENT_DIR")); v != "" {
+		c.HelpdeskAttachmentDir = v
+	}
+	if n, err := strconv.ParseInt(os.Getenv("HELPDESK_ATTACHMENT_MAX_BYTES"), 10, 64); err == nil && n > 0 && n <= 100<<20 {
+		c.HelpdeskAttachmentMaxBytes = n
+	}
+	if n, err := strconv.ParseInt(os.Getenv("HELPDESK_ATTACHMENT_MAX_TOTAL_BYTES"), 10, 64); err == nil && n > 0 && n <= 1<<30 {
+		c.HelpdeskAttachmentMaxTotalBytes = n
+	}
+	if n, err := strconv.Atoi(os.Getenv("HELPDESK_ATTACHMENT_MAX_COUNT")); err == nil && n > 0 && n <= 100 {
+		c.HelpdeskAttachmentMaxCount = n
+	}
+	if n, err := strconv.Atoi(os.Getenv("HELPDESK_ACCOUNT_DEFAULT_SEATS")); err == nil && n >= 0 {
+		c.HelpdeskAccountDefaultSeats = n
 	}
 	if v := os.Getenv("RELAY_SERVERS"); v != "" {
 		c.RelayServers = v

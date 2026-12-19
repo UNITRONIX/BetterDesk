@@ -63,7 +63,9 @@ const (
 	PermEnrollmentApprove = "enrollment.approve"
 
 	// Chat
-	PermChatAccess = "chat.access"
+	PermChatAccess    = "chat.access"
+	PermHelpdeskRead  = "helpdesk.read"
+	PermHelpdeskWrite = "helpdesk.write"
 
 	// Branding
 	PermBrandingEdit = "branding.edit"
@@ -89,7 +91,7 @@ var AllPermissions = []string{
 	PermCDAPView, PermCDAPCommand, PermCDAPTerminal, PermCDAPFiles,
 	PermMeshTerminal, PermMeshFiles, PermMeshPower,
 	PermEnrollmentManage, PermEnrollmentApprove,
-	PermChatAccess,
+	PermChatAccess, PermHelpdeskRead, PermHelpdeskWrite,
 	PermBrandingEdit,
 	PermBillingView, PermBillingManage, PermBillingReports, PermBillingExport, PermReportManage,
 }
@@ -149,7 +151,7 @@ var DefaultRolePermissions = map[string]map[string]bool{
 		PermAuditView, PermMetricsView,
 		PermCDAPView, PermCDAPCommand,
 		PermMeshPower,
-		PermChatAccess,
+		PermChatAccess, PermHelpdeskRead, PermHelpdeskWrite,
 		PermOrgManageDevices,
 		PermBillingView, PermBillingReports,
 	}),
@@ -158,8 +160,10 @@ var DefaultRolePermissions = map[string]map[string]bool{
 		PermRemoteTargetView,
 		PermAuditView, PermMetricsView,
 		PermCDAPView,
-		PermChatAccess,
+		PermChatAccess, PermHelpdeskRead,
 	}),
+	RoleUser:        buildPermMap([]string{}),
+	RoleHelpdesk:    buildPermMap([]string{}),
 	RolePro:         buildPermMap([]string{}),
 	RoleGuestIssuer: buildPermMap([]string{PermDeviceView, PermGuestCreate}),
 	// Device credentials authenticate an agent to its own transport only.
@@ -193,7 +197,7 @@ func ProRoleBlocksPermission(permission string) bool {
 // according to default role mappings. Returns true for super_admin and legacy admin.
 // For DB-overridden permissions, use the Database.HasRolePermission method instead.
 func RoleHasPermission(role, permission string) bool {
-	if IsDeviceRole(role) {
+	if IsDeviceRole(role) || role == RoleHelpdesk {
 		return false
 	}
 	if IsProRole(role) && ProRoleBlocksPermission(permission) {

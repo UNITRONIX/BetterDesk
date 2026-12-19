@@ -56,7 +56,9 @@ func patternSetting(name string, kind Kind, description string) Definition {
 }
 
 func validRoleValue(value string) error {
-	if !auth.ValidRole(strings.TrimSpace(value)) {
+	// Stored settings may still hold legacy roles until they are rewritten; the
+	// migration mapping decides whether they name an assignable account type.
+	if !auth.ValidRole(auth.NextAccountRole(strings.TrimSpace(value))) {
 		return fmt.Errorf("unknown role %q", value)
 	}
 	return nil
@@ -187,8 +189,17 @@ var catalogDefinitions = []Definition{
 	withDefault(withValidate(goSetting("ldap.conn_timeout_sec", StoreServerConfig, KindInt,
 		"LDAP connection timeout in seconds."), intRange(1, 600)), "10"),
 
-	restart(sensitive(goSetting("telemetry_x25519_private", StoreServerConfig, KindString,
-		"X25519 private key for encrypted device telemetry; generated on first start."))),
+	restart(sensitive(readOnly(goSetting("telemetry_x25519_private", StoreServerConfig, KindString,
+		"X25519 private key for encrypted device telemetry; generated on first start.")))),
+	readOnly(sensitive(goSetting("browser_agent_vapid_private", StoreServerConfig, KindString,
+		"VAPID private key for Web Push; generated internally on first start; never readable or writable through the API."))),
+
+	goSetting("availability_history_enabled", StoreServerConfig, KindBool,
+		"Persist peer availability status transitions for the availability history view."),
+	withDefault(withValidate(goSetting("availability_history_retention_days", StoreServerConfig, KindInt,
+		"Retention window in days for the peer availability history."), intRange(1, 3650)), "30"),
+	goSetting("cdap_enabled", StoreServerConfig, KindString,
+		"CDAP gateway enable flag ('Y' or 'N'); read when the gateway starts."),
 
 	withDefault(withValidate(goSetting("client_session_expiry_days", StoreServerConfig, KindInt,
 		"RustDesk client session lifetime in days."), intRange(1, 365)), "7"),
@@ -265,6 +276,11 @@ var catalogDefinitions = []Definition{
 	envSetting("CONSOLE_UI_PORT", KindInt, "5001", "Go console listener port (Node keeps 5000)."),
 	withEnum(envSetting("PANEL_UI", KindString, "node", "Page layer behind the Go console: node proxy or go SSR."), "node", "go"),
 	envSetting("PANEL_NODE_URL", KindString, "", "Upstream Node console URL when PANEL_UI=node."),
+	envSetting("HELPDESK_ATTACHMENT_DIR", KindString, "", "Customer attachment directory; defaults beside KEY_FILE."),
+	envSetting("HELPDESK_ATTACHMENT_MAX_BYTES", KindInt, "10485760", "Maximum bytes per customer attachment."),
+	envSetting("HELPDESK_ATTACHMENT_MAX_TOTAL_BYTES", KindInt, "26214400", "Maximum attachment bytes per ticket."),
+	envSetting("HELPDESK_ATTACHMENT_MAX_COUNT", KindInt, "10", "Maximum attachments per ticket."),
+	envSetting("HELPDESK_ACCOUNT_DEFAULT_SEATS", KindInt, "0", "Default account seats for new company groups (0 = unlimited)."),
 	envSetting("PPROF_PORT", KindInt, "0", "Loopback-only Go profiler port (0 = disabled)."),
 	envSetting("DB_URL", KindString, "./db_v2.sqlite3", "Main database DSN (SQLite path or postgres:// URI).").withSensitive(),
 	envSetting("AUTH_DB_PATH", KindString, "", "Legacy console auth.db path (empty = beside the main DB)."),

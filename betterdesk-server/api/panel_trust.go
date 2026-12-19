@@ -108,13 +108,14 @@ func (s *Server) resolvePanelRole(claim panelauth.Claim) string {
 			if user.Role != "" && user.Role != claim.Role {
 				log.Printf("[panel-trust] role for %s updated %q -> %q", claim.Subject, claim.Role, user.Role)
 			}
-			if !auth.ValidRole(user.Role) {
+			if !auth.IsPanelAccountRole(user.Role) {
 				return ""
 			}
 			return user.Role
 		}
+		return ""
 	}
-	if !auth.ValidRole(claim.Role) || auth.IsDeviceRole(claim.Role) || auth.IsProRole(claim.Role) {
+	if !auth.IsPanelAccountRole(claim.Role) {
 		return ""
 	}
 	return claim.Role

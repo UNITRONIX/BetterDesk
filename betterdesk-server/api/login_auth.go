@@ -58,9 +58,9 @@ func (s *Server) authenticatePasswordLogin(username, password, clientIP string) 
 		}
 
 		if ldapResult != nil && ldapResult.Authenticated {
-			role := ldapResult.Role
+			role := auth.NextAccountRole(ldapResult.Role)
 			if role == "" {
-				role = auth.RoleViewer
+				role = auth.RoleUser
 			}
 
 			if user == nil {
@@ -89,8 +89,8 @@ func (s *Server) authenticatePasswordLogin(username, password, clientIP string) 
 				log.Printf("[LDAP] Auto-provisioned user %s with role %s", username, role)
 			} else {
 				changed := false
-				if ldapResult.Role != "" && ldapResult.Role != user.Role {
-					user.Role = ldapResult.Role
+				if ldapResult.Role != "" && role != user.Role {
+					user.Role = role
 					changed = true
 					log.Printf("[LDAP] Updated role for %s to %s", username, ldapResult.Role)
 				}

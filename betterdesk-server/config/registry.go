@@ -152,6 +152,21 @@ func SettingSensitive(name string) bool {
 	return ok && def.Sensitive
 }
 
+// protectedSecrets is the set of server_config keys holding private key
+// material. The settings API refuses to read or overwrite them regardless of
+// role or permission; internal code accesses the database directly.
+var protectedSecrets = map[string]struct{}{
+	"telemetry_x25519_private":    {},
+	"browser_agent_vapid_private": {},
+}
+
+// IsProtectedSecret reports whether the key is private key material that must
+// never be exposed or overwritten through the settings API.
+func IsProtectedSecret(name string) bool {
+	_, ok := protectedSecrets[name]
+	return ok
+}
+
 // MaskSettingValue replaces a non-empty sensitive value with SensitiveMask.
 func MaskSettingValue(def Definition, value string) string {
 	if def.Sensitive && value != "" {

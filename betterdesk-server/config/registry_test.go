@@ -102,6 +102,27 @@ func TestSensitiveMasking(t *testing.T) {
 	}
 }
 
+func TestProtectedSecretsAreCataloguedReadOnlySensitive(t *testing.T) {
+	for _, name := range []string{"telemetry_x25519_private", "browser_agent_vapid_private"} {
+		if !IsProtectedSecret(name) {
+			t.Fatalf("%s must be a protected secret", name)
+		}
+		def, ok := LookupSetting(name)
+		if !ok {
+			t.Fatalf("%s must be catalogued", name)
+		}
+		if !def.Sensitive {
+			t.Fatalf("%s must be sensitive", name)
+		}
+		if SettingSettable(def) {
+			t.Fatalf("%s must not be settable through the API", name)
+		}
+	}
+	if IsProtectedSecret("branding_company_name") {
+		t.Fatal("plain settings must not be protected secrets")
+	}
+}
+
 func TestValidateSettingValue(t *testing.T) {
 	expiry, _ := LookupSetting("client_session_expiry_days")
 	enrollment, _ := LookupSetting("enrollment_mode")

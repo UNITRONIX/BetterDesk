@@ -26,6 +26,10 @@ const (
 	ActionPeerIDChanged         Action = "peer_id_changed"
 	ActionPeerTagsUpdated       Action = "peer_tags_updated"
 	ActionConnectionModeChanged Action = "connection_mode_changed"
+	// ActionClientTokenRefreshed is logged when the server-wide client token
+	// epoch is bumped — by an explicit operator refresh or by a peer ban —
+	// revoking active system-issued device tokens stamped with an older epoch.
+	ActionClientTokenRefreshed Action = "client_token_refreshed"
 	// ActionEnrollmentPending is logged when an unknown device is placed into
 	// the pending enrollment queue (managed mode) awaiting operator approval.
 	ActionEnrollmentPending Action = "enrollment_pending"
@@ -73,12 +77,18 @@ const (
 	ActionOrgPeerCredentialClear Action = "org_peer_credential_clear"
 	ActionOrgPeerCredentialFetch Action = "org_peer_credential_fetch"
 	// Per-account device password vault. Details never include the secret.
-	ActionUserPeerCredentialSet    Action = "user_peer_credential_set"
-	ActionUserPeerCredentialClear  Action = "user_peer_credential_clear"
-	ActionUserPeerCredentialFetch  Action = "user_peer_credential_fetch"
-	ActionUserPeerCredentialExport Action = "user_peer_credential_export"
-	ActionGuestSessionOpened       Action = "guest_session_opened"
-	ActionGuestSessionClosed       Action = "guest_session_closed"
+	ActionUserPeerCredentialSet        Action = "user_peer_credential_set"
+	ActionUserPeerCredentialClear      Action = "user_peer_credential_clear"
+	ActionUserPeerCredentialFetch      Action = "user_peer_credential_fetch"
+	ActionUserPeerCredentialExport     Action = "user_peer_credential_export"
+	ActionGuestSessionOpened           Action = "guest_session_opened"
+	ActionGuestSessionClosed           Action = "guest_session_closed"
+	ActionHelpdeskAccountCreated       Action = "helpdesk_account_created"
+	ActionHelpdeskAccountUpdated       Action = "helpdesk_account_updated"
+	ActionHelpdeskAccountDisabled      Action = "helpdesk_account_disabled"
+	ActionHelpdeskAccountPasswordReset Action = "helpdesk_account_password_reset"
+	ActionHelpdeskAccountOverSeatLimit Action = "helpdesk_account_over_seat_limit"
+	ActionHelpdeskPasswordChanged      Action = "helpdesk_password_changed"
 )
 
 // Event represents a single audit log entry.

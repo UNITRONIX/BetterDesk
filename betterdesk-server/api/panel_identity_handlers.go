@@ -345,9 +345,9 @@ func (s *Server) handlePanelInviteAccept(w http.ResponseWriter, r *http.Request)
 		writeInternalError(w, err, "HashPassword")
 		return
 	}
-	role := token.Role
+	role := auth.NextAccountRole(token.Role)
 	if !auth.ValidRole(role) {
-		role = auth.RoleViewer
+		role = auth.RoleUser
 	}
 	user := &db.User{
 		Username:     token.Username,
@@ -402,7 +402,7 @@ func (s *Server) handlePanelUserInvite(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if body.Role == "" {
-		body.Role = auth.RoleViewer
+		body.Role = auth.RoleUser
 	}
 	if !auth.ValidRole(body.Role) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})

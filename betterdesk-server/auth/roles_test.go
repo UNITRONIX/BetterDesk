@@ -30,8 +30,17 @@ func TestCanAssignRole(t *testing.T) {
 		{RoleGlobalAdmin, RoleOperator, true},
 		{RoleGlobalAdmin, RoleGlobalAdmin, false},
 		{RoleGlobalAdmin, RoleSuperAdmin, false},
+		{RoleGlobalAdmin, RoleAdmin, false},
+		{RoleGlobalAdmin, RoleUser, true},
+		{RoleGlobalAdmin, RoleHelpdesk, true},
 		{RoleServerAdmin, RoleViewer, false},
 		{RoleOperator, RoleViewer, false},
+		// The User account type manages helpdesk accounts and nothing else.
+		{RoleUser, RoleHelpdesk, true},
+		{RoleUser, RoleUser, false},
+		{RoleUser, RoleAdmin, false},
+		{RoleUser, RoleSuperAdmin, false},
+		{RoleUser, RoleOperator, false},
 	}
 	for _, tt := range tests {
 		if got := CanAssignRole(tt.caller, tt.target); got != tt.want {

@@ -6,10 +6,11 @@ import "net/http"
 // identity callback is supplied by the API package, which owns the session
 // store and the effective permission set.
 type Viewer struct {
-	Username    string
-	Role        string
-	Permissions map[string]bool
-	SectionRead map[string]string
+	Username      string
+	Role          string
+	Permissions   map[string]bool
+	SectionRead   map[string]string
+	SectionAccess map[string]int
 }
 
 // Has reports whether the effective permission set contains perm.
@@ -27,9 +28,12 @@ func (v *Viewer) HasSection(key string) bool {
 	if v == nil {
 		return false
 	}
+	if v.SectionAccess != nil {
+		return v.SectionAccess[key] > 0
+	}
 	perm, ok := v.SectionRead[key]
 	if !ok {
-		return true
+		return false
 	}
 	return perm == "" || v.Permissions[perm]
 }

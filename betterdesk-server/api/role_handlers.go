@@ -29,15 +29,7 @@ type roleInfo struct {
 //
 //	GET /api/roles
 func (s *Server) handleListRoles(w http.ResponseWriter, r *http.Request) {
-	roles := []string{
-		auth.RoleSuperAdmin,
-		auth.RoleAdmin,
-		auth.RoleServerAdmin,
-		auth.RoleGlobalAdmin,
-		auth.RoleOperator,
-		auth.RoleViewer,
-		auth.RolePro,
-	}
+	roles := []string{auth.RoleAdmin, auth.RoleUser, auth.RolePro, auth.RoleHelpdesk}
 
 	result := make([]roleInfo, 0, len(roles))
 	for _, role := range roles {
@@ -71,7 +63,7 @@ func (s *Server) handleListRoles(w http.ResponseWriter, r *http.Request) {
 //	GET /api/roles/{role}/permissions
 func (s *Server) handleGetRolePermissions(w http.ResponseWriter, r *http.Request) {
 	role := r.PathValue("role")
-	if !auth.ValidRole(role) {
+	if !auth.ValidRole(auth.NextAccountRole(role)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
 		return
 	}
@@ -201,7 +193,7 @@ func (s *Server) handleDeleteRolePermission(w http.ResponseWriter, r *http.Reque
 	role := r.PathValue("role")
 	permission := r.PathValue("permission")
 
-	if !auth.ValidRole(role) {
+	if !auth.ValidRole(auth.NextAccountRole(role)) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid role"})
 		return
 	}

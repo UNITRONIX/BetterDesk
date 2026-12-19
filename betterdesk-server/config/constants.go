@@ -57,6 +57,16 @@ const (
 	DefaultRelayPort  = 21117
 	DefaultAPIPort    = 21114
 
+	// Helpdesk panels (BetterDesk Next 4.0, section 5 of the plan).
+	// The admin panel is served by the Node console on 5443 with TLS and is
+	// restricted to loopback/LAN; this constant is the documented contract and
+	// is checked by scripts/check-port-docs.js.
+	DefaultAdminPanelPort = 5443
+	// The public customer (helpdesk) panel is a separate application with its
+	// own port, session and cookies. It never shares routes with the admin
+	// panel and is exposed publicly behind a reverse proxy on its own domain.
+	DefaultHelpdeskClientPort = 5444
+
 	// Protobuf package name
 	ProtobufPackage = "hbb"
 )

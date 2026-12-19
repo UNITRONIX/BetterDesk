@@ -18,6 +18,7 @@ import (
 	"os"
 	osSignal "os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -28,6 +29,8 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/billing"
 	"github.com/unitronix/betterdesk-server/cdap"
+	"github.com/unitronix/betterdesk-server/clientbuild"
+	"github.com/unitronix/betterdesk-server/clientpanel"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
@@ -605,6 +608,7 @@ func main() {
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
 		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
+		attachClientBuildManager(apiSrv, cfg, database, kp, instanceKeyMgr)
 		apiSrv.SetTimeSyncService(timeSyncSvc)
 		apiSrv.SetBillingService(billingSvc)
 		vaultKey := cfg.OrgPeerVaultKey
@@ -684,6 +688,11 @@ func main() {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
 		defer stopConsoleUI()
+		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger)
+		if err != nil {
+			log.Fatalf("Failed to start helpdesk client panel: %v", err)
+		}
+		defer stopHelpdeskClient()
 
 		if cdapGw != nil {
 			if err := cdapGw.Start(ctx); err != nil {
@@ -730,6 +739,7 @@ func main() {
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
 		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
+		attachClientBuildManager(apiSrv, cfg, database, kp, instanceKeyMgr)
 		vaultKey := cfg.OrgPeerVaultKey
 		if vaultKey == "" {
 			vaultKey = jwtSecret
@@ -753,6 +763,11 @@ func main() {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
 		defer stopConsoleUI()
+		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger)
+		if err != nil {
+			log.Fatalf("Failed to start helpdesk client panel: %v", err)
+		}
+		defer stopHelpdeskClient()
 
 		adminSrv.SetPeerMap(sig.PeerMap())
 		if err := adminSrv.Start(ctx); err != nil {
@@ -871,6 +886,156 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			_ = server.Close()
 		}
 	}, nil
+}
+
+// startHelpdeskClientPanels starts one standalone customer (helpdesk) panel
+// listener per configured company. The panel is a separate application on its
+// own port; it binds loopback by default and is published on a dedicated
+// domain by the reverse proxy. The admin console (:5443) is never proxied or
+// exposed by this listener.
+func startHelpdeskClientPanels(cfg *config.Config, database db.Database, tickets db.PanelTicketStore, auditLogger *audit.Logger) (func(), error) {
+	if cfg == nil || !cfg.HelpdeskClientEnabled {
+		return func() {}, nil
+	}
+	store, ok := database.(db.HelpdeskClientSessionStore)
+	if !ok {
+		return nil, fmt.Errorf("database %T does not implement customer panel session storage", database)
+	}
+	var companyLookup clientpanel.CompanyLookup
+	if lookup, ok := database.(clientpanel.CompanyLookup); ok {
+		companyLookup = lookup
+	}
+	listeners, err := config.ParseHelpdeskClientListeners(cfg.HelpdeskClientCompany, cfg.HelpdeskClientPort, cfg.HelpdeskClientTenants)
+	if err != nil {
+		return nil, err
+	}
+	host := strings.TrimSpace(cfg.HelpdeskClientHost)
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	type running struct {
+		server   *http.Server
+		listener net.Listener
+	}
+	var servers []running
+	shutdown := func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		for _, item := range servers {
+			if err := item.server.Shutdown(ctx); err != nil {
+				_ = item.server.Close()
+			}
+		}
+	}
+
+	for _, target := range listeners {
+		if legacyTickets, ok := tickets.(*db.ConsoleTicketDB); ok {
+			groups, groupsOK := database.(db.CompanyGroupStore)
+			accounts, accountsOK := database.(db.CompanyAccountStore)
+			if !groupsOK || !accountsOK {
+				shutdown()
+				return nil, fmt.Errorf("company account storage is unavailable")
+			}
+			group, err := groups.GetCompanyGroupBySlug(target.Company)
+			if err != nil {
+				shutdown()
+				return nil, err
+			}
+			if group != nil {
+				members, err := accounts.ListCompanyAccounts(group.GUID)
+				if err != nil {
+					shutdown()
+					return nil, err
+				}
+				if err := legacyTickets.BindLegacyTicketCompany(group.GUID, members); err != nil {
+					shutdown()
+					return nil, err
+				}
+			}
+		}
+		app, err := clientpanel.New(clientpanel.Options{
+			Company:       target.Company,
+			Audit:         auditLogger,
+			AttachmentDir: cfg.HelpdeskAttachmentDir, AttachmentMaxBytes: cfg.HelpdeskAttachmentMaxBytes,
+			AttachmentMaxTotalBytes: cfg.HelpdeskAttachmentMaxTotalBytes, AttachmentMaxCount: cfg.HelpdeskAttachmentMaxCount,
+			Users:       database,
+			Sessions:    store,
+			Tickets:     tickets,
+			Companies:   companyLookup,
+			DownloadDir: cfg.HelpdeskClientDownloadDir,
+			APIURL:      cfg.HelpdeskClientAPIURL,
+			ClientIP: func(r *http.Request) string {
+				return helpdeskClientIP(cfg, r)
+			},
+		})
+		if err != nil {
+			shutdown()
+			return nil, err
+		}
+		addr := net.JoinHostPort(host, strconv.Itoa(target.Port))
+		ln, err := net.Listen("tcp", addr)
+		if err != nil {
+			shutdown()
+			return nil, fmt.Errorf("listen %s: %w", addr, err)
+		}
+		httpSrv := &http.Server{
+			Addr:              addr,
+			Handler:           app,
+			ReadHeaderTimeout: 5 * time.Second,
+			ReadTimeout:       15 * time.Second,
+			WriteTimeout:      30 * time.Second,
+			IdleTimeout:       60 * time.Second,
+			MaxHeaderBytes:    64 << 10,
+		}
+		servers = append(servers, running{server: httpSrv, listener: ln})
+		go func(server *http.Server, listener net.Listener, company string) {
+			if err := server.Serve(listener); err != nil && err != http.ErrServerClosed {
+				log.Printf("[helpdesk-client] listener error (%s): %v", company, err)
+			}
+		}(httpSrv, ln, target.Company)
+		log.Printf("[helpdesk-client] public panel for company %q listening on %s (own session/cookies; expose via reverse proxy)", target.Company, addr)
+	}
+	return shutdown, nil
+}
+
+// helpdeskClientIP resolves the caller address for customer-panel rate limits.
+// Forwarded headers are honored only when the operator opted into TRUST_PROXY
+// with a trusted proxy allowlist.
+func helpdeskClientIP(cfg *config.Config, r *http.Request) string {
+	if cfg != nil && cfg.ShouldHonorForwardedHeaders(r.RemoteAddr) {
+		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
+			client := strings.TrimSpace(xff)
+			if idx := strings.Index(client, ","); idx != -1 {
+				client = strings.TrimSpace(client[:idx])
+			}
+			if host, port, err := net.SplitHostPort(client); err == nil {
+				if port != "0" {
+					if ip := net.ParseIP(host); ip != nil {
+						return ip.String()
+					}
+				}
+			} else if ip := net.ParseIP(client); ip != nil {
+				return ip.String()
+			}
+		}
+		if xri := r.Header.Get("X-Real-IP"); xri != "" {
+			client := strings.TrimSpace(xri)
+			if host, port, err := net.SplitHostPort(client); err == nil {
+				if port != "0" {
+					if ip := net.ParseIP(host); ip != nil {
+						return ip.String()
+					}
+				}
+			} else if ip := net.ParseIP(client); ip != nil {
+				return ip.String()
+			}
+		}
+	}
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		return r.RemoteAddr
+	}
+	return host
 }
 
 func envOr(key, fallback string) string {
@@ -1227,6 +1392,29 @@ func attachPanelTrust(apiSrv *api.Server) {
 
 // attachPanelSync wires RustDesk group/folder sync to PostgreSQL, the
 // consolidated SQLite store, or a legacy auth.db during the migration window.
+// attachClientBuildManager wires the hybrid client-build pipeline (Next 4.0
+// package 5). Non-fatal: without it the panel client-build routes answer 503
+// and /api/software keeps its empty-object behaviour.
+func attachClientBuildManager(apiSrv *api.Server, cfg *config.Config, database db.Database, kp *crypto.KeyPair, instanceKeyMgr *instancekeys.Manager) {
+	store, ok := database.(db.ClientBuildStore)
+	if !ok {
+		return
+	}
+	mgr, err := clientbuild.NewManager(clientbuild.Options{
+		DataDir:      filepath.Dir(cfg.KeyFile),
+		DownloadDir:  cfg.HelpdeskClientDownloadDir,
+		Store:        store,
+		InstanceKeys: instanceKeyMgr,
+		ServerKey:    kp,
+	})
+	if err != nil {
+		log.Printf("[warn] hybrid client builds disabled: %v", err)
+		return
+	}
+	apiSrv.SetClientBuildManager(mgr)
+	log.Printf("Hybrid client builds ready (base cache %s)", mgr.BaseDir())
+}
+
 func attachPanelSync(apiSrv *api.Server, billingSvc *billing.Service, database db.Database, primaryDBPath, authDBPath string) func() {
 	apiSrv.SetPanelTicketStore(nil)
 	if pg, ok := database.(*db.PostgresDB); ok {

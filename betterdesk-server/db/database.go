@@ -242,6 +242,10 @@ type DeviceToken struct {
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	CreatedBy  string     `json:"created_by,omitempty"` // Admin who created the token
 	Note       string     `json:"note,omitempty"`
+	// Epoch is the server-wide client token epoch this token was issued at.
+	// System-issued tokens stamped with an older epoch stop validating once a
+	// peer ban or an explicit operator refresh bumps the counter.
+	Epoch int64 `json:"epoch"`
 }
 
 // DeviceTokenStatus constants

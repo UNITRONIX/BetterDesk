@@ -11,9 +11,16 @@ import (
 )
 
 func testViewer() *Viewer {
+	sections := map[string]int{}
+	for _, page := range consolePages {
+		if page.Section != "" {
+			sections[page.Section] = 2
+		}
+	}
 	return &Viewer{
-		Username: "operator",
-		Role:     "admin",
+		SectionAccess: sections,
+		Username:      "operator",
+		Role:          "admin",
 		Permissions: map[string]bool{
 			"enrollment.approve": true,
 			"server.config":      true,

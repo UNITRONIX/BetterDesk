@@ -27,8 +27,8 @@ GET /api/peers/list	client	rustdesk-client	none
 GET /api/quick-support/instance-keys	public	betterdesk-agent	limit:brandingLimiter
 GET /api/server-key	public	rustdesk-client	limit:brandingLimiter
 GET /api/server-key/fingerprint	public	rustdesk-client	limit:brandingLimiter
-GET /api/software	public	rustdesk-client	none
-GET /api/software/client-download-link	public	rustdesk-client	none
+GET /api/software	public	rustdesk-client	limit:brandingLimiter
+GET /api/software/client-download-link	public	rustdesk-client	limit:brandingLimiter
 GET /api/strategies	client	rustdesk-client	none
 GET /api/strategies/{guid}	client	rustdesk-client	none
 GET /api/telemetry/key	public	rustdesk-client	limit:brandingLimiter

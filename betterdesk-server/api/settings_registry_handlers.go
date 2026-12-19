@@ -113,6 +113,9 @@ func (s *Server) handleSettingsRegistry(w http.ResponseWriter, _ *http.Request) 
 	defs := config.Registry()
 	views := make([]registrySettingView, 0, len(defs))
 	for _, def := range defs {
+		if config.IsProtectedSecret(def.Name) {
+			continue
+		}
 		views = append(views, s.registrySettingView(def))
 	}
 	_, storageOK := s.getServerSettingsStore()
@@ -125,6 +128,12 @@ func (s *Server) handleSettingsRegistry(w http.ResponseWriter, _ *http.Request) 
 // GET /api/settings/{key}
 func (s *Server) handleSettingGet(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
+	if config.IsProtectedSecret(key) {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "This setting holds private key material and cannot be read through the API",
+		})
+		return
+	}
 	def, ok := config.LookupSetting(key)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown setting"})
@@ -136,6 +145,12 @@ func (s *Server) handleSettingGet(w http.ResponseWriter, r *http.Request) {
 // PUT /api/settings/{key}
 func (s *Server) handleSettingPut(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
+	if config.IsProtectedSecret(key) {
+		writeJSON(w, http.StatusForbidden, map[string]string{
+			"error": "This setting holds private key material and cannot be written through the API",
+		})
+		return
+	}
 	def, ok := config.LookupSetting(key)
 	if !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "unknown setting"})
