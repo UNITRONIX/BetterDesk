@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head><title>Helpdesk — Company accounts</title>{{template "hc_head" .}}</head>
+<body class="helpdesk-client" data-page="company-accounts" data-company="{{.Company}}" data-username="{{.Username}}">
+<div class="hc-app">
+    {{template "hc_sidebar" .}}
+    <div class="hc-main">
+        {{template "hc_topbar" .}}
+        <main class="hc-content">
+            <div class="hc-page-head"><div><h1>Company accounts</h1><p class="hc-subtitle" id="hc-account-seats">Loading account seats…</p></div></div>
+            <div id="hc-account-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+            <section class="hc-card hc-card-pad"><h2>Accounts</h2><div id="hc-account-list" aria-live="polite"></div></section>
+            <form id="hc-account-form" class="hc-card hc-card-pad">
+                <h2>Create an account</h2>
+                <div class="hc-field"><label for="hc-account-first">First name</label><input id="hc-account-first" name="first_name" class="hc-input" maxlength="100" autocomplete="given-name" required></div>
+                <div class="hc-field"><label for="hc-account-last">Last name</label><input id="hc-account-last" name="last_name" class="hc-input" maxlength="100" autocomplete="family-name" required></div>
+                <div class="hc-field"><label for="hc-account-email">Email</label><input id="hc-account-email" name="email" type="email" class="hc-input" maxlength="254" autocomplete="email" required></div>
+                <div class="hc-field"><label for="hc-account-username">Username (defaults to email)</label><input id="hc-account-username" name="username" class="hc-input" maxlength="128" autocomplete="off"></div>
+                <div class="hc-field"><label for="hc-account-password">Initial password</label><input id="hc-account-password" name="password" type="password" class="hc-input" minlength="8" maxlength="200" autocomplete="new-password" required><span class="hc-hint">A password change is required on first sign-in. Only an operator can appoint a company manager or approve additional seats.</span></div>
+                <button type="submit" class="hc-button hc-button-primary">Create account</button>
+            </form>
+        </main>
+    </div>
+</div>
+</body>
+</html>

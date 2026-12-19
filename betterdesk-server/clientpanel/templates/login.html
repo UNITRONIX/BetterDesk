@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Helpdesk sign in</title>
+<link rel="stylesheet" href="/assets/helpdesk-client.css">
+</head>
+<body class="helpdesk-client" data-page="login" data-company="{{.Company}}">
+<main class="hc-card">
+    <header class="hc-header">
+        <h1>Helpdesk</h1>
+        <p class="hc-company">{{.Company}}</p>
+    </header>
+    <div id="hc-error" class="hc-error" role="alert" hidden></div>
+    <form id="hc-login-form" class="hc-form" autocomplete="on">
+        <label for="hc-username">E-mail or username</label>
+        <input id="hc-username" name="username" type="text" autocomplete="username" maxlength="128" required autofocus>
+        <label for="hc-password">Password</label>
+        <input id="hc-password" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+        <button type="submit" id="hc-login-submit">Sign in</button>
+    </form>
+    <p class="hc-note">Customer accounts only. Operator accounts must use the administrator panel.</p>
+</main>
+<script src="/assets/helpdesk-client.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Helpdesk — My tickets</title>
+{{template "hc_head" .}}
+</head>
+<body class="helpdesk-client" data-page="tickets" data-company="{{.Company}}" data-username="{{.Username}}">
+<div class="hc-app">
+    {{template "hc_sidebar" .}}
+    <div class="hc-main">
+        {{template "hc_topbar" .}}
+        <main class="hc-content">
+            <div class="hc-page-head">
+                <div>
+                    <p class="hc-eyebrow">Support</p>
+                    <h1>My tickets</h1>
+                    <p class="hc-subtitle">Every request you sent to our support team, in one place.</p>
+                </div>
+                <a class="hc-button hc-button-primary" href="/tickets/new">New ticket</a>
+            </div>
+
+            <div class="hc-toolbar">
+                <div class="hc-tabs" role="tablist" aria-label="Ticket views" id="hc-ticket-tabs">
+                    <button type="button" class="hc-tab is-active" data-tab="all" role="tab" aria-selected="true">All</button>
+                    <button type="button" class="hc-tab" data-tab="open" role="tab" aria-selected="false">Open</button>
+                    <button type="button" class="hc-tab" data-tab="in_progress" role="tab" aria-selected="false">In progress</button>
+                    <button type="button" class="hc-tab" data-tab="resolved" role="tab" aria-selected="false">Resolved</button>
+                </div>
+                <div class="hc-search">
+                    <label class="hc-sr-only" for="hc-ticket-search">Search tickets</label>
+                    <input id="hc-ticket-search" type="search" class="hc-input" placeholder="Search by subject or description..." autocomplete="off">
+                </div>
+            </div>
+
+            <div id="hc-ticket-list" class="hc-ticket-rows" aria-live="polite"></div>
+            <div id="hc-ticket-loading" class="hc-skeleton-list" aria-hidden="true">
+                <span class="hc-skeleton"></span>
+                <span class="hc-skeleton"></span>
+                <span class="hc-skeleton"></span>
+            </div>
+            <div id="hc-ticket-empty" class="hc-empty" hidden>
+                <p class="hc-empty-title">No tickets found</p>
+                <p class="hc-muted">Nothing matches this view yet.</p>
+                <a class="hc-button hc-button-primary" href="/tickets/new">Create a ticket</a>
+            </div>
+            <div id="hc-ticket-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

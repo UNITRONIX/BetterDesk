@@ -1,0 +1,418 @@
+<%- include('layouts/main', {
+    title: _('client_builds.title'),
+    currentPage: 'client-builds',
+    breadcrumb: [{ label: _('nav.client_builds') }, { label: _('client_builds.title') }],
+    body: `
+        <div class="client-builds-page">
+            <div class="page-header">
+                <h1 class="page-title">${_('client_builds.title')}</h1>
+                <p class="page-subtitle">${_('client_builds.hint')}</p>
+            </div>
+
+            <div class="cb-toolbar">
+                <div class="cb-toolbar-group">
+                    <input type="text" class="form-control" id="cb-sync-tag" placeholder="${_('client_builds.sync_tag_placeholder')}" />
+                    <label class="cb-check">
+                        <input type="checkbox" id="cb-sync-force" />
+                        <span>${_('client_builds.sync_force')}</span>
+                    </label>
+                    <button type="button" class="btn btn-secondary btn-sm" id="cb-sync-btn">
+                        <span class="material-icons" aria-hidden="true">cloud_sync</span>
+                        ${_('client_builds.sync')}
+                    </button>
+                </div>
+                <div class="cb-toolbar-group">
+                    <input type="text" class="form-control" id="cb-refresh-reason" placeholder="${_('client_builds.refresh_reason')}" />
+                    <button type="button" class="btn btn-warning btn-sm" id="cb-refresh-btn">
+                        <span class="material-icons" aria-hidden="true">vpn_key_off</span>
+                        ${_('client_builds.refresh_tokens')}
+                    </button>
+                </div>
+            </div>
+
+            <div id="cb-status" class="cb-status" style="display:none;"></div>
+
+            <div class="cb-grid">
+                <div class="cb-card">
+                    <h2 class="cb-card-title">${_('client_builds.published_update')}</h2>
+                    <div id="cb-published" class="cb-card-body">
+                        <div class="empty-state-inline">${_('common.loading')}</div>
+                    </div>
+                </div>
+
+                <div class="cb-card">
+                    <h2 class="cb-card-title">${_('client_builds.token_epoch')}</h2>
+                    <div id="cb-epoch" class="cb-card-body">
+                        <div class="empty-state-inline">${_('common.loading')}</div>
+                    </div>
+                </div>
+
+                <div class="cb-card">
+                    <h2 class="cb-card-title">${_('client_builds.toolchain')}</h2>
+                    <div id="cb-toolchain" class="cb-card-body">
+                        <div class="empty-state-inline">${_('common.loading')}</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="cb-card cb-card-wide">
+                <div class="cb-card-head">
+                    <h2 class="cb-card-title">${_('client_builds.base_releases')}</h2>
+                </div>
+                <div id="cb-base-releases" class="cb-card-body">
+                    <div class="empty-state-inline">${_('common.loading')}</div>
+                </div>
+            </div>
+
+            <div class="cb-card cb-card-wide">
+                <div class="cb-card-head">
+                    <h2 class="cb-card-title">${_('client_builds.packages')}</h2>
+                    <div class="cb-build-form">
+                        <input type="text" class="form-control form-control-sm" id="cb-build-version" placeholder="${_('client_builds.build_version')}" />
+                        <div class="cb-targets" id="cb-targets"></div>
+                        <button type="button" class="btn btn-primary btn-sm" id="cb-build-btn">
+                            <span class="material-icons" aria-hidden="true">build</span>
+                            ${_('client_builds.build')}
+                        </button>
+                    </div>
+                </div>
+                <div id="cb-packages" class="cb-card-body">
+                    <div class="empty-state-inline">${_('common.loading')}</div>
+                </div>
+            </div>
+        </div>
+
+        <style>
+            .client-builds-page { max-width: 1200px; margin: 0 auto; }
+            .cb-toolbar { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; }
+            .cb-toolbar-group { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            .cb-check { display: inline-flex; align-items: center; gap: 4px; font-size: 0.85rem; }
+            .cb-status { padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; font-size: 0.9rem; }
+            .cb-status.cb-status-ok { background: rgba(46, 160, 67, 0.15); color: #3fb950; }
+            .cb-status.cb-status-error { background: rgba(248, 81, 73, 0.15); color: #f85149; }
+            .cb-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; margin-bottom: 12px; }
+            .cb-card { background: var(--bg-secondary, rgba(255,255,255,0.04)); border: 1px solid var(--border-color, rgba(255,255,255,0.1)); border-radius: 8px; padding: 14px; margin-bottom: 12px; }
+            .cb-card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+            .cb-card-title { font-size: 1rem; margin: 0 0 8px; }
+            .cb-build-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+            .cb-targets { display: flex; gap: 6px; flex-wrap: wrap; }
+            .cb-target-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.8rem; border: 1px solid var(--border-color, rgba(255,255,255,0.15)); border-radius: 999px; padding: 2px 10px; cursor: pointer; user-select: none; }
+            .cb-target-chip input { margin: 0; }
+            .cb-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+            .cb-table th, .cb-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--border-color, rgba(255,255,255,0.08)); }
+            .cb-badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 0.75rem; }
+            .cb-badge-ok { background: rgba(46,160,67,0.2); color: #3fb950; }
+            .cb-badge-bad { background: rgba(248,81,73,0.2); color: #f85149; }
+            .cb-mono { font-family: monospace; font-size: 0.8rem; word-break: break-all; }
+            .cb-kv { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; font-size: 0.85rem; }
+            .cb-kv dt { opacity: 0.7; }
+            .cb-kv dd { margin: 0; word-break: break-word; }
+        </style>
+
+        <script nonce="${cspNonce}">
+        (function () {
+            'use strict';
+            const _ = window.BetterDesk?.translations
+                ? (key) => key.split('.').reduce((o, k) => (o && o[k]) || key, window.BetterDesk.translations)
+                : (key) => key;
+            const csrfToken = window.BetterDesk?.csrfToken || '';
+
+            const TARGETS = [
+                { os: 'windows', arch: 'x86_64', format: 'msi', label: 'Windows MSI' },
+                { os: 'windows', arch: 'x86_64', format: 'zip', label: 'Windows ZIP' },
+                { os: 'linux', arch: 'x86_64', format: 'deb', label: 'Linux DEB' },
+                { os: 'linux', arch: 'x86_64', format: 'rpm', label: 'Linux RPM' },
+                { os: 'linux', arch: 'aarch64', format: 'deb', label: 'Linux ARM DEB' },
+                { os: 'linux', arch: 'aarch64', format: 'rpm', label: 'Linux ARM RPM' },
+                { os: 'macos', arch: 'x86_64', format: 'portable', label: 'macOS Intel' },
+                { os: 'macos', arch: 'aarch64', format: 'portable', label: 'macOS Apple Silicon' }
+            ];
+
+            function el(tag, className, text) {
+                const node = document.createElement(tag);
+                if (className) node.className = className;
+                if (text !== undefined) node.textContent = text;
+                return node;
+            }
+
+            function clear(node) { node.replaceChildren(); }
+
+            function showStatus(message, isError) {
+                const box = document.getElementById('cb-status');
+                box.textContent = message;
+                box.className = 'cb-status ' + (isError ? 'cb-status-error' : 'cb-status-ok');
+                box.style.display = message ? '' : 'none';
+            }
+
+            async function api(method, path, body) {
+                const opts = { method, headers: { 'x-csrf-token': csrfToken } };
+                if (body !== undefined) {
+                    opts.headers['Content-Type'] = 'application/json';
+                    opts.body = JSON.stringify(body);
+                }
+                const resp = await fetch(path, opts);
+                let data = null;
+                try { data = await resp.json(); } catch (_e) { /* empty body */ }
+                if (!resp.ok) {
+                    const msg = (data && (data.error || data.message)) || ('HTTP ' + resp.status);
+                    throw new Error(msg);
+                }
+                return data;
+            }
+
+            function formatSize(bytes) {
+                if (typeof bytes !== 'number' || bytes < 0) return '—';
+                const units = ['B', 'KiB', 'MiB', 'GiB'];
+                let value = bytes;
+                let i = 0;
+                while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+                return value.toFixed(i === 0 ? 0 : 1) + ' ' + units[i];
+            }
+
+            function renderPublished(info) {
+                const box = document.getElementById('cb-published');
+                clear(box);
+                if (!info || !info.version) {
+                    box.appendChild(el('div', 'empty-state-inline', _('client_builds.no_published')));
+                    return;
+                }
+                const dl = el('dl', 'cb-kv');
+                dl.appendChild(el('dt', null, _('client_builds.version')));
+                dl.appendChild(el('dd', 'cb-mono', info.version));
+                if (info.published_at) {
+                    dl.appendChild(el('dt', null, _('client_builds.published_at')));
+                    dl.appendChild(el('dd', null, info.published_at));
+                }
+                box.appendChild(dl);
+                const assets = Array.isArray(info.assets) ? info.assets : [];
+                if (assets.length) {
+                    const table = el('table', 'cb-table');
+                    const head = table.createTHead().insertRow();
+                    ['os', 'arch', 'format', 'size'].forEach((k) => head.appendChild(el('th', null, _(k === 'size' ? 'client_builds.size' : 'client_builds.col_' + k))));
+                    const body = table.createTBody();
+                    assets.forEach((a) => {
+                        const row = body.insertRow();
+                        row.appendChild(el('td', null, a.os || '—'));
+                        row.appendChild(el('td', null, a.arch || '—'));
+                        row.appendChild(el('td', null, a.format || '—'));
+                        row.appendChild(el('td', null, formatSize(a.size)));
+                    });
+                    box.appendChild(table);
+                }
+            }
+
+            function renderEpoch(info) {
+                const box = document.getElementById('cb-epoch');
+                clear(box);
+                const dl = el('dl', 'cb-kv');
+                dl.appendChild(el('dt', null, _('client_builds.epoch')));
+                dl.appendChild(el('dd', null, String((info && info.epoch) || 0)));
+                if (info && info.refreshed_at) {
+                    dl.appendChild(el('dt', null, _('client_builds.refreshed_at')));
+                    dl.appendChild(el('dd', null, info.refreshed_at));
+                }
+                if (info && info.refreshed_by) {
+                    dl.appendChild(el('dt', null, _('client_builds.refreshed_by')));
+                    dl.appendChild(el('dd', null, info.refreshed_by));
+                }
+                if (info && info.refresh_reason) {
+                    dl.appendChild(el('dt', null, _('client_builds.reason')));
+                    dl.appendChild(el('dd', null, info.refresh_reason));
+                }
+                box.appendChild(dl);
+            }
+
+            function renderToolchain(status) {
+                const box = document.getElementById('cb-toolchain');
+                clear(box);
+                const tools = status && typeof status === 'object' ? Object.keys(status) : [];
+                if (!tools.length) {
+                    box.appendChild(el('div', 'empty-state-inline', '—'));
+                    return;
+                }
+                tools.forEach((tool) => {
+                    const ok = !!status[tool];
+                    const row = el('div', 'cb-kv-row');
+                    row.style.display = 'flex';
+                    row.style.alignItems = 'center';
+                    row.style.gap = '8px';
+                    row.style.marginBottom = '4px';
+                    row.appendChild(el('span', 'cb-mono', tool));
+                    row.appendChild(el('span', 'cb-badge ' + (ok ? 'cb-badge-ok' : 'cb-badge-bad'),
+                        ok ? _('client_builds.toolchain_ok') : _('client_builds.toolchain_missing')));
+                    box.appendChild(row);
+                });
+            }
+
+            function renderBaseReleases(releases) {
+                const box = document.getElementById('cb-base-releases');
+                clear(box);
+                if (!Array.isArray(releases) || !releases.length) {
+                    box.appendChild(el('div', 'empty-state-inline', _('client_builds.no_base_releases')));
+                    return;
+                }
+                const table = el('table', 'cb-table');
+                const head = table.createTHead().insertRow();
+                ['col_tag', 'col_version', 'col_builds', 'col_cached'].forEach((k) => head.appendChild(el('th', null, _(k))));
+                const body = table.createTBody();
+                releases.forEach((r) => {
+                    const row = body.insertRow();
+                    row.appendChild(el('td', 'cb-mono', r.tag || '—'));
+                    row.appendChild(el('td', null, r.version || '—'));
+                    row.appendChild(el('td', null, String(Array.isArray(r.builds) ? r.builds.length : 0)));
+                    row.appendChild(el('td', null, r.cached ? _('common.yes') : _('common.no')));
+                });
+                box.appendChild(table);
+            }
+
+            function renderPackages(packages) {
+                const box = document.getElementById('cb-packages');
+                clear(box);
+                if (!Array.isArray(packages) || !packages.length) {
+                    box.appendChild(el('div', 'empty-state-inline', _('client_builds.no_packages')));
+                    return;
+                }
+                const table = el('table', 'cb-table');
+                const head = table.createTHead().insertRow();
+                ['col_version', 'col_os', 'col_arch', 'col_format', 'col_size', 'col_status', 'col_published', 'col_actions']
+                    .forEach((k) => head.appendChild(el('th', null, _(k))));
+                const body = table.createTBody();
+                packages.forEach((p) => {
+                    const row = body.insertRow();
+                    row.appendChild(el('td', 'cb-mono', p.version || '—'));
+                    row.appendChild(el('td', null, p.os || '—'));
+                    row.appendChild(el('td', null, p.arch || '—'));
+                    row.appendChild(el('td', null, p.format || '—'));
+                    row.appendChild(el('td', null, formatSize(p.size_bytes)));
+                    row.appendChild(el('td', null, p.status || '—'));
+                    row.appendChild(el('td', null, p.published_at || '—'));
+                    const actions = el('td');
+                    if (p.status === 'cached') {
+                        const btn = el('button', 'btn btn-secondary btn-sm', _('client_builds.publish'));
+                        btn.type = 'button';
+                        btn.addEventListener('click', () => publishVersion(p.version));
+                        actions.appendChild(btn);
+                    }
+                    row.appendChild(actions);
+                });
+                box.appendChild(table);
+            }
+
+            function renderTargets() {
+                const box = document.getElementById('cb-targets');
+                clear(box);
+                TARGETS.forEach((t, index) => {
+                    const label = el('label', 'cb-target-chip');
+                    const input = document.createElement('input');
+                    input.type = 'checkbox';
+                    input.value = String(index);
+                    if (t.format === 'msi' || t.format === 'deb') input.checked = true;
+                    label.appendChild(input);
+                    label.appendChild(el('span', null, t.label));
+                    box.appendChild(label);
+                });
+            }
+
+            async function load() {
+                try {
+                    const data = await api('GET', '/api/panel/client-builds');
+                    renderPublished(data.published_update);
+                    renderEpoch(data.token_epoch);
+                    renderToolchain(data.toolchain);
+                    renderBaseReleases(data.base_releases);
+                    renderPackages(data.packages);
+                    showStatus('', false);
+                } catch (err) {
+                    showStatus(_('client_builds.load_failed') + ': ' + err.message, true);
+                }
+            }
+
+            async function publishVersion(version) {
+                if (!version) return;
+                try {
+                    await api('POST', '/api/panel/client-builds/publish', { version: version });
+                    showStatus(_('client_builds.publish_done'), false);
+                    await load();
+                } catch (err) {
+                    showStatus(_('client_builds.publish_failed') + ': ' + err.message, true);
+                }
+            }
+
+            async function syncBase() {
+                const tag = document.getElementById('cb-sync-tag').value.trim();
+                const force = document.getElementById('cb-sync-force').checked;
+                const btn = document.getElementById('cb-sync-btn');
+                btn.disabled = true;
+                try {
+                    showStatus(_('client_builds.syncing'), false);
+                    await api('POST', '/api/panel/client-builds/sync', tag ? { tag: tag, force: force } : { force: force });
+                    showStatus(_('client_builds.sync_done'), false);
+                    document.getElementById('cb-sync-tag').value = '';
+                    await load();
+                } catch (err) {
+                    showStatus(_('client_builds.sync_failed') + ': ' + err.message, true);
+                } finally {
+                    btn.disabled = false;
+                }
+            }
+
+            async function buildPackages() {
+                const version = document.getElementById('cb-build-version').value.trim();
+                if (!version) {
+                    showStatus(_('client_builds.build_version_required'), true);
+                    return;
+                }
+                const checked = Array.from(document.querySelectorAll('#cb-targets input:checked')).map((i) => TARGETS[Number(i.value)]);
+                if (!checked.length) {
+                    showStatus(_('client_builds.build_targets_required'), true);
+                    return;
+                }
+                const btn = document.getElementById('cb-build-btn');
+                btn.disabled = true;
+                try {
+                    const result = await api('POST', '/api/panel/client-builds/packages', {
+                        version: version,
+                        targets: checked.map((t) => ({ os: t.os, arch: t.arch, format: t.format }))
+                    });
+                    const built = Array.isArray(result && result.artifacts) ? result.artifacts.length : 0;
+                    const failed = Array.isArray(result && result.failures) ? result.failures.length : 0;
+                    if (failed && !built) {
+                        const first = result.failures[0];
+                        showStatus(_('client_builds.build_failed') + ': ' + (first.error || first.code || 'unknown'), true);
+                    } else {
+                        showStatus(_('client_builds.build_done') + ' (' + built + (failed ? ', ' + failed + ' ' + _('client_builds.build_failed').toLowerCase() + ')' : ')'), false);
+                    }
+                    await load();
+                } catch (err) {
+                    showStatus(_('client_builds.build_failed') + ': ' + err.message, true);
+                } finally {
+                    btn.disabled = false;
+                }
+            }
+
+            async function refreshTokens() {
+                const reason = document.getElementById('cb-refresh-reason').value.trim();
+                if (!window.confirm(_('client_builds.refresh_confirm'))) return;
+                const btn = document.getElementById('cb-refresh-btn');
+                btn.disabled = true;
+                try {
+                    const result = await api('POST', '/api/panel/client-builds/refresh-tokens', reason ? { reason: reason } : {});
+                    showStatus(_('client_builds.refresh_done') + ' (epoch ' + ((result && result.epoch) || 0) + ')', false);
+                    document.getElementById('cb-refresh-reason').value = '';
+                    await load();
+                } catch (err) {
+                    showStatus(_('client_builds.refresh_failed') + ': ' + err.message, true);
+                } finally {
+                    btn.disabled = false;
+                }
+            }
+
+            document.getElementById('cb-sync-btn').addEventListener('click', syncBase);
+            document.getElementById('cb-build-btn').addEventListener('click', buildPackages);
+            document.getElementById('cb-refresh-btn').addEventListener('click', refreshTokens);
+            renderTargets();
+            load();
+        })();
+        </script>
+    `
+}) %>

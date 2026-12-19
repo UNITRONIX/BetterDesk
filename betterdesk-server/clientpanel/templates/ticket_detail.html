@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Helpdesk — Ticket</title>
+{{template "hc_head" .}}
+</head>
+<body class="helpdesk-client" data-page="ticket-detail" data-company="{{.Company}}" data-username="{{.Username}}" data-ticket-id="{{.TicketID}}">
+<div class="hc-app">
+    {{template "hc_sidebar" .}}
+    <div class="hc-main">
+        {{template "hc_topbar" .}}
+        <main class="hc-content">
+            <nav class="hc-breadcrumb" aria-label="Breadcrumb">
+                <a href="/tickets">My tickets</a>
+                <span aria-hidden="true">/</span>
+                <span id="hc-breadcrumb-ticket">Ticket #{{.TicketID}}</span>
+            </nav>
+
+            <div id="hc-detail-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+            <div id="hc-detail-loading" class="hc-skeleton-list" aria-hidden="true">
+                <span class="hc-skeleton hc-skeleton-tall"></span>
+                <span class="hc-skeleton"></span>
+                <span class="hc-skeleton"></span>
+            </div>
+
+            <div id="hc-detail" class="hc-detail-layout" hidden>
+                <div class="hc-detail-main">
+                    <section class="hc-card hc-card-pad">
+                        <div class="hc-ticket-head">
+                            <span class="hc-ticket-id" id="hc-ticket-id"></span>
+                            <span class="hc-badge" id="hc-ticket-status"></span>
+                        </div>
+                        <h1 class="hc-detail-title" id="hc-ticket-title"></h1>
+                        <div class="hc-meta-line">
+                            <span id="hc-ticket-category"></span>
+                            <span aria-hidden="true">·</span>
+                            <span id="hc-ticket-priority"></span>
+                            <span aria-hidden="true">·</span>
+                            <span id="hc-ticket-updated"></span>
+                        </div>
+                        <div class="hc-description" id="hc-ticket-description"></div>
+                    </section>
+
+                    <section class="hc-card hc-card-pad">
+                        <h2>Attachments</h2>
+                        <ul id="hc-attachment-list"></ul>
+                        <form id="hc-attachment-form">
+                            <label for="hc-attachments">Add attachments</label>
+                            <input id="hc-attachments" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv,.zip" class="hc-input" data-max-bytes="{{.MaxAttachmentBytes}}" data-max-total="{{.MaxAttachmentTotalBytes}}" data-max-count="{{.MaxAttachmentCount}}">
+                            <button class="hc-button hc-button-primary" type="submit">Upload</button>
+                            <div id="hc-attachment-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+                        </form>
+                    </section>
+                    <section class="hc-card hc-card-pad">
+                        <div class="hc-section-head">
+                            <div>
+                                <h2>Conversation</h2>
+                                <p class="hc-muted">Public replies between you and our support team.</p>
+                            </div>
+                        </div>
+                        <div id="hc-comments" class="hc-thread" aria-live="polite"></div>
+                        <p id="hc-comments-empty" class="hc-muted hc-thread-empty" hidden>No replies yet.</p>
+
+                        <form id="hc-comment-form" class="hc-reply-form" novalidate>
+                            <label class="hc-sr-only" for="hc-comment-body">Add a reply</label>
+                            <textarea id="hc-comment-body" class="hc-textarea" rows="3" maxlength="5000" placeholder="Write a message to support..." required></textarea>
+                            <div class="hc-reply-actions">
+                                <span class="hc-hint" id="hc-reply-note">Replies are visible to the support team.</span>
+                                <button type="submit" class="hc-button hc-button-primary" id="hc-comment-submit">Send reply</button>
+                            </div>
+                            <div id="hc-comment-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+                        </form>
+                    </section>
+                </div>
+
+                <aside class="hc-detail-side">
+                    <section class="hc-card hc-card-pad hc-side-card">
+                        <h2 class="hc-section-title">Details</h2>
+                        <dl class="hc-props">
+                            <div><dt>Status</dt><dd id="hc-prop-status"></dd></div>
+                            <div><dt>Priority</dt><dd id="hc-prop-priority"></dd></div>
+                            <div><dt>Category</dt><dd id="hc-prop-category"></dd></div>
+                            <div><dt>Created</dt><dd id="hc-prop-created"></dd></div>
+                            <div><dt>Updated</dt><dd id="hc-prop-updated"></dd></div>
+                            <div><dt>Response target</dt><dd id="hc-prop-sla"></dd></div>
+                            <div><dt>Preferred help time</dt><dd id="hc-prop-preferred"></dd></div>
+                        </dl>
+                    </section>
+                </aside>
+            </div>
+        </main>
+    </div>
+</div>
+</body>
+</html>

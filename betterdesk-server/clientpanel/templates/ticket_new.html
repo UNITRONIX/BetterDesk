@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Helpdesk — New ticket</title>
+{{template "hc_head" .}}
+</head>
+<body class="helpdesk-client" data-page="ticket-new" data-company="{{.Company}}" data-username="{{.Username}}">
+<div class="hc-app">
+    {{template "hc_sidebar" .}}
+    <div class="hc-main">
+        {{template "hc_topbar" .}}
+        <main class="hc-content">
+            <nav class="hc-breadcrumb" aria-label="Breadcrumb">
+                <a href="/tickets">My tickets</a>
+                <span aria-hidden="true">/</span>
+                <span>New ticket</span>
+            </nav>
+            <div class="hc-page-head">
+                <div>
+                    <h1>New ticket</h1>
+                    <p class="hc-subtitle">Describe the issue so our support team can help quickly.</p>
+                </div>
+            </div>
+
+            <div id="hc-form-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+
+            <form id="hc-ticket-form" class="hc-form-layout" novalidate>
+                <section class="hc-card hc-card-pad">
+                    <h2 class="hc-section-title">Ticket details</h2>
+                    <div class="hc-field">
+                        <label for="hc-ticket-title">Subject <span class="hc-required" aria-hidden="true">*</span></label>
+                        <input id="hc-ticket-title" name="title" type="text" class="hc-input" maxlength="200" required
+                            placeholder="Short summary of the problem" autocomplete="off">
+                        <span class="hc-hint">Up to 200 characters.</span>
+                    </div>
+                    <div class="hc-field">
+                        <label for="hc-ticket-description">Description <span class="hc-required" aria-hidden="true">*</span></label>
+                        <textarea id="hc-ticket-description" name="description" class="hc-textarea" rows="7" maxlength="20000" required
+                            placeholder="What happened? Include the steps you took and what you expected to see."></textarea>
+                        <span class="hc-hint"><span id="hc-desc-count">0</span> / 20000</span>
+                    </div>
+                    <div class="hc-field">
+                        <label for="hc-ticket-category">Category</label>
+                        <select id="hc-ticket-category" name="category" class="hc-select">
+                            <option value="general" selected>General question</option>
+                            <option value="hardware">Hardware</option>
+                            <option value="software">Software</option>
+                            <option value="network">Network</option>
+                            <option value="access">Access</option>
+                            <option value="other">Other</option>
+                        </select>
+                    </div>
+                    <div class="hc-field">
+                        <label for="hc-preferred-from">Preferred help time — from</label>
+                        <input id="hc-preferred-from" type="datetime-local" class="hc-input">
+                    </div>
+                    <div class="hc-field">
+                        <label for="hc-preferred-to">Preferred help time — to</label>
+                        <input id="hc-preferred-to" type="datetime-local" class="hc-input">
+                    </div>
+                    <div class="hc-field">
+                        <label for="hc-attachments">Attachments</label>
+                        <input id="hc-attachments" type="file" multiple accept=".png,.jpg,.jpeg,.webp,.pdf,.txt,.csv,.zip" class="hc-input" data-max-bytes="{{.MaxAttachmentBytes}}" data-max-total="{{.MaxAttachmentTotalBytes}}" data-max-count="{{.MaxAttachmentCount}}">
+                        <span class="hc-hint">PNG, JPEG, WebP, PDF, text, CSV or ZIP. Up to {{.MaxAttachmentCount}} files; {{.MaxAttachmentBytes}} bytes per file and {{.MaxAttachmentTotalBytes}} bytes per ticket.</span>
+                    </div>
+                    <div class="hc-form-actions">
+                        <a class="hc-button hc-button-ghost" href="/tickets">Cancel</a>
+                        <button type="submit" class="hc-button hc-button-primary" id="hc-ticket-submit">Create ticket</button>
+                    </div>
+                </section>
+
+                <aside class="hc-card hc-card-pad hc-side-card">
+                    <h2 class="hc-section-title">What happens next</h2>
+                    <ul class="hc-info-list">
+                        <li>
+                            <strong>Priority</strong>
+                            <span>Medium by default. Our team reviews it and raises it if needed.</span>
+                        </li>
+                        <li>
+                            <strong>Response target</strong>
+                            <span>We aim to answer within 24 hours.</span>
+                        </li>
+                        <li>
+                            <strong>Updates</strong>
+                            <span>Follow the conversation in the ticket after sending it.</span>
+                        </li>
+                    </ul>
+                </aside>
+            </form>
+        </main>
+    </div>
+</div>
+</body>
+</html>

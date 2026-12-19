@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Download BetterDesk — {{.Company}}</title>
+<link rel="stylesheet" href="/assets/helpdesk-client.css">
+</head>
+<body class="helpdesk-client" data-page="company-download" data-company="{{.Slug}}">
+<main class="hc-card hc-card-wide">
+    <header class="hc-header">
+        <h1>{{.Company}}</h1>
+        <p class="hc-company">BetterDesk download</p>
+    </header>
+    <section class="hc-section">
+        <h2>1. Download the client</h2>
+        {{if .Files}}
+        <ul class="hc-download-list">
+            {{range .Files}}
+            <li><a class="hc-downlink" href="{{.URL}}">{{.Name}}</a></li>
+            {{end}}
+        </ul>
+        {{else}}
+        <p class="hc-empty">No installer packages are currently published.</p>
+        {{end}}
+    </section>
+    <section class="hc-section">
+        <h2>2. Register this device</h2>
+        <p class="hc-note">Install the client, then open this button. The link assigns the device to this company automatically.</p>
+        <p class="hc-actions"><a class="hc-button" href="{{.EnrollURL}}">Register this device</a></p>
+    </section>
+</main>
+</body>
+</html>

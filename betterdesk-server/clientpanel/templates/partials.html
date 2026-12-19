@@ -1,0 +1,57 @@
+{{define "hc_head"}}
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{.CSRF}}">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/assets/helpdesk-client.css">
+<script src="/assets/helpdesk-client.js" defer></script>
+{{end}}
+
+{{define "hc_sidebar"}}
+<aside class="hc-sidebar" id="hc-sidebar" aria-label="Helpdesk navigation">
+    <div class="hc-brand">
+        <span class="hc-brand-mark" aria-hidden="true">H</span>
+        <div class="hc-brand-text">
+            <strong>Helpdesk</strong>
+            <span>{{.Company}}</span>
+        </div>
+    </div>
+    <nav class="hc-nav" aria-label="Helpdesk sections">
+        <span class="hc-nav-label">Support</span>
+        <a href="/" class="hc-nav-item{{if eq .Page "overview"}} is-active{{end}}"{{if eq .Page "overview"}} aria-current="page"{{end}}>
+            <span class="hc-nav-dot" aria-hidden="true"></span>Overview
+        </a>
+        <a href="/tickets" class="hc-nav-item{{if or (eq .Page "tickets") (eq .Page "ticket_detail")}} is-active{{end}}"{{if or (eq .Page "tickets") (eq .Page "ticket_detail")}} aria-current="page"{{end}}>
+            <span class="hc-nav-dot" aria-hidden="true"></span>My tickets
+        </a>
+        <a href="/tickets/new" class="hc-nav-item{{if eq .Page "ticket_new"}} is-active{{end}}"{{if eq .Page "ticket_new"}} aria-current="page"{{end}}>
+            <span class="hc-nav-dot" aria-hidden="true"></span>New ticket
+        </a>
+        {{if .Manager}}<a href="/company/accounts" class="hc-nav-item">Company accounts</a>{{end}}
+        <a href="/account/password" class="hc-nav-item">Change password</a>
+    </nav>
+    <div class="hc-sidebar-foot">
+        <div class="hc-user-chip">
+            <span class="hc-avatar" aria-hidden="true"></span>
+            <span class="hc-user-name">{{.Username}}</span>
+        </div>
+        <button type="button" id="hc-logout" class="hc-button hc-button-ghost hc-button-sm">Sign out</button>
+    </div>
+</aside>
+{{end}}
+
+{{define "hc_topbar"}}
+<header class="hc-topbar">
+    <button type="button" class="hc-icon-button hc-menu-toggle" id="hc-menu-toggle" aria-label="Toggle navigation" aria-controls="hc-sidebar" aria-expanded="false">
+        <span aria-hidden="true"></span><span aria-hidden="true"></span><span aria-hidden="true"></span>
+    </button>
+    <div class="hc-topbar-context">
+        <span class="hc-topbar-company">{{.Company}}</span>
+        <span class="hc-topbar-sep" aria-hidden="true">/</span>
+        <span class="hc-topbar-user">{{.Username}}</span>
+    </div>
+    <button type="button" class="hc-icon-button" id="hc-theme-toggle" aria-label="Toggle color theme" title="Toggle color theme">
+        <span class="hc-theme-icon" aria-hidden="true"></span>
+    </button>
+</header>
+{{end}}

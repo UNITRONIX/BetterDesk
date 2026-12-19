@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<title>Helpdesk — Overview</title>
+{{template "hc_head" .}}
+</head>
+<body class="helpdesk-client" data-page="overview" data-company="{{.Company}}" data-username="{{.Username}}">
+<div class="hc-app">
+    {{template "hc_sidebar" .}}
+    <div class="hc-main">
+        {{template "hc_topbar" .}}
+        <main class="hc-content">
+            <div class="hc-page-head">
+                <div>
+                    <p class="hc-eyebrow">Support overview</p>
+                    <h1>Welcome back, {{.Username}}</h1>
+                    <p class="hc-subtitle">See how your support requests are doing and open a new one if you need help.</p>
+                </div>
+                <a class="hc-button hc-button-primary" href="/tickets/new">New ticket</a>
+            </div>
+
+            <section class="hc-kpi-grid" aria-label="Ticket summary">
+                <article class="hc-kpi-card">
+                    <span class="hc-kpi-label">Open</span>
+                    <strong class="hc-kpi-value" id="hc-kpi-open">0</strong>
+                    <span class="hc-kpi-hint">Waiting for an answer</span>
+                </article>
+                <article class="hc-kpi-card">
+                    <span class="hc-kpi-label">In progress</span>
+                    <strong class="hc-kpi-value" id="hc-kpi-progress">0</strong>
+                    <span class="hc-kpi-hint">Being worked on</span>
+                </article>
+                <article class="hc-kpi-card">
+                    <span class="hc-kpi-label">Resolved</span>
+                    <strong class="hc-kpi-value" id="hc-kpi-resolved">0</strong>
+                    <span class="hc-kpi-hint">Solved tickets</span>
+                </article>
+            </section>
+
+            <section class="hc-card hc-card-pad">
+                <div class="hc-section-head">
+                    <div>
+                        <h2>Recent tickets</h2>
+                        <p class="hc-muted">Your latest support requests.</p>
+                    </div>
+                    <a class="hc-link" href="/tickets">View all tickets</a>
+                </div>
+                <div id="hc-recent-list" class="hc-ticket-rows" aria-live="polite"></div>
+                <div id="hc-recent-loading" class="hc-skeleton-list" aria-hidden="true">
+                    <span class="hc-skeleton"></span>
+                    <span class="hc-skeleton"></span>
+                    <span class="hc-skeleton"></span>
+                </div>
+                <div id="hc-recent-empty" class="hc-empty" hidden>
+                    <p class="hc-empty-title">No tickets yet</p>
+                    <p class="hc-muted">When something needs attention, create a ticket and our team will pick it up.</p>
+                    <a class="hc-button hc-button-primary" href="/tickets/new">Create your first ticket</a>
+                </div>
+                <div id="hc-recent-error" class="hc-alert hc-alert-error" role="alert" hidden></div>
+            </section>
+        </main>
+    </div>
+</div>
+</body>
+</html>
