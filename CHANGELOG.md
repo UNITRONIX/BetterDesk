@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.82] — 2026-12-19
+
 ### Added
 - **Helpdesk operator workflow (BetterDesk Next 4.0, package 7):** operators take over a ticket with an atomic start that names them the lead, moves the ticket to *in progress* and starts a restart-safe work-time counter; assignment and helper changes never move the lead. Helper accounts join the ticket thread, internal notes stay out of the customer panel, and problem verification is a formal field independent of the ticket status. Queue and detail views in both consoles show company, reporter, preferred help window, lead, helpers, handling time and an activity history, and the list filters by company and reporter. Operators download newer attachments through random public identifiers only: the path is derived from the company slug, ticket and UUID (never the stored legacy path), and the served bytes must match the recorded SHA-256 checksum before the response leaves the server. Observers keep read-only access, direct API calls enforce the same permissions, and the customer panel never sees operator workflow internals.
 - **Customer and company panel (BetterDesk Next 4.0, package 6):** customer tickets support preferred help windows and real, type-validated attachments served through random public identifiers. Company managers provision, reset and disable their own company's helpdesk accounts with mandatory first-login password changes. Operators manage company accounts in both consoles; account seats are separate from device seats, and administrator over-limit approvals are audited.
@@ -6867,3 +6874,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.79]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.78...v3.6.79
 [3.6.80]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.79...v3.6.80
 [3.6.81]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.80...v3.6.81
+[3.6.82]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.81...v3.6.82
