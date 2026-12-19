@@ -7,14 +7,92 @@
 
     var canWrite = page.getAttribute('data-can-write') === 'true';
     var self = page.getAttribute('data-self') || '';
-    var state = { tickets: [], current: null, caps: null, timer: null };
+    var state = {
+        tickets: [], current: null, caps: null, timer: null,
+        viewerRole: page.getAttribute('data-role') || '',
+        comments: [], unread: {}, ws: null, wsConnected: false,
+        wsRetry: 1000, wsOpenedOnce: false, pollTimer: null, pollTick: 0
+    };
 
-    function msg (key, fallback) {
-        if (typeof window._ === 'function') {
-            var translated = window._(key);
-            if (translated && translated !== key) return translated;
+    var messages = {};
+    try {
+        var rawI18n = document.getElementById('tickets-i18n');
+        if (rawI18n) messages = JSON.parse(rawI18n.textContent || '{}');
+    } catch (e) { messages = {}; }
+
+    function msg (key, fallback, params) {
+        var translated = messages[key] || '';
+        if (!translated && typeof window._ === 'function') {
+            var fromGlobal = window._(key);
+            if (fromGlobal && fromGlobal !== key) translated = fromGlobal;
         }
-        return fallback;
+        var text = translated || fallback || key;
+        if (params) {
+            Object.keys(params).forEach(function (name) {
+                text = text.split('{' + name + '}').join(String(params[name]));
+            });
+        }
+        return text;
+    }
+
+    function storageGet (key) {
+        try { return window.localStorage.getItem(key) || ''; } catch (e) { return ''; }
+    }
+
+    function storageSet (key, value) {
+        try { window.localStorage.setItem(key, value); } catch (e) { /* ignore */ }
+    }
+
+    function seenKey (id) { return 'tickets_seen:' + (self || '') + ':' + id; }
+
+    function isTicketUnread (ticket) {
+        if (!ticket) return false;
+        if (state.unread[String(ticket.id)]) return true;
+        var seen = storageGet(seenKey(ticket.id));
+        return !!seen && !!ticket.updated_at && String(ticket.updated_at) > seen;
+    }
+
+    function markTicketSeen (ticket) {
+        if (!ticket) return;
+        storageSet(seenKey(ticket.id), ticket.updated_at || new Date().toISOString());
+        delete state.unread[String(ticket.id)];
+        updateRowUnread(ticket.id, false);
+        clearTitleUnread();
+    }
+
+    function clearTitleUnread () {
+        if (document.title.indexOf('New message · ') === 0) {
+            document.title = document.title.slice('New message · '.length);
+        }
+    }
+
+    function updateRowUnread (id, unread) {
+        var rows = document.querySelectorAll('#tickets-body tr');
+        for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            if (!row.dataset || String(row.dataset.ticketId) !== String(id)) continue;
+            row.classList.toggle('tickets-row-unread', !!unread);
+            var primary = row.querySelector('.cell-primary');
+            if (!primary) continue;
+            var existing = primary.querySelector('.tickets-unread-badge');
+            if (unread && !existing) {
+                primary.appendChild(el('span', 'tickets-unread-badge', msg('tickets.chat_unread', 'New')));
+            } else if (!unread && existing) {
+                existing.remove();
+            }
+        }
+    }
+
+    function setTicketChatStatus (mode) {
+        var node = document.getElementById('ticket-chat-status');
+        if (!node) return;
+        if (mode === 'live') {
+            node.textContent = '· ' + msg('tickets.chat_live', 'Live updates');
+            node.classList.add('is-live');
+        } else {
+            node.textContent = '· ' + msg('tickets.chat_polling', 'Updates refresh automatically');
+            node.classList.remove('is-live');
+        }
     }
 
     function csrf () {
@@ -168,9 +246,14 @@
             }
             state.tickets.forEach(function (ticket) {
                 var row = el('tr');
+                row.dataset.ticketId = String(ticket.id);
+                var unread = isTicketUnread(ticket);
+                if (unread) row.classList.add('tickets-row-unread');
                 row.appendChild(el('td', null, '#' + ticket.id));
                 var titleCell = el('td');
-                titleCell.appendChild(el('div', 'cell-primary', ticket.title || '-'));
+                var primary = el('div', 'cell-primary', ticket.title || '-');
+                if (unread) primary.appendChild(el('span', 'tickets-unread-badge', msg('tickets.chat_unread', 'New')));
+                titleCell.appendChild(primary);
                 if (ticket.description) {
                     var summary = ticket.description.length > 90 ? ticket.description.slice(0, 90) + '…' : ticket.description;
                     titleCell.appendChild(el('div', 'cell-secondary', summary));
@@ -257,27 +340,30 @@
 
     function openDetail (id) {
         api('/api/panel/tickets/' + id).then(function (payload) {
-            renderDetail(payload);
+            renderDetail(payload, true);
             openModal('ticket-detail-modal');
+            if (state.current) markTicketSeen(state.current);
         }).catch(function (err) {
             toast(err.message || 'Could not load ticket', 'error');
         });
     }
 
-    function reloadDetail () {
+    function reloadDetail (options) {
         if (!state.current) return Promise.resolve();
+        var silent = Boolean(options && options.silent);
         return api('/api/panel/tickets/' + state.current.id).then(function (payload) {
-            renderDetail(payload);
+            renderDetail(payload, false);
         }).catch(function (err) {
-            toast(err.message || 'Could not load ticket', 'error');
+            if (!silent) toast(err.message || 'Could not load ticket', 'error');
         });
     }
 
-    function renderDetail (payload) {
+    function renderDetail (payload, viewing) {
         var ticket = (payload && payload.ticket) || null;
         stopWorkTimer();
         state.current = ticket;
         if (!ticket) return;
+        state.comments = (payload.comments || []).slice();
         var caps = payload.capabilities || null;
         state.caps = caps;
         text('ticket-detail-id', '#' + ticket.id);
@@ -305,10 +391,19 @@
         renderHelpers(ticket, caps);
         renderWorkflowActions(ticket, caps);
         renderAttachments(payload.attachments || []);
-        renderComments(payload.comments || []);
+        renderComments(state.comments);
         renderHistory(payload.history || []);
         var commentForm = document.getElementById('ticket-comment-form');
         if (commentForm) commentForm.hidden = caps ? !caps.comment : false;
+        var notice = document.getElementById('ticket-chat-readonly');
+        if (notice) {
+            var noticeText = '';
+            if (ticket.status === 'closed') noticeText = msg('tickets.chat_closed_notice', 'This ticket is closed. The conversation is read-only.');
+            else if (ticket.status === 'resolved') noticeText = msg('tickets.chat_resolved_notice', 'This ticket is resolved. Replies are disabled until it is reopened.');
+            notice.hidden = !noticeText;
+            notice.textContent = noticeText;
+        }
+        if (viewing) markTicketSeen(ticket);
         var error = document.getElementById('ticket-detail-error');
         if (error) { error.hidden = true; error.textContent = ''; }
         startWorkTimer(ticket, payload.time);
@@ -373,9 +468,13 @@
         latest.forEach(function (entry) {
             var item = el('li');
             var field = entry.field || '-';
-            item.appendChild(el('span', null,
-                (entry.actor || '-') + ': ' + msg('tickets.history_' + field, field) + ' ' +
-                (entry.old_value || '—') + ' → ' + (entry.new_value || '—')));
+            if (field === 'message' || field === 'internal_note') {
+                item.appendChild(el('span', null, (entry.actor || '-') + ': ' + msg('tickets.history_' + field, field)));
+            } else {
+                item.appendChild(el('span', null,
+                    (entry.actor || '-') + ': ' + msg('tickets.history_' + field, field) + ' ' +
+                    (entry.old_value || '—') + ' → ' + (entry.new_value || '—')));
+            }
             item.appendChild(el('span', 'tickets-muted', ' ' + formatDate(entry.created_at)));
             list.appendChild(item);
         });
@@ -579,15 +678,25 @@
         if (!host) return;
         host.innerHTML = '';
         if (!comments.length) {
-            host.appendChild(el('p', 'tickets-muted', 'No comments yet'));
+            host.appendChild(el('p', 'tickets-muted', msg('tickets.chat_empty', 'No messages yet')));
             return;
         }
+        var creator = state.current && state.current.created_by ? state.current.created_by : '';
         comments.forEach(function (comment) {
-            var item = el('div', 'tickets-comment');
+            var own = Boolean(self && comment.author === self);
+            var kind = comment.author_kind || (comment.author && comment.author === creator ? 'customer' : 'agent');
+            var isCustomer = kind === 'customer';
+            var classes = 'tickets-comment' + (isCustomer ? ' is-customer' : ' is-agent') + (comment.is_internal ? ' is-internal' : '');
+            var item = el('div', classes);
+            if (comment.public_id) item.dataset.publicId = comment.public_id;
             var head = el('div', 'tickets-comment-head');
             head.appendChild(el('span', 'tickets-comment-author', comment.author || 'unknown'));
+            head.appendChild(el('span', 'tickets-comment-role', isCustomer
+                ? msg('tickets.chat_customer', 'Customer')
+                : msg('tickets.chat_operator', 'Operator')));
+            if (own) head.appendChild(el('span', 'tickets-comment-own', msg('tickets.chat_you', 'You')));
             head.appendChild(el('span', null, formatDate(comment.created_at)));
-            if (comment.is_internal) head.appendChild(el('span', 'tickets-comment-internal', 'internal'));
+            if (comment.is_internal) head.appendChild(el('span', 'tickets-comment-internal', msg('tickets.chat_internal_badge', 'Internal note')));
             item.appendChild(head);
             item.appendChild(el('div', 'tickets-comment-body', comment.body || ''));
             host.appendChild(item);
@@ -642,7 +751,10 @@
         if (!state.current) return;
         var field = document.getElementById('ticket-comment-body');
         var body = field ? field.value.trim() : '';
-        if (!body) return;
+        if (!body) {
+            toast(msg('tickets.chat_message_required', 'Write a message first.'), 'error');
+            return;
+        }
         var internal = document.getElementById('ticket-comment-internal');
         var submit = document.getElementById('ticket-comment-submit');
         if (submit) submit.disabled = true;
@@ -652,10 +764,17 @@
         }).then(function () {
             if (field) field.value = '';
             if (internal) internal.checked = false;
-            toast('Comment added');
+            toast(msg('tickets.chat_sent', 'Message sent'));
             return reloadDetail();
         }).catch(function (err) {
-            toast(err.message || 'Could not add comment', 'error');
+            if (err && err.status === 409) {
+                reloadDetail();
+            }
+            if (err && err.status === 429) {
+                toast(msg('tickets.chat_rate_limited', 'You are sending messages too fast. Please wait a moment.'), 'error');
+                return;
+            }
+            toast(err.message || msg('tickets.chat_send_failed', 'Could not send the message.'), 'error');
         }).finally(function () {
             if (submit) submit.disabled = false;
         });
@@ -715,6 +834,127 @@
         }).catch(function (err) {
             toast(err.message || 'Could not update request', 'error');
         });
+    }
+
+    /* ── Realtime ticket chat ────────────────────────────── */
+
+    function appendIncomingComment (message, ticketId) {
+        if (!state.current || String(state.current.id) !== String(ticketId)) return false;
+        var key = message.public_id || ('id:' + message.id);
+        for (var i = 0; i < state.comments.length; i++) {
+            var existing = state.comments[i];
+            if ((existing.public_id || ('id:' + existing.id)) === key) return false;
+        }
+        state.comments.push(message);
+        renderComments(state.comments);
+        if (message.created_at) {
+            state.current.updated_at = message.created_at;
+            text('ticket-detail-updated', formatDate(message.created_at));
+        }
+        return true;
+    }
+
+    function handleTicketChatFrame (frame) {
+        if (!frame || frame.type !== 'ticket_chat' || !frame.message) return;
+        if (frame.message.is_internal && state.viewerRole === 'viewer') return;
+        var ticketId = frame.ticket_id;
+        if (!ticketId) return;
+        var modal = document.getElementById('ticket-detail-modal');
+        var viewing = modal && !modal.hidden && document.visibilityState !== 'hidden';
+        var isCurrent = state.current && String(state.current.id) === String(ticketId);
+        var ownMessage = frame.message.author === self;
+
+        if (isCurrent) {
+            appendIncomingComment(frame.message, ticketId);
+            if (viewing) {
+                markTicketSeen(state.current);
+            } else if (!ownMessage) {
+                state.unread[String(ticketId)] = true;
+                updateRowUnread(ticketId, true);
+                if (document.hidden && !ownMessage && document.title.indexOf('New message · ') !== 0) {
+                    document.title = 'New message · ' + document.title;
+                }
+            }
+            return;
+        }
+        if (ownMessage) return;
+        state.unread[String(ticketId)] = true;
+        updateRowUnread(ticketId, true);
+        var found = false;
+        for (var i = 0; i < state.tickets.length; i++) {
+            if (String(state.tickets[i].id) === String(ticketId)) {
+                state.tickets[i].updated_at = frame.message.created_at || state.tickets[i].updated_at;
+                found = true;
+                break;
+            }
+        }
+        if (!found) loadTickets();
+    }
+
+    function scheduleTicketChatReconnect () {
+        if (state.wsTimer) return;
+        state.wsTimer = window.setTimeout(function () {
+            state.wsTimer = null;
+            connectTicketChat();
+        }, state.wsRetry);
+        state.wsRetry = Math.min(state.wsRetry * 2, 15000);
+    }
+
+    function ensureTicketChatPolling () {
+        if (state.pollTimer) return;
+        state.pollTimer = window.setInterval(function () {
+            state.pollTick++;
+            if (state.wsConnected) return;
+            var modal = document.getElementById('ticket-detail-modal');
+            if (state.current && modal && !modal.hidden && document.visibilityState !== 'hidden') {
+                reloadDetail({ silent: true });
+            }
+            if (state.pollTick % 3 === 0) loadTickets();
+        }, 5000);
+    }
+
+    function connectTicketChat () {
+        if (typeof WebSocket !== 'function') {
+            setTicketChatStatus('polling');
+            ensureTicketChatPolling();
+            return;
+        }
+        if (!document.getElementById('tickets-body')) return;
+        var proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        var socket;
+        try {
+            socket = new WebSocket(proto + '//' + window.location.host + '/ws/ticket-chat');
+        } catch (e) {
+            setTicketChatStatus('polling');
+            scheduleTicketChatReconnect();
+            ensureTicketChatPolling();
+            return;
+        }
+        state.ws = socket;
+        socket.onopen = function () {
+            state.wsConnected = true;
+            state.wsRetry = 1000;
+            setTicketChatStatus('live');
+            if (state.wsOpenedOnce) {
+                loadTickets();
+                if (state.current && state.current.id) reloadDetail({ silent: true });
+            }
+            state.wsOpenedOnce = true;
+        };
+        socket.onmessage = function (event) {
+            var frame;
+            try { frame = JSON.parse(event.data); } catch (e) { return; }
+            handleTicketChatFrame(frame);
+        };
+        socket.onclose = function () {
+            state.wsConnected = false;
+            setTicketChatStatus('polling');
+            scheduleTicketChatReconnect();
+            ensureTicketChatPolling();
+        };
+        socket.onerror = function () {
+            try { if (socket) socket.close(); } catch (e) { /* already closing */ }
+        };
     }
 
     /* ── Bindings ────────────────────────────────────────── */
@@ -801,10 +1041,25 @@
         });
     }
 
+    document.addEventListener('visibilitychange', function () {
+        if (document.hidden) return;
+        clearTitleUnread();
+        var modal = document.getElementById('ticket-detail-modal');
+        if (state.current && modal && !modal.hidden) {
+            markTicketSeen(state.current);
+            if (!state.wsConnected) reloadDetail({ silent: true });
+        }
+    });
+    window.addEventListener('focus', function () {
+        var modal = document.getElementById('ticket-detail-modal');
+        if (state.current && modal && !modal.hidden) markTicketSeen(state.current);
+    });
+
     bind();
     if (document.getElementById('tickets-body')) {
         loadStats();
         loadTickets();
+        connectTicketChat();
     }
     if (document.getElementById('help-requests-body')) {
         loadHelpRequests();

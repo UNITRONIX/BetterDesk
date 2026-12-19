@@ -35,6 +35,7 @@ import (
 	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/internal/migrate"
 	"github.com/unitronix/betterdesk-server/internal/productversion"
 	"github.com/unitronix/betterdesk-server/logging"
@@ -683,12 +684,12 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus())
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
 		defer stopConsoleUI()
-		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger)
+		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger, apiSrv.EventBus())
 		if err != nil {
 			log.Fatalf("Failed to start helpdesk client panel: %v", err)
 		}
@@ -758,12 +759,12 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding)
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus())
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
 		defer stopConsoleUI()
-		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger)
+		stopHelpdeskClient, err := startHelpdeskClientPanels(cfg, database, apiSrv.PanelTicketStore(), auditLogger, apiSrv.EventBus())
 		if err != nil {
 			log.Fatalf("Failed to start helpdesk client panel: %v", err)
 		}
@@ -808,7 +809,7 @@ func main() {
 // listener. The browser client (/remote), every WebSocket path and the assets
 // those pages load stay on the Node console whatever PANEL_UI says; PANEL_UI
 // only decides who serves the remaining panel pages.
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc) (func(), error) {
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, eventBus *events.Bus) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -867,6 +868,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			NodeURL:    cfg.PanelNodeURL,
 			Branding:   branding,
 			ProxyPages: proxyPages,
+			Events:     eventBus,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
@@ -893,7 +895,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 // own port; it binds loopback by default and is published on a dedicated
 // domain by the reverse proxy. The admin console (:5443) is never proxied or
 // exposed by this listener.
-func startHelpdeskClientPanels(cfg *config.Config, database db.Database, tickets db.PanelTicketStore, auditLogger *audit.Logger) (func(), error) {
+func startHelpdeskClientPanels(cfg *config.Config, database db.Database, tickets db.PanelTicketStore, auditLogger *audit.Logger, eventBus *events.Bus) (func(), error) {
 	if cfg == nil || !cfg.HelpdeskClientEnabled {
 		return func() {}, nil
 	}
@@ -961,6 +963,7 @@ func startHelpdeskClientPanels(cfg *config.Config, database db.Database, tickets
 			Users:       database,
 			Sessions:    store,
 			Tickets:     tickets,
+			Events:      eventBus,
 			Companies:   companyLookup,
 			DownloadDir: cfg.HelpdeskClientDownloadDir,
 			APIURL:      cfg.HelpdeskClientAPIURL,

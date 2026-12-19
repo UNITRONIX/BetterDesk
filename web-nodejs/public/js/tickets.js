@@ -120,7 +120,9 @@
         helper_added: ['history_helper_added', 'helper added'],
         helper_removed: ['history_helper_removed', 'helper removed'],
         sla_due_at: ['history_sla_due_at', 'SLA deadline'],
-        title: ['history_title', 'subject']
+        title: ['history_title', 'subject'],
+        message: ['history_message', 'message added'],
+        internal_note: ['history_internal_note', 'internal note added']
     };
 
     function historyFieldLabel(field) {
@@ -176,8 +178,69 @@
         page: 1,
         pageSize: 10,
         currentTicket: null,
-        operators: null
+        operators: null,
+        unread: {},
+        ws: null,
+        wsConnected: false,
+        wsRetry: 1000,
+        wsOpenedOnce: false,
+        pollTimer: null,
+        pollTick: 0
     };
+
+    function storageGet(key) {
+        try { return window.localStorage.getItem(key) || ''; } catch (_) { return ''; }
+    }
+    function storageSet(key, value) {
+        try { window.localStorage.setItem(key, value); } catch (_) { /* ignore */ }
+    }
+    function seenKey(id) { return `tickets_seen:${self || ''}:${id}`; }
+    function isTicketUnread(ticket) {
+        if (!ticket) return false;
+        if (state.unread[String(ticket.id)]) return true;
+        const seen = storageGet(seenKey(ticket.id));
+        return !!seen && !!ticket.updated_at && String(ticket.updated_at) > seen;
+    }
+    function clearTitleUnread() {
+        if (document.title.startsWith('New message · ')) {
+            document.title = document.title.slice('New message · '.length);
+        }
+    }
+    function markTicketSeen(ticket) {
+        if (!ticket) return;
+        storageSet(seenKey(ticket.id), ticket.updated_at || new Date().toISOString());
+        delete state.unread[String(ticket.id)];
+        updateRowUnread(ticket.id, false);
+        clearTitleUnread();
+    }
+    function updateRowUnread(id, unread) {
+        if (!tbody) return;
+        const row = tbody.querySelector(`tr[data-id="${CSS.escape(String(id))}"]`);
+        if (!row) return;
+        row.classList.toggle('is-unread', !!unread);
+        const cell = row.querySelector('.hd-ticket-cell');
+        if (!cell) return;
+        const existing = cell.querySelector('.hd-unread-pill');
+        if (unread && !existing) {
+            const pill = document.createElement('span');
+            pill.className = 'hd-unread-pill';
+            pill.textContent = t('tickets.chat_unread', 'New');
+            cell.appendChild(pill);
+        } else if (!unread && existing) {
+            existing.remove();
+        }
+    }
+    function setChatStatus(mode) {
+        const node = document.getElementById('hd-chat-status');
+        if (!node) return;
+        if (mode === 'live') {
+            node.textContent = '· ' + t('tickets.chat_live', 'Live updates');
+            node.classList.add('is-live');
+        } else {
+            node.textContent = '· ' + t('tickets.chat_polling', 'Updates refresh automatically');
+            node.classList.remove('is-live');
+        }
+    }
 
     const tbody = document.getElementById('hd-tickets-body');
     const drawer = document.getElementById('hd-drawer');
@@ -315,10 +378,11 @@
             const sla = slaInfo(ticket, now);
             const viewKey = view === 'all' ? '' : view;
             const href = `/tickets${viewKey ? `?tab=${encodeURIComponent(viewKey)}&` : '?'}ticket=${ticket.id}`;
-            return `<tr data-id="${ticket.id}" class="hd-row-clickable">
+            const unread = isTicketUnread(ticket);
+            return `<tr data-id="${ticket.id}" class="hd-row-clickable${unread ? ' is-unread' : ''}">
                 <td>
                     <div class="hd-ticket-cell">
-                        <a href="${href}" class="hd-ticket-link" data-open-ticket="${ticket.id}"><span class="hd-ticket-title">${escapeHtml(ticket.title)}</span></a>
+                        <a href="${href}" class="hd-ticket-link" data-open-ticket="${ticket.id}"><span class="hd-ticket-title">${escapeHtml(ticket.title)}</span>${unread ? `<span class="hd-unread-pill">${escapeHtml(t('tickets.chat_unread', 'New'))}</span>` : ''}</a>
                         <span class="hd-ticket-sub">#${ticket.id} · ${escapeHtml(ticket.created_by || '—')}${ticket.device_id ? ` · ${escapeHtml(ticket.device_id)}` : ''}</span>
                     </div>
                 </td>
@@ -419,6 +483,7 @@
         document.body.classList.remove('hd-drawer-open');
         state.currentTicket = null;
         setTicketParam(null);
+        clearTitleUnread();
     }
 
     function openDrawerShell() {
@@ -436,9 +501,58 @@
             const ticket = await apiFetch(`/api/tickets/${encodeURIComponent(id)}`);
             state.currentTicket = ticket;
             renderDetail(ticket);
+            markTicketSeen(ticket);
         } catch (err) {
             if (drawerContent) drawerContent.innerHTML = `<div class="hd-alert hd-alert-error">${escapeHtml(err.message || 'Could not load ticket.')}</div>`;
         }
+    }
+
+    async function refreshCurrentDetail(silent) {
+        if (!state.currentTicket) return;
+        try {
+            const ticket = await apiFetch(`/api/tickets/${encodeURIComponent(state.currentTicket.id)}`);
+            if (!state.currentTicket || Number(ticket.id) !== Number(state.currentTicket.id)) return;
+            state.currentTicket = ticket;
+            renderDetail(ticket);
+        } catch (err) {
+            if (!silent) showToast(err.message, 'error');
+        }
+    }
+
+    function commentKind(comment, ticket) {
+        if (comment.author_kind === 'customer' || comment.author_kind === 'agent') return comment.author_kind;
+        if (ticket && ticket.created_by && comment.author === ticket.created_by) return 'customer';
+        return 'agent';
+    }
+
+    function renderCommentHtml(comment, ticket) {
+        const isCustomer = commentKind(comment, ticket) === 'customer';
+        const own = !!self && comment.author === self;
+        const key = comment.public_id || ('id:' + comment.id);
+        const roleLabel = isCustomer ? t('tickets.chat_customer', 'Customer') : t('tickets.chat_operator', 'Operator');
+        return `<div class="hd-comment${comment.is_internal ? ' is-internal' : ''}${isCustomer ? ' is-customer' : ' is-agent'}" data-comment-id="${escapeHtml(key)}">
+            <div class="hd-comment-head">
+                <span class="hd-comment-author">${escapeHtml(comment.author || '—')}</span>
+                <span class="hd-comment-role">${escapeHtml(roleLabel)}</span>
+                ${own ? `<span class="hd-you-pill">${escapeHtml(t('tickets.chat_you', 'You'))}</span>` : ''}
+                <span class="hd-comment-badges">
+                    ${comment.is_internal ? `<span class="hd-internal-pill">${escapeHtml(t('tickets.chat_internal_badge', 'Internal note'))}</span>` : ''}
+                    <span class="hd-comment-time">${escapeHtml(formatDate(comment.created_at))}</span>
+                </span>
+            </div>
+            <div class="hd-comment-body">${escapeHtml(comment.body || '')}</div>
+        </div>`;
+    }
+
+    function renderHistoryEntry(entry) {
+        const isMessage = entry.field === 'message' || entry.field === 'internal_note';
+        const entryText = isMessage
+            ? `${entry.actor || '—'}: ${historyFieldLabel(entry.field)}`
+            : `${entry.actor || '—'} ${t('helpdesk.changed', 'changed')} ${historyFieldLabel(entry.field)}: ${entry.old_value || '—'} → ${entry.new_value || '—'}`;
+        return `<div class="hd-attachment">
+                            <span>${escapeHtml(entryText)}</span>
+                            <span class="hd-comment-time">${escapeHtml(formatTimeAgo(entry.created_at))}</span>
+                        </div>`;
     }
 
     function renderDetail(ticket) {
@@ -469,17 +583,8 @@
             `<option value="${value}"${ticket.category === value ? ' selected' : ''}>${escapeHtml(categoryLabel(value))}</option>`).join('');
 
         const commentsHtml = comments.length
-            ? comments.map((comment) => `<div class="hd-comment${comment.is_internal ? ' is-internal' : ''}">
-                    <div class="hd-comment-head">
-                        <span class="hd-comment-author">${escapeHtml(comment.author || '—')}</span>
-                        <span class="hd-comment-badges">
-                            ${comment.is_internal ? `<span class="hd-internal-pill">${escapeHtml(t('tickets.internal_note') || 'Internal note')}</span>` : ''}
-                            <span class="hd-comment-time">${escapeHtml(formatDate(comment.created_at))}</span>
-                        </span>
-                    </div>
-                    <div class="hd-comment-body">${escapeHtml(comment.body || '')}</div>
-                </div>`).join('')
-            : `<p class="hd-muted">${escapeHtml(t('tickets.no_comments') || 'No comments yet')}</p>`;
+            ? comments.map((comment) => renderCommentHtml(comment, ticket)).join('')
+            : `<p class="hd-muted hd-comments-empty">${escapeHtml(t('tickets.chat_empty', 'No messages yet'))}</p>`;
 
         const attachmentsHtml = attachments.length
             ? attachments.map((att) => `<div class="hd-attachment">
@@ -495,11 +600,8 @@
             ? `<div class="hd-detail-section">
                 <details>
                     <summary class="hd-card-title">${escapeHtml(t('helpdesk.activity', 'Activity'))}</summary>
-                    <div class="hd-comments">
-                        ${history.slice(0, 15).map((entry) => `<div class="hd-attachment">
-                            <span>${escapeHtml(entry.actor || '—')} changed ${escapeHtml(historyFieldLabel(entry.field))}: ${escapeHtml(entry.old_value || '—')} → ${escapeHtml(entry.new_value || '—')}</span>
-                            <span class="hd-comment-time">${escapeHtml(formatTimeAgo(entry.created_at))}</span>
-                        </div>`).join('')}
+                    <div class="hd-comments" id="hd-ticket-history">
+                        ${history.slice(0, 15).map(renderHistoryEntry).join('')}
                     </div>
                 </details>
             </div>` : '';
@@ -632,8 +734,11 @@
             </div>
 
             <div class="hd-detail-section">
-                <h4>${escapeHtml(t('tickets.comments'))}</h4>
-                <div class="hd-comments">${commentsHtml}</div>
+                <h4>${escapeHtml(t('tickets.comments'))} <span class="hd-chat-status${state.wsConnected ? ' is-live' : ''}" id="hd-chat-status">${escapeHtml(state.wsConnected ? '· ' + t('tickets.chat_live', 'Live updates') : '· ' + t('tickets.chat_polling', 'Updates refresh automatically'))}</span></h4>
+                ${ticket.status === 'closed' ? `<div class="hd-chat-readonly">${escapeHtml(t('tickets.chat_closed_notice', 'This ticket is closed. The conversation is read-only.'))}</div>`
+                    : ticket.status === 'resolved' ? `<div class="hd-chat-readonly">${escapeHtml(t('tickets.chat_resolved_notice', 'This ticket is resolved. Replies are disabled until it is reopened.'))}</div>`
+                    : (!canComment ? `<div class="hd-chat-readonly">${escapeHtml(t('tickets.chat_reply_hint', 'Replies are visible to the customer.'))}</div>` : '')}
+                <div class="hd-comments" id="hd-ticket-comments">${commentsHtml}</div>
                 ${canComment ? `<div class="hd-comment-form">
                     <label class="sr-only" for="hd-comment-body">${escapeHtml(t('tickets.add_comment'))}</label>
                     <textarea id="hd-comment-body" class="form-input" maxlength="2000" placeholder="${escapeHtml(t('tickets.comment_placeholder') || 'Write a comment...')}"></textarea>
@@ -853,15 +958,26 @@
         const textarea = document.getElementById('hd-comment-body');
         const internal = document.getElementById('hd-comment-internal');
         const body = textarea ? textarea.value.trim() : '';
-        if (!body) return;
+        if (!body) {
+            showToast(t('tickets.chat_message_required', 'Write a message first.'), 'error');
+            return;
+        }
         try {
             await apiFetch(`/api/tickets/${encodeURIComponent(current.id)}/comments`, {
                 method: 'POST',
                 body: JSON.stringify({ body, is_internal: !!(internal && internal.checked) })
             });
+            showToast(t('tickets.chat_sent', 'Message sent'), 'success');
             await refreshAfterChange(current.id);
         } catch (err) {
-            showToast(err.message, 'error');
+            if (err.status === 409) {
+                await refreshCurrentDetail(true);
+            }
+            if (err.status === 429) {
+                showToast(t('tickets.chat_rate_limited', 'You are sending messages too fast. Please wait a moment.'), 'error');
+                return;
+            }
+            showToast(err.message || t('tickets.chat_send_failed', 'Could not send the message.'), 'error');
         }
     }
 
@@ -977,6 +1093,144 @@
             if (submit) submit.disabled = false;
         }
     }
+
+    /* ---------- realtime ticket chat ---------- */
+
+    function handleTicketChatFrame(frame) {
+        if (!frame || frame.type !== 'ticket_chat' || !frame.message) return;
+        if (frame.message.is_internal && (window.BetterDesk && window.BetterDesk.user && window.BetterDesk.user.role === 'viewer')) return;
+        const ticketId = frame.ticket_id;
+        if (!ticketId) return;
+        const ownMessage = !!self && frame.message.author === self;
+        const current = state.currentTicket;
+        const drawerOpen = drawer && !drawer.hidden && document.visibilityState !== 'hidden';
+        if (current && Number(current.id) === Number(ticketId)) {
+            const comments = Array.isArray(current.comments) ? current.comments.slice() : [];
+            const key = frame.message.public_id || ('id:' + frame.message.id);
+            if (comments.some((comment) => (comment.public_id || ('id:' + comment.id)) === key)) return;
+            comments.push(frame.message);
+            current.comments = comments;
+            if (frame.message.created_at) current.updated_at = frame.message.created_at;
+            if (drawerOpen) {
+                const host = document.getElementById('hd-ticket-comments');
+                if (host) {
+                    const empty = host.querySelector('.hd-comments-empty');
+                    if (empty) empty.remove();
+                    host.insertAdjacentHTML('beforeend', renderCommentHtml(frame.message, current));
+                    host.scrollTop = host.scrollHeight;
+                    const history = Array.isArray(current.history) ? current.history : null;
+                    if (history) {
+                        history.push({
+                            actor: frame.message.author || '',
+                            field: frame.message.is_internal ? 'internal_note' : 'message',
+                            old_value: '',
+                            new_value: frame.message.public_id || '',
+                            created_at: frame.message.created_at || new Date().toISOString(),
+                        });
+                        const historyHost = document.getElementById('hd-ticket-history');
+                        if (historyHost) {
+                            historyHost.insertAdjacentHTML('beforeend', renderHistoryEntry(history[history.length - 1]));
+                        }
+                    }
+                } else {
+                    renderDetail(current);
+                }
+                markTicketSeen(current);
+            } else if (!ownMessage) {
+                state.unread[String(ticketId)] = true;
+                updateRowUnread(ticketId, true);
+                if (document.hidden && !document.title.startsWith('New message · ')) {
+                    document.title = 'New message · ' + document.title;
+                }
+            }
+            return;
+        }
+        if (ownMessage) return;
+        state.unread[String(ticketId)] = true;
+        const existing = state.tickets.find((ticket) => Number(ticket.id) === Number(ticketId));
+        if (existing) {
+            existing.updated_at = frame.message.created_at || existing.updated_at;
+            updateRowUnread(ticketId, true);
+        } else {
+            loadTickets().catch(() => {});
+        }
+    }
+
+    function scheduleTicketChatReconnect() {
+        if (state.wsTimer) return;
+        state.wsTimer = window.setTimeout(() => {
+            state.wsTimer = null;
+            connectTicketChat();
+        }, state.wsRetry);
+        state.wsRetry = Math.min(state.wsRetry * 2, 15000);
+    }
+
+    function ensureTicketChatPolling() {
+        if (state.pollTimer) return;
+        state.pollTimer = window.setInterval(() => {
+            state.pollTick += 1;
+            if (state.wsConnected) return;
+            if (state.currentTicket && drawer && !drawer.hidden && document.visibilityState !== 'hidden') {
+                refreshCurrentDetail(true);
+            }
+            if (state.pollTick % 3 === 0) loadTickets().catch(() => {});
+        }, 5000);
+    }
+
+    function connectTicketChat() {
+        if (typeof WebSocket !== 'function') {
+            setChatStatus('polling');
+            ensureTicketChatPolling();
+            return;
+        }
+        const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        let socket;
+        try {
+            socket = new WebSocket(`${proto}//${window.location.host}/ws/ticket-chat`);
+        } catch (_) {
+            setChatStatus('polling');
+            scheduleTicketChatReconnect();
+            ensureTicketChatPolling();
+            return;
+        }
+        state.ws = socket;
+        socket.onopen = () => {
+            state.wsConnected = true;
+            state.wsRetry = 1000;
+            setChatStatus('live');
+            if (state.wsOpenedOnce) {
+                loadTickets().catch(() => {});
+                if (state.currentTicket) refreshCurrentDetail(true);
+            }
+            state.wsOpenedOnce = true;
+        };
+        socket.onmessage = (event) => {
+            let frame;
+            try { frame = JSON.parse(event.data); } catch (_) { return; }
+            handleTicketChatFrame(frame);
+        };
+        socket.onclose = () => {
+            state.wsConnected = false;
+            setChatStatus('polling');
+            scheduleTicketChatReconnect();
+            ensureTicketChatPolling();
+        };
+        socket.onerror = () => {
+            try { if (socket) socket.close(); } catch (_) { /* already closing */ }
+        };
+    }
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        clearTitleUnread();
+        if (state.currentTicket && drawer && !drawer.hidden) {
+            markTicketSeen(state.currentTicket);
+            if (!state.wsConnected) refreshCurrentDetail(true);
+        }
+    });
+    window.addEventListener('focus', () => {
+        if (state.currentTicket && drawer && !drawer.hidden) markTicketSeen(state.currentTicket);
+    });
 
     /* ---------- events ---------- */
 
@@ -1101,6 +1355,7 @@
     /* ---------- init ---------- */
 
     renderSortIndicators();
+    connectTicketChat();
     (async function init() {
         await loadTickets();
         const params = new URLSearchParams(window.location.search);

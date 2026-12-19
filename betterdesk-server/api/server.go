@@ -93,6 +93,7 @@ type Server struct {
 	// separate from enrollment (a paired device must not consume the enrollment budget).
 	pairingLimiter             *ratelimit.IPLimiter
 	browserAgentLimiter        *ratelimit.IPLimiter
+	ticketChatLimiter          *ratelimit.IPLimiter
 	vapidMu                    sync.Mutex
 	keyPair                    *crypto.KeyPair // Ed25519 keypair for signing
 	telemetryPrivate           [32]byte        // X25519 private key for telemetry envelopes
@@ -215,6 +216,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:      ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		browserAgentLimiter: ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
+		ticketChatLimiter:   ratelimit.NewIPLimiter(30, ticketChatWindow, 5*time.Minute),
 		clientTFASessions:   newTFASessionStore(),
 		browserSessions:     newBrowserSessionStore(panelSessionStore(database)),
 		wsTickets:           newWSTicketStore(),
@@ -314,6 +316,12 @@ func (s *Server) SetAuditLogger(al *audit.Logger) {
 // SetEventBus sets the event bus for real-time WebSocket push.
 func (s *Server) SetEventBus(eb *eventsModule.Bus) {
 	s.eventBus = eb
+}
+
+// EventBus returns the shared event bus, or nil when real-time push is not
+// configured.
+func (s *Server) EventBus() *eventsModule.Bus {
+	return s.eventBus
 }
 
 // SetMetrics sets the Prometheus metrics collector.

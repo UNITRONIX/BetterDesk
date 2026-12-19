@@ -303,7 +303,7 @@ func (s *Server) handlePanelTicketGet(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ticket": ticket, "comments": panelTicketCommentView(comments, getRoleFromCtx(r)), "attachments": panelTicketAttachmentView(attachments),
-		"history": history, "capabilities": s.ticketCapabilities(r, ticket), "time": ticketElapsedView(ticket),
+		"history": panelTicketHistoryView(history, getRoleFromCtx(r)), "capabilities": s.ticketCapabilities(r, ticket), "time": ticketElapsedView(ticket),
 	})
 }
 
@@ -487,6 +487,14 @@ func (s *Server) handlePanelTicketCommentCreate(w http.ResponseWriter, r *http.R
 	}
 	if len(body.Body) > 20000 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "comment exceeds the allowed length"})
+		return
+	}
+	if !validTicketChatText(body.Body) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "comment contains unsupported characters"})
+		return
+	}
+	if !s.allowTicketChatWrite(r) {
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "Too many messages, slow down"})
 		return
 	}
 	comment := &db.PanelTicketComment{Body: body.Body, IsInternal: body.IsInternal, AuthorKind: "agent"}

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/unitronix/betterdesk-server/web/i18n"
+	eventsModule "github.com/unitronix/betterdesk-server/events"
 )
 
 // Handler serves the SSR console pages and embedded assets. API traffic is
@@ -35,6 +36,7 @@ type Handler struct {
 	branding   BrandingFunc
 	nodeURL    string
 	rdLimiter  *rdPageLimiter
+	events     *eventsModule.Bus
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
@@ -47,6 +49,10 @@ type HandlerOptions struct {
 	// ProxyPages is true under PANEL_UI=node: every non-API request that the
 	// Node carve-out does not already own is proxied to the Node console.
 	ProxyPages bool
+	// Events powers the Go console's live ticket-chat channel. When nil the
+	// socket falls through to the Node carve-out and the page falls back to
+	// polling.
+	Events *eventsModule.Bus
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -66,6 +72,7 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		branding:   opts.Branding,
 		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 		rdLimiter:  newRDClientPageLimiter(),
+		events:     opts.Events,
 	}
 }
 
@@ -151,6 +158,18 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the panel works without the Node console.
 	if r.Method == http.MethodGet && requestPath == "/api/panel/supporters" {
 		h.handleSupporters(w, r)
+		return
+	}
+
+	// The Go console owns ticket chat live updates when it is not proxying
+	// pages to Node. Under PANEL_UI=node the browser connects to Node, so the
+	// path keeps flowing through the Node carve-out below.
+	if requestPath == "/ws/ticket-chat" && !h.proxyPages && h.events != nil {
+		if r.Method != http.MethodGet {
+			h.methodNotAllowed(w)
+			return
+		}
+		h.handleTicketChat(w, r)
 		return
 	}
 

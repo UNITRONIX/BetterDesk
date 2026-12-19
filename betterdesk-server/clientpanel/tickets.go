@@ -1,12 +1,14 @@
 package clientpanel
 
 import (
+	"errors"
 	"log"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/ticketchat"
 )
 
 const (
@@ -55,10 +57,12 @@ type helpdeskTicketDetail struct {
 }
 
 type helpdeskComment struct {
-	ID        int64  `json:"id"`
-	Author    string `json:"author"`
-	Body      string `json:"body"`
-	CreatedAt string `json:"created_at"`
+	ID         int64  `json:"id"`
+	PublicID   string `json:"public_id"`
+	AuthorKind string `json:"author_kind"`
+	Author     string `json:"author"`
+	Body       string `json:"body"`
+	CreatedAt  string `json:"created_at"`
 }
 
 // helpdeskTicketView strips operator-internal workflow fields before a ticket
@@ -96,7 +100,8 @@ func helpdeskPublicComments(comments []*db.PanelTicketComment) []helpdeskComment
 			continue
 		}
 		out = append(out, helpdeskComment{
-			ID: comment.ID, Author: comment.Author, Body: comment.Body, CreatedAt: comment.CreatedAt,
+			ID: comment.ID, PublicID: comment.PublicID, AuthorKind: comment.AuthorKind,
+			Author: comment.Author, Body: comment.Body, CreatedAt: comment.CreatedAt,
 		})
 	}
 	return out
@@ -309,6 +314,14 @@ func (s *Server) handleTicketCommentCreate(w http.ResponseWriter, r *http.Reques
 		writeErrorJSON(w, http.StatusBadRequest, "Message exceeds the allowed length")
 		return
 	}
+	if !validHelpdeskChatText(body.Body) {
+		writeErrorJSON(w, http.StatusBadRequest, "Message contains unsupported characters")
+		return
+	}
+	if !s.messageLimiter.allow("session:"+session.ID, s.now()) {
+		writeErrorJSON(w, http.StatusTooManyRequests, "Too many messages, slow down")
+		return
+	}
 	comment := &db.PanelTicketComment{
 		CompanyGUID: ticket.CompanyGUID, AuthorKind: "customer",
 		TicketID: ticket.ID, Author: session.Username, Body: body.Body, IsInternal: false,
@@ -319,14 +332,34 @@ func (s *Server) handleTicketCommentCreate(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if _, err := workflow.MutatePanelTicket(ticket.ID, db.TicketMutation{Actor: session.Username, Comment: comment, Now: s.now()}); err != nil {
-		writeErrorJSON(w, http.StatusConflict, "Ticket is not writable")
+		switch {
+		case errors.Is(err, db.ErrTicketNotFound):
+			writeErrorJSON(w, http.StatusNotFound, "Ticket not found")
+		case errors.Is(err, db.ErrTicketForbidden):
+			writeErrorJSON(w, http.StatusForbidden, "Ticket is not writable")
+		default:
+			writeErrorJSON(w, http.StatusConflict, "Ticket is not writable")
+		}
 		return
 	}
-	createdComment := helpdeskComment{ID: comment.ID, Author: comment.Author, Body: comment.Body}
+	ticketchat.Publish(s.events, ticketchat.Ticket{
+		ID: ticket.ID, CompanyGUID: ticket.CompanyGUID, CreatedBy: ticket.CreatedBy,
+		Lead: ticket.Lead, Helpers: ticket.Helpers,
+	}, ticketchat.Comment{
+		ID: comment.ID, PublicID: comment.PublicID, AuthorKind: comment.AuthorKind,
+		Author: comment.Author, Body: comment.Body, IsInternal: comment.IsInternal,
+		CreatedAt: comment.CreatedAt,
+	})
+	createdComment := helpdeskComment{
+		ID: comment.ID, PublicID: comment.PublicID, AuthorKind: comment.AuthorKind,
+		Author: comment.Author, Body: comment.Body, CreatedAt: comment.CreatedAt,
+	}
 	if comments, err := s.tickets.ListPanelTicketComments(ticket.ID); err == nil {
 		for _, item := range comments {
 			if item.ID == comment.ID {
 				createdComment.CreatedAt = item.CreatedAt
+				createdComment.PublicID = item.PublicID
+				createdComment.AuthorKind = item.AuthorKind
 				break
 			}
 		}

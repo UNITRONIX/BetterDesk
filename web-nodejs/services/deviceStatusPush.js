@@ -14,6 +14,7 @@
 const WebSocket = require('ws');
 const db = require('./database');
 const { roleHasEffectivePermission } = require('../middleware/auth');
+const { verifyPanelHandoff, consumeNonce } = require('../middleware/panelHandoff');
 
 const log = {
     info:  (...a) => console.log('[DeviceStatus]', ...a),
@@ -26,6 +27,79 @@ const RECONNECT_BASE = 3000;
 const RECONNECT_MAX = 60000;
 
 let panelEventBroadcaster = null;
+let ticketChatSessionService = null;
+
+/** Build the browser frame for a Go ticket_chat / ticket_chat_internal event. */
+function buildTicketChatFrame(event) {
+    if (!event || (event.type !== 'ticket_chat' && event.type !== 'ticket_chat_internal')) return null;
+    const data = event.data || {};
+    const ticketId = Number(data.ticket_id);
+    if (!Number.isInteger(ticketId) || ticketId < 1) return null;
+    if (!data.public_id || !data.author) return null;
+    const messageId = Number(data.message_id);
+    let helpers = [];
+    if (data.helpers) {
+        try {
+            const parsed = JSON.parse(data.helpers);
+            if (Array.isArray(parsed)) helpers = parsed.filter((name) => typeof name === 'string');
+        } catch (_) { helpers = []; }
+    }
+    const parsedTimestamp = Date.parse(event.timestamp || '');
+    return {
+        type: 'ticket_chat',
+        ticket_id: ticketId,
+        company_guid: data.company_guid || '',
+        created_by: data.created_by || '',
+        lead: data.lead || '',
+        helpers,
+        message: {
+            id: Number.isFinite(messageId) ? messageId : 0,
+            public_id: String(data.public_id),
+            author_kind: data.author_kind || 'agent',
+            author: String(data.author),
+            body: String(data.body || ''),
+            // A public event never carries an internal note, even if a malformed
+            // payload claims otherwise.
+            is_internal: event.type === 'ticket_chat_internal',
+            created_at: String(data.created_at || ''),
+        },
+        timestamp: Number.isFinite(parsedTimestamp) ? parsedTimestamp : Date.now(),
+    };
+}
+
+/** Read-only viewers never receive internal-note frames. */
+function roleMayReceiveTicketChatFrame(role, frame) {
+    if (!frame || !frame.message) return false;
+    return !frame.message.is_internal || role !== 'viewer';
+}
+
+async function establishTicketChatSessionFromHandoff(req) {
+    if (!ticketChatSessionService) return false;
+    const header = req.headers['x-betterdesk-panel'];
+    if (!header) return false;
+    let pathname = req.url;
+    try {
+        pathname = new URL(req.url, `http://${req.headers.host || 'localhost'}`).pathname;
+    } catch (_) { /* keep the raw url */ }
+    const claim = verifyPanelHandoff(header, req.method || 'GET', pathname);
+    if (!claim) return false;
+    if (!consumeNonce(claim.nonce)) return false;
+    const user = await db.getUserByUsername(claim.subject);
+    if (!user) return false;
+    await ticketChatSessionService.establishAuthenticatedSession(req, user, {
+        meta: {
+            ip: req.socket?.remoteAddress || '',
+            userAgent: req.headers['user-agent'] || '',
+            clientFingerprint: ''
+        }
+    });
+    return true;
+}
+
+/** Test seam for the handoff session helper. */
+function __setTicketChatSessionServiceForTest(service) {
+    ticketChatSessionService = service || null;
+}
 
 /**
  * Publish a local event to authenticated panel-event WebSocket clients.
@@ -45,13 +119,19 @@ function publishPanelEvent(data) {
  * @param {string} goApiUrl - Go server base URL (e.g. http://localhost:21121/api)
  * @param {string} apiKey - API key for Go server authentication
  */
-function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey) {
+function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey, panelSessionService) {
+    if (panelSessionService) {
+        ticketChatSessionService = panelSessionService;
+    }
     // Browser-facing WebSocket server
     const wss = new WebSocket.Server({ noServer: true });
     const clients = new Set();
     const panelWss = new WebSocket.Server({ noServer: true });
     const panelClients = new Set();
+    const chatWss = new WebSocket.Server({ noServer: true });
+    const chatClients = new Set();
     const { registerUpgradeHandler } = require('./wsUpgradeRouter');
+    const { enforceOrigin } = require('../middleware/wsOrigin');
 
     async function authenticateUpgrade(req, socket, head, targetWss, authorize) {
         sessionMiddleware(req, {}, () => {
@@ -98,6 +178,52 @@ function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey) {
             )
         )
     );
+    registerUpgradeHandler(
+        httpServer,
+        (pathname) => pathname === '/ws/ticket-chat',
+        (req, socket, head) => {
+            if (!enforceOrigin(req, socket, 'ticket-chat')) return;
+            sessionMiddleware(req, {}, () => {
+                (async () => {
+                    if ((!req.session || !req.session.userId) && req.headers['x-betterdesk-panel']) {
+                        try {
+                            await establishTicketChatSessionFromHandoff(req);
+                        } catch (err) {
+                            log.warn(`ticket chat handoff failed: ${err.message || err}`);
+                        }
+                    }
+                    if (!req.session || !req.session.userId) {
+                        socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+                        socket.destroy();
+                        return;
+                    }
+                    let allowed = false;
+                    try {
+                        allowed = await roleHasEffectivePermission(
+                            req.session.user?.role,
+                            'helpdesk.read'
+                        );
+                    } catch (_) {
+                        allowed = false;
+                    }
+                    if (!allowed) {
+                        socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
+                        socket.destroy();
+                        return;
+                    }
+                    chatWss.handleUpgrade(req, socket, head, (ws) => {
+                        ws._ticketChatRole = req.session?.user?.role || '';
+                        chatWss.emit('connection', ws, req);
+                    });
+                })().catch(() => {
+                    try {
+                        socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+                        socket.destroy();
+                    } catch (_) { /* socket already closed */ }
+                });
+            });
+        }
+    );
 
     wss.on('connection', (ws) => {
         clients.add(ws);
@@ -137,6 +263,37 @@ function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey) {
             clearInterval(pingTimer);
         });
     });
+
+    chatWss.on('connection', (ws) => {
+        chatClients.add(ws);
+
+        const pingTimer = setInterval(() => {
+            if (ws.readyState === WebSocket.OPEN) ws.ping();
+            else clearInterval(pingTimer);
+        }, PING_INTERVAL);
+
+        ws.on('close', () => {
+            chatClients.delete(ws);
+            clearInterval(pingTimer);
+        });
+
+        ws.on('error', () => {
+            chatClients.delete(ws);
+            clearInterval(pingTimer);
+        });
+    });
+
+    function broadcastTicketChat(event) {
+        const frame = buildTicketChatFrame(event);
+        if (!frame) return false;
+        const text = JSON.stringify(frame);
+        for (const ws of chatClients) {
+            if (ws.readyState !== WebSocket.OPEN) continue;
+            if (!roleMayReceiveTicketChatFrame(ws._ticketChatRole, frame)) continue;
+            ws.send(text);
+        }
+        return true;
+    }
 
     // Broadcast to all connected browser clients
     function broadcast(data) {
@@ -236,6 +393,11 @@ function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey) {
                     return;
                 }
 
+                if (event.type === 'ticket_chat' || event.type === 'ticket_chat_internal') {
+                    broadcastTicketChat(event);
+                    return;
+                }
+
                 // Forward peer status events to browser clients
                 if (event.type === 'peer_online' || event.type === 'peer_offline' ||
                     event.type === 'peer_status_changed' || event.type === 'peer_registered') {
@@ -283,4 +445,10 @@ function initDeviceStatusPush(httpServer, sessionMiddleware, goApiUrl, apiKey) {
     return wss;
 }
 
-module.exports = { initDeviceStatusPush, publishPanelEvent };
+module.exports = {
+    initDeviceStatusPush,
+    publishPanelEvent,
+    buildTicketChatFrame,
+    roleMayReceiveTicketChatFrame,
+    __setTicketChatSessionServiceForTest,
+};

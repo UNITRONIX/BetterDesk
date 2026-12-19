@@ -627,3 +627,54 @@
     .hd-props { grid-template-columns: minmax(0, 1fr); }
     .hd-form-row { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── Ticket chat stream ─────────────────────────────── */
+
+.hd-chat-status {
+    margin-left: 8px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--text-secondary);
+}
+.hd-chat-status.is-live { color: var(--success, #3fb950); }
+.hd-chat-readonly {
+    margin: 8px 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 8px;
+    background: var(--bg-surface, #17181a);
+    color: var(--text-secondary);
+    font-size: 0.8rem;
+}
+.hd-comment.is-customer { border-left: 3px solid var(--info, #3b82f6); }
+.hd-comment.is-agent { border-left: 3px solid var(--border-color, #333); }
+.hd-comment-role {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-hover, #222);
+    color: var(--text-secondary);
+}
+.hd-you-pill {
+    font-size: 0.68rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft, rgba(79, 110, 247, 0.18));
+    color: var(--accent, #7c9cff);
+}
+.hd-unread-pill {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--accent, #4f6ef7);
+    color: #fff;
+    font-size: 0.66rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+.hd-row-clickable.is-unread .hd-ticket-title { font-weight: 700; }
+.hd-comments { max-height: 460px; overflow-y: auto; }

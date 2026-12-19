@@ -204,3 +204,69 @@
         grid-template-columns: minmax(0, 1fr);
     }
 }
+
+/* ── Ticket chat stream ─────────────────────────────── */
+
+.tickets-chat-status {
+    margin-left: 8px;
+    font-size: 0.72rem;
+    font-weight: 500;
+    color: var(--text-secondary, #9aa0a6);
+    text-transform: none;
+    letter-spacing: 0;
+}
+.tickets-chat-status.is-live {
+    color: var(--success, #3fb950);
+}
+.tickets-chat-readonly {
+    margin-bottom: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-primary, #333);
+    border-radius: var(--radius-md, 10px);
+    background: var(--bg-surface, #17181a);
+    color: var(--text-secondary, #9aa0a6);
+    font-size: 0.85rem;
+}
+.tickets-comments {
+    max-height: 480px;
+}
+.tickets-comment.is-agent {
+    border-left: 3px solid var(--border-primary, #333);
+}
+.tickets-comment.is-customer {
+    border-left: 3px solid var(--info, #3b82f6);
+}
+.tickets-comment.is-internal {
+    border-left: 3px solid var(--warning, #f59e0b);
+}
+.tickets-comment-role {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--bg-elevated, #222);
+    color: var(--text-secondary, #9aa0a6);
+}
+.tickets-comment-own {
+    font-size: 0.7rem;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: var(--accent-soft, rgba(79, 110, 247, 0.18));
+    color: var(--accent, #7c9cff);
+}
+.tickets-unread-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 7px;
+    border-radius: 999px;
+    background: var(--accent, #4f6ef7);
+    color: #fff;
+    font-size: 0.68rem;
+    font-weight: 700;
+    vertical-align: middle;
+}
+.tickets-row-unread .cell-primary {
+    font-weight: 700;
+}

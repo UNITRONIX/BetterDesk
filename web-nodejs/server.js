@@ -819,7 +819,7 @@ async function startServer() {
         initRemoteTargetGateway(server, sessionMiddleware);
 
         // Initialize real-time device status push (Go event bus → browser)
-        initDeviceStatusPush(server, sessionMiddleware, config.betterdeskApiUrl, config.betterdeskApiKey);
+        initDeviceStatusPush(server, sessionMiddleware, config.betterdeskApiUrl, config.betterdeskApiKey, panelSessionService);
         initHelpRequestEmailService(config.betterdeskApiUrl, config.betterdeskApiKey);
 
         // Panel section catalog: Go is the source of truth (strangler stage P3).

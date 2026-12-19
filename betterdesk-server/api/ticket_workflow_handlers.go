@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/ticketchat"
 )
 
 func (s *Server) requireTicketPermission(permission string, next http.HandlerFunc) http.HandlerFunc {
@@ -118,6 +119,14 @@ func (s *Server) mutateTicket(w http.ResponseWriter, r *http.Request, id int64, 
 		return false
 	}
 	if m.Comment != nil {
+		ticketchat.Publish(s.eventBus, ticketchat.Ticket{
+			ID: ticket.ID, CompanyGUID: ticket.CompanyGUID, CreatedBy: ticket.CreatedBy,
+			Lead: ticket.Lead, Helpers: ticket.Helpers,
+		}, ticketchat.Comment{
+			ID: m.Comment.ID, PublicID: m.Comment.PublicID, AuthorKind: m.Comment.AuthorKind,
+			Author: m.Comment.Author, Body: m.Comment.Body, IsInternal: m.Comment.IsInternal,
+			CreatedAt: m.Comment.CreatedAt,
+		})
 		writeJSON(w, 201, map[string]any{"success": true, "comment": m.Comment})
 		return true
 	}

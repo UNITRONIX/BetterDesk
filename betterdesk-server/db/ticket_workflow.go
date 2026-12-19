@@ -228,6 +228,16 @@ func mutateTicket(tx ticketTransaction, ticket *PanelTicket, m TicketMutation) (
 		if err := tx.row(`INSERT INTO ticket_comments (ticket_id,author,body,is_internal,public_id,author_kind,company_guid,created_at) VALUES (?,?,?,?,?,?,?,?) RETURNING id`, ticket.ID, c.Author, c.Body, c.IsInternal, c.PublicID, c.AuthorKind, c.CompanyGUID, stamp).Scan(&c.ID); err != nil {
 			return nil, err
 		}
+		// Messages are part of the immutable audit trail. Only the comment
+		// public id is recorded; body text stays in ticket_comments.
+		field := "message"
+		if c.IsInternal {
+			field = "internal_note"
+		}
+		changes = append(changes, TicketHistory{
+			PublicID: uuid.NewString(), TicketID: ticket.ID, Actor: m.Actor,
+			Field: field, OldValue: c.AuthorKind, NewValue: c.PublicID, CreatedAt: stamp,
+		})
 	}
 	for _, change := range changes {
 		if err := tx.exec(`INSERT INTO ticket_history (public_id,ticket_id,actor,field,old_value,new_value,created_at) VALUES (?,?,?,?,?,?,?)`, change.PublicID, ticket.ID, m.Actor, change.Field, change.OldValue, change.NewValue, stamp); err != nil {

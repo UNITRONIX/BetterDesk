@@ -4,6 +4,91 @@
     const page = document.body.dataset.page;
     const csrfMeta = document.querySelector('meta[name="csrf-token"]');
     const csrf = csrfMeta ? csrfMeta.getAttribute("content") || "" : "";
+    const currentUsername = document.body.dataset.username || "";
+
+    function storageGet(key) {
+        try { return window.localStorage.getItem(key) || ""; } catch (_) { return ""; }
+    }
+    function storageSet(key, value) {
+        try { window.localStorage.setItem(key, value); } catch (_) { /* ignore */ }
+    }
+    function seenKey(ticketId) { return `hc_seen:${currentUsername}:${ticketId}`; }
+    function markTicketSeen(ticket) {
+        if (!ticket || !ticket.id) return;
+        storageSet(seenKey(ticket.id), ticket.updated_at || new Date().toISOString());
+    }
+    function ticketHasUnread(ticket) {
+        const seen = storageGet(seenKey(ticket.id));
+        return !!seen && !!ticket.updated_at && String(ticket.updated_at) > seen;
+    }
+
+    const liveUnread = new Set();
+
+    // Live ticket chat stream. Reconnects with backoff and reports its state so
+    // pages can poll while the socket is unavailable.
+    function connectHelpdeskEvents(handlers) {
+        const opts = handlers || {};
+        let socket = null;
+        let closed = false;
+        let connected = false;
+        let retryDelay = 1000;
+
+        function report(status) {
+            if (typeof opts.onStatus === "function") opts.onStatus(status, connected);
+        }
+        function schedule() {
+            if (closed) return;
+            setTimeout(connect, retryDelay);
+            retryDelay = Math.min(retryDelay * 2, 15000);
+        }
+        function connect() {
+            if (closed) return;
+            if (typeof WebSocket !== "function") {
+                report("polling");
+                schedule();
+                return;
+            }
+            const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+            try {
+                socket = new WebSocket(`${proto}//${window.location.host}/api/helpdesk/events`);
+            } catch (_) {
+                report("polling");
+                schedule();
+                return;
+            }
+            socket.onopen = () => {
+                retryDelay = 1000;
+                connected = true;
+                report("live");
+                if (typeof opts.onOpen === "function") opts.onOpen(true);
+            };
+            socket.onmessage = (event) => {
+                let data;
+                try { data = JSON.parse(event.data); } catch (_) { return; }
+                if (data && data.type === "ticket_chat" && typeof opts.onMessage === "function") {
+                    opts.onMessage(data);
+                }
+            };
+            socket.onclose = () => {
+                const wasConnected = connected;
+                connected = false;
+                if (wasConnected) report("polling");
+                if (!closed) schedule();
+            };
+            socket.onerror = () => {
+                try { if (socket) socket.close(); } catch (_) { /* already closing */ }
+            };
+        }
+        connect();
+        return {
+            isConnected: () => connected,
+            close: () => {
+                closed = true;
+                connected = false;
+                try { if (socket) socket.close(); } catch (_) { /* already closed */ }
+            }
+        };
+    }
 
     /* ---------- theme ---------- */
 
@@ -161,6 +246,9 @@
         const row = document.createElement("a");
         row.className = "hc-ticket-row";
         row.href = `/tickets/${encodeURIComponent(ticket.id)}`;
+        row.dataset.ticketId = String(ticket.id);
+        const unread = liveUnread.has(String(ticket.id)) || ticketHasUnread(ticket);
+        if (unread) row.classList.add("is-unread");
 
         const main = document.createElement("span");
         main.className = "hc-ticket-row-main";
@@ -178,6 +266,7 @@
 
         const side = document.createElement("span");
         side.className = "hc-ticket-row-side";
+        if (unread) side.appendChild(badge("hc-unread-pill", "New"));
         side.appendChild(badge(`hc-badge ${ticket.status}`, statusLabel(ticket.status)));
         const sla = slaInfo(ticket, now);
         if (sla) {
@@ -438,6 +527,24 @@
             for (const ticket of visible) list.appendChild(buildTicketRow(ticket, now));
         }
 
+        function refreshTickets(silent) {
+            return apiFetch("GET", "/api/helpdesk/tickets").then((payload) => {
+                tickets = Array.isArray(payload.tickets) ? payload.tickets : [];
+                if (loading) loading.hidden = true;
+                if (tickets.length === 0) {
+                    if (list) list.textContent = "";
+                    if (empty) empty.hidden = false;
+                    return;
+                }
+                render();
+            }).catch((error) => {
+                if (silent) return;
+                if (loading) loading.hidden = true;
+                if (error && error.message === "Session expired") return;
+                showAlert(errorBox, "Could not load your tickets right now.");
+            });
+        }
+
         for (const tab of tabs) {
             tab.addEventListener("click", () => {
                 activeTab = tab.dataset.tab || "all";
@@ -455,19 +562,30 @@
             render();
         });
 
-        apiFetch("GET", "/api/helpdesk/tickets").then((payload) => {
-            tickets = Array.isArray(payload.tickets) ? payload.tickets : [];
-            if (loading) loading.hidden = true;
-            if (tickets.length === 0) {
-                if (empty) empty.hidden = false;
-                return;
-            }
-            render();
-        }).catch((error) => {
-            if (loading) loading.hidden = true;
-            if (error && error.message === "Session expired") return;
-            showAlert(errorBox, "Could not load your tickets right now.");
-        });
+        refreshTickets(false);
+
+        let socket = null;
+        if (typeof connectHelpdeskEvents === "function") {
+            socket = connectHelpdeskEvents({
+                onMessage(data) {
+                    if (!data || !data.message || data.message.is_internal) return;
+                    const id = String(data.ticket_id);
+                    const existing = tickets.find((ticket) => String(ticket.id) === id);
+                    if (existing) {
+                        existing.updated_at = data.message.created_at || existing.updated_at;
+                        existing.has_unread = true;
+                    }
+                    liveUnread.add(id);
+                    render();
+                },
+                onOpen(reconnected) {
+                    if (reconnected) refreshTickets(true);
+                }
+            });
+        }
+        window.setInterval(() => {
+            if (!socket || !socket.isConnected()) refreshTickets(true);
+        }, 8000);
         return;
     }
 
@@ -539,9 +657,44 @@
         const commentSubmit = document.getElementById("hc-comment-submit");
         const commentError = document.getElementById("hc-comment-error");
         const replyNote = document.getElementById("hc-reply-note");
-        const username = document.body.dataset.username || "";
+        const chatStatus = document.getElementById("hc-chat-status");
+        const username = currentUsername;
 
-        function renderThread(comments) {
+        let currentTicket = null;
+        let comments = [];
+        let pendingUnread = false;
+        let initialLoad = null;
+
+        function setChatStatus(state) {
+            if (!chatStatus) return;
+            if (state === "live") {
+                chatStatus.textContent = "Live";
+                chatStatus.classList.add("is-live");
+            } else {
+                chatStatus.textContent = "Refreshing…";
+                chatStatus.classList.remove("is-live");
+            }
+        }
+
+        function mergeComments(list) {
+            const seen = new Set();
+            const merged = [];
+            for (const comment of list || []) {
+                if (!comment || comment.is_internal) continue;
+                const key = comment.public_id || ("id:" + comment.id);
+                if (seen.has(key)) continue;
+                seen.add(key);
+                merged.push(comment);
+            }
+            merged.sort((a, b) => {
+                const byTime = String(a.created_at || "").localeCompare(String(b.created_at || ""));
+                if (byTime !== 0) return byTime;
+                return (Number(a.id) || 0) - (Number(b.id) || 0);
+            });
+            comments = merged;
+        }
+
+        function renderThread() {
             if (!commentsBox) return;
             commentsBox.textContent = "";
             if (!comments || comments.length === 0) {
@@ -550,17 +703,26 @@
             }
             if (commentsEmpty) commentsEmpty.hidden = true;
             for (const comment of comments) {
+                const isOwn = comment.author === username;
+                const isSupport = comment.author_kind === "agent" || (!isOwn && comment.author_kind !== "customer");
                 const item = document.createElement("article");
-                item.className = "hc-thread-item" + (comment.author === username ? " is-own" : "");
+                item.className = "hc-thread-item" + (isOwn ? " is-own" : "") + (isSupport ? " is-support" : "");
+                if (comment.public_id) item.dataset.publicId = comment.public_id;
                 const head = document.createElement("div");
                 head.className = "hc-thread-head";
+                const authorWrap = document.createElement("span");
                 const author = document.createElement("span");
                 author.className = "hc-thread-author";
-                author.textContent = comment.author === username ? "You" : (comment.author || "Support");
+                author.textContent = isOwn ? "You" : (comment.author || (isSupport ? "Support" : "Customer"));
+                const role = document.createElement("span");
+                role.className = "hc-thread-role";
+                role.textContent = isSupport ? "Support" : "Customer";
+                authorWrap.appendChild(author);
+                authorWrap.appendChild(role);
                 const time = document.createElement("span");
                 time.className = "hc-thread-time";
                 time.textContent = formatDate(comment.created_at);
-                head.appendChild(author);
+                head.appendChild(authorWrap);
                 head.appendChild(time);
                 const body = document.createElement("div");
                 body.className = "hc-thread-body";
@@ -571,8 +733,23 @@
             }
         }
 
+        function clearUnread() {
+            pendingUnread = false;
+            if (document.title.startsWith("New message · ")) {
+                document.title = document.title.slice("New message · ".length);
+            }
+        }
+
+        function markVisibleSeen() {
+            if (!document.hidden) {
+                markTicketSeen(currentTicket);
+                clearUnread();
+            }
+        }
+
         function applyTicket(ticket) {
             const now = new Date();
+            currentTicket = ticket;
             document.getElementById("hc-ticket-id").textContent = `#${ticket.id}`;
             document.getElementById("hc-breadcrumb-ticket").textContent = `Ticket #${ticket.id}`;
             document.getElementById("hc-ticket-title").textContent = ticket.title || "Untitled";
@@ -595,16 +772,19 @@
             const sla = slaInfo(ticket, now);
             document.getElementById("hc-prop-sla").textContent = sla ? sla.text : "—";
 
-            const closed = ticket.status === "closed";
-            if (closed) {
-                if (commentBody) commentBody.disabled = true;
-                if (commentSubmit) {
-                    commentSubmit.disabled = true;
-                    commentSubmit.hidden = true;
-                }
-                if (replyNote) replyNote.textContent = "This ticket is closed. Create a new ticket if you still need help.";
+            const readOnly = ticket.status === "closed" || ticket.status === "resolved";
+            if (commentBody) commentBody.disabled = readOnly;
+            if (commentSubmit) {
+                commentSubmit.disabled = readOnly;
+                commentSubmit.hidden = readOnly;
+            }
+            if (replyNote) {
+                if (ticket.status === "closed") replyNote.textContent = "This ticket is closed. Create a new ticket if you still need help.";
+                else if (ticket.status === "resolved") replyNote.textContent = "This ticket is resolved. Replies are disabled.";
+                else replyNote.textContent = "Replies are visible to the support team.";
             }
             detail.hidden = false;
+            markVisibleSeen();
         }
 
         async function loadAttachments() {
@@ -628,19 +808,65 @@
             catch (error) { showAlert(document.getElementById("hc-attachment-error"), error.message); }
             finally { button.disabled = false; }
         });
-        const load = apiFetch("GET", `/api/helpdesk/tickets/${encodeURIComponent(ticketId)}`).then((payload) => {
-            if (loading) loading.hidden = true;
-            if (!payload.ticket) {
-                showAlert(errorBox, "Ticket not found.");
-                return;
+
+        async function refreshDetail(options) {
+            try {
+                const payload = await apiFetch("GET", `/api/helpdesk/tickets/${encodeURIComponent(ticketId)}`);
+                if (loading) loading.hidden = true;
+                if (!payload.ticket) {
+                    if (!(options && options.silent)) showAlert(errorBox, "Ticket not found.");
+                    return;
+                }
+                applyTicket(payload.ticket);
+                mergeComments(Array.isArray(payload.comments) ? payload.comments : []);
+                renderThread();
+            } catch (error) {
+                if (loading) loading.hidden = true;
+                if (options && options.silent) return;
+                if (error && error.message === "Session expired") return;
+                showAlert(errorBox, error && error.status === 404 ? "Ticket not found." : "Could not load this ticket right now.");
             }
-            applyTicket(payload.ticket);
-            renderThread(Array.isArray(payload.comments) ? payload.comments : []);
-        }).catch((error) => {
-            if (loading) loading.hidden = true;
-            if (error && error.message === "Session expired") return;
-            showAlert(errorBox, error && error.status === 404 ? "Ticket not found." : "Could not load this ticket right now.");
+        }
+
+        initialLoad = refreshDetail();
+
+        const socket = connectHelpdeskEvents({
+            onStatus(state) { setChatStatus(state); },
+            onOpen(reconnected) {
+                setChatStatus("live");
+                if (reconnected) refreshDetail({ silent: true });
+            },
+            onMessage(data) {
+                if (!data || data.type !== "ticket_chat" || !data.message || data.message.is_internal) return;
+                if (Number(data.ticket_id) !== Number(ticketId)) return;
+                const message = data.message;
+                const key = message.public_id || ("id:" + message.id);
+                if (comments.some((comment) => (comment.public_id || ("id:" + comment.id)) === key)) return;
+                comments = comments.concat([message]);
+                renderThread();
+                if (currentTicket && message.created_at) {
+                    currentTicket.updated_at = message.created_at;
+                }
+                if (document.hidden && message.author_kind === "agent") {
+                    pendingUnread = true;
+                    if (!document.title.startsWith("New message · ")) document.title = "New message · " + document.title;
+                } else {
+                    markVisibleSeen();
+                }
+            }
         });
+
+        document.addEventListener("visibilitychange", () => {
+            if (!document.hidden) {
+                markVisibleSeen();
+                if (!socket.isConnected()) refreshDetail({ silent: true });
+            }
+        });
+        window.addEventListener("focus", markVisibleSeen);
+
+        window.setInterval(() => {
+            if (!socket.isConnected()) refreshDetail({ silent: true });
+        }, 4000);
 
         commentForm?.addEventListener("submit", async (event) => {
             event.preventDefault();
@@ -652,17 +878,15 @@
             }
             commentSubmit.disabled = true;
             try {
-                await load;
+                await initialLoad;
                 await apiFetch("POST", `/api/helpdesk/tickets/${encodeURIComponent(ticketId)}/comments`, { body: message });
                 commentBody.value = "";
-                const payload = await apiFetch("GET", `/api/helpdesk/tickets/${encodeURIComponent(ticketId)}`);
-                if (payload.ticket) applyTicket(payload.ticket);
-                renderThread(Array.isArray(payload.comments) ? payload.comments : []);
+                await refreshDetail({ silent: true });
             } catch (error) {
                 if (error && error.message === "Session expired") return;
                 showAlert(commentError, error.message || "Could not send the reply.");
             } finally {
-                commentSubmit.disabled = false;
+                commentSubmit.disabled = !!currentTicket && (currentTicket.status === "closed" || currentTicket.status === "resolved");
             }
         });
     }

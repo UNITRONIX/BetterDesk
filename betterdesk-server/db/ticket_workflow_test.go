@@ -397,3 +397,148 @@ func containsTicketStr(values []string, want string) bool {
 	}
 	return false
 }
+
+func TestTicketChatMessagesFeedHistoryAndRespectStatus(t *testing.T) {
+	database, err := OpenSQLite(filepath.Join(t.TempDir(), "chatworkflow.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := database.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	ticket := newWorkflowTicket(t, database, "Chat audit")
+
+	// A customer message on an open ticket is allowed and audited.
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "customer-1",
+		Comment: &PanelTicketComment{
+			AuthorKind: "customer", CompanyGUID: "company-1", Body: "Hello from customer",
+		},
+		Now: time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("customer open comment: %v", err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{Actor: "lead-a", Start: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "lead-a",
+		Comment: &PanelTicketComment{
+			AuthorKind: "agent", Body: "internal triage", IsInternal: true,
+		},
+	}); err != nil {
+		t.Fatalf("internal note: %v", err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "lead-a",
+		Comment: &PanelTicketComment{AuthorKind: "agent", Body: "public answer"},
+	}); err != nil {
+		t.Fatalf("agent public comment: %v", err)
+	}
+
+	history, err := database.ListTicketHistory(ticket.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]int{}
+	var notePublicID string
+	for _, row := range history {
+		fields[row.Field]++
+		if row.Field == "internal_note" {
+			notePublicID = row.NewValue
+		}
+	}
+	if fields["message"] != 2 || fields["internal_note"] != 1 {
+		t.Fatalf("history message fields = %+v", fields)
+	}
+	comments, err := database.ListPanelTicketComments(ticket.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, comment := range comments {
+		if comment.IsInternal && comment.PublicID == notePublicID {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("internal note history does not point at the stored comment: %q", notePublicID)
+	}
+
+	// Resolved and closed block every writer.
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "lead-a", Fields: map[string]*string{"status": ptr("resolved")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "lead-a",
+		Comment: &PanelTicketComment{AuthorKind: "agent", Body: "late"},
+	}); !errors.Is(err, ErrTicketConflict) {
+		t.Fatalf("comment on resolved = %v, want conflict", err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "root", Admin: true, Fields: map[string]*string{"status": ptr("closed")},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{
+		Actor: "customer-1",
+		Comment: &PanelTicketComment{AuthorKind: "customer", CompanyGUID: "company-1", Body: "closed?"},
+	}); !errors.Is(err, ErrTicketConflict) {
+		t.Fatalf("comment on closed = %v, want conflict", err)
+	}
+}
+
+func TestTicketChatConcurrentMessagesUniquePublicID(t *testing.T) {
+	database, err := OpenSQLite(filepath.Join(t.TempDir(), "chatrace.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = database.Close() }()
+	if err := database.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	ticket := newWorkflowTicket(t, database, "Concurrent chat")
+	if _, err := database.MutatePanelTicket(ticket.ID, TicketMutation{Actor: "lead-a", Start: true}); err != nil {
+		t.Fatal(err)
+	}
+
+	const writers = 6
+	var wg sync.WaitGroup
+	errs := make([]error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			_, errs[i] = database.MutatePanelTicket(ticket.ID, TicketMutation{
+				Actor:   "lead-a",
+				Comment: &PanelTicketComment{AuthorKind: "agent", Body: "message"},
+			})
+		}(i)
+	}
+	wg.Wait()
+	for i, err := range errs {
+		if err != nil {
+			t.Fatalf("writer %d: %v", i, err)
+		}
+	}
+	comments, err := database.ListPanelTicketComments(ticket.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, comment := range comments {
+		if comment.PublicID == "" {
+			t.Fatalf("comment without public_id: %+v", comment)
+		}
+		if seen[comment.PublicID] {
+			t.Fatalf("duplicate public_id %q", comment.PublicID)
+		}
+		seen[comment.PublicID] = true
+	}
+	if len(comments) != writers {
+		t.Fatalf("comments = %d, want %d", len(comments), writers)
+	}
+}

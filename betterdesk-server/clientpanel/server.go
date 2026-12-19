@@ -32,6 +32,7 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
+	eventsModule "github.com/unitronix/betterdesk-server/events"
 )
 
 const (
@@ -79,6 +80,9 @@ type Options struct {
 	Sessions                db.HelpdeskClientSessionStore
 	// Tickets backs the helpdesk ticket pages and /api/helpdesk/tickets.
 	Tickets db.PanelTicketStore
+	// Events fans out ticket chat messages. When nil the panel uses a private
+	// bus, which keeps tests and single-listener setups working.
+	Events *eventsModule.Bus
 	// Companies enables company download pages. When nil those routes 404.
 	Companies CompanyLookup
 	// DownloadDir holds the generic client installers offered on download pages.
@@ -98,6 +102,8 @@ type Options struct {
 	RequestWindow time.Duration
 	PageLimit     int // page requests per PageWindow per IP; 0 uses default
 	PageWindow    time.Duration
+	MessageLimit  int // chat messages per MessageWindow per session; 0 uses default
+	MessageWindow time.Duration
 }
 
 // Server is the standalone customer-panel HTTP application.
@@ -118,6 +124,7 @@ type Server struct {
 	users                   UserStore
 	sessions                db.HelpdeskClientSessionStore
 	tickets                 db.PanelTicketStore
+	events                  *eventsModule.Bus
 	companies               CompanyLookup
 	downloadDir             string
 	apiURL                  string
@@ -132,6 +139,7 @@ type Server struct {
 	loginLimiter   *windowLimiter
 	requestLimiter *windowLimiter
 	pageLimiter    *windowLimiter
+	messageLimiter *windowLimiter
 }
 
 // New builds a customer-panel application for one company.
@@ -188,6 +196,18 @@ func New(opts Options) (*Server, error) {
 	if pageWindow <= 0 {
 		pageWindow = time.Minute
 	}
+	messageLimit := opts.MessageLimit
+	if messageLimit <= 0 {
+		messageLimit = 30
+	}
+	messageWindow := opts.MessageWindow
+	if messageWindow <= 0 {
+		messageWindow = time.Minute
+	}
+	eventBus := opts.Events
+	if eventBus == nil {
+		eventBus = eventsModule.NewBus()
+	}
 	clientIP := opts.ClientIP
 	if clientIP == nil {
 		clientIP = remoteIP
@@ -223,6 +243,7 @@ func New(opts Options) (*Server, error) {
 		users:          opts.Users,
 		sessions:       opts.Sessions,
 		tickets:        opts.Tickets,
+		events:         eventBus,
 		companies:      opts.Companies,
 		downloadDir:    strings.TrimSpace(opts.DownloadDir),
 		apiURL:         strings.TrimRight(strings.TrimSpace(opts.APIURL), "/"),
@@ -234,6 +255,7 @@ func New(opts Options) (*Server, error) {
 		loginLimiter:   newWindowLimiter(loginLimit, loginWindow),
 		requestLimiter: newWindowLimiter(requestLimit, requestWindow),
 		pageLimiter:    newWindowLimiter(pageLimit, pageWindow),
+		messageLimiter: newWindowLimiter(messageLimit, messageWindow),
 	}
 	s.mux = s.routes()
 	return s, nil
@@ -261,6 +283,7 @@ func (s *Server) routes() *http.ServeMux {
 	mux.HandleFunc("POST /api/helpdesk/tickets", s.handleTicketCreate)
 	mux.HandleFunc("GET /api/helpdesk/tickets/{id}", s.handleTicketDetail)
 	mux.HandleFunc("POST /api/helpdesk/tickets/{id}/comments", s.handleTicketCommentCreate)
+	mux.HandleFunc("GET /api/helpdesk/events", s.handleHelpdeskEvents)
 	mux.HandleFunc("POST /api/helpdesk/tickets/{id}/attachments", s.handleAttachmentCreate)
 	mux.HandleFunc("GET /api/helpdesk/tickets/{id}/attachments", s.handleAttachments)
 	mux.HandleFunc("GET /api/helpdesk/attachments/{public_id}", s.handleAttachmentDownload)

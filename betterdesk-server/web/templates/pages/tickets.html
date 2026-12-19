@@ -1,6 +1,7 @@
 {{define "tickets_page"}}{{$helpTab := and (eq .ActiveTab "help-requests") (.Viewer.HasSection "help-requests")}}<div class="console-page tickets-page" id="tickets-page"
      data-can-write="{{.HasPermission "helpdesk.write"}}"
-     data-self="{{.Viewer.Username}}">
+     data-self="{{.Viewer.Username}}"
+     data-role="{{.Viewer.Role}}">
     <div class="console-page-header">
         <div class="page-title">
             <h1>{{if $helpTab}}{{.TOr "help_request.title" "Help Requests"}}{{else}}{{.TOr "tickets.title" "Tickets"}}{{end}}</h1>
@@ -300,7 +301,8 @@
                 </ul>
                 <p class="tickets-muted tickets-attachment-notice">{{.TOr "tickets.upload_attachment" "Upload Attachment"}}: {{.TOr "tickets.upload_node_notice" "uploading new files is not supported by this console yet; existing attachments can be downloaded from the list above"}}</p>
 
-                <h3 class="console-subtitle">{{.TOr "tickets.comments" "Comments"}}</h3>
+                <h3 class="console-subtitle">{{.TOr "tickets.comments" "Comments"}} <span class="tickets-chat-status" id="ticket-chat-status" aria-live="polite"></span></h3>
+                <div class="tickets-chat-readonly" id="ticket-chat-readonly" role="status" hidden></div>
                 <div class="tickets-comments" id="ticket-detail-comments">
                     <p class="tickets-muted">{{.TOr "tickets.no_comments" "No comments yet"}}</p>
                 </div>
@@ -362,4 +364,8 @@
             </div>
         </div>
     </div>
-</div>{{end}}
+</div>
+<script type="application/json" id="tickets-i18n">
+{"tickets.chat_title":{{.TOr "tickets.chat_title" "Conversation"}},"tickets.chat_subtitle":{{.TOr "tickets.chat_subtitle" "Public replies between support and the customer."}},"tickets.chat_live":{{.TOr "tickets.chat_live" "Live updates"}},"tickets.chat_offline":{{.TOr "tickets.chat_offline" "Reconnecting…"}},"tickets.chat_reconnecting":{{.TOr "tickets.chat_reconnecting" "Reconnecting…"}},"tickets.chat_polling":{{.TOr "tickets.chat_polling" "Updates refresh automatically"}},"tickets.chat_you":{{.TOr "tickets.chat_you" "You"}},"tickets.chat_operator":{{.TOr "tickets.chat_operator" "Operator"}},"tickets.chat_customer":{{.TOr "tickets.chat_customer" "Customer"}},"tickets.chat_support":{{.TOr "tickets.chat_support" "Support"}},"tickets.chat_internal_badge":{{.TOr "tickets.chat_internal_badge" "Internal note"}},"tickets.chat_closed_notice":{{.TOr "tickets.chat_closed_notice" "This ticket is closed. The conversation is read-only."}},"tickets.chat_resolved_notice":{{.TOr "tickets.chat_resolved_notice" "This ticket is resolved. Replies are disabled until it is reopened."}},"tickets.chat_unread":{{.TOr "tickets.chat_unread" "New"}},"tickets.chat_unread_count":{{.TOr "tickets.chat_unread_count" "{count} new messages"}},"tickets.chat_new_messages":{{.TOr "tickets.chat_new_messages" "New messages"}},"tickets.chat_message_required":{{.TOr "tickets.chat_message_required" "Write a message first."}},"tickets.chat_rate_limited":{{.TOr "tickets.chat_rate_limited" "You are sending messages too fast. Please wait a moment."}},"tickets.chat_sent":{{.TOr "tickets.chat_sent" "Message sent"}},"tickets.chat_send_failed":{{.TOr "tickets.chat_send_failed" "Could not send the message."}},"tickets.chat_empty":{{.TOr "tickets.chat_empty" "No messages yet"}},"tickets.chat_reply_hint":{{.TOr "tickets.chat_reply_hint" "Replies are visible to the customer."}},"tickets.chat_internal_hint":{{.TOr "tickets.chat_internal_hint" "Internal notes are visible to operators only."}},"tickets.chat_placeholder":{{.TOr "tickets.chat_placeholder" "Write a message..."}},"tickets.chat_send":{{.TOr "tickets.chat_send" "Send"}},"tickets.history_message":{{.TOr "tickets.history_message" "message added"}},"tickets.history_internal_note":{{.TOr "tickets.history_internal_note" "internal note added"}}}
+</script>
+{{end}}
