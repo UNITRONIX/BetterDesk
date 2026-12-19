@@ -285,6 +285,18 @@ async function downloadFamily(familyLabel, familyApiName, outName, icons) {
     const fontUrl = extractWoff2Url(css);
     console.log(`  woff2: ${fontUrl}`);
     const buf = await fetchBinary(fontUrl);
+    // A genuine N-icon subset is tens of KB; the full variable family is ~300 KB+.
+    // Google silently ignores icon_names when the request is too long and hands back
+    // the whole family, so check the size before writing — otherwise a full font gets
+    // committed as if it were a subset and every install downloads 300 KB for nothing.
+    const MAX_SUBSET_BYTES = 150 * 1024;
+    if (buf.length > MAX_SUBSET_BYTES) {
+        throw new Error(
+            `${outName} is ${buf.length} bytes, far too large for a ${icons.length}-icon subset ` +
+                '(expected ~30-60 KB). Google appears to have ignored icon_names and returned the ' +
+                'full family; aborting instead of committing a full font.'
+        );
+    }
     const hash = sha256(buf);
     for (const dir of FONT_OUT_DIRS) {
         fs.mkdirSync(dir, { recursive: true });
