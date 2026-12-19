@@ -272,6 +272,7 @@ const facade = {
     getUserGroupsForUser: (userId) => adapter.getUserGroupsForUser(userId),
     getUserGroupMembers: (guid) => adapter.getUserGroupMembers(guid),
     setUserGroupMemberships: (userId, groupGuids) => adapter.setUserGroupMemberships(userId, groupGuids),
+    getAccountMigrationSummary: () => adapter.getAccountMigrationSummary(),
     getPanelAccessPolicies: (subjectType, subjectId) =>
         adapter.getPanelAccessPolicies(subjectType, subjectId),
     setPanelAccessPolicies: (subjectType, subjectId, policies) =>

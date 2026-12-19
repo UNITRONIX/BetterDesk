@@ -282,14 +282,7 @@ function normalizeUserEmail(value) {
  */
 const USERS_USERNAME_RE = /^[A-Za-z0-9_.@-]{3,64}$/;
 
-const VALID_USER_ROLES = new Set([    'super_admin',
-    'admin',
-    'server_admin',
-    'global_admin',
-    'operator',
-    'viewer',
-    'pro',
-]);
+const { VALID_ACCOUNT_ROLES: VALID_USER_ROLES } = require('../lib/nextAccounts');
 
 /**
  * Mirrors betterdesk-server/auth.CanAssignRole. The role hierarchy is
@@ -298,13 +291,26 @@ const VALID_USER_ROLES = new Set([    'super_admin',
  */
 function canAssignUserRole(callerRole, targetRole) {
     if (isSuperAdminRole(callerRole)) return true;
+    if (callerRole === 'user') return targetRole === 'helpdesk';
     if (callerRole === 'global_admin') {
-        return targetRole === 'operator'
+        return targetRole === 'user'
+            || targetRole === 'helpdesk'
+            || targetRole === 'operator'
             || targetRole === 'viewer'
             || targetRole === 'pro';
     }
     return false;
 }
+
+router.use('/api/users/:id', async (req, res, next) => {
+    if (['GET', 'HEAD', 'OPTIONS'].includes(req.method) || req.session?.user?.role !== 'user'
+        || !requestHasPermission(req, 'user.edit')) return next();
+    try {
+        const account = await db.getUserById(Number(req.params.id));
+        if (account && account.role !== 'helpdesk') return res.status(403).json({ success: false, error: 'Only an Administrator can modify operator accounts' });
+        next();
+    } catch (error) { next(error); }
+});
 
 function rejectUnauthorizedRoleAssignment(res) {
     return res.status(403).json({
@@ -535,7 +541,10 @@ router.post('/api/users', requireAuth, requirePermission('user.create'), passwor
         // Validate role (7-role hierarchy — Phase 52) and apply the same
         // branched assignment boundaries as the Go API before any local write
         // or asynchronous user sync.
-        const userRole = VALID_USER_ROLES.has(role) ? role : 'viewer';
+        if (role && !VALID_USER_ROLES.has(role)) {
+            return res.status(400).json({ success: false, error: req.t('users.invalid_role') });
+        }
+        const userRole = role || 'user';
         if (!canAssignUserRole(req.session.user?.role, userRole)) {
             return rejectUnauthorizedRoleAssignment(res);
         }
@@ -733,7 +742,7 @@ router.patch('/api/users/:id', requireAuth, requirePermission('user.edit'), asyn
                 error: req.t('users.invalid_role')
             });
         }
-        if (role && !canAssignUserRole(req.session.user?.role, role)) {
+        if (role && role !== user.role && !canAssignUserRole(req.session.user?.role, role)) {
             return rejectUnauthorizedRoleAssignment(res);
         }
         if (userId === req.session.userId && role && isSuperAdminRole(req.session.user.role) && !isSuperAdminRole(role)) {

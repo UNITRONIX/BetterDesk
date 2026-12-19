@@ -1626,6 +1626,7 @@ function createSqliteAdapter(config) {
             ensureAgentBundleTables(main);
             ensureQuickSupportAgentTables(main);
             ensureAuthTables(auth);
+            require('../lib/nextAccounts').migrateSqliteAccounts(auth);
             console.log('[DB] SQLite adapter initialized');
         },
 
@@ -2562,7 +2563,9 @@ function createSqliteAdapter(config) {
             const inProgress = db.prepare("SELECT COUNT(*) as c FROM tickets WHERE status = 'in_progress'").get().c;
             const resolved = db.prepare("SELECT COUNT(*) as c FROM tickets WHERE status = 'resolved'").get().c;
             const closed = db.prepare("SELECT COUNT(*) as c FROM tickets WHERE status = 'closed'").get().c;
-            return { total, open, in_progress: inProgress, resolved, closed };
+            const unassigned = db.prepare("SELECT COUNT(*) as c FROM tickets WHERE assigned_to IS NULL OR assigned_to = ''").get().c;
+            const overdue = db.prepare("SELECT COUNT(*) as c FROM tickets WHERE status IN ('open', 'in_progress') AND sla_due_at IS NOT NULL AND sla_due_at != '' AND datetime(sla_due_at) < datetime('now')").get().c;
+            return { total, open, in_progress: inProgress, resolved, closed, unassigned, overdue };
         },
 
         async addTicketComment(ticketId, author, body, isInternal = false) {
@@ -3510,6 +3513,11 @@ function createSqliteAdapter(config) {
             return this.getUserGroupsForUser(user.id);
         },
 
+        async getAccountMigrationSummary() {
+            const row = openAuth().prepare("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v1' AND status = 'complete'").get();
+            return row ? JSON.parse(row.details) : null;
+        },
+
         async getPanelAccessPolicies(subjectType, subjectId) {
             return openAuth().prepare(`
                 SELECT resource_key, access_level
@@ -3635,7 +3643,7 @@ function createSqliteAdapter(config) {
                 data.name,
                 data.note || '',
                 data.team_id || '',
-                data.source_type === 'tag' ? 'tag' : 'manual',
+                data.source_type === 'tag' ? 'tag' : (data.source_type === 'company' ? 'company' : 'manual'),
                 data.source_type === 'tag' ? (data.tag_filter || '') : ''
             );
             return openAuth().prepare('SELECT * FROM device_groups WHERE guid = ?').get(guid);
@@ -3646,7 +3654,7 @@ function createSqliteAdapter(config) {
             if (data.name !== undefined) { sets.push('name = ?'); params.push(data.name); }
             if (data.note !== undefined) { sets.push('note = ?'); params.push(data.note); }
             if (data.team_id !== undefined) { sets.push('team_id = ?'); params.push(data.team_id); }
-            if (data.source_type !== undefined) { sets.push('source_type = ?'); params.push(data.source_type === 'tag' ? 'tag' : 'manual'); }
+            if (data.source_type !== undefined) { sets.push('source_type = ?'); params.push(data.source_type === 'tag' ? 'tag' : (data.source_type === 'company' ? 'company' : 'manual')); }
             if (data.tag_filter !== undefined) { sets.push('tag_filter = ?'); params.push(String(data.tag_filter || '').slice(0, 50)); }
             if (!sets.length) return null;
             params.push(guid);
@@ -5817,6 +5825,7 @@ function createPostgresAdapter() {
 
         async init() {
             await ensureSchema();
+            await require('../lib/nextAccounts').migratePostgresAccounts(getPool());
             console.log('[DB] PostgreSQL adapter initialized');
         },
 
@@ -6679,10 +6688,15 @@ function createPostgresAdapter() {
                     COUNT(*) FILTER (WHERE status = 'open') as open,
                     COUNT(*) FILTER (WHERE status = 'in_progress') as in_progress,
                     COUNT(*) FILTER (WHERE status = 'resolved') as resolved,
-                    COUNT(*) FILTER (WHERE status = 'closed') as closed
+                    COUNT(*) FILTER (WHERE status = 'closed') as closed,
+                    COUNT(*) FILTER (WHERE assigned_to IS NULL OR assigned_to = '') as unassigned,
+                    COUNT(*) FILTER (WHERE status IN ('open', 'in_progress') AND sla_due_at IS NOT NULL AND sla_due_at < NOW()) as overdue
                 FROM tickets
             `);
-            return { total: +r.total, open: +r.open, in_progress: +r.in_progress, resolved: +r.resolved, closed: +r.closed };
+            return {
+                total: +r.total, open: +r.open, in_progress: +r.in_progress, resolved: +r.resolved, closed: +r.closed,
+                unassigned: +r.unassigned, overdue: +r.overdue,
+            };
         },
 
         async addTicketComment(ticketId, author, body, isInternal = false) {
@@ -7603,6 +7617,11 @@ function createPostgresAdapter() {
             return this.getUserGroupsForUser(user.id);
         },
 
+        async getAccountMigrationSummary() {
+            const row = await one("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v1' AND status = 'complete'");
+            return row ? JSON.parse(row.details) : null;
+        },
+
         async getPanelAccessPolicies(subjectType, subjectId) {
             return all(`
                 SELECT resource_key, access_level
@@ -7738,7 +7757,7 @@ function createPostgresAdapter() {
                 data.name,
                 data.note || '',
                 data.team_id || '',
-                data.source_type === 'tag' ? 'tag' : 'manual',
+                data.source_type === 'tag' ? 'tag' : (data.source_type === 'company' ? 'company' : 'manual'),
                 data.source_type === 'tag' ? (data.tag_filter || '') : ''
             ]);
         },
@@ -7748,7 +7767,7 @@ function createPostgresAdapter() {
             if (data.name !== undefined) { sets.push(`name = $${idx++}`); params.push(data.name); }
             if (data.note !== undefined) { sets.push(`note = $${idx++}`); params.push(data.note); }
             if (data.team_id !== undefined) { sets.push(`team_id = $${idx++}`); params.push(data.team_id); }
-            if (data.source_type !== undefined) { sets.push(`source_type = $${idx++}`); params.push(data.source_type === 'tag' ? 'tag' : 'manual'); }
+            if (data.source_type !== undefined) { sets.push(`source_type = $${idx++}`); params.push(data.source_type === 'tag' ? 'tag' : (data.source_type === 'company' ? 'company' : 'manual')); }
             if (data.tag_filter !== undefined) { sets.push(`tag_filter = $${idx++}`); params.push(String(data.tag_filter || '').slice(0, 50)); }
             if (!sets.length) return null;
             params.push(guid);

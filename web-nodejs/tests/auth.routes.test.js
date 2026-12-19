@@ -128,6 +128,22 @@ describe('Auth Routes', () => {
             );
         });
 
+        it('rejects helpdesk accounts with the same generic 401 as invalid credentials', async () => {
+            authService.authenticate.mockResolvedValue({
+                id: 9, username: 'customer', role: 'helpdesk'
+            });
+
+            const res = await request(app)
+                .post('/api/auth/login')
+                .send({ username: 'customer', password: 'correct-password' });
+
+            expect(res.status).toBe(401);
+            expect(res.body.success).toBe(false);
+            expect(res.body.error).toBe('auth.invalid_credentials');
+            const cookies = (res.headers['set-cookie'] || []).join(';');
+            expect(cookies).not.toMatch(/betterdesk\.sid|bd\.sid/);
+        });
+
         it('should return 409 when local/SSO username collision is detected', async () => {
             authService.authenticate.mockResolvedValue({ __authFailure: 'username_collision' });
 

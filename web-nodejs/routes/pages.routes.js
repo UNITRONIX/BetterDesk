@@ -21,15 +21,33 @@ router.get('/inventory', requireAuth, (req, res) => {
     });
 });
 
-// ── Tickets (Helpdesk) — tabs: tickets | help-requests ──
+// ── Tickets (Helpdesk) — module tabs: overview | tickets | help-requests ──
+
+const HELPDesk_VIEW_TABS = new Set(['all', 'my', 'unassigned', 'open', 'in_progress', 'resolved', 'closed', 'escalated']);
+
+router.get('/helpdesk', requireAuth, (req, res) => {
+    const { accessAllows } = require('../services/panelAccessPolicyService');
+    if (!accessAllows(req.panelAccessPolicy, 'tickets', 'read')) {
+        return res.status(403).render('errors/403', { title: 'Forbidden', message: 'You do not have permission to access this panel section' });
+    }
+    res.render('helpdesk-overview', {
+        title: req.t('helpdesk.overview_title') || 'Helpdesk overview',
+        activePage: 'helpdesk',
+        currentPage: 'helpdesk',
+        helpdeskTab: 'overview',
+    });
+});
 
 router.get('/tickets', requireAuth, (req, res) => {
     const { accessAllows } = require('../services/panelAccessPolicyService');
     const canTickets = accessAllows(req.panelAccessPolicy, 'tickets', 'read');
     const canHelp = accessAllows(req.panelAccessPolicy, 'help-requests', 'read');
-    let tab = String(req.query.tab || '') === 'help-requests' ? 'help-requests' : 'tickets';
-    if (tab === 'tickets' && !canTickets && canHelp) tab = 'help-requests';
-    if (tab === 'help-requests' && !canHelp && canTickets) tab = 'tickets';
+    const requestedTab = String(req.query.tab || 'all');
+    let tab = requestedTab === 'help-requests'
+        ? 'help-requests'
+        : (HELPDesk_VIEW_TABS.has(requestedTab) ? requestedTab : 'all');
+    if (tab === 'help-requests' && !canHelp && canTickets) tab = 'all';
+    if (tab !== 'help-requests' && !canTickets && canHelp) tab = 'help-requests';
     if (tab === 'help-requests') {
         return res.render('help-requests', {
             title: req.t('help_request.title'),
@@ -43,6 +61,7 @@ router.get('/tickets', requireAuth, (req, res) => {
         activePage: 'tickets',
         currentPage: 'tickets',
         helpdeskTab: 'tickets',
+        helpdeskView: tab,
     });
 });
 
@@ -72,6 +91,16 @@ router.get('/strategies', requireAuth, requirePermission('device.view'), (req, r
     res.render('strategies', {
         title: req.t('devices.strategies_title'),
         activePage: 'strategies',
+    });
+});
+
+// ── Hybrid client builds (Next 4.0 package 5) ──
+
+router.get('/client-builds', requireAuth, requirePermission('device.view'), (req, res) => {
+    res.render('client-builds', {
+        title: req.t('client_builds.title') || 'Client builds',
+        activePage: 'client-builds',
+        currentPage: 'client-builds',
     });
 });
 

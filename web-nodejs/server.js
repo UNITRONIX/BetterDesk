@@ -19,6 +19,9 @@ const config = require('./config/config');
 const { redactUrlForLog } = require('./lib/logRedact');
 const logger = require('./lib/logger');
 const securityMiddleware = require('./middleware/security');
+const { createAdminPanelScopeMiddleware } = require('./middleware/adminPanelScope');
+const { isLocalOrPrivateAddress, isAdminRequestAllowed } = require('./lib/networkScope');
+const { ensureAdminPanelCertificate } = require('./lib/selfSignedCert');
 const { initI18n } = require('./middleware/i18n');
 const {
     apiLimiter,
@@ -102,6 +105,13 @@ try {
 
 // Security headers (Helmet)
 app.use(securityMiddleware);
+
+// Administrator panel stays on the local network. Evaluated from the socket
+// peer before any parser, session or API handler runs.
+app.use(createAdminPanelScopeMiddleware({
+    localOnly: config.adminPanelLocalOnly,
+    trustProxy,
+}));
 
 // Response compression. Mounted before static file serving so the ~2.3 MB of
 // browser JavaScript and the CSS bundle are compressed on first visit.
@@ -254,8 +264,8 @@ app.use('/wallpapers', express.static(path.join(__dirname, 'wallpapers'), {
 // and `_()`. It still runs after cookieParser() and the session middleware,
 // so language detection keeps working.
 app.use(initI18n());
-app.use(loadEffectivePermissions);
 app.use(loadEffectivePolicy);
+app.use(loadEffectivePermissions);
 app.use(panelAccessGuard);
 
 // Rate limiting for API.
@@ -560,6 +570,58 @@ function loadSslCertificates() {
     }
 }
 
+/**
+ * Resolve TLS material for the administrator panel only.
+ *
+ * Explicit SSL_CERT_PATH/SSL_KEY_PATH mean a custom certificate. When they are
+ * empty and HTTPS is enabled, a self-signed certificate is generated under
+ * ADMIN_TLS_DIR and reused until it nears expiry or the host list changes.
+ * The RustDesk Client API on :21121 keeps using loadSslCertificates() so an
+ * auto-generated panel certificate never flips API TLS on by accident.
+ */
+function resolveAdminPanelSslOptions() {
+    const hasExplicit = Boolean(config.sslCertPath || config.sslKeyPath);
+    if (hasExplicit) {
+        return loadSslCertificates();
+    }
+    if (!config.adminTlsAutoSelfSigned) {
+        return null;
+    }
+    try {
+        const material = ensureAdminPanelCertificate({
+            dir: config.adminTlsDir,
+            hostname: config.adminPanelHostname || config.host,
+            extraHosts: [config.host],
+        });
+        if (material.generated) {
+            console.log(`  Admin panel self-signed certificate generated: ${material.certPath}`);
+            console.log(`  Fingerprint (SHA-256): ${material.fingerprint256}`);
+            console.log('  Set SSL_CERT_PATH / SSL_KEY_PATH in .env to use a custom certificate.');
+        }
+        return { cert: material.cert, key: material.key };
+    } catch (err) {
+        console.error(`Failed to prepare self-signed admin-panel certificate: ${err.message}`);
+        return null;
+    }
+}
+
+function attachAdminPanelSocketScope(server) {
+    if (!config.adminPanelLocalOnly) return;
+    server.on('connection', (socket) => {
+        if (!isLocalOrPrivateAddress(socket.remoteAddress)) {
+            socket.destroy();
+        }
+    });
+    server.prependListener('upgrade', (req, socket) => {
+        if (!isAdminRequestAllowed({ socket, headers: req.headers || {} }, { localOnly: true, trustProxy })) {
+            try {
+                socket.write('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
+            } catch (_) { /* socket already closed */ }
+            socket.destroy();
+        }
+    });
+}
+
 function attachPlainHttpTlsHint(server, port) {
     server.on('tlsClientError', (err, socket) => {
         const message = String(err && err.message || '');
@@ -660,11 +722,12 @@ async function startServer() {
         
         // HTTPS mode
         if (config.httpsEnabled) {
-            const sslOptions = loadSslCertificates();
+            const sslOptions = resolveAdminPanelSslOptions();
             
             if (sslOptions) {
                 // Create HTTPS server
                 server = https.createServer(sslOptions, app);
+                attachAdminPanelSocketScope(server);
                 protocol = 'https';
                 displayPort = listenHttpsPort;
                 
@@ -706,6 +769,7 @@ async function startServer() {
                 csrfDowngradeToHttp();
                 
                 server = http.createServer(app);
+                attachAdminPanelSocketScope(server);
                 attachPrivilegedPortErrorHandler(server, { port: listenPort, label: 'HTTP' });
                 server.listen(listenPort, config.host, () => {
                     printStartupBanner(protocol, listenPort);
@@ -714,6 +778,7 @@ async function startServer() {
         } else {
             // HTTP mode (default)
             server = http.createServer(app);
+            attachAdminPanelSocketScope(server);
             attachPrivilegedPortErrorHandler(server, { port: listenPort, label: 'HTTP' });
             server.listen(listenPort, config.host, () => {
                 printStartupBanner(protocol, listenPort);

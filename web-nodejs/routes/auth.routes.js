@@ -248,6 +248,16 @@ router.post('/api/auth/login', loginLimiter, async (req, res) => {
             });
         }
 
+        // Helpdesk accounts belong to the separate customer panel only. Return
+        // the same generic 401 as invalid credentials so the admin login cannot
+        // be used to enumerate helpdesk accounts.
+        if (user.role === 'helpdesk') {
+            return res.status(401).json({
+                success: false,
+                error: req.t('auth.invalid_credentials')
+            });
+        }
+
         // Optional e-mail verification step. Runs before TOTP and never
         // replaces it: an account with both enabled proves the mailbox first,
         // then the authenticator.

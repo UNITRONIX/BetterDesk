@@ -546,6 +546,20 @@ router.post('/api/device-groups', requireAuth, requirePermission('device.edit'),
             if (deviceGroupService.folderIdFromGroupGuid(payload.guid) !== null) {
                 return res.status(400).json({ success: false, error: req.t('devices.folder_group_readonly') });
             }
+            const existingGroup = typeof db.getDeviceGroupByGuid === 'function'
+                ? await db.getDeviceGroupByGuid(payload.guid)
+                : null;
+            if (existingGroup && existingGroup.source_type === 'company') {
+                // A company group keeps its source type and organization binding;
+                // the generic device-group form may only rename/update its note.
+                payload.source_type = 'company';
+                payload.tag_filter = '';
+                payload.team_id = existingGroup.team_id || '';
+            } else if (payload.source_type === 'company') {
+                return res.status(400).json({ success: false, error: 'Company groups can only be created through the company group API' });
+            }
+        } else if (payload.source_type === 'company') {
+            return res.status(400).json({ success: false, error: 'Company groups can only be created through the company group API' });
         }
 
         // Stage P2: Go owns these writes. The console keeps its own writer as the
@@ -619,6 +633,12 @@ router.delete('/api/device-groups/:guid', requireAuth, requirePermission('device
             return res.status(400).json({
                 success: false,
                 error: req.t('devices.default_group_protected')
+            });
+        }
+        if (group.source_type === 'company') {
+            return res.status(400).json({
+                success: false,
+                error: 'Company groups must be deleted through the company group API'
             });
         }
 

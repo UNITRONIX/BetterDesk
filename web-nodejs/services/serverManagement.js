@@ -26,7 +26,7 @@ const fs = require('fs');
 const fsp = require('fs').promises;
 const path = require('path');
 const { spawn, spawnSync } = require('child_process');
-const { resolvePathWithinAnyRoot, resolveChildPath, renameConfinedWithinRoots, unlinkConfinedWithinRoots, mkdirConfinedWithinRoots, rmDirConfinedWithinRoots } = require('../lib/safePath');
+const { resolvePathWithinAnyRoot, resolveChildPath, renameConfinedWithinRoots, unlinkConfinedWithinRoots, mkdirConfinedWithinRoots, rmDirConfinedWithinRoots, assertNotSensitivePath, isSensitivePath } = require('../lib/safePath');
 const { canUsePrivilegedUpdate, restartService } = require('../lib/privilegedUpdateHelper');
 
 const SERVICE_NAME_RE = /^[A-Za-z0-9_.@:-]{1,128}$/;
@@ -202,7 +202,8 @@ function getAllowedFileRoots() {
             if (trimmed) roots.add(path.resolve(trimmed));
         }
     }
-    return [...roots];
+    // Key directories must never be allowed roots, even when added explicitly.
+    return [...roots].filter((root) => !isSensitivePath(root));
 }
 
 function getMutableFileRoots() {
@@ -217,15 +218,16 @@ function getMutableFileRoots() {
             if (trimmed) roots.add(path.resolve(trimmed));
         }
     }
-    return [...roots];
+    return [...roots].filter((root) => !isSensitivePath(root));
 }
 
 /**
  * Resolve a user-supplied path to an absolute path within allowed roots.
- * Rejects null bytes, empty strings, symlink escapes, and paths outside roots.
+ * Rejects null bytes, empty strings, symlink escapes, paths outside roots,
+ * and protected server secrets (id_ed25519, .env, .api_key and key directories).
  */
 function resolvePath(p) {
-    return resolvePathWithinAnyRoot(p, getAllowedFileRoots());
+    return assertNotSensitivePath(resolvePathWithinAnyRoot(p, getAllowedFileRoots()));
 }
 
 async function listDirectory(dirPath) {
@@ -241,6 +243,8 @@ async function listDirectory(dirPath) {
         } catch (_) {
             continue;
         }
+        // Hide protected secrets from the listing so they cannot be enumerated.
+        if (isSensitivePath(full)) continue;
         let st = null;
         try { st = await fsp.lstat(full); } catch (_) { /* permission denied etc. */ }
         items.push({
@@ -294,7 +298,7 @@ async function readFilePreview(filePath) {
 }
 
 async function writeFile(filePath, content) {
-    const abs = resolvePathWithinAnyRoot(filePath, getMutableFileRoots());
+    const abs = assertNotSensitivePath(resolvePathWithinAnyRoot(filePath, getMutableFileRoots()));
     if (typeof content !== 'string') throw new Error('Content must be a string');
     if (Buffer.byteLength(content, 'utf8') > FILE_MAX_BYTES) {
         throw new Error('Content exceeds 8 MB limit');
@@ -305,7 +309,7 @@ async function writeFile(filePath, content) {
 
 async function deletePath(p) {
     const roots = getMutableFileRoots();
-    const abs = resolvePathWithinAnyRoot(p, roots);
+    const abs = assertNotSensitivePath(resolvePathWithinAnyRoot(p, roots));
     if (abs === '/' || /^[A-Za-z]:\\?$/.test(abs)) {
         throw new Error('Refusing to delete filesystem root');
     }
@@ -319,12 +323,17 @@ async function deletePath(p) {
 }
 
 async function makeDirectory(p) {
-    const abs = mkdirConfinedWithinRoots(p, getMutableFileRoots());
+    const roots = getMutableFileRoots();
+    assertNotSensitivePath(resolvePathWithinAnyRoot(p, roots));
+    const abs = mkdirConfinedWithinRoots(p, roots);
     return { path: abs };
 }
 
 async function renamePath(oldPath, newPath) {
-    const result = renameConfinedWithinRoots(oldPath, newPath, getMutableFileRoots());
+    const roots = getMutableFileRoots();
+    assertNotSensitivePath(resolvePathWithinAnyRoot(oldPath, roots));
+    assertNotSensitivePath(resolvePathWithinAnyRoot(newPath, roots));
+    const result = renameConfinedWithinRoots(oldPath, newPath, roots);
     return { from: result.from, to: result.to };
 }
 
@@ -477,6 +486,7 @@ module.exports = {
     isAllowedBetterDeskService,
     FILE_MAX_BYTES,
     getResourceSnapshot,
+    getAllowedFileRoots,
     getMutableFileRoots,
     listDirectory,
     readFilePreview,

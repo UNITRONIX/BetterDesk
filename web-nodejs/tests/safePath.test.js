@@ -5,6 +5,8 @@ const os = require('os');
 const path = require('path');
 const {
     isPathInsideRoot,
+    isSensitivePath,
+    assertNotSensitivePath,
     resolveChildPath,
     resolvePathWithinRoot,
     resolvePathWithinAnyRoot,
@@ -99,5 +101,49 @@ describe('safePath', () => {
         expect(() => writeConfinedChild(tmpRoot, '..\\evil.json', 'x')).toThrow(/segment/i);
         expect(() => writeConfinedChild(tmpRoot, 'sub/evil.json', 'x')).toThrow(/segment/i);
         expect(() => writeConfinedChild(tmpRoot, 'evil\0.json', 'x')).toThrow(/segment/i);
+    });
+
+    describe('protected server secrets', () => {
+        test('blocks sensitive basenames regardless of case or depth', () => {
+            for (const rel of ['id_ed25519', 'ID_ED25519', 'id_ed25519.pub', '.env', '.ENV', '.env.local']) {
+                const target = path.join(tmpRoot, 'sub', rel);
+                expect(isSensitivePath(target)).toBe(true);
+                expect(() => assertNotSensitivePath(target)).toThrow(/protected/i);
+            }
+        });
+
+        test('allows ordinary files', () => {
+            const target = path.join(tmpRoot, 'notes.txt');
+            expect(isSensitivePath(target)).toBe(false);
+            expect(assertNotSensitivePath(target)).toBe(target);
+        });
+
+        test('blocks a symlink aliasing a private key', () => {
+            const keyPath = path.join(tmpRoot, 'id_ed25519');
+            fs.writeFileSync(keyPath, 'secret');
+            const alias = path.join(tmpRoot, 'notes.txt');
+            try {
+                fs.symlinkSync(keyPath, alias);
+            } catch (_) {
+                // Windows without symlink privileges — nothing to assert.
+                return;
+            }
+            expect(isSensitivePath(alias)).toBe(true);
+            expect(() => assertNotSensitivePath(alias)).toThrow(/protected/i);
+        });
+
+        test('treats a configured keys directory as protected', () => {
+            const keysDir = path.join(tmpRoot, 'keys');
+            fs.mkdirSync(keysDir);
+            const previous = process.env.KEYS_PATH;
+            process.env.KEYS_PATH = keysDir;
+            try {
+                expect(isSensitivePath(keysDir)).toBe(true);
+                expect(isSensitivePath(path.join(keysDir, 'anything.bin'))).toBe(true);
+            } finally {
+                if (previous === undefined) delete process.env.KEYS_PATH;
+                else process.env.KEYS_PATH = previous;
+            }
+        });
     });
 });

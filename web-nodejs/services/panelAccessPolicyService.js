@@ -105,6 +105,9 @@ function clampToCeiling(level, ceiling) {
 }
 
 async function getRoleCeiling(role) {
+    if (role === 'user') {
+        return new Map(PANEL_ACCESS_CATALOG.map((entry) => [entry.key, ACCESS_LEVELS.WRITE]));
+    }
     if (role === 'admin' || role === 'super_admin') {
         return new Map(PANEL_ACCESS_CATALOG.map((entry) => [entry.key, ACCESS_LEVELS.WRITE]));
     }
@@ -127,11 +130,18 @@ async function resolveForUser(user) {
         throw error;
     }
     const roleCeiling = await getRoleCeiling(user.role);
-    const [userSections, userFeatures, groups] = await Promise.all([
+    let [userSections, userFeatures, groups] = await Promise.all([
         db.getPanelAccessPolicies(SUBJECT_TYPES.USER, String(user.id)),
         db.getClientFeaturePolicies(SUBJECT_TYPES.USER, String(user.id)),
         db.getUserGroupsForUser(user.id),
     ]);
+    if (user.role === 'user' && require('./panelUsers').writesGoToGo()) {
+        const account = await db.getUserById(Number(user.id));
+        if (!account) throw new Error('User not found');
+        const { data } = await require('./betterdeskApi').apiClient.get('/panel/access/effective', { params: { username: account.username } });
+        if (!data.success || !Array.isArray(data.data?.raw_sections)) throw new Error('Panel access policy unavailable');
+        userSections = data.data.raw_sections;
+    }
     const groupRows = [];
     const groupFeatureRows = [];
     for (const group of groups || []) {
@@ -159,13 +169,15 @@ async function resolveForUser(user) {
             ? normalizeAccessLevel(directSections.get(entry.key))
             : directGroup !== undefined
                 ? normalizeAccessLevel(directGroup)
+            : user.role === 'user' ? ACCESS_LEVELS.NONE
             : inherited || roleCeiling.get(entry.key) || ACCESS_LEVELS.NONE;
         // SECURITY (audit H7, 2026-11-13): a stored per-user level must never
         // exceed what the role itself can do. Without the clamp, `global_admin`
         // (no `server.config`) could write `settings: write` for itself and then
         // pass `requirePermission('server.config')` through the panel section.
         const ceiling = roleCeiling.get(entry.key) || ACCESS_LEVELS.NONE;
-        const access = clampToCeiling(requested, ceiling);
+        const access = user.role === 'admin' || user.role === 'super_admin'
+            ? ACCESS_LEVELS.WRITE : clampToCeiling(requested, ceiling);
         sections[entry.key] = {
             access,
             source: directSections.has(entry.key) || directGroup !== undefined
@@ -242,9 +254,12 @@ async function resolveForGroup(group) {
 async function loadEffectivePolicy(req, _res, next) {
     if (!req.session?.userId || !req.session.user) return next();
     try {
+        const account = await db.getUserById(req.session.userId);
+        if (!account) throw new Error('User not found');
+        req.session.user.role = account.role;
         req.panelAccessPolicy = await resolveForUser({
             id: req.session.userId,
-            role: req.session.user.role,
+            role: account.role,
         });
     } catch (error) {
         req.panelAccessPolicyLoadError = error;
@@ -277,6 +292,15 @@ async function savePolicy(subjectType, subjectId, body) {
         };
     });
 
+    if (subjectType === SUBJECT_TYPES.USER) {
+        const account = await db.getUserById(Number(validatedId));
+        if (account?.role === 'user' && require('./panelUsers').writesGoToGo()) {
+            const { apiClient } = require('./betterdeskApi');
+            const { data } = await apiClient.get('/panel/access/effective', { params: { username: account.username } });
+            if (!data.success || !data.data?.subject_id) throw new Error('Panel access policy unavailable');
+            await apiClient.put(`/panel/access/users/${encodeURIComponent(data.data.subject_id)}`, { sections: clampedSections });
+        }
+    }
     await Promise.all([
         db.setPanelAccessPolicies(subjectType, validatedId, clampedSections),
         db.setClientFeaturePolicies(subjectType, validatedId, features),

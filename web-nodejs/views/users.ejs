@@ -76,6 +76,26 @@
             </div>
         </div>
 
+        <section id="company-accounts-panel" class="users-table-container" aria-labelledby="company-accounts-title" data-can-create="${typeof hasPermission === 'function' && hasPermission('user.create')}" data-can-edit="${typeof hasPermission === 'function' && hasPermission('user.edit')}" data-can-delete="${typeof hasPermission === 'function' && hasPermission('user.delete')}">
+            <h2 id="company-accounts-title">${_('users.company_accounts')}</h2>
+            <p class="form-hint">${_('users.company_accounts_hint')}</p>
+            <label class="form-label" for="company-account-company">${_('users.company')}</label>
+            <select id="company-account-company" class="form-select"></select>
+            <p id="company-account-seats" aria-live="polite"></p>
+            <p id="company-account-error" class="form-error" role="alert" hidden></p>
+            <div id="company-account-list"></div>
+            <form id="company-account-form" class="user-form">
+                <h3>${_('users.company_account_create')}</h3>
+                <div class="form-group"><label for="company-account-first">${_('users.first_name')}</label><input id="company-account-first" name="first_name" class="form-input" maxlength="100" required></div>
+                <div class="form-group"><label for="company-account-last">${_('users.last_name')}</label><input id="company-account-last" name="last_name" class="form-input" maxlength="100" required></div>
+                <div class="form-group"><label for="company-account-email">${_('users.email')}</label><input id="company-account-email" name="email" type="email" class="form-input" maxlength="254" required></div>
+                <div class="form-group"><label for="company-account-username">${_('users.username')}</label><input id="company-account-username" name="username" class="form-input" maxlength="128"></div>
+                <div class="form-group"><label for="company-account-password">${_('users.initial_password')}</label><input id="company-account-password" name="password" type="password" class="form-input" minlength="8" maxlength="200" autocomplete="new-password" required><button id="company-account-generate" type="button" class="btn btn-secondary">${_('users.generate_password')}</button></div>
+                <div class="form-group"><label><input type="checkbox" id="company-account-manager">${_('users.company_manager')}</label></div>
+                <div class="form-group" id="company-account-override-group" hidden><label><input type="checkbox" id="company-account-override">${_('users.allow_over_limit')}</label></div>
+                <button type="submit" class="btn btn-primary">${_('users.company_account_create')}</button>
+            </form>
+        </section>
         <div class="users-context-menu" id="users-context-menu" role="menu" hidden></div>
         
         <!-- Add/Edit User Modal Template -->
@@ -120,13 +140,10 @@
                 <div class="form-group">
                     <label for="user-role">${_('users.server_role_label')}</label>
                     <select id="user-role" name="role" class="form-select">
-                        <option value="viewer">${_('users.role_viewer')}</option>
-                        <option value="operator">${_('users.role_operator')}</option>
+                        <option value="user">${_('users.role_user')}</option>
                         <option value="admin">${_('users.role_admin')}</option>
-                        <option value="global_admin">${_('users.role_global_admin')}</option>
-                        <option value="server_admin">${_('users.role_server_admin')}</option>
-                        <option value="super_admin">${_('users.role_super_admin')}</option>
                         <option value="pro">${_('users.role_pro')}</option>
+                        <option value="helpdesk">${_('users.role_helpdesk')}</option>
                     </select>
                     <p class="form-hint" id="user-role-desc"></p>
                     <span class="form-hint">${_('users.role_hint')}</span>

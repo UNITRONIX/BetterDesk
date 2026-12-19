@@ -1251,6 +1251,21 @@ router.post('/api/device-group', requireAuth, requireAdmin, async (req, res) => 
         }
 
         if (payload.guid) {
+            const existingGroup = typeof db.getDeviceGroupByGuid === 'function'
+                ? await db.getDeviceGroupByGuid(payload.guid)
+                : null;
+            if (existingGroup && existingGroup.source_type === 'company') {
+                payload.source_type = 'company';
+                payload.tag_filter = '';
+                payload.team_id = existingGroup.team_id || '';
+            } else if (payload.source_type === 'company') {
+                return res.status(400).json({ error: 'Company groups can only be created through the company group API' });
+            }
+        } else if (payload.source_type === 'company') {
+            return res.status(400).json({ error: 'Company groups can only be created through the company group API' });
+        }
+
+        if (payload.guid) {
             const updateFields = deviceGroupService.buildDeviceGroupUpdateFields(payload);
             const updated = await db.updateDeviceGroup(payload.guid, {
                 name: sanitizeStr(updateFields.name, MAX_HOSTNAME_LEN),
@@ -1315,18 +1330,28 @@ router.get('/api/user/group', requireAuth, async (req, res) => {
 
 /**
  * GET /api/software/client-download-link
- * Client download link — return empty.
+ * Client download link — served by the Go server, which hosts this server's
+ * package repository (Next 4.0 package 5). Without a Go backend the endpoint
+ * keeps its historical empty object.
  */
 router.get('/api/software/client-download-link', (req, res) => {
-    return res.json({});
+    if (config.serverBackend !== 'betterdesk') {
+        return res.json({});
+    }
+    return goApiProxy(req, res);
 });
 
 /**
  * GET /api/software
- * Software update check — return empty.
+ * Software update check — served by the Go server (signed update manifest,
+ * Next 4.0 package 5). Without a Go backend the endpoint keeps its
+ * historical empty object.
  */
 router.get('/api/software', (req, res) => {
-    return res.json({});
+    if (config.serverBackend !== 'betterdesk') {
+        return res.json({});
+    }
+    return goApiProxy(req, res);
 });
 
 /**

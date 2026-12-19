@@ -106,6 +106,10 @@
                 <span class="material-icons" aria-hidden="true">devices</span>
                 <span class="sidebar-link-text"><%= _('nav.devices') %></span>
             </a>
+            <a href="/client-builds" class="sidebar-link <%= currentPage === 'client-builds' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">build</span>
+                <span class="sidebar-link-text"><%= _('client_builds.title') %></span>
+            </a>
             <% } %>
             <% if (hasPermission('enrollment.approve')) { %>
             <a href="/registrations" class="sidebar-link <%= currentPage === 'registrations' ? 'active' : '' %>">

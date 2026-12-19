@@ -19,6 +19,8 @@
     let editingUserId = null;
     let accessCatalog = null;
     let accessPolicyState = null;
+    let accessPolicyReady = false;
+    const canManageAccess = ['admin', 'super_admin'].includes(window.BetterDesk?.user?.role);
     // Cache: userId -> [{ id, org_id, name, org_name, role }]
     const userOrgsCache = new Map();
     
@@ -283,9 +285,9 @@
         };
         const levels = accessCatalog.levels || ['none', 'read', 'write'];
         const levelLabels = {
-            none: localized('users.access_none', 'None'),
-            read: localized('users.access_read', 'Read'),
-            write: localized('users.access_write', 'Full'),
+            none: '0 — ' + localized('users.access_none', 'None'),
+            read: '1 — ' + localized('users.access_read', 'Read'),
+            write: '2 — ' + localized('users.access_write', 'Full'),
         };
         const renderChoices = (resourceType, resourceKey, selected, inherited) => `
             <input type="hidden" data-policy-${resourceType}="${Utils.escapeHtml(resourceKey)}" value="${inherited ? 'inherit' : Utils.escapeHtml(selected)}">
@@ -356,15 +358,19 @@
     }
 
     async function loadAccessPolicyEditor(subjectType, subjectId) {
+        accessPolicyReady = false;
+        if (!canManageAccess) return;
         try {
             await loadAccessCatalog();
             if (!subjectId) {
                 renderAccessPolicyEditor();
+                accessPolicyReady = true;
                 return;
             }
             const response = await Utils.api(`/api/panel/access/${subjectType}s/${encodeURIComponent(subjectId)}`);
             accessPolicyState = { subjectType, subjectId, data: response };
             renderAccessPolicyEditor(response);
+            accessPolicyReady = true;
         } catch (error) {
             const container = document.getElementById('user-access-policy-editor');
             if (container) container.innerHTML = `<div class="empty-state-inline">${Utils.escapeHtml(error.message || _('errors.server_error'))}</div>`;
@@ -426,6 +432,8 @@
     }
 
     const ROLE_DESC_KEYS = {
+        user: 'users.role_desc_user',
+        helpdesk: 'users.role_desc_helpdesk',
         viewer: 'users.role_desc_viewer',
         operator: 'users.role_desc_operator',
         pro: 'users.role_desc_pro',
@@ -436,7 +444,14 @@
     };
 
     function updateRoleDescription() {
-        const role = document.getElementById('user-role')?.value || 'viewer';
+        const roleSelect = document.getElementById('user-role');
+        const role = roleSelect?.value || 'user';
+        if (roleSelect && !canManageAccess) {
+            Array.from(roleSelect.options).forEach(option => { option.disabled = option.value !== 'helpdesk'; });
+            if (!editingUserId) roleSelect.value = 'helpdesk';
+        }
+        const group = document.getElementById('user-access-policy-editor')?.closest('.user-access-policy-group');
+        if (group) group.hidden = !canManageAccess || roleSelect?.value !== 'user';
         const descEl = document.getElementById('user-role-desc');
         if (!descEl) return;
         const key = ROLE_DESC_KEYS[role];
@@ -689,6 +704,7 @@
             };
             const roleIcon = roleIcons[user.role] || 'person';
             const roleLabelKey = 'users.role_' + user.role;
+            const accountLabel = _(roleLabelKey);
             const roleDescKey = 'users.role_desc_' + user.role;
             const roleDesc = _(roleDescKey);
             const roleTitle = (roleDesc && roleDesc !== roleDescKey) ? roleDesc : _(roleLabelKey);
@@ -710,7 +726,7 @@
                 <td>${user.email ? Utils.escapeHtml(user.email) : '<span class="text-muted">—</span>'}</td>
                 <td>
                     <span class="role-badge ${String(user.role || '').replace(/[^a-z0-9_-]/gi, '')}" title="${Utils.escapeHtml(roleTitle)}">
-                        ${Utils.escapeHtml(_(roleLabelKey))}
+                        ${Utils.escapeHtml(accountLabel)}
                     </span>
                 </td>
                 <td>
@@ -1025,6 +1041,11 @@
             }
         }
         
+        const saveAccess = canManageAccess && role === 'user';
+        if (saveAccess && !accessPolicyReady) {
+            Notifications.error(_('users.loading_access_policy'));
+            return;
+        }
         try {
             if (editingUserId) {
                 // Update existing user
@@ -1047,10 +1068,12 @@
                     method: 'PATCH',
                     body: data
                 });
-                await Utils.api(`/api/panel/access/users/${editingUserId}`, {
-                    method: 'PUT',
-                    body: collectAccessPolicy()
-                });
+                if (saveAccess) {
+                    await Utils.api(`/api/panel/access/users/${editingUserId}`, {
+                        method: 'PUT',
+                        body: collectAccessPolicy()
+                    });
+                }
                 Notifications.success(_('users.user_updated'));
             } else {
                 // Create new user. `mode: 'invite'` creates the account and lets
@@ -1074,7 +1097,9 @@
                         strategyGuid,
                     }
                 });
-                if (created?.id) {
+                if (created?.id && saveAccess) {
+                    editingUserId = created.id;
+                    users.push({ ...created, username, role });
                     await Utils.api(`/api/panel/access/users/${created.id}`, {
                         method: 'PUT',
                         body: collectAccessPolicy()

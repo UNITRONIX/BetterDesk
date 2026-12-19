@@ -41,6 +41,121 @@ function isPathInsideRoot(resolvedPath, rootDir) {
     return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 }
 
+// ─── Protected server secrets ────────────────────────────────────────────────
+// The server management file browser must never expose or overwrite key
+// material: the server identity keypair, the API key file and environment
+// secrets (.env). Matching is case-insensitive and applied to the resolved
+// realpath so a symlink cannot alias a protected file.
+
+const SENSITIVE_BASENAMES = new Set([
+    '.env',
+    '.api_key',
+    'id_ed25519',
+    'id_ed25519.pub',
+]);
+
+function configuredKeyEntries() {
+    const entries = [];
+    const keysPath = process.env.KEYS_PATH || process.env.RUSTDESK_DIR || process.env.RUSTDESK_PATH;
+    if (typeof keysPath === 'string' && keysPath.trim()) {
+        entries.push({ value: keysPath.trim(), isDir: true });
+    }
+    const keyFile = process.env.KEY_FILE;
+    if (typeof keyFile === 'string' && keyFile.trim()) {
+        entries.push({ value: keyFile.trim(), isDir: false, addsPub: true });
+    }
+    for (const envName of ['PUB_KEY_PATH', 'API_KEY_PATH']) {
+        const configured = process.env[envName];
+        if (typeof configured === 'string' && configured.trim()) {
+            entries.push({ value: configured.trim(), isDir: false });
+        }
+    }
+    return entries;
+}
+
+function platformDefaultKeyDirs() {
+    const defaults = process.platform === 'win32'
+        ? ['C:\\BetterDesk', 'C:\\RustDesk']
+        : ['/opt/betterdesk', '/opt/rustdesk'];
+    const dirs = [];
+    for (const dir of defaults) {
+        try {
+            if (fs.existsSync(path.join(dir, 'id_ed25519'))) dirs.push(dir);
+        } catch (_e) { /* unreadable candidate — ignore */ }
+    }
+    return dirs;
+}
+
+function getKeyDirectories() {
+    const dirs = new Set();
+    for (const entry of configuredKeyEntries()) {
+        if (entry.isDir) {
+            dirs.add(path.resolve(entry.value));
+            continue;
+        }
+        if (entry.value.includes('/') || entry.value.includes('\\')) {
+            dirs.add(path.dirname(path.resolve(entry.value)));
+        }
+    }
+    for (const dir of platformDefaultKeyDirs()) {
+        dirs.add(path.resolve(dir));
+    }
+    return [...dirs];
+}
+
+function isSensitiveBasename(name) {
+    if (typeof name !== 'string' || name.length === 0) return false;
+    const lower = name.toLowerCase();
+    if (SENSITIVE_BASENAMES.has(lower)) return true;
+    if (lower.startsWith('.env.')) return true;
+    for (const entry of configuredKeyEntries()) {
+        if (entry.isDir) continue;
+        const base = path.basename(entry.value.replace(/\\/g, '/')).toLowerCase();
+        if (!base) continue;
+        if (lower === base) return true;
+        if (entry.addsPub && lower === `${base}.pub`) return true;
+    }
+    return false;
+}
+
+function pathCandidates(absPath) {
+    const candidates = new Set([path.resolve(absPath)]);
+    try {
+        if (fs.existsSync(absPath)) candidates.add(fs.realpathSync.native(absPath));
+    } catch (_e) { /* unresolvable — lexical candidate stands */ }
+    return [...candidates];
+}
+
+function isInsideKeyDirectory(absPath) {
+    const keyDirs = getKeyDirectories();
+    if (keyDirs.length === 0) return false;
+    const candidates = pathCandidates(absPath);
+    for (const dir of keyDirs) {
+        const comparableKeyDir = normalizeComparablePath(dir);
+        for (const candidate of candidates) {
+            const target = normalizeComparablePath(candidate);
+            const rel = path.relative(comparableKeyDir, target);
+            if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return true;
+        }
+    }
+    return false;
+}
+
+function isSensitivePath(absPath) {
+    if (typeof absPath !== 'string' || absPath.length === 0) return false;
+    if (isInsideKeyDirectory(absPath)) return true;
+    return pathCandidates(absPath).some((candidate) => isSensitiveBasename(path.basename(candidate)));
+}
+
+function assertNotSensitivePath(absPath) {
+    if (isSensitivePath(absPath)) {
+        const err = new Error('Path refers to a protected server secret and cannot be accessed');
+        err.code = 'SENSITIVE_PATH';
+        throw err;
+    }
+    return absPath;
+}
+
 /**
  * Resolve a single path segment under rootDir (no slashes in childName).
  */
@@ -260,6 +375,8 @@ function rmDirConfinedWithinRoots(userPath, roots) {
 
 module.exports = {
     isPathInsideRoot,
+    isSensitivePath,
+    assertNotSensitivePath,
     resolveChildPath,
     resolvePathWithinRoot,
     resolvePathWithinAnyRoot,

@@ -32,9 +32,14 @@ function isUnavailable(result) {
 }
 
 function panelConfig(method, path, req) {
-    if (!req || !panelTrust.panelTrustEnabled()) return undefined;
+    if (!req) return undefined;
     const identity = panelTrust.identityFromRequest(req);
-    if (!identity) return undefined;
+    if (!panelTrust.panelTrustEnabled() || !identity) {
+        const error = new Error('Panel trust bridge is not configured');
+        error.status = 503;
+        error.fromGo = true;
+        throw error;
+    }
     const headers = panelTrust.panelTrustHeaders(identity, method, `/api${path}`);
     return Object.keys(headers).length ? { headers } : undefined;
 }

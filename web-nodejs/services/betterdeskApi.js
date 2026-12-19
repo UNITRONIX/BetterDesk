@@ -1415,6 +1415,128 @@ async function setPanelDeviceGroupAcl(guid, acl, config) {
     }
 }
 
+/** List company groups (tenant groups with download tokens). */
+async function listPanelCompanyGroups(config) {
+    try {
+        const { data } = await apiClient.get('/panel/company-groups', config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Create a company group; the response carries the one-time download token. */
+async function createPanelCompanyGroup(payload, config) {
+    try {
+        const { data } = await apiClient.post('/panel/company-groups', payload, config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Update a company group (name, slug, note, seat_limit, organization_id). */
+async function updatePanelCompanyGroup(guid, payload, config) {
+    try {
+        const safeGuid = assertSafeApiId(guid, 'guid');
+        const { data } = await apiClient.put(
+            `/panel/company-groups/${encodeURIComponent(safeGuid)}`, payload, config,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Delete a company group and its device-group membership. */
+async function deletePanelCompanyGroup(guid, config) {
+    try {
+        const safeGuid = assertSafeApiId(guid, 'guid');
+        const { data } = await apiClient.delete(
+            `/panel/company-groups/${encodeURIComponent(safeGuid)}`, config,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Rotate the company download token; the old link stops working immediately. */
+async function rotatePanelCompanyGroupToken(guid, config) {
+    try {
+        const safeGuid = assertSafeApiId(guid, 'guid');
+        const { data } = await apiClient.post(
+            `/panel/company-groups/${encodeURIComponent(safeGuid)}/rotate-token`, {}, config,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Revoke the company download token without creating a new one. */
+async function revokePanelCompanyGroupToken(guid, config) {
+    try {
+        const safeGuid = assertSafeApiId(guid, 'guid');
+        const { data } = await apiClient.post(
+            `/panel/company-groups/${encodeURIComponent(safeGuid)}/revoke-token`, {}, config,
+        );
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** List client builds: base releases, packages, token epoch and toolchain status. */
+async function listClientBuilds(config) {
+    try {
+        const { data } = await apiClient.get('/panel/client-builds', config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Sync base releases from the client repository (tag optional, force re-pull). */
+async function syncClientBuilds(payload, config) {
+    try {
+        const { data } = await apiClient.post('/panel/client-builds/sync', payload || {}, config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Build installer packages for the requested targets from a cached base release. */
+async function buildClientPackages(payload, config) {
+    try {
+        const { data } = await apiClient.post('/panel/client-builds/packages', payload || {}, config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Publish a built version as the update clients download from this server. */
+async function publishClientUpdate(payload, config) {
+    try {
+        const { data } = await apiClient.post('/panel/client-builds/publish', payload || {}, config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
+/** Bump the client token epoch, revoking every system-issued device token. */
+async function refreshClientTokens(payload, config) {
+    try {
+        const { data } = await apiClient.post('/panel/client-builds/refresh-tokens', payload || {}, config);
+        return wrap(data);
+    } catch (e) {
+        return { success: false, error: e.message, status: e.response?.status };
+    }
+}
+
 /** List folders plus the device → folder assignments. */
 async function listPanelFolders(config) {
     try {
@@ -2711,6 +2833,17 @@ module.exports = {
     setPanelDeviceGroupPeers,
     getPanelDeviceGroupAcl,
     setPanelDeviceGroupAcl,
+    listPanelCompanyGroups,
+    createPanelCompanyGroup,
+    updatePanelCompanyGroup,
+    deletePanelCompanyGroup,
+    rotatePanelCompanyGroupToken,
+    revokePanelCompanyGroupToken,
+    listClientBuilds,
+    syncClientBuilds,
+    buildClientPackages,
+    publishClientUpdate,
+    refreshClientTokens,
     listPanelFolders,
     createPanelFolder,
     updatePanelFolder,

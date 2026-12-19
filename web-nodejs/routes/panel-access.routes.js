@@ -4,7 +4,7 @@ const express = require('express');
 const router = express.Router();
 const db = require('../services/database');
 const policyService = require('../services/panelAccessPolicyService');
-const { requireAuth, requirePermission } = require('../middleware/auth');
+const { requireAuth, requirePermission, requireAdmin } = require('../middleware/auth');
 
 function sendError(req, res, error) {
     const status = error.status || 500;
@@ -13,6 +13,17 @@ function sendError(req, res, error) {
         error: status === 500 ? req.t('errors.server_error') : error.message,
     });
 }
+
+router.get('/api/panel/access/migration', requireAuth, requirePermission('user.edit'), async (req, res) => {
+    try {
+        if (require('../services/panelUsers').writesGoToGo()) {
+            const { data } = await require('../services/betterdeskApi').apiClient.get('/panel/access/migration');
+            return res.json(data);
+        }
+        res.json({ success: true, data: await db.getAccountMigrationSummary() });
+    }
+    catch (error) { sendError(req, res, error); }
+});
 
 router.get('/api/panel/access/catalog', requireAuth, requirePermission('user.view'), (req, res) => {
     res.json({ success: true, data: policyService.getCatalog() });
@@ -36,20 +47,23 @@ router.get('/api/panel/access/users/:id', requireAuth, requirePermission('user.v
         const id = Number.parseInt(req.params.id, 10);
         const user = await db.getUserById(id);
         if (!user) return res.status(404).json({ success: false, error: req.t('users.not_found') });
-        const sections = await db.getPanelAccessPolicies('user', String(id));
-        const features = await db.getClientFeaturePolicies('user', String(id));
         const effective = await policyService.resolveForUser(user);
+        const sections = user.role === 'user'
+            ? Object.entries(effective.sections).map(([resource_key, policy]) => ({ resource_key, access_level: policy.access }))
+            : await db.getPanelAccessPolicies('user', String(id));
+        const features = await db.getClientFeaturePolicies('user', String(id));
         res.json({ success: true, data: { user_id: id, sections, features, effective } });
     } catch (error) {
         sendError(req, res, error);
     }
 });
 
-router.put('/api/panel/access/users/:id', requireAuth, requirePermission('user.edit'), async (req, res) => {
+router.put('/api/panel/access/users/:id', requireAuth, requireAdmin, async (req, res) => {
     try {
         const id = Number.parseInt(req.params.id, 10);
         const user = await db.getUserById(id);
         if (!user) return res.status(404).json({ success: false, error: req.t('users.not_found') });
+        if (user.role !== 'user') return res.status(400).json({ success: false, error: 'Only User accounts have configurable panel access' });
         const saved = await policyService.savePolicy('user', String(id), req.body || {});
         await db.logAction(req.session.userId, 'user_access_policy_updated', `Updated access policy for user ${id}`, req.ip);
         res.json({ success: true, data: { user_id: id, ...saved, effective: await policyService.resolveForUser(user) } });
@@ -72,7 +86,7 @@ router.get('/api/panel/access/groups/:guid', requireAuth, requirePermission('use
     }
 });
 
-router.put('/api/panel/access/groups/:guid', requireAuth, requirePermission('user.edit'), async (req, res) => {
+router.put('/api/panel/access/groups/:guid', requireAuth, requireAdmin, async (req, res) => {
     try {
         const guid = String(req.params.guid || '');
         const group = await db.getUserGroupByGuid(guid);

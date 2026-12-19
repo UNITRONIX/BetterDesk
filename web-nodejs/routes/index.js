@@ -49,6 +49,8 @@ const cdapRoutes = lazyRoute('./cdap.routes');
 const chatRoutes = require('./chat.routes');
 const tokensRoutes = lazyRoute('./tokens.routes');
 const organizationsRoutes = lazyRoute('./organizations.routes');
+const companyGroupsRoutes = lazyRoute('./company-groups.routes');
+const clientBuildsRoutes = lazyRoute('./client-builds.routes');
 const policiesRoutes = lazyRoute('./policies.routes');
 const fleetRoutes = lazyRoute('./fleet.routes');
 const commercializationRoutes = lazyRoute('./commercialization.routes');
@@ -149,6 +151,9 @@ router.use('/', chatRoutes);                             // admin-facing: /chat,
 router.use('/', tokensRoutes);                          // admin-facing: /tokens, /api/panel/tokens/*
 router.use('/api/desktop', desktopRoutes);               // admin-facing: /api/desktop/layout, /api/desktop/wallpapers
 router.use('/', organizationsRoutes);                    // admin-facing: /organizations, /api/panel/org/*
+router.use('/', require('./helpdesk-accounts.routes'));
+router.use('/', companyGroupsRoutes);                     // admin-facing: /api/panel/company-groups/*
+router.use('/', clientBuildsRoutes);                       // admin-facing: /api/panel/client-builds/*
 router.use('/', require('./account-passwords.routes'));  // /account/passwords, /api/account/peer-passwords
 router.use('/', policiesRoutes);                         // admin-facing: /policies, /api/panel/policies/*, /api/bd/device-policy, /api/bd/attestation
 router.use('/api/bd', policiesRoutes);                   // device-facing: /api/bd/device-policy, /api/bd/attestation

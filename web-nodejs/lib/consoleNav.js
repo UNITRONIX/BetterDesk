@@ -63,6 +63,10 @@ const SECTIONS = [
         icon: 'support_agent',
         pages: [
             {
+                page: 'helpdesk', section: 'tickets', href: '/helpdesk', label: 'helpdesk.nav', icon: 'space_dashboard', core: true,
+                keywords: 'helpdesk overview dashboard sla tickets support centrum pomocy przeglad',
+            },
+            {
                 page: 'tickets', section: 'tickets', href: '/tickets', label: 'nav.tickets', icon: 'confirmation_number', core: true,
                 alsoActiveFor: ['help-requests'],
                 altSections: ['help-requests'],
@@ -124,6 +128,7 @@ const SECTIONS = [
                 keywords: 'quick support agents quick support agenci wsparcie pomoc builder paczki',
             },
             { page: 'client-branding', section: 'settings', href: '/client-branding', label: 'nav.client_branding', icon: 'branding_watermark', group: 'nav.group_clients', keywords: 'client branding white label branding klienta' },
+            { page: 'client-builds', section: 'devices', perm: 'device.view', href: '/client-builds', label: 'client_builds.title', icon: 'build', group: 'nav.group_clients', keywords: 'client builds installers packages msi deb rpm publish update tokens epoch budowanie klientow klient instalatory pakiet' },
             { page: 'policies', section: 'settings', href: '/policies', label: 'nav.policies', icon: 'policy', group: 'nav.group_rules', keywords: 'policies rules guardrails polityki' },
             {
                 page: 'strategies', section: 'strategies', href: '/strategies', label: 'devices.strategies_title',

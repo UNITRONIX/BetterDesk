@@ -200,10 +200,10 @@ describe('Users Routes', () => {
 
         const res = await request(app)
             .post('/api/users')
-            .send({ username: 'viewer1', password: 'StrongPass123!', role: 'viewer', groupGuids: ['volunteers'] });
+            .send({ username: 'viewer1', password: 'StrongPass123!', role: 'user', groupGuids: ['volunteers'] });
 
         expect(res.status).toBe(200);
-        expect(mockDb.createUser).toHaveBeenCalledWith('viewer1', 'hashed', 'viewer');
+        expect(mockDb.createUser).toHaveBeenCalledWith('viewer1', 'hashed', 'user');
         expect(mockDb.setUserGroupMemberships).toHaveBeenCalledWith(22, ['volunteers']);
     });
 
@@ -212,7 +212,7 @@ describe('Users Routes', () => {
         process.env.BACKEND_PANEL_USERS = 'go';
         mockPanelUserApi.createPanelUser.mockResolvedValue({
             success: true,
-            data: { id: 82, username: 'viewer1', role: 'viewer' },
+            data: { id: 82, username: 'viewer1', role: 'user' },
         });
         mockPanelUserApi.setPanelUserGrants.mockResolvedValue({
             success: true,
@@ -229,7 +229,7 @@ describe('Users Routes', () => {
                 .send({
                     username: 'viewer1',
                     password: 'StrongPass123!',
-                    role: 'viewer',
+                    role: 'user',
                     peerIds: ['1234567'],
                 });
 
@@ -237,9 +237,9 @@ describe('Users Routes', () => {
             expect(mockPanelUserApi.createPanelUser).toHaveBeenCalledWith({
                 username: 'viewer1',
                 password: 'StrongPass123!',
-                role: 'viewer',
+                role: 'user',
             }, undefined);
-            expect(mockDb.createUser).toHaveBeenCalledWith('viewer1', 'hashed', 'viewer');
+            expect(mockDb.createUser).toHaveBeenCalledWith('viewer1', 'hashed', 'user');
             expect(mockPanelUserApi.setPanelUserGrants).toHaveBeenCalledWith(82, ['1234567'], undefined);
             expect(mockUserSync.mirrorCreate).not.toHaveBeenCalled();
         } finally {
@@ -270,12 +270,12 @@ describe('Users Routes', () => {
 
             const res = await request(app)
                 .patch('/api/users/12')
-                .send({ role: 'operator', password: 'StrongPass123!' });
+                .send({ role: 'user', password: 'StrongPass123!' });
 
             expect(res.status).toBe(200);
             expect(mockPanelUserApi.updatePanelUser).toHaveBeenCalledWith(
                 88,
-                { role: 'operator', password: 'StrongPass123!' },
+                { role: 'user', password: 'StrongPass123!' },
                 undefined
             );
             expect(mockDb.updateUserPassword).toHaveBeenCalledWith(12, 'hashed');
@@ -298,7 +298,7 @@ describe('Users Routes', () => {
             .send({
                 username: 'viewer1',
                 password: 'StrongPass123!',
-                role: 'operator',
+                role: 'user',
                 peerIds: ['1234567'],
             });
 
@@ -414,7 +414,7 @@ describe('Users Routes', () => {
                 .send({
                     username: 'viewer1',
                     password: 'StrongPass123!',
-                    role: 'operator',
+                    role: 'user',
                     peerIds: ['1234567'],
                 });
 
@@ -446,7 +446,7 @@ describe('Users Routes', () => {
 
             const res = await request(app)
                 .patch('/api/users/12')
-                .send({ strategyGuid: 'strat-1', role: 'viewer' });
+                .send({ strategyGuid: 'strat-1', role: 'user' });
 
             expect(res.status).toBe(500);
             expect(res.body.success).toBe(false);
@@ -481,7 +481,7 @@ describe('Users Routes', () => {
 
         const res = await request(app)
             .post('/api/users')
-            .send({ username: 'elevated1', password: 'StrongPass123!', role: 'super_admin' });
+            .send({ username: 'elevated1', password: 'StrongPass123!', role: 'admin' });
 
         expect(res.status).toBe(403);
         expect(res.body.success).toBe(false);
@@ -503,7 +503,7 @@ describe('Users Routes', () => {
 
         const res = await request(app)
             .patch('/api/users/12')
-            .send({ role: 'super_admin' });
+            .send({ role: 'admin' });
 
         expect(res.status).toBe(403);
         expect(res.body.success).toBe(false);
@@ -522,7 +522,7 @@ describe('Users Routes', () => {
 
         const res = await request(app)
             .post('/api/users')
-            .send({ username: 'Gerardo', password: 'StrongPass123!', role: 'viewer' });
+            .send({ username: 'Gerardo', password: 'StrongPass123!', role: 'user' });
 
         expect(res.status).toBe(400);
         expect(res.body.success).toBe(false);

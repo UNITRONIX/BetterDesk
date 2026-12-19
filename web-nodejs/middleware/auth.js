@@ -61,7 +61,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'audit.view', 'metrics.view',
         'cdap.view', 'cdap.command',
         'enrollment.approve',
-        'chat.access',
+        'chat.access', 'helpdesk.read', 'helpdesk.write',
         'org.manage_devices',
         'billing.view', 'billing.reports',
     ]),
@@ -70,12 +70,14 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'remote_target.view',
         'audit.view', 'metrics.view',
         'cdap.view',
-        'chat.access',
+        'chat.access', 'helpdesk.read',
     ]),
     guest_issuer: new Set([
         'device.view',
         'guest.create',
     ]),
+    user: new Set(),
+    helpdesk: new Set(),
     pro: new Set(),
 };
 
@@ -124,6 +126,16 @@ function requestHasPermission(req, permission) {
     const role = req?.session?.user?.role;
     if (proRoleBlocksPermission(role, permission)) return false;
     if (isSuperAdminRole(role)) return true;
+    if (role === 'helpdesk' || role === 'pro') return false;
+    if (role === 'user') {
+        if (req.panelAccessPolicyLoadError || !req.panelAccessPolicy) return false;
+        const entry = PANEL_ACCESS_CATALOG.find((item) => item.key === req.panelAccessSection)
+            || PANEL_ACCESS_CATALOG.find((item) => item.readPermission === permission || item.writePermission === permission);
+        if (!entry) return false;
+        const level = ACCESS_LEVEL_RANK[normalizeAccessLevel(req.panelAccessPolicy.sections?.[entry.key]?.access)];
+        const write = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) || !!req.headers?.upgrade;
+        return require('../lib/nextAccounts').allowsSectionPermission(entry.key, permission, level, write);
+    }
 
     // SECURITY (audit H7, 2026-11-13): the panel section policy may only
     // *narrow* access. The role/permission set loaded from Go is authoritative:
@@ -211,7 +223,7 @@ function requireRdClientAuth(permission) {
             return res.redirect(rdClientLoginRedirect(req));
         }
 
-        if (req.session.user && req.session.user.role === 'pro') {
+        if (req.session.user && ['pro', 'helpdesk'].includes(req.session.user.role)) {
             req.session.destroy();
             if (req.path.startsWith('/api/')) {
                 return res.status(403).json({
@@ -273,7 +285,7 @@ function requireAuth(req, res, next) {
     }
     
     // Block pro-only users from web panel (API-only role)
-    if (req.session.user && req.session.user.role === 'pro') {
+    if (req.session.user && ['pro', 'helpdesk'].includes(req.session.user.role)) {
         req.session.destroy();
         if (req.path.startsWith('/api/')) {
             return res.status(403).json({

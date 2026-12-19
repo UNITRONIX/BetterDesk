@@ -32,6 +32,10 @@
                 <span class="material-icons" aria-hidden="true">devices</span>
                 <span><%= _('nav.devices') %></span>
             </a>
+            <a href="/client-builds" class="ux35-sidebar-item <%= currentPage === 'client-builds' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">build</span>
+                <span><%= _('client_builds.title') %></span>
+            </a>
             <% } %>
             <% if (hasSectionAccess('registrations')) { %>
             <a href="/pairing" class="ux35-sidebar-item <%= currentPage === 'pairing' ? 'active' : '' %>" id="nav-activate-agent">
@@ -57,6 +61,12 @@
         <div class="ux35-sidebar-section" data-panel="management">
             <button type="button" class="ux35-sidebar-heading ux35-sidebar-heading-toggle" aria-expanded="true"><span><%= _('nav.management') || 'Management' %></span><span class="material-icons ux35-section-chevron" aria-hidden="true">expand_less</span></button>
             <% if (hasSectionAccess('tickets') || hasPermission('device.view')) { %>
+            <% if (hasSectionAccess('tickets')) { %>
+            <a href="/helpdesk" class="ux35-sidebar-item <%= currentPage === 'helpdesk' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">space_dashboard</span>
+                <span><%= _('helpdesk.nav') || 'Helpdesk' %></span>
+            </a>
+            <% } %>
             <a href="/tickets" class="ux35-sidebar-item <%= currentPage === 'tickets' || currentPage === 'help-requests' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">confirmation_number</span>
                 <span><%= _('nav.tickets') %></span>

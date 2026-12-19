@@ -459,7 +459,7 @@ async function provisionLocalUserFromGo(username, password, goResult, ssoStatus)
  * Build a successful authenticate() response from a local user row.
  */
 function authSuccessFromUser(user, goResult) {
-    if (user.role === 'pro') {
+    if (user.role === 'pro' || user.role === 'helpdesk') {
         return null;
     }
     if (user.totp_enabled) {
