@@ -2,7 +2,8 @@
      data-can-create="{{.HasPermission "user.create"}}"
      data-can-edit="{{.HasPermission "user.edit"}}"
      data-can-delete="{{.HasPermission "user.delete"}}"
-     data-self="{{.Viewer.Username}}">
+     data-self="{{.Viewer.Username}}"
+     data-can-manage-access="{{or (eq .Viewer.Role "admin") (eq .Viewer.Role "super_admin")}}">
     <div class="users-header">
         <div class="page-title">
             <h1>{{.TOr "users.title" "Users"}}</h1>
@@ -54,6 +55,27 @@
         </div>
     </div>
 
+    <section id="company-accounts-panel" class="users-table-container" aria-labelledby="company-accounts-title" data-can-create="{{.HasPermission "user.create"}}" data-can-edit="{{.HasPermission "user.edit"}}" data-can-delete="{{.HasPermission "user.delete"}}">
+        <h2 id="company-accounts-title">{{.TOr "users.company_accounts" "Company accounts"}}</h2>
+        <p class="form-hint">{{.TOr "users.company_accounts_hint" "Manage customer accounts in a separate account seat pool. Initial passwords must be changed at first sign-in."}}</p>
+        <label class="form-label" for="company-account-company">{{.TOr "users.company" "Company"}}</label>
+        <select id="company-account-company" class="form-select"></select>
+        <p id="company-account-seats" aria-live="polite"></p>
+        <p id="company-account-error" class="form-error" role="alert" hidden></p>
+        <div id="company-account-list"></div>
+        <form id="company-account-form" class="user-form">
+            <h3>{{.TOr "users.company_account_create" "Create company account"}}</h3>
+            <div class="form-group"><label for="company-account-first">{{.TOr "users.first_name" "First name"}}</label><input id="company-account-first" name="first_name" class="form-input" maxlength="100" required></div>
+            <div class="form-group"><label for="company-account-last">{{.TOr "users.last_name" "Last name"}}</label><input id="company-account-last" name="last_name" class="form-input" maxlength="100" required></div>
+            <div class="form-group"><label for="company-account-email">{{.TOr "users.email" "Email"}}</label><input id="company-account-email" name="email" type="email" class="form-input" maxlength="254" required></div>
+            <div class="form-group"><label for="company-account-username">{{.TOr "users.username" "Username"}}</label><input id="company-account-username" name="username" class="form-input" maxlength="128"></div>
+            <div class="form-group"><label for="company-account-password">{{.TOr "users.initial_password" "Initial password"}}</label><input id="company-account-password" name="password" type="password" class="form-input" minlength="8" maxlength="200" autocomplete="new-password" required><button id="company-account-generate" type="button" class="btn btn-secondary">{{.TOr "users.generate_password" "Generate password"}}</button></div>
+            <div class="form-group"><label><input type="checkbox" id="company-account-manager">{{.TOr "users.company_manager" "Company manager"}}</label></div>
+            <div class="form-group" id="company-account-override-group" hidden><label><input type="checkbox" id="company-account-override">{{.TOr "users.allow_over_limit" "Allow exceeding account seats (audited)"}}</label></div>
+            {{if .HasPermission "user.create"}}<button type="submit" class="btn btn-primary">{{.TOr "users.company_account_create" "Create company account"}}</button>{{end}}
+        </form>
+    </section>
+
     <div class="modal-overlay" id="user-modal" role="dialog" aria-modal="true" aria-labelledby="user-modal-title" hidden>
         <div class="modal">
             <div class="modal-header">
@@ -76,6 +98,11 @@
                 <div class="form-group">
                     <label class="form-label" for="user-role">{{.TOr "users.role" "Role"}}</label>
                     <select class="form-select" id="user-role" name="role"></select>
+                </div>
+                <div class="form-group" id="user-access-policy-editor" hidden>
+                    <label class="form-label">{{.TOr "users.access_policy_title" "Panel access"}}</label>
+                    <p class="form-hint">{{.TOr "users.access_policy_hint" "0: no access; 1: read; 2: read and write. Enforced by the server."}}</p>
+                    <div id="user-access-policy-choices"></div>
                 </div>
                 <p class="form-error" id="user-form-error" role="alert" hidden></p>
                 <div class="modal-footer">

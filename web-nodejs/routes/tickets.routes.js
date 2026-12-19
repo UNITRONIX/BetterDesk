@@ -93,7 +93,9 @@ function calculateSlaDue(priority) {
 
 function requireAuth(req, res, next) {
     if (req.session && req.session.user) {
-        return next();
+        const permission = ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? 'helpdesk.read' : 'helpdesk.write';
+        if (require('../middleware/auth').requestHasPermission(req, permission)) return next();
+        return res.status(403).json({ error: 'Insufficient permissions' });
     }
     return res.status(401).json({ error: 'Authentication required' });
 }
@@ -102,12 +104,68 @@ function requireAdminOrOperator(req, res, next) {
     if (!req.session || !req.session.user) {
         return res.status(401).json({ error: 'Authentication required' });
     }
-    const role = req.session.user.role;
-    if (role === 'admin' || role === 'operator') {
+    if (require('../middleware/auth').requestHasPermission(req, 'helpdesk.write')) {
         return next();
     }
     return res.status(403).json({ error: 'Insufficient permissions' });
 }
+
+async function proxyOperatorTicket(req, res, next) {
+    if (req.path === '/bd') return next();
+    return requireAuth(req, res, async () => {
+        const panelTrust = require('../services/panelTrust');
+        if (!panelTrust.panelTrustEnabled()) return res.status(503).json({ error: 'Panel trust bridge is not configured' });
+        const identity = panelTrust.identityFromRequest(req);
+        if (!identity || identity.orgId) return res.status(403).json({ error: 'Operator console account required' });
+        let url;
+        let download = false;
+        if (req.path === '/' || req.path === '/stats' || req.path === '/operators') {
+            url = '/panel/tickets' + (req.path === '/' ? '' : req.path);
+        } else if (/^\/\d+(?:\/(?:start|helpers|comments|attachments))?$/.test(req.path)) {
+            url = '/panel/tickets' + req.path;
+        } else if (/^\/attachments\/[0-9a-f-]{36}\/download$/.test(req.path) && req.method === 'GET') {
+            url = '/panel/ticket-attachments/' + req.path.split('/')[2] + '/download';
+            download = true;
+        } else if (/^\/attachments\/\d+$/.test(req.path) && req.method === 'GET') {
+            return next();
+        } else {
+            return res.status(404).json({ error: 'Ticket route not found' });
+        }
+        const options = {
+            method: req.method.toLowerCase(), url,
+            headers: panelTrust.panelTrustHeaders(identity, req.method, `/api${url}`),
+            params: req.method === 'GET' ? req.query : undefined,
+            data: req.method === 'GET' ? undefined : req.body,
+            responseType: download ? 'stream' : 'json'
+        };
+        if (download) {
+            for (const header of ['range', 'if-range']) if (req.headers[header]) options.headers[header] = req.headers[header];
+        }
+        try {
+            const response = await require('../services/betterdeskApi').apiClient(options);
+            if (download) {
+                res.status(response.status);
+                for (const name of ['content-type', 'content-disposition', 'content-length', 'content-range', 'accept-ranges']) {
+                    if (response.headers[name]) res.setHeader(name, response.headers[name]);
+                }
+                res.setHeader('X-Content-Type-Options', 'nosniff');
+                res.setHeader('Cache-Control', 'private, no-store');
+                response.data.on('error', () => res.destroy());
+                res.on('close', () => response.data.destroy());
+                return response.data.pipe(res);
+            }
+            const data = response.data;
+            if (data?.ticket && req.method === 'GET') return res.status(response.status).json({ ...data.ticket, comments: data.comments, attachments: data.attachments, history: data.history, capabilities: data.capabilities, time: data.time });
+            return res.status(response.status).json(data);
+        } catch (error) {
+            error.response?.data?.destroy?.();
+            const data = !download && error.response?.data;
+            return res.status(error.response?.status || 502).json(data && typeof data === 'object' ? data : { error: 'Ticket service request failed' });
+        }
+    });
+}
+
+router.use(proxyOperatorTicket);
 
 // ---------------------------------------------------------------------------
 //  Admin/Operator endpoints
@@ -572,8 +630,7 @@ router.get('/attachments/:aid(\\d+)', fileAccessLimiter, requireAuth, async (req
         if (panelTickets.writesGoToGo()) {
             att = await panelTickets.getAttachmentFromGo(+req.params.aid, req);
             if (att !== null) {
-                // Go owns the metadata; Node reads the local storage path only
-                // to stream the existing file without exposing host paths.
+                if (att.checksum) return res.status(404).json({ error: 'Use the UUID download endpoint' });
                 const localMetadata = await getAdapter().getAttachmentById(+req.params.aid);
                 if (!localMetadata) return res.status(404).json({ error: 'Attachment file missing' });
                 att.storage_path = localMetadata.storage_path;
@@ -590,7 +647,8 @@ router.get('/attachments/:aid(\\d+)', fileAccessLimiter, requireAuth, async (req
         if (!fs.existsSync(filePath)) {
             return res.status(404).json({ error: 'Attachment file missing' });
         }
-        res.setHeader('Content-Disposition', `attachment; filename="${att.filename}"`);
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader('Content-Disposition', require('content-disposition')(att.filename));
         res.setHeader('Content-Type', att.mimetype);
         res.sendFile(filePath);
     } catch (err) {

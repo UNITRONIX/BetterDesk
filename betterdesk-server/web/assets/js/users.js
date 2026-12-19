@@ -22,6 +22,58 @@
     var submitBtn = document.getElementById('user-form-submit');
 
     var editing = null;
+    var canManageAccess = page.dataset.canManageAccess === 'true';
+    var accessEditor = document.getElementById('user-access-policy-editor');
+    var accessChoices = document.getElementById('user-access-policy-choices');
+    var accessCatalog = [];
+    var accessReady = false;
+    var modalGeneration = 0;
+
+    function renderAccess (policies, effective) {
+        accessChoices.replaceChildren();
+        var direct = new Map((policies || []).map(function (policy) { return [policy.resource_key, policy.access_level]; }));
+        accessCatalog.forEach(function (area) {
+            var row = el('div', 'form-group');
+            var label = el('label', 'form-label', msg('users.access_section_' + area.key, area.label));
+            var select = el('select', 'form-select');
+            select.id = 'user-access-' + area.key;
+            select.dataset.accessSection = area.key;
+            label.htmlFor = select.id;
+            ['none', 'read', 'write'].forEach(function (level, rank) {
+                var option = el('option', null, rank + ' — ' + msg('users.access_' + level, LEVEL_FALLBACKS[level] || level));
+                option.value = level;
+                select.appendChild(option);
+            });
+            select.value = direct.get(area.key) || (effective && effective[area.key] && effective[area.key].access) || 'none';
+            row.appendChild(label);
+            row.appendChild(select);
+            accessChoices.appendChild(row);
+        });
+        accessReady = true;
+    }
+
+    function loadAccess (user) {
+        var generation = ++modalGeneration;
+        accessReady = false;
+        accessChoices.replaceChildren();
+        accessChoices.appendChild(el('p', 'form-hint', msg('common.loading', 'Loading…')));
+        api('/api/panel/catalog').then(function (catalog) {
+            accessCatalog = catalog.sections || [];
+            if (!accessCatalog.length) throw new Error('Panel access catalog unavailable');
+            return user ? api('/api/panel/access/users/' + encodeURIComponent(user.id)) : null;
+        }).then(function (payload) {
+            if (generation !== modalGeneration) return;
+            var data = payload && payload.data;
+            renderAccess(data && data.sections, data && data.effective && data.effective.sections);
+        }).catch(function (error) {
+            if (generation !== modalGeneration) return;
+            accessChoices.replaceChildren(el('p', 'form-hint', error.message));
+        });
+    }
+
+    function updateAccessVisibility () {
+        accessEditor.hidden = !canManageAccess || roleSelect.value !== 'user';
+    }
 
     function msg (key, fallback) {
         if (typeof window._ === 'function') {
@@ -89,8 +141,8 @@
     }
 
     function roleBadge (role) {
-        var badge = el('span', 'role-badge role-' + String(role || 'viewer').replace(/_/g, '-'));
-        badge.textContent = role || '-';
+        var badge = el('span', 'role-badge role-' + String(role || 'user').replace(/_/g, '-'));
+        badge.textContent = role ? msg('users.role_' + role, ROLE_LABEL_FALLBACKS[role] || role) : '-';
         return badge;
     }
 
@@ -325,6 +377,19 @@
         });
     }
 
+    var ROLE_LABEL_FALLBACKS = {
+        admin: 'Administrator',
+        user: 'User',
+        pro: 'API Pro',
+        helpdesk: 'Helpdesk'
+    };
+
+    var LEVEL_FALLBACKS = {
+        none: 'None',
+        read: 'Read',
+        write: 'Full'
+    };
+
     function loadRoles () {
         return api('/api/roles').then(function (payload) {
             var roles = (payload && payload.roles) || [];
@@ -332,12 +397,13 @@
             roles.forEach(function (role) {
                 var option = document.createElement('option');
                 option.value = role.name;
-                option.textContent = role.name + ' \u2013 level ' + role.level;
+                option.textContent = msg('users.role_' + role.name, ROLE_LABEL_FALLBACKS[role.name] || role.name);
+                if (!canManageAccess && role.name !== 'helpdesk') option.disabled = true;
                 roleSelect.appendChild(option);
             });
-            if (!roles.length) ensureRoleOption('viewer');
+            if (!roles.length) ensureRoleOption('user');
         }).catch(function () {
-            ensureRoleOption('viewer');
+            ensureRoleOption('user');
         });
     }
 
@@ -348,7 +414,7 @@
         }
         var option = document.createElement('option');
         option.value = role;
-        option.textContent = role;
+        option.textContent = msg('users.role_' + role, ROLE_LABEL_FALLBACKS[role] || role);
         roleSelect.appendChild(option);
     }
 
@@ -366,8 +432,10 @@
         passwordInput.disabled = providerManaged;
         passwordInput.required = !user;
         passwordHint.hidden = !user;
-        ensureRoleOption(user ? user.role : 'viewer');
-        roleSelect.value = user ? user.role : 'viewer';
+        ensureRoleOption(user ? user.role : 'user');
+        roleSelect.value = user ? user.role : canManageAccess ? 'user' : 'helpdesk';
+        updateAccessVisibility();
+        if (canManageAccess) loadAccess(user);
         if (submitBtn) submitBtn.disabled = false;
 
         modal.hidden = false;
@@ -382,7 +450,10 @@
         modal.hidden = true;
         modal.classList.remove('is-open');
         editing = null;
+        modalGeneration++;
     }
+
+    roleSelect.addEventListener('change', updateAccessVisibility);
 
     if (form) {
         form.addEventListener('submit', function (event) {
@@ -393,12 +464,26 @@
                 role: roleSelect.value
             };
             if (passwordInput.value) body.password = passwordInput.value;
+            var saveAccess = canManageAccess && body.role === 'user';
+            if (saveAccess && !accessReady) {
+                formError.textContent = msg('users.loading_access_policy', 'Access policy is not ready');
+                formError.hidden = false;
+                return;
+            }
+            var wasEditing = Boolean(editing);
             var request = editing
                 ? api('/api/users/' + encodeURIComponent(editing.id), { method: 'PUT', body: body })
                 : api('/api/users', { method: 'POST', body: body });
             if (submitBtn) submitBtn.disabled = true;
-            request.then(function () {
-                toast(editing ? 'User updated' : 'User created');
+            request.then(function (created) {
+                if (!editing) editing = created;
+                if (!saveAccess) return;
+                var sections = Array.from(accessChoices.querySelectorAll('[data-access-section]')).map(function (select) {
+                    return { resource_key: select.dataset.accessSection, access_level: select.value };
+                });
+                return api('/api/panel/access/users/' + encodeURIComponent(editing.id), { method: 'PUT', body: { sections: sections } });
+            }).then(function () {
+                toast(wasEditing ? 'User updated' : 'User created');
                 closeModal();
                 load();
             }).catch(function (error) {
@@ -429,8 +514,8 @@
         inviteRole.innerHTML = roleSelect.innerHTML;
         if (!inviteRole.options.length) {
             var fallback = document.createElement('option');
-            fallback.value = 'viewer';
-            fallback.textContent = 'viewer';
+            fallback.value = 'user';
+            fallback.textContent = 'user';
             inviteRole.appendChild(fallback);
         }
         inviteModal.hidden = false;
