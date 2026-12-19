@@ -218,12 +218,29 @@ module.exports = {
     backendPanelBranding: (process.env.BACKEND_PANEL_BRANDING || 'go').toLowerCase(),
 
     // HTTPS / SSL
-    httpsEnabled: (process.env.HTTPS_ENABLED || 'false').toLowerCase() === 'true',
+    // The administrator panel defaults to HTTPS with an auto-generated
+    // self-signed certificate on non-container installs (custom cert paths
+    // still take precedence). Tests and containers keep HTTP unless opted in.
+    httpsEnabled: (() => {
+        const raw = process.env.HTTPS_ENABLED;
+        if (raw !== undefined && String(raw).trim() !== '') {
+            return String(raw).toLowerCase() === 'true';
+        }
+        return NODE_ENV !== 'test' && !isDocker;
+    })(),
     httpsPort: parseInt(process.env.HTTPS_PORT, 10) || 5443,
     sslCertPath: process.env.SSL_CERT_PATH || '',
     sslKeyPath: process.env.SSL_KEY_PATH || '',
     sslCaPath: process.env.SSL_CA_PATH || '',
     httpRedirect: (process.env.HTTP_REDIRECT_HTTPS || 'true').toLowerCase() === 'true',
+    // Administrator panel is reachable only from loopback or private LAN
+    // ranges; set ADMIN_PANEL_LOCAL_ONLY=false only for an explicit exception.
+    adminPanelLocalOnly: !/^(false|0|no|off)$/i.test(String(process.env.ADMIN_PANEL_LOCAL_ONLY || 'true').trim()),
+    // When HTTPS is enabled without SSL_CERT_PATH/SSL_KEY_PATH, the panel
+    // generates and stores a self-signed certificate here (private key 0600).
+    adminTlsDir: process.env.ADMIN_TLS_DIR || path.join(DATA_DIR, 'tls'),
+    adminTlsAutoSelfSigned: !/^(false|0|no|off)$/i.test(String(process.env.ADMIN_TLS_AUTO_SELF_SIGNED || 'true').trim()),
+    adminPanelHostname: String(process.env.ADMIN_PANEL_HOSTNAME || '').trim(),
     // Optional SHA-256 certificate pin embedded in signed Support Agent
     // bundles. This is public verifier material, never a private key.
     agentServerCertPin: String(process.env.BETTERDESK_AGENT_SERVER_CERT_PIN || '').trim(),

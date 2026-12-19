@@ -1,7 +1,12 @@
 ## [Unreleased]
 
+### Added
+- **Helpdesk operator workflow (BetterDesk Next 4.0, package 7):** operators take over a ticket with an atomic start that names them the lead, moves the ticket to *in progress* and starts a restart-safe work-time counter; assignment and helper changes never move the lead. Helper accounts join the ticket thread, internal notes stay out of the customer panel, and problem verification is a formal field independent of the ticket status. Queue and detail views in both consoles show company, reporter, preferred help window, lead, helpers, handling time and an activity history, and the list filters by company and reporter. Operators download newer attachments through random public identifiers only: the path is derived from the company slug, ticket and UUID (never the stored legacy path), and the served bytes must match the recorded SHA-256 checksum before the response leaves the server. Observers keep read-only access, direct API calls enforce the same permissions, and the customer panel never sees operator workflow internals.
+- **Customer and company panel (BetterDesk Next 4.0, package 6):** customer tickets support preferred help windows and real, type-validated attachments served through random public identifiers. Company managers provision, reset and disable their own company's helpdesk accounts with mandatory first-login password changes. Operators manage company accounts in both consoles; account seats are separate from device seats, and administrator over-limit approvals are audited.
+- **Company groups (BetterDesk Next 4.0, package 4):** each company now has a company group with a unique, hashed client download link, seat limit and optional organization binding. The public download page (`/company/<slug>/download/<token>` on the customer-panel listener) serves the same generic installer to every company, and `POST /api/devices/register` accepts `company_token` (or `X-BD-Company-Token`) to assign the device server-side. Over-limit devices wait in the existing approval queue; invalid, revoked and foreign links are rejected generically. Existing organizations and their devices are migrated by `next_company_groups_v1`, and the Node console proxies `/api/panel/company-groups` while preserving `source_type = "company"`.
+
 ### Changed
-- _(none yet)_
+- **Console authorization:** unknown sections and unmapped administrator URLs now fail closed. A route-class guard blocks helpdesk and Pro principals from all operator/admin API routes, including session-only handlers.
 
 ---
 

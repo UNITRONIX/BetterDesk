@@ -2,6 +2,38 @@
 
 Use this guide when **Caddy, Nginx, Nginx Proxy Manager, or Traefik** already terminate TLS on port **443** and proxy HTTP to BetterDesk on localhost.
 
+> **BetterDesk Next 4.0 — panel separation:** the administrator panel (`5443` native HTTPS, or
+> `5000` HTTP) is **LAN-only** and is not published through a public proxy. A public hostname
+> should terminate TLS for the **customer helpdesk panel** on its own listener (`5444` by
+> default, one port per company) and never for the admin panel. See
+> [HELPDESK_PANELS.md](HELPDESK_PANELS.md). Sections below describing a publicly proxied
+> console panel are legacy 3.x layouts; if you intentionally keep that layout you must set
+> `ADMIN_PANEL_LOCAL_ONLY=false` and accept that the administrator panel is reachable from the
+> internet.
+>
+> Dedicated customer hostname example:
+>
+> ```caddyfile
+> helpdesk.example.com {
+>     reverse_proxy 127.0.0.1:5444
+> }
+> ```
+>
+> ```nginx
+> server {
+>     listen 443 ssl;
+>     server_name helpdesk.example.com;
+>     # ssl_certificate ...;
+>     location / {
+>         proxy_pass http://127.0.0.1:5444;
+>         proxy_set_header Host $host;
+>         proxy_set_header X-Real-IP $remote_addr;
+>         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+>         proxy_set_header X-Forwarded-Proto https;
+>     }
+> }
+> ```
+
 > **Quick answer for Caddy users:** TLS belongs on Caddy. BetterDesk panel stays **HTTP on `127.0.0.1:5000`**. Set `HTTPS_ENABLED=false`, `TRUST_PROXY=Y`, and `HOST=127.0.0.1`. Do **not** run the installer's Let's Encrypt for the panel when Caddy owns certificates.
 
 See also: [HTTPS Setup](HTTPS_SETUP.md) (native panel TLS vs proxy), [Configuration](../wiki/Configuration.md) (env reference), and **[CONNECTION_PORTS.md](../CONNECTION_PORTS.md)** for the port table, firewall profiles and what short-code pairing needs.
@@ -503,6 +535,7 @@ Run `$RUSTDESK_PATH/reverse-proxy/verify.sh` after using the installer reverse-p
 
 ## Related documentation
 
+- [Two Separate Panels — Administrator and Customer Helpdesk](HELPDESK_PANELS.md)
 - [HTTPS Setup](HTTPS_SETUP.md) — native TLS, Nginx blocks, WSS troubleshooting table
 - [Configuration](../wiki/Configuration.md) — full env reference
 - [Docker + external proxy](../docker/DOCKER_SUPPORT.md#reverse-proxy-with-wss-rustdesk-clients)

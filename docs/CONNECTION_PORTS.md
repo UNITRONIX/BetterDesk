@@ -21,7 +21,8 @@ Applies to: host + short-code pairing, desktop clients, Web Remote, and the cons
 | **21119** | TCP | `betterdesk-server` | via proxy `/ws/relay` | WSS relay | WebSocket Mode relay fails; direct connections still work. |
 | **5000** | TCP | `betterdesk-console` | **localhost only** | Panel UI (HTTP) and the browser client (`/remote*`, `/ws/*`) | Nothing, as long as a reverse proxy reaches it on `127.0.0.1`. **Never expose to WAN.** |
 | **5001** | TCP | `betterdesk-server` | **localhost only** | Go console listener (`CONSOLE_UI=go` only) | Nothing; the Go console proxies the Node-owned paths to `:5000`. |
-| **5443** | TCP | `betterdesk-console` | localhost / LAN | Panel UI (native HTTPS) | Only used without an external proxy. |
+| **5443** | TCP | `betterdesk-console` | **loopback / LAN only** | Administrator panel UI (native HTTPS, self-signed by default or custom certificate) | Only used without a proxy. **Never publish on WAN** and never point a public domain at it; use the customer panel port instead. |
+| **5444** | TCP | `betterdesk-server` | **loopback or dedicated public listener** | Customer (helpdesk) panel app on its own listener; one port per company (`HELPDESK_CLIENT_TENANTS=company:port`) | Customers cannot reach their helpdesk panel. Publish it on a separate hostname (e.g. `helpdesk.example.com`) via its own reverse proxy vhost/TLS certificate. |
 | **21115** | TCP | `betterdesk-server` | optional WAN | NAT type test | Clients fall back to a slower connection strategy. |
 | **21122** | TCP | `betterdesk-server` | optional | CDAP gateway (WebSocket) | CDAP agents and tooling cannot connect. |
 
@@ -78,6 +79,11 @@ sudo ufw deny 21114/tcp
 Proxy upstream: `http://127.0.0.1:5000` for the panel and `http://127.0.0.1:21114` for the
 Client API path allowlist. Full Caddy/Nginx examples: `docs/setup/REVERSE_PROXY.md`.
 
+The administrator panel (native HTTPS on `:5443`) is local/LAN only and must **not** be published
+through that proxy. The public customer helpdesk panel gets its own listener per company
+(`:5444` by default) and its own hostname, for example `helpdesk.example.com` →
+`http://127.0.0.1:5444`. See `docs/setup/HELPDESK_PANELS.md`.
+
 Client settings for this profile: **only the host name**, e.g. `desk.example.com`. The
 client probes `https://host` first, so no port has to be typed.
 
@@ -107,6 +113,7 @@ Ports are published by Compose, not the host firewall.
 | `21121` | Go (single-image) **or** Node proxy (split) | In AIO, `:21121` is Go itself. In split, it proxies to Go `:21114`. |
 | `443` | proxy container | Terminates TLS. |
 | `5000` | panel | Bind to `127.0.0.1:` in the Compose port mapping so it never reaches WAN. |
+| `5444` | customer helpdesk panel (optional) | Only when the separate customer hostname is served by a proxy; never reuse it for the admin panel. |
 
 ---
 

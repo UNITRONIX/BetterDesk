@@ -2,30 +2,25 @@
 
 BetterDesk Console supports native HTTPS with TLS certificates, as well as reverse proxy configurations with Caddy or Nginx.
 
+> **BetterDesk Next 4.0 — two separate panels:** the administrator panel on port **5443** is
+> **LAN-only** and is never published externally. HTTPS is enabled by default and uses an
+> **auto-generated self-signed certificate** when custom certificate paths are not set. Public
+> customers use the separate customer helpdesk panel on its own listener/domain — see
+> [HELPDESK_PANELS.md](HELPDESK_PANELS.md).
+
 > **Using Caddy/Nginx on port 443?** See the dedicated [External Reverse Proxy Guide](REVERSE_PROXY.md) — TLS should terminate at your proxy, not via the installer's Let's Encrypt when both would conflict.
 
 ## Quick Start
 
 ### Option 1: Native HTTPS (Self-Signed Certificate)
 
-Generate a self-signed certificate for testing:
+On a native (non-container) install the administrator panel uses HTTPS on **5443** by default.
+When `SSL_CERT_PATH` and `SSL_KEY_PATH` are empty, the console generates a self-signed
+certificate under `ADMIN_TLS_DIR` (default `<DATA_DIR>/tls`) with SANs for `localhost`,
+loopback addresses, the machine hostname and `ADMIN_PANEL_HOSTNAME`/`HOST`. The private key is
+written with `0600` permissions and is never logged.
 
-```bash
-# Linux
-openssl req -x509 -nodes -days 365 -newkey rsa:2048 \
-  -keyout /opt/rustdesk/ssl/privkey.pem \
-  -out /opt/rustdesk/ssl/fullchain.pem \
-  -subj "/CN=betterdesk.local"
-```
-
-```powershell
-# Windows (PowerShell)
-$cert = New-SelfSignedCertificate -DnsName "betterdesk.local" -CertStoreLocation "cert:\LocalMachine\My" -NotAfter (Get-Date).AddYears(1)
-Export-PfxCertificate -Cert $cert -FilePath C:\RustDesk\ssl\cert.pfx -Password (ConvertTo-SecureString -String "password" -Force -AsPlainText)
-# Convert to PEM with OpenSSL or use .pfx directly
-```
-
-Then edit your `.env` file:
+Custom certificate example (takes precedence over auto-generation):
 
 ```env
 HTTPS_ENABLED=true
@@ -35,7 +30,10 @@ SSL_KEY_PATH=/opt/rustdesk/ssl/privkey.pem
 HTTP_REDIRECT_HTTPS=true
 ```
 
-Restart the console service and access it at `https://your-server:5443`.
+Restart the console service and access it from the local network at `https://your-server:5443`.
+Set `ADMIN_PANEL_LOCAL_ONLY=false` only for an explicit, documented exception; by default public
+addresses receive `403`. To generate/rotate the self-signed certificate, delete
+`admin-panel.crt` and `admin-panel.key` from `ADMIN_TLS_DIR` and restart.
 
 ### Option 2: Let's Encrypt (Production)
 
@@ -355,12 +353,16 @@ See also [Docker + external proxy](../docker/DOCKER_SUPPORT.md#reverse-proxy-wit
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `HTTPS_ENABLED` | `false` | Enable native HTTPS server |
-| `HTTPS_PORT` | `5443` | HTTPS listening port |
-| `SSL_CERT_PATH` | *(empty)* | Path to SSL certificate (PEM format) |
-| `SSL_KEY_PATH` | *(empty)* | Path to SSL private key (PEM format) |
+| `HTTPS_ENABLED` | `true` (native), `false` (Docker/test) | Enable native HTTPS for the administrator panel |
+| `HTTPS_PORT` | `5443` | HTTPS listening port (LAN only) |
+| `SSL_CERT_PATH` | *(empty)* | Path to a custom certificate (PEM); empty uses auto self-signed |
+| `SSL_KEY_PATH` | *(empty)* | Path to a custom private key (PEM); empty uses auto self-signed |
 | `SSL_CA_PATH` | *(empty)* | Path to CA bundle / chain (optional) |
 | `HTTP_REDIRECT_HTTPS` | `true` | Redirect HTTP traffic to HTTPS when HTTPS is enabled |
+| `ADMIN_TLS_AUTO_SELF_SIGNED` | `true` | Generate a self-signed admin-panel certificate when custom paths are empty |
+| `ADMIN_TLS_DIR` | `<DATA_DIR>/tls` | Directory for `admin-panel.crt` and `admin-panel.key` (`0600`) |
+| `ADMIN_PANEL_HOSTNAME` | *(empty)* | Extra DNS name added to self-signed SANs |
+| `ADMIN_PANEL_LOCAL_ONLY` | `true` | Reject public client addresses on the administrator panel |
 
 ## Security Notes
 
@@ -372,33 +374,24 @@ When HTTPS is enabled, BetterDesk Console automatically:
 - Enables Cross-Origin-Opener-Policy `same-origin`
 - Allows `wss://` in Content-Security-Policy for future WebSocket connections
 
-When HTTPS is **not** enabled (default), these stricter policies are disabled to avoid breaking HTTP-only deployments on internal networks.
+When HTTPS is **not** enabled (Docker or explicit opt-out), these stricter policies are disabled to avoid breaking HTTP-only deployments on internal networks.
 
 ## Firewall Rules
 
-If you enable native HTTPS, open the listening port(s):
+The administrator panel is for the local network only. Do **not** open port **5443** (or 5000) to the WAN; restrict it to your LAN subnet. Public customer access belongs to the separate customer helpdesk panel on its own domain (`docs/setup/HELPDESK_PANELS.md`).
 
 ```bash
-# Linux (ufw) — default panel HTTPS port
-sudo ufw allow 5443/tcp
+# Linux (ufw) — default admin panel HTTPS port, LAN only
+sudo ufw allow from 192.168.0.0/16 to any port 5443 proto tcp
 
-# Standard port 443 (when HTTPS_PORT=443)
-sudo ufw allow 443/tcp
-sudo ufw allow 80/tcp   # optional HTTP→HTTPS redirect
-
-# Linux (firewalld)
-sudo firewall-cmd --permanent --add-port=5443/tcp
-sudo firewall-cmd --permanent --add-port=443/tcp
-sudo firewall-cmd --permanent --add-port=80/tcp
+# Linux (firewalld) — LAN only
+sudo firewall-cmd --permanent --add-rich-rule='rule family="ipv4" source address="192.168.0.0/16" port port="5443" protocol="tcp" accept'
 sudo firewall-cmd --reload
 ```
 
 ```powershell
-# Windows — default panel HTTPS port
-New-NetFirewallRule -DisplayName "BetterDesk HTTPS" -Direction Inbound -Protocol TCP -LocalPort 5443 -Action Allow
-
-# Standard port 443
-New-NetFirewallRule -DisplayName "BetterDesk HTTPS 443" -Direction Inbound -Protocol TCP -LocalPort 443 -Action Allow
+# Windows — default admin panel HTTPS port, LAN only
+New-NetFirewallRule -DisplayName "BetterDesk HTTPS (LAN)" -Direction Inbound -Protocol TCP -LocalPort 5443 -RemoteAddress LocalSubnet -Action Allow
 ```
 
 ## Troubleshooting

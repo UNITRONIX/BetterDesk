@@ -83,6 +83,13 @@ is_loopback() {
   esac
 }
 
+is_private_lan() {
+  case "$1" in
+    10.* | 192.168.* | 169.254.* | 172.1[6-9].* | 172.2[0-9].* | 172.3[0-1].* | fc* | fd* | fe8* | fe9* | fea* | feb*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
 # --- Panel must never be WAN-bound ------------------------------------------------------
 for panel_port in 5000 5443; do
   bind="$(bind_of "$panel_port")"
@@ -91,10 +98,27 @@ for panel_port in 5000 5443; do
   fi
   if is_loopback "$bind"; then
     ok "panel $panel_port bound to loopback ($bind)"
+  elif [ "$panel_port" = "5443" ] && is_private_lan "$bind"; then
+    ok "admin panel 5443 bound to private LAN ($bind)"
   else
-    fail "panel $panel_port is bound to $bind - expose it only on 127.0.0.1 behind a proxy"
+    fail "panel $panel_port is bound to $bind - keep it on loopback (5000) or private LAN (5443), never on WAN"
   fi
 done
+
+# --- Customer helpdesk panel is a separate public listener ------------------------------
+if bind="$(bind_of 5444)"; then
+  case "$PROFILE" in
+    *)
+      if is_loopback "$bind"; then
+        ok "customer panel 5444 bound to loopback ($bind) - publish it through its own proxy hostname"
+      elif is_private_lan "$bind"; then
+        ok "customer panel 5444 bound to private address ($bind)"
+      else
+        ok "customer panel 5444 listening on $bind - ensure it is served only under its dedicated TLS hostname"
+      fi
+      ;;
+  esac
+fi
 
 # --- Required in every profile ----------------------------------------------------------
 for required in 21116 21117; do

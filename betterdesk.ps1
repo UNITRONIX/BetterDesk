@@ -2385,6 +2385,18 @@ function Setup-Services {
     $serverEnvExtra += "CONSOLE_UI_PORT=$consoleUiPort"
     $serverEnvExtra += "PANEL_UI=$panelUi"
     $serverEnvExtra += "PANEL_NODE_URL=$panelNodeUrl"
+    # Customer helpdesk panel listener per company (separate from the admin panel).
+    $helpdeskEnvFile = Join-Path $script:CONSOLE_PATH ".env"
+    $helpdeskEnabled = if ($env:HELPDESK_CLIENT_ENABLED) { $env:HELPDESK_CLIENT_ENABLED } else { Get-EnvFileValue -Path $helpdeskEnvFile -Key "HELPDESK_CLIENT_ENABLED" -Default "true" }
+    $helpdeskHost = if ($env:HELPDESK_CLIENT_HOST) { $env:HELPDESK_CLIENT_HOST } else { Get-EnvFileValue -Path $helpdeskEnvFile -Key "HELPDESK_CLIENT_HOST" -Default "127.0.0.1" }
+    $helpdeskPort = if ($env:HELPDESK_CLIENT_PORT) { $env:HELPDESK_CLIENT_PORT } else { Get-EnvFileValue -Path $helpdeskEnvFile -Key "HELPDESK_CLIENT_PORT" -Default "5444" }
+    $helpdeskCompany = if ($env:HELPDESK_CLIENT_COMPANY) { $env:HELPDESK_CLIENT_COMPANY } else { Get-EnvFileValue -Path $helpdeskEnvFile -Key "HELPDESK_CLIENT_COMPANY" -Default "default" }
+    $helpdeskTenants = if ($env:HELPDESK_CLIENT_TENANTS) { $env:HELPDESK_CLIENT_TENANTS } else { Get-EnvFileValue -Path $helpdeskEnvFile -Key "HELPDESK_CLIENT_TENANTS" -Default "" }
+    $serverEnvExtra += "HELPDESK_CLIENT_ENABLED=$helpdeskEnabled"
+    $serverEnvExtra += "HELPDESK_CLIENT_HOST=$helpdeskHost"
+    $serverEnvExtra += "HELPDESK_CLIENT_PORT=$helpdeskPort"
+    $serverEnvExtra += "HELPDESK_CLIENT_COMPANY=$helpdeskCompany"
+    $serverEnvExtra += "HELPDESK_CLIENT_TENANTS=$helpdeskTenants"
     # Panel trust bridge: Go must see the same secret as the Node console (#567).
     $panelTrustEnvFile = Join-Path $script:CONSOLE_PATH ".env"
     if (Test-Path $panelTrustEnvFile) {
@@ -5654,6 +5666,222 @@ function Do-BuildLegacyRust {
 # SSL Certificate Configuration
 #===============================================================================
 
+function Set-EnvFileValue {
+    param(
+        [string]$Path,
+        [string]$Key,
+        [string]$Value
+    )
+    if (-not (Test-Path $Path)) { return }
+    $content = Get-Content $Path -Raw
+    $escaped = [regex]::Escape($Key)
+    if ($content -match "(?m)^${escaped}=") {
+        $content = $content -replace "(?m)^${escaped}=.*$", "$Key=$Value"
+    } else {
+        $content = $content.TrimEnd() + "`n$Key=$Value`n"
+    }
+    Set-Content -Path $Path -Value $content -NoNewline
+}
+
+function Get-EnvFileValue {
+    param(
+        [string]$Path,
+        [string]$Key,
+        [string]$Default = ""
+    )
+    if (-not (Test-Path $Path)) { return $Default }
+    $line = Get-Content $Path | Where-Object { $_ -like "$Key=*" } | Select-Object -First 1
+    if (-not $line) { return $Default }
+    $value = ($line -split '=', 2)[1].Trim()
+    if ([string]::IsNullOrEmpty($value)) { return $Default }
+    return $value
+}
+
+function Set-NssmEnvironmentValue {
+    param(
+        [string]$Service,
+        [string]$Key,
+        [string]$Value,
+        $Nssm
+    )
+    if (-not $Nssm) { return }
+    $current = @(& $Nssm get $Service AppEnvironmentExtra 2>$null)
+    $escaped = [regex]::Escape($Key)
+    $updated = @()
+    $found = $false
+    foreach ($line in $current) {
+        $text = "$line".Trim()
+        if ($text -match "^${escaped}=") {
+            $updated += "$Key=$Value"
+            $found = $true
+        } elseif ($text) {
+            $updated += $text
+        }
+    }
+    if (-not $found) { $updated += "$Key=$Value" }
+    & $Nssm set $Service AppEnvironmentExtra ($updated -join "`n") 2>$null | Out-Null
+}
+
+function Do-ConfigureHelpdeskPanels {
+    Print-Header
+    Write-Host "========== HELPDESK PANELS CONFIGURATION ==========" -ForegroundColor White
+    Write-Host ""
+
+    $envFile = Join-Path $script:CONSOLE_PATH ".env"
+    if (-not (Test-Path $envFile)) {
+        Print-Error "Node.js console .env not found at $envFile"
+        Print-Info "Please install BetterDesk first (option 1)"
+        Press-Enter
+        return
+    }
+
+    Print-Info "Administrator panel: https://<LAN-IP>:5443 (TLS, self-signed default) - LAN only."
+    Print-Info "Customer panel:      separate public listener per company, published on its own domain."
+    Write-Host ""
+
+    $currentHost = Get-EnvFileValue -Path $envFile -Key "HELPDESK_PUBLIC_HOST" -Default ""
+    $currentPort = Get-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_PORT" -Default "5444"
+    $currentCompany = Get-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_COMPANY" -Default "default"
+    $currentTenants = Get-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_TENANTS" -Default ""
+
+    $helpdeskHost = Read-Host "Customer helpdesk domain (e.g., helpdesk.example.com; empty for env-only) [$currentHost]"
+    if ([string]::IsNullOrWhiteSpace($helpdeskHost)) { $helpdeskHost = $currentHost }
+    $company = Read-Host "Primary company for the base port [$currentCompany]"
+    if ([string]::IsNullOrWhiteSpace($company)) { $company = $currentCompany }
+    if ($company -notmatch '^[a-z0-9][a-z0-9._-]{0,63}$') {
+        Print-Error "Invalid company name (allowed: a-z 0-9 . _ -; must start alphanumeric)"
+        Press-Enter
+        return
+    }
+    $basePortInput = Read-Host "Customer panel base port [$currentPort]"
+    if ([string]::IsNullOrWhiteSpace($basePortInput)) { $basePortInput = $currentPort }
+    $basePort = 0
+    if (-not [int]::TryParse($basePortInput, [ref]$basePort) -or $basePort -lt 1024 -or $basePort -gt 65535) {
+        Print-Error "Invalid port: $basePortInput"
+        Press-Enter
+        return
+    }
+    $tenants = Read-Host "Extra companies as company:port pairs (e.g., acme:5444,globex:5445) [$currentTenants]"
+    if ([string]::IsNullOrWhiteSpace($tenants)) { $tenants = $currentTenants }
+
+    $proxyPick = Read-Host "Proxy type for the helpdesk domain (1=Caddy, 2=Nginx) [1]"
+    $proxyType = if ($proxyPick -eq "2") { "nginx" } else { "caddy" }
+
+    Set-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_ENABLED" -Value "true"
+    Set-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_HOST" -Value "127.0.0.1"
+    Set-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_PORT" -Value "$basePort"
+    Set-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_COMPANY" -Value $company
+    Set-EnvFileValue -Path $envFile -Key "HELPDESK_CLIENT_TENANTS" -Value $tenants
+    if (-not [string]::IsNullOrWhiteSpace($helpdeskHost)) {
+        Set-EnvFileValue -Path $envFile -Key "HELPDESK_PUBLIC_HOST" -Value $helpdeskHost
+    }
+    if (-not (Select-String -Path $envFile -Pattern '^ADMIN_PANEL_LOCAL_ONLY=' -Quiet)) {
+        Set-EnvFileValue -Path $envFile -Key "ADMIN_PANEL_LOCAL_ONLY" -Value "true"
+    }
+    if (-not (Select-String -Path $envFile -Pattern '^HTTPS_ENABLED=' -Quiet)) {
+        Set-EnvFileValue -Path $envFile -Key "HTTPS_ENABLED" -Value "true"
+    }
+    if (-not (Select-String -Path $envFile -Pattern '^HTTPS_PORT=' -Quiet)) {
+        Set-EnvFileValue -Path $envFile -Key "HTTPS_PORT" -Value "5443"
+    }
+
+    $outDir = Join-Path $script:RUSTDESK_PATH "reverse-proxy"
+    New-Item -ItemType Directory -Path $outDir -Force | Out-Null
+
+    $envSnippet = @(
+        "# Customer helpdesk panel - separate public listener per company.",
+        "# Merge into $envFile (the Go server reads these variables).",
+        "HELPDESK_CLIENT_ENABLED=true",
+        "HELPDESK_CLIENT_HOST=127.0.0.1",
+        "HELPDESK_CLIENT_PORT=$basePort",
+        "HELPDESK_CLIENT_COMPANY=$company",
+        "HELPDESK_CLIENT_TENANTS=$tenants",
+        "# Administrator panel stays on the local network with TLS (self-signed default).",
+        "ADMIN_PANEL_LOCAL_ONLY=true",
+        "ADMIN_TLS_AUTO_SELF_SIGNED=true",
+        "HTTPS_ENABLED=true",
+        "HTTPS_PORT=5443"
+    ) -join "`n"
+    Set-Content -Path (Join-Path $outDir "helpdesk.env.snippet") -Value $envSnippet
+
+    if (-not [string]::IsNullOrWhiteSpace($helpdeskHost)) {
+        if ($proxyType -eq "nginx") {
+            $nginxSnippet = @(
+                "# Customer helpdesk panel on its own hostname - NEVER point this vhost at 5443/5000.",
+                "server {",
+                "    listen 443 ssl;",
+                "    server_name $helpdeskHost;",
+                "    # ssl_certificate / ssl_certificate_key for $helpdeskHost",
+                "",
+                "    client_max_body_size 16m;",
+                "",
+                "    location / {",
+                "        proxy_pass http://127.0.0.1:$basePort;",
+                "        proxy_http_version 1.1;",
+                "        proxy_set_header Host `$host;",
+                "        proxy_set_header X-Real-IP `$remote_addr;",
+                "        proxy_set_header X-Forwarded-For `$proxy_add_x_forwarded_for;",
+                "        proxy_set_header X-Forwarded-Proto https;",
+                "    }",
+                "}"
+            ) -join "`n"
+            Set-Content -Path (Join-Path $outDir "nginx.helpdesk.conf.snippet") -Value $nginxSnippet
+            Print-Success "Nginx helpdesk snippet: $(Join-Path $outDir 'nginx.helpdesk.conf.snippet')"
+        } else {
+            $caddySnippet = @(
+                "# Customer helpdesk panel on its own hostname - NEVER point this block at 5443/5000.",
+                "$helpdeskHost {",
+                "    reverse_proxy 127.0.0.1:$basePort",
+                "}"
+            ) -join "`n"
+            Set-Content -Path (Join-Path $outDir "caddy.helpdesk.Caddyfile.snippet") -Value $caddySnippet
+            Print-Success "Caddy helpdesk snippet: $(Join-Path $outDir 'caddy.helpdesk.Caddyfile.snippet')"
+        }
+    }
+    Print-Success "Helpdesk env snippet: $(Join-Path $outDir 'helpdesk.env.snippet')"
+
+    # Propagate to the Go server NSSM service (Go does not parse .env on Windows).
+    $nssm = Get-Command nssm -ErrorAction SilentlyContinue
+    if ($nssm) {
+        $svc = $script:SERVER_SERVICE
+        if (Get-Service -Name $svc -ErrorAction SilentlyContinue) {
+            Set-NssmEnvironmentValue -Service $svc -Key "HELPDESK_CLIENT_ENABLED" -Value "true" -Nssm $nssm
+            Set-NssmEnvironmentValue -Service $svc -Key "HELPDESK_CLIENT_HOST" -Value "127.0.0.1" -Nssm $nssm
+            Set-NssmEnvironmentValue -Service $svc -Key "HELPDESK_CLIENT_PORT" -Value "$basePort" -Nssm $nssm
+            Set-NssmEnvironmentValue -Service $svc -Key "HELPDESK_CLIENT_COMPANY" -Value $company -Nssm $nssm
+            Set-NssmEnvironmentValue -Service $svc -Key "HELPDESK_CLIENT_TENANTS" -Value $tenants -Nssm $nssm
+        }
+    }
+
+    # Admin panel stays LAN-only; allow it from local subnet if no rule exists yet.
+    try {
+        $existing = Get-NetFirewallRule -DisplayName "BetterDesk Admin Panel (LAN)" -ErrorAction SilentlyContinue
+        if (-not $existing) {
+            New-NetFirewallRule -DisplayName "BetterDesk Admin Panel (LAN)" -Direction Inbound `
+                -Protocol TCP -LocalPort 5443 -RemoteAddress LocalSubnet -Action Allow -ErrorAction SilentlyContinue | Out-Null
+        }
+    } catch { }
+
+    Write-Host ""
+    Print-Success "Helpdesk panel settings applied to $envFile"
+    Print-Info "  Admin panel (LAN only): https://<LAN-IP>:5443"
+    Print-Info "  Customer panel (local): http://127.0.0.1:$basePort (company: $company)"
+    if (-not [string]::IsNullOrWhiteSpace($helpdeskHost)) {
+        Print-Info "  Customer panel (public): https://$helpdeskHost/ via $proxyType -> 127.0.0.1:$basePort"
+    }
+    Print-Info "  Docs: docs/setup/HELPDESK_PANELS.md"
+    Print-Warning "Never proxy 5443/5000 publicly and keep them closed on the WAN firewall."
+    Print-Info "  The admin panel is self-signed by default; set SSL_CERT_PATH/SSL_KEY_PATH to use a custom certificate."
+
+    $restart = Read-Host "Restart BetterDesk services to apply? [Y/n]"
+    if ($restart -notmatch '^[Nn]') {
+        Restart-Service -Name $script:SERVER_SERVICE -ErrorAction SilentlyContinue
+        Restart-Service -Name $script:CONSOLE_SERVICE -ErrorAction SilentlyContinue
+        Print-Success "BetterDesk services restarted"
+    }
+    Press-Enter
+}
+
 function Do-ConfigureSSL {
     Print-Header
     Write-Host "========== SSL CERTIFICATE CONFIGURATION ==========" -ForegroundColor White
@@ -6990,6 +7218,7 @@ function Show-Menu {
     Write-Host ""
     Write-Host "  L. MINIMAL INSTALLATION (server only)"
     Write-Host "  C. Configure SSL certificates"
+    Write-Host "  H. Configure helpdesk panels (customer domain + TLS)"
     Write-Host "  T. Toggle HTTP/HTTPS mode"
     Write-Host "  M. Database migration"
     Write-Host "  S. Settings (paths)"
@@ -7111,6 +7340,7 @@ function Main {
             "Uninstall`tRemove BetterDesk",
             "Minimal installation`tServer only",
             "Configure SSL certificates`tLet's Encrypt / custom / self-signed",
+            "Helpdesk panels`tCustomer panel port + separate public domain/TLS",
             "Toggle HTTP/HTTPS`tSwitch protocol mode",
             "Database migration`tMigrate between backends",
             "Settings (paths)`tConfigure install paths",
@@ -7119,7 +7349,7 @@ function Main {
             "Self-update installer`tDownload the latest betterdesk.ps1 from the selected channel",
             "Exit`tQuit the manager"
         )
-        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "T", "M", "S", "P", "G", "U", "0")
+        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "H", "T", "M", "S", "P", "G", "U", "0")
 
         $choice = ""
         if (Test-TuiAvailable) {
@@ -7148,6 +7378,8 @@ function Main {
             "l" { Do-InstallMinimal }
             "C" { Do-ConfigureSSL }
             "c" { Do-ConfigureSSL }
+            "H" { Do-ConfigureHelpdeskPanels }
+            "h" { Do-ConfigureHelpdeskPanels }
             "T" { Do-ToggleProtocol }
             "t" { Do-ToggleProtocol }
             "M" { Do-MigrateDatabase }

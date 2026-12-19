@@ -49,12 +49,18 @@ const codePorts = {
     signal: goPort('DefaultSignalPort'),
     relay: goPort('DefaultRelayPort'),
     api: goPort('DefaultAPIPort'),
+    adminPanel: goPort('DefaultAdminPanelPort'),
+    helpdeskClient: goPort('DefaultHelpdeskClientPort'),
     nodeClientApi: nodePort('CLIENT_API_PORT_DEFAULT'),
 };
 
 if (codePorts.signal === null) failures.push('constants.go: DefaultSignalPort not found');
 if (codePorts.relay === null) failures.push('constants.go: DefaultRelayPort not found');
 if (codePorts.api === null) failures.push('constants.go: DefaultAPIPort not found');
+if (codePorts.adminPanel === null) failures.push('constants.go: DefaultAdminPanelPort not found');
+if (codePorts.helpdeskClient === null) {
+    failures.push('constants.go: DefaultHelpdeskClientPort not found');
+}
 if (codePorts.nodeClientApi === null) {
     failures.push('config.js: CLIENT_API_PORT_DEFAULT not found');
 }
@@ -81,6 +87,26 @@ if (doc) {
         failures.push(
             `docs/CONNECTION_PORTS.md signal row says ${signalRow[1]}, code says ${codePorts.signal}`
         );
+    }
+
+    // Admin and customer panels must be documented as separate listeners.
+    if (codePorts.adminPanel !== null) {
+        const adminRow = doc.match(new RegExp(`^\\|\\s*\\*\\*${codePorts.adminPanel}\\*\\*\\s*\\|[^\\n]*LAN`, 'mi'));
+        if (!adminRow) {
+            failures.push(
+                `docs/CONNECTION_PORTS.md: admin panel port ${codePorts.adminPanel} row must be marked LAN/local only`
+            );
+        }
+    }
+    if (codePorts.helpdeskClient !== null) {
+        const helpdeskRow = doc.match(
+            new RegExp(`^\\|\\s*\\*\\*${codePorts.helpdeskClient}\\*\\*\\s*\\|[^\\n]*[Cc]ustomer`, 'm')
+        );
+        if (!helpdeskRow) {
+            failures.push(
+                `docs/CONNECTION_PORTS.md: customer panel port ${codePorts.helpdeskClient} row not found`
+            );
+        }
     }
 }
 
@@ -142,5 +168,6 @@ if (failures.length) {
 
 console.log(
     `Port docs OK (signal ${codePorts.signal}, relay ${codePorts.relay}, api ${codePorts.api}, ` +
+        `admin-panel ${codePorts.adminPanel}, helpdesk-client ${codePorts.helpdeskClient}, ` +
         `client-api proxy ${codePorts.nodeClientApi})`
 );

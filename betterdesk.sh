@@ -1126,7 +1126,7 @@ wait_for_service_stop() {
 # Free BetterDesk ports when systemd stop left orphan listeners (#219).
 kill_processes_holding_ports() {
     local port pids
-    for port in 21116 21117 5000 5443; do
+    for port in 21116 21117 5000 5443 5444; do
         if ! ss -tlnH 2>/dev/null | grep -q ":${port} "; then
             continue
         fi
@@ -2279,9 +2279,10 @@ Through your reverse proxy (HTTPS :443):
 $( [ "$route_wss" = "yes" ] && echo "  - RustDesk WSS /ws/id -> ${upstream_addr}:21118, /ws/relay -> ${upstream_addr}:21119" )
 $( [ "$panel_bind" = "0.0.0.0" ] && echo "  - Panel bind: 0.0.0.0:5000 (remote proxy) — restrict :5000 to proxy IP in firewall" )
 
-Localhost only (never expose):
-  - 5000/tcp               Console panel
-  - 5443/tcp               Console panel (native HTTPS mode)
+Localhost / LAN only (never expose):
+  - 5000/tcp               Console panel (HTTP, localhost only)
+  - 5443/tcp               Admin panel (HTTPS, loopback/LAN only — never proxy publicly)
+  - 5444/tcp               Customer helpdesk panel (localhost; publish on its own domain via separate vhost)
 
 Example (ufw), recommended profile with a reverse proxy:
   sudo ufw allow 443/tcp
@@ -2338,6 +2339,171 @@ VERIFYEOF
     REVERSE_PROXY_GENERATED_WS_ORIGINS="$ws_origins"
     REVERSE_PROXY_PANEL_BIND="$panel_bind"
     REVERSE_PROXY_UPSTREAM_ADDR="$upstream_addr"
+}
+
+# Write customer-helpdesk env + reverse-proxy snippets for a separate domain.
+# The admin panel (5000/5443) is deliberately absent from these snippets: it is
+# LAN-only and must never be published through the public proxy.
+generate_helpdesk_proxy_config() {
+    local helpdesk_host="${1:-}"
+    local proxy_type="${2:-caddy}"
+    local base_port="${3:-5444}"
+    local company="${4:-default}"
+    local tenants="${5:-}"
+    local out_dir="$RUSTDESK_PATH/reverse-proxy"
+    mkdir -p "$out_dir"
+
+    cat > "$out_dir/helpdesk.env.snippet" << EOF
+# Customer helpdesk panel — separate public listener per company.
+# Merge into $CONSOLE_PATH/.env (Go server reads it via EnvironmentFile).
+HELPDESK_CLIENT_ENABLED=true
+HELPDESK_CLIENT_HOST=127.0.0.1
+HELPDESK_CLIENT_PORT=${base_port}
+HELPDESK_CLIENT_COMPANY=${company}
+HELPDESK_CLIENT_TENANTS=${tenants}
+# Administrator panel stays on the local network with TLS (self-signed default).
+ADMIN_PANEL_LOCAL_ONLY=true
+ADMIN_TLS_AUTO_SELF_SIGNED=true
+HTTPS_ENABLED=true
+HTTPS_PORT=5443
+EOF
+    print_success "Helpdesk env snippet: $out_dir/helpdesk.env.snippet"
+
+    if [ -n "$helpdesk_host" ]; then
+        if [ "$proxy_type" = "nginx" ]; then
+            cat > "$out_dir/nginx.helpdesk.conf.snippet" << EOF
+# Customer helpdesk panel on its own hostname — NEVER point this vhost at 5443/5000.
+server {
+    listen 443 ssl;
+    server_name ${helpdesk_host};
+    # ssl_certificate / ssl_certificate_key for ${helpdesk_host}
+
+    client_max_body_size 16m;
+
+    location / {
+        proxy_pass http://127.0.0.1:${base_port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+EOF
+            print_success "Nginx helpdesk snippet: $out_dir/nginx.helpdesk.conf.snippet"
+        else
+            cat > "$out_dir/caddy.helpdesk.Caddyfile.snippet" << EOF
+# Customer helpdesk panel on its own hostname — NEVER point this block at 5443/5000.
+${helpdesk_host} {
+    reverse_proxy 127.0.0.1:${base_port}
+}
+EOF
+            print_success "Caddy helpdesk snippet: $out_dir/caddy.helpdesk.Caddyfile.snippet"
+        fi
+    fi
+
+    cat > "$out_dir/helpdesk.verify.sh" << EOF
+#!/usr/bin/env bash
+# Verify the separate customer helpdesk panel and admin-panel isolation.
+set -euo pipefail
+HELPDESK_HOST="\${1:-${helpdesk_host:-helpdesk.example.com}}"
+echo "=== Local customer panel ==="
+curl -fsS "http://127.0.0.1:${base_port}/healthz" || true
+echo ""
+echo "=== Customer login via separate domain ==="
+curl -sI "https://\${HELPDESK_HOST}/login" | head -5 || true
+echo ""
+echo "=== Admin API paths must be 404 on the customer hostname ==="
+curl -s -o /dev/null -w '%{http_code}\\n' "https://\${HELPDESK_HOST}/api/panel/tickets" || true
+EOF
+    chmod +x "$out_dir/helpdesk.verify.sh"
+    print_info "Helpdesk verify script: $out_dir/helpdesk.verify.sh"
+}
+
+# Interactive wizard: customer panel port/tenants + separate domain snippet.
+do_configure_helpdesk_panels() {
+    maybe_reexec_if_installer_on_disk_is_newer
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ HELPDESK PANELS CONFIGURATION ══════════${NC}"
+    echo ""
+
+    local env_file="$CONSOLE_PATH/.env"
+    if [ ! -f "$env_file" ]; then
+        print_error "Node.js console .env not found at $env_file"
+        print_info "Please install BetterDesk first (option 1)"
+        press_enter
+        return
+    fi
+
+    print_info "Administrator panel: https://<LAN-IP>:5443 (TLS, self-signed default) — LAN only."
+    print_info "Customer panel:      separate public listener per company, published on its own domain."
+    echo ""
+
+    local current_host current_port current_company current_tenants
+    current_host=$(read_effective_console_setting HELPDESK_PUBLIC_HOST "")
+    current_port=$(read_effective_console_setting HELPDESK_CLIENT_PORT 5444)
+    current_company=$(read_effective_console_setting HELPDESK_CLIENT_COMPANY default)
+    current_tenants=$(read_effective_console_setting HELPDESK_CLIENT_TENANTS "")
+
+    read -p "Customer helpdesk domain (e.g., helpdesk.example.com; empty for env-only): " helpdesk_host
+    [ -z "$helpdesk_host" ] && helpdesk_host="$current_host"
+    read -p "Primary company for the base port [${current_company}]: " company
+    [ -z "$company" ] && company="$current_company"
+    if ! echo "$company" | grep -qE '^[a-z0-9][a-z0-9._-]{0,63}$'; then
+        print_error "Invalid company name (allowed: a-z 0-9 . _ -; must start alphanumeric)"
+        press_enter
+        return
+    fi
+    read -p "Customer panel base port [${current_port}]: " base_port
+    [ -z "$base_port" ] && base_port="$current_port"
+    if ! echo "$base_port" | grep -qE '^[0-9]{2,5}$' || [ "$base_port" -lt 1024 ] || [ "$base_port" -gt 65535 ]; then
+        print_error "Invalid port: $base_port"
+        press_enter
+        return
+    fi
+    read -p "Extra companies as company:port pairs (e.g., acme:5444,globex:5445) [${current_tenants}]: " tenants
+    [ -z "$tenants" ] && tenants="$current_tenants"
+
+    local proxy_type="caddy"
+    echo ""
+    echo "  1) Caddy"
+    echo "  2) Nginx"
+    read -p "Proxy type for the helpdesk domain [1]: " proxy_pick
+    [ "${proxy_pick:-1}" = "2" ] && proxy_type="nginx"
+
+    _upsert_env_line "$env_file" HELPDESK_CLIENT_ENABLED true
+    _upsert_env_line "$env_file" HELPDESK_CLIENT_HOST 127.0.0.1
+    _upsert_env_line "$env_file" HELPDESK_CLIENT_PORT "$base_port"
+    _upsert_env_line "$env_file" HELPDESK_CLIENT_COMPANY "$company"
+    _upsert_env_line "$env_file" HELPDESK_CLIENT_TENANTS "$tenants"
+    [ -n "$helpdesk_host" ] && _upsert_env_line "$env_file" HELPDESK_PUBLIC_HOST "$helpdesk_host"
+    # Admin panel isolation defaults (do not overwrite explicit opt-outs).
+    if ! grep -q '^ADMIN_PANEL_LOCAL_ONLY=' "$env_file" 2>/dev/null; then
+        _upsert_env_line "$env_file" ADMIN_PANEL_LOCAL_ONLY true
+    fi
+    if ! grep -q '^HTTPS_ENABLED=' "$env_file" 2>/dev/null; then
+        _upsert_env_line "$env_file" HTTPS_ENABLED true
+    fi
+    if ! grep -q '^HTTPS_PORT=' "$env_file" 2>/dev/null; then
+        _upsert_env_line "$env_file" HTTPS_PORT 5443
+    fi
+
+    generate_helpdesk_proxy_config "$helpdesk_host" "$proxy_type" "$base_port" "$company" "$tenants"
+
+    echo ""
+    print_success "Helpdesk panel settings applied to $env_file"
+    print_info "  Admin panel (LAN only): https://<LAN-IP>:$(resolve_panel_https_port)"
+    print_info "  Customer panel (local): http://127.0.0.1:${base_port} (company: ${company})"
+    [ -n "$helpdesk_host" ] && print_info "  Customer panel (public): https://${helpdesk_host}/ via ${proxy_type} -> 127.0.0.1:${base_port}"
+    print_info "  Docs: docs/setup/HELPDESK_PANELS.md"
+    print_warning "Never proxy 5443/5000 publicly and keep them closed on the WAN firewall."
+    print_info "  The admin panel is self-signed by default; set SSL_CERT_PATH/SSL_KEY_PATH to use a custom certificate."
+
+    if confirm "Restart BetterDesk services to apply?"; then
+        systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
+        print_success "BetterDesk services restarted"
+    fi
+    press_enter
 }
 
 # Interactive reverse-proxy wizard: apply BetterDesk settings + emit proxy snippets (#267).
@@ -6771,12 +6937,12 @@ do_install() {
     # Offer TLS configuration for fresh installs
     if [ "$install_ok" = true ] && [ "$AUTO_MODE" = false ]; then
         echo ""
-        print_info "Production TLS options:"
-        print_info "  • External reverse proxy (Caddy/Nginx on :443) — recommended when a proxy already handles certificates"
-        print_info "  • Enterprise TLS (Option 5 in SSL menu) — BetterDesk-native HTTPS on panel + signal/relay"
+        print_info "Next 4.0 two-panel layout:"
+        print_info "  • Administrator panel: https://<LAN-IP>:$(resolve_panel_https_port) (self-signed TLS default) — LAN only, never public"
+        print_info "  • Customer helpdesk panel: separate public listener/domain (e.g., helpdesk.example.com)"
         echo ""
-        if confirm "Will TLS terminate at an external reverse proxy (Caddy/Nginx)?"; then
-            do_configure_reverse_proxy || true
+        if confirm "Expose the customer helpdesk panel on a separate domain now?"; then
+            do_configure_helpdesk_panels || true
         elif confirm "Would you like to configure HTTPS Enterprise now? (Option 5 in SSL menu)"; then
             do_configure_ssl
         fi
@@ -9411,7 +9577,7 @@ do_build_legacy_rust() {
 #===============================================================================
 
 configure_firewall_rules() {
-    local required_ports="${GO_API_PORT:-21114} ${CLIENT_API_PORT:-21121} 21115 21116 21117 21118 21119 5000 5443"
+    local required_ports="${GO_API_PORT:-21114} ${CLIENT_API_PORT:-21121} 21115 21116 21117 21118 21119"
     local created=0
     local total=0
     
@@ -10988,6 +11154,7 @@ show_menu() {
     echo ""
     echo "  L. 📦 MINIMAL INSTALLATION (server only)"
     echo "  C. 🔒 Configure SSL certificates"
+    echo "  H. 🎫 Helpdesk panels (customer domain + TLS)"
     echo "  T. 🔄 Toggle HTTP/HTTPS mode"
     echo "  M. 🔄 Database migration"
     echo "  B. 🧰 Build toolchain (optional/dev — not needed for production)"
@@ -11155,6 +11322,7 @@ main() {
         $'Uninstall\tRemove BetterDesk'
         $'Minimal installation\tServer only'
         $'Configure SSL certificates\tLet'"'"'s Encrypt / custom / self-signed'
+        $'Helpdesk panels\tCustomer panel port + separate public domain/TLS'
         $'Toggle HTTP/HTTPS\tSwitch protocol + run tests'
         $'Database migration\tMigrate between backends'
         $'Build toolchain (optional/dev)\tLocal Flutter/Cargo — not needed for production'
@@ -11164,7 +11332,7 @@ main() {
         $'Self-update installer\tDownload the latest betterdesk.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C T M B S P G U 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C H T M B S P G U 0 )
 
     while true; do
         local choice=""
@@ -11195,6 +11363,7 @@ main() {
             9) do_uninstall ;;
             [Ll]) do_install_minimal ;;
             [Cc]) do_configure_ssl ;;
+            [Hh]) do_configure_helpdesk_panels ;;
             [Tt]) do_toggle_protocol ;;
             [Mm]) do_migrate_database ;;
             [Bb]) do_install_build_toolchain ;;

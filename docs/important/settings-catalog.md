@@ -35,6 +35,8 @@ not possible to merge silently.
 | Key | Kind | Sensitive | Restart | Description |
 | --- | --- | --- | --- | --- |
 | `api_key` | string | yes | yes | Legacy server API key used by panel integrations; generated on first start when empty. |
+| `availability_history_enabled` | bool | no | no | Persist peer availability status transitions for the availability history view. |
+| `availability_history_retention_days` | int | no | no | Retention window in days for the peer availability history. |
 | `branding_accent_color` | string | no | no | Client branding: accent colour. |
 | `branding_colors` | json | no | no | Client branding: colour overrides as a JSON object. |
 | `branding_company_name` | string | no | no | Client branding: company name shown in BetterDesk clients. |
@@ -44,6 +46,8 @@ not possible to merge silently.
 | `branding_revision` | int | no | no | Client branding revision counter maintained by the server. |
 | `branding_support_contact` | string | no | no | Client branding: free-form support contact line. |
 | `branding_website` | string | no | no | Client branding: website URL. |
+| `browser_agent_vapid_private` | string | yes | no | VAPID private key for Web Push; generated internally on first start; never readable or writable through the API. |
+| `cdap_enabled` | string | no | no | CDAP gateway enable flag ('Y' or 'N'); read when the gateway starts. |
 | `client_session_expiry_days` | int | no | no | RustDesk client session lifetime in days. |
 | `client_session_max_days` | int | no | no | Maximum sliding lifetime of a client session in days. |
 | `client_session_sliding` | bool | no | no | Extend client sessions on activity. |
@@ -141,6 +145,11 @@ these keys.
 
 | Key | Kind | Sensitive | Default | Description |
 | --- | --- | --- | --- | --- |
+| `HELPDESK_ATTACHMENT_DIR` | string | no | — | Customer attachment directory; defaults to `helpdesk-attachments` beside `KEY_FILE`. |
+| `HELPDESK_ATTACHMENT_MAX_BYTES` | int | no | `10485760` | Maximum bytes per customer attachment. |
+| `HELPDESK_ATTACHMENT_MAX_TOTAL_BYTES` | int | no | `26214400` | Maximum attachment bytes per ticket. |
+| `HELPDESK_ATTACHMENT_MAX_COUNT` | int | no | `10` | Maximum attachments per ticket. |
+| `HELPDESK_ACCOUNT_DEFAULT_SEATS` | int | no | `0` | Default account seats for new company groups; 0 means unlimited. |
 | `ADMIN_PASSWORD` | string | yes | — | Password for the TCP admin interface. |
 | `ADMIN_PORT` | int | no | `0` | TCP admin interface port (0 = disabled). |
 | `ALLOW_LEGACY_OUTBOUND` | bool | no | `false` | Allow legacy outbound punch-hole for unauthenticated initiators. |
