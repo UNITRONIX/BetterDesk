@@ -47,14 +47,15 @@ type SQLiteAuthConsolidationOptions struct {
 	BackupDir  string
 	DryRun     bool
 	Now        func() time.Time
-	// PreferTargetCredentials keeps the target (Go server) password hash when
-	// the same account exists on both sides with matching role and TOTP but a
-	// different hash format (bcrypt in the console, pbkdf2 in the server).
+	// PreferTargetCredentials keeps the target (Go server) password hash and
+	// role/MFA state when the same account exists on both sides with different
+	// credential material (bcrypt in the console, pbkdf2 in the server).
 	//
-	// This is opt-in on purpose: two different hashes can mean two different
-	// passwords, and silently picking one would hand access to whoever holds
-	// it. Without this flag the migration keeps failing loudly and asks an
-	// operator to resolve the account by hand.
+	// This is opt-in on purpose: two different hashes or roles can mean two
+	// different accounts sharing a username, and silently picking one would
+	// hand access to whoever holds it. Without this flag the migration keeps
+	// failing loudly, names the fields that differ, and asks an operator to
+	// resolve the account by hand.
 	PreferTargetCredentials bool
 }
 
@@ -575,7 +576,26 @@ func ensureUsersCompatible(candidate *sql.DB, opts userMergeOptions) error {
 			opts.warnf("user %q exists in both databases with a different password hash format (%s in target, %s in legacy auth); keeping the target hash", user.username, hashFormatLabel(targetHash), hashFormatLabel(user.password))
 			continue
 		}
-		return fmt.Errorf("credential or role conflict for user %q; resolve manually before consolidation", user.username)
+		// Identity and MFA state diverge as well (or the hash differs on top of
+		// them). List every differing field so the operator knows what to align
+		// before retrying.
+		var diffs []string
+		if targetRole != user.role {
+			diffs = append(diffs, fmt.Sprintf("role (target %q vs legacy %q)", targetRole, user.role))
+		}
+		if targetSecret != user.totpSecret {
+			diffs = append(diffs, "TOTP secret (set in one database only)")
+		}
+		if targetEnabled != user.totpEnabled {
+			diffs = append(diffs, fmt.Sprintf("TOTP enabled (target %d vs legacy %d)", targetEnabled, user.totpEnabled))
+		}
+		if targetHash != user.password {
+			diffs = append(diffs, fmt.Sprintf("password hash (%s vs %s)", hashFormatLabel(targetHash), hashFormatLabel(user.password)))
+		}
+		if !opts.PreferTargetCredentials {
+			return fmt.Errorf("credential or role conflict for user %q: %s; resolve manually before consolidation or rerun with -migrate-sqlite-auth-prefer-target-credentials to keep the target values", user.username, strings.Join(diffs, "; "))
+		}
+		opts.warnf("user %q exists in both databases with different credentials (%s); keeping the target values", user.username, strings.Join(diffs, "; "))
 	}
 	return nil
 }
@@ -610,7 +630,8 @@ func hashFormatLabel(hash string) string {
 // instead of dropping them.
 //
 // Accounts present in both databases have already been reconciled by
-// ensureUsersCompatible, which aborts on a real credential or role conflict.
+// ensureUsersCompatible, which aborts on a real credential or role conflict
+// unless PreferTargetCredentials keeps the target values.
 func mergeUsers(candidate *sql.DB, opts userMergeOptions) (int, error) {
 	legacyCols, err := sqliteColumns(candidate, "legacy_auth", "users")
 	if err != nil {

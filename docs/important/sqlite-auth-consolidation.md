@@ -32,11 +32,13 @@ AUTH_DB_PATH=/opt/BetterDeskConsole/data/auth.db \
   -migrate-sqlite-auth -migrate-sqlite-auth-dry-run
 ```
 
-If the same account exists on both sides with a matching role and MFA state but
-a different password-hash format (bcrypt in the console, pbkdf2 in the server),
-the run stops and reports the account. That is deliberate: two different hashes
-can mean two different passwords, and picking one silently would hand access to
-whoever holds it. To keep the server-side hash and proceed, opt in explicitly:
+If the same account exists on both sides but differs in the password hash
+format (bcrypt in the console, pbkdf2 in the server), in the role, or in the
+MFA state, the run stops and reports the account and the exact fields that
+differ. That is deliberate: two different hashes or roles can mean two
+different accounts sharing a username, and picking one silently would hand
+access to whoever holds it. To keep the server-side values (hash, role, MFA)
+and proceed, opt in explicitly:
 
 ```sh
 AUTH_DB_PATH=/opt/BetterDeskConsole/data/auth.db \
@@ -47,6 +49,17 @@ AUTH_DB_PATH=/opt/BetterDeskConsole/data/auth.db \
 
 Each resolved account is listed as a warning in the JSON report, so the decision
 is auditable. Never prefer the legacy console hash.
+
+Without the flag, resolve the reported account by hand before retrying. Align
+the role (and MFA state) of the legacy `auth.db` row with the server database —
+for example from the console users page, or directly:
+
+```sh
+sqlite3 /opt/BetterDeskConsole/data/auth.db \
+  "UPDATE users SET role='owner' WHERE username='tech';"
+```
+
+The legacy side must be stopped (or copied) while you do this.
 
 If it completes without conflicts, run the migration with a durable backup
 directory:

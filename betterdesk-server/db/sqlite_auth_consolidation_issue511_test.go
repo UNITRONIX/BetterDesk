@@ -311,8 +311,8 @@ func TestConsolidateSQLiteAuthDryRunExercisesRealPath(t *testing.T) {
 		INSERT INTO users (id, username, password_hash, role) VALUES (1, 'admin', 'console-hash', 'viewer');
 	`)
 
-	// A role conflict cannot be resolved by any flag, so the dry run has to
-	// report it instead of claiming success.
+	// A role conflict still aborts without the opt-in flag, so the dry run has
+	// to report it instead of claiming success.
 	if _, err := ConsolidateSQLiteAuth(SQLiteAuthConsolidationOptions{
 		DBPath: target, AuthDBPath: legacy, DryRun: true,
 	}); err == nil {
