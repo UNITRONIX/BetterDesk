@@ -89,6 +89,32 @@ elif [ -n "${API_KEY:-}" ] && ! file_exists_as_betterdesk "$API_KEY_FILE"; then
     echo "API key from env → $API_KEY_FILE"
 fi
 
+# Panel trust bridge between the Node console and the Go server. Supervisord
+# interpolates %(ENV_PANEL_TRUST_SECRET)s in betterdesk.conf, so the variable
+# must be defined even when a compose file omits it; an undefined name makes
+# supervisord refuse to start any program. Reuse the persisted secret across
+# restarts and generate one on first boot so the bridge is actually signed.
+if [ -z "${PANEL_TRUST_SECRET:-}" ]; then
+    _panel_secret_file="${DATA_DIR:-/app/data}/.panel_trust_secret"
+    if file_exists_as_betterdesk "$_panel_secret_file"; then
+        PANEL_TRUST_SECRET="$(run_as_betterdesk cat "$_panel_secret_file" 2>/dev/null || true)"
+    fi
+    if [ -z "${PANEL_TRUST_SECRET:-}" ]; then
+        if command -v openssl >/dev/null 2>&1; then
+            PANEL_TRUST_SECRET=$(openssl rand -hex 32)
+        else
+            PANEL_TRUST_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+        fi
+        if write_as_betterdesk "$_panel_secret_file" "$PANEL_TRUST_SECRET" 2>/dev/null; then
+            echo "Panel trust secret → $_panel_secret_file (auto-generated)"
+        else
+            echo "Panel trust secret: could not persist to $_panel_secret_file (using this boot only)"
+        fi
+    fi
+fi
+# Always export so supervisord's %(ENV_PANEL_TRUST_SECRET)s interpolation resolves.
+export PANEL_TRUST_SECRET="${PANEL_TRUST_SECRET:-}"
+
 # Default enrollment policy.
 # Fresh volumes default to "managed": stock RustDesk clients are queued for
 # operator approval instead of connecting silently. Pre-existing installs keep

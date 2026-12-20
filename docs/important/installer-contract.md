@@ -18,12 +18,14 @@ result.
 | `betterdesk-support-agent/install.go` | Linux, Windows, macOS | Support-agent self-install/uninstall |
 | `scripts/installer-protocol-check.js` | Linux, Windows, Docker | Shared HTTP/HTTPS, redirect, SAN and TCP verification |
 
-`install.sh` embeds `BETTERDESK_INSTALLER_CHANNEL` so a one-line install from
-`.../dev/install.sh` clones `dev` and `.../main/install.sh` clones `main`.
-When releasing this file onto `main`, set that channel to `main` (operators can
-still override with `--branch` / `BETTERDESK_BRANCH`). The cloned branch is
-persisted as `UPDATE_GITHUB_BRANCH` in the console `.env`, so the console
-updater and the manager stay on the same channel.
+`install.sh` defaults to the stable `main` channel on every branch. Development
+installations must explicitly pass `--branch dev` (or `BETTERDESK_BRANCH=dev`),
+including when downloading the script from `dev`. The bootstrap resolves one
+commit SHA and pins downloaded components and the native checkout to that SHA.
+The selected branch is persisted as `UPDATE_GITHUB_BRANCH` so future updates
+stay on the same channel. The default is interactive; unattended installation
+requires `--auto`. Download the complete script before executing it, as shown
+in the repository README; HTTPS and syntax checks are not publisher signatures.
 
 ## Manager commands and self-update
 

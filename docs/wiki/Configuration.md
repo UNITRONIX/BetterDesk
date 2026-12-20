@@ -81,7 +81,7 @@ BetterDesk services:
 
 ```bash
 sudo ./betterdesk.sh --check-permissions
-sudo ./betterdesk.sh --set-config LOG_LEVEL=info --set-config HTTPS_PORT=5443
+sudo ./betterdesk.sh --set-config LOG_LEVEL=info --set-config P2P_FIRST=true
 ```
 
 The Windows manager provides equivalent `-CheckPermissions` and `-SetConfig`
@@ -89,7 +89,12 @@ parameters. Docker uses `betterdesk-docker.sh --check-permissions` and
 `--set-config`. Changes are validated, backed up, written atomically and
 followed by a service/container restart and health check. Unknown keys,
 arbitrary service names and shell commands are not accepted. Secret values
-are never printed in capability or configuration reports.
+are never printed in capability or configuration reports. Failed health checks
+restore the preceding configuration and return a failure exit code. Structural
+changes (ports, database connections, filesystem paths and TLS material) require
+the dedicated path, database or SSL/TLS menus; `--set-config` refuses them instead
+of silently changing only part of the deployment. Docker writes a persistent
+Compose environment override rather than an unused host-side console file.
 
 ```env
 # Server Connection

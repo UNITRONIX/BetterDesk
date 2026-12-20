@@ -60,11 +60,12 @@ if [ "${1:-}" = "-C" ]; then
             exit 0
             ;;
         checkout)
+            if [ "${2:-}" = "--detach" ]; then exit 0; fi
             printf 'error: local changes would be overwritten\n' >&2
             exit 1
             ;;
         rev-parse)
-            printf 'abc123\n'
+            printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n'
             exit 0
             ;;
     esac
@@ -94,6 +95,11 @@ fi
 exec /usr/bin/id "$@"
 FAKE_ID
     chmod +x "$fake_bin/id"
+    cat > "$fake_bin/curl" <<'FAKE_CURL'
+#!/usr/bin/env bash
+printf '{"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}\n'
+FAKE_CURL
+    chmod +x "$fake_bin/curl"
 
     export PATH="$fake_bin:$PATH"
     export INSTALL_DIR="$install_dir"
@@ -132,7 +138,7 @@ FAKE_ID
     [ -d "$repo_dir/.git" ] || fail "original source was not restored after clone failure"
 
     local piped_output
-    if ! piped_output=$(cat "$SCRIPT_ROOT/install.sh" | bash -s -- --native); then
+    if ! piped_output=$(cat "$SCRIPT_ROOT/install.sh" | bash -s -- --native --auto); then
         fail "piped native installer invocation failed: ${piped_output}"
     fi
     [[ "$piped_output" == *"Native installation finished."* ]] \

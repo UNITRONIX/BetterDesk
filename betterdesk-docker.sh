@@ -395,9 +395,6 @@ parse_cli_args() {
                 shift 2
                 ;;
             -h|--help)
-                if [ "$EUID" -eq 0 ]; then
-                    harden_root_executed_scripts
-                fi
                 usage
                 exit 0
                 ;;
@@ -496,7 +493,8 @@ tui_select() {
 
         IFS= read -rsn1 key 2>/dev/null
         if [[ "$key" == $'\033' ]]; then
-            read -rsn2 -t 0.05 rest 2>/dev/null
+            rest=""
+            read -rsn2 -t 0.05 rest 2>/dev/null || true
             key+="$rest"
         fi
 
@@ -544,8 +542,8 @@ menu_choose() {
     [ "$last_idx" -lt 0 ] && last_idx=0
 
     if tui_available; then
-        tui_select "$title" "$subtitle" "${_menu_items[@]}"
-        local rc=$?
+        local rc=0
+        tui_select "$title" "$subtitle" "${_menu_items[@]}" || rc=$?
         if [ "$rc" -eq 0 ] && [ -n "$TUI_RESULT" ]; then
             MENU_CHOICE="${_menu_returns[$TUI_RESULT]}"
         else
@@ -661,6 +659,17 @@ check_docker_compose() {
 # Management capabilities and allowlisted runtime configuration
 #===============================================================================
 
+run_compose() {
+    local override="$(dirname "$COMPOSE_FILE")/runtime.override.json"
+    local files=(-f "$COMPOSE_FILE")
+    [ ! -f "$override" ] || files+=(-f "$override")
+    $COMPOSE_CMD "${files[@]}" "$@"
+}
+
+is_image_deployment() {
+    [ -f "$COMPOSE_FILE" ] && grep -q 'image:.*ghcr.io/unitronix/betterdesk' "$COMPOSE_FILE"
+}
+
 management_cli_path() {
     if [ -f "$SCRIPT_DIR/web-nodejs/scripts/management-cli.js" ]; then
         printf '%s\n' "$SCRIPT_DIR/web-nodejs/scripts/management-cli.js"
@@ -671,23 +680,58 @@ management_cli_path() {
     fi
 }
 
+# Git Bash renders F:/repo as /f/repo; docker.exe only understands the native
+# form for host paths in docker cp (and fails with "GetFileAttributesEx F:\f").
+DOCKER_HOST_OS=$(uname -s 2>/dev/null || echo Unknown)
+docker_host_path() {
+    case "$DOCKER_HOST_OS" in
+        MINGW*|MSYS*|CYGWIN*)
+            case "$1" in
+                /[a-zA-Z]/*)
+                    printf '%s:%s\n' "$(printf '%s' "${1:1:1}" | tr '[:lower:]' '[:upper:]')" "${1:2}"
+                    ;;
+                *) printf '%s\n' "$1" ;;
+            esac
+            ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
+# The inverse for host POSIX tools: Git Bash tar reads "C:/path" as the remote
+# host "C:", so drive-letter paths must be rewritten to /c/path before they
+# reach tar or another coreutils binary.
+posix_host_path() {
+    case "$DOCKER_HOST_OS" in
+        MINGW*|MSYS*|CYGWIN*)
+            case "$1" in
+                [a-zA-Z]:/*)
+                    printf '/%s%s\n' "$(printf '%s' "${1:0:1}" | tr '[:upper:]' '[:lower:]')" "${1:2}"
+                    ;;
+                *) printf '%s\n' "$1" ;;
+            esac
+            ;;
+        *) printf '%s\n' "$1" ;;
+    esac
+}
+
 check_management_capabilities() {
     print_step "Checking Docker management capabilities..."
     local failures=0
     check_docker || { print_error "Docker daemon is unavailable"; failures=$((failures + 1)); }
     check_docker_compose || { print_error "Docker Compose is unavailable"; failures=$((failures + 1)); }
     [ -f "$COMPOSE_FILE" ] || { print_error "Compose file is missing: $COMPOSE_FILE"; failures=$((failures + 1)); }
-    [ -d "$DATA_DIR" ] && [ -w "$DATA_DIR" ] || {
+    if ! is_image_deployment && { [ ! -d "$DATA_DIR" ] || [ ! -w "$DATA_DIR" ]; }; then
         print_error "Data directory is not writable: $DATA_DIR"
         failures=$((failures + 1))
-    }
-    mkdir -p "$BACKUP_DIR" 2>/dev/null || true
-    [ -w "$BACKUP_DIR" ] || {
+    fi
+    local backup_parent="$BACKUP_DIR"
+    while [ ! -d "$backup_parent" ]; do backup_parent=$(dirname "$backup_parent"); done
+    [ -w "$backup_parent" ] || {
         print_error "Backup directory is not writable: $BACKUP_DIR"
         failures=$((failures + 1))
     }
     if [ -f "$COMPOSE_FILE" ] && check_docker_compose; then
-        $COMPOSE_CMD -f "$COMPOSE_FILE" config >/dev/null 2>&1 || {
+        run_compose config >/dev/null 2>&1 || {
             print_error "Docker Compose configuration is invalid"
             failures=$((failures + 1))
         }
@@ -714,22 +758,51 @@ repair_management_permissions() {
 }
 
 apply_managed_config() {
-    local cli
-    cli=$(management_cli_path 2>/dev/null) || {
-        print_error "Management configuration tool is missing"
+    local cli container directory override temporary backup previous='{}' change separator='' payload
+    cli=$(management_cli_path) || { print_error "Management configuration tool is missing"; return 1; }
+    [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ] || return 1
+    container=$(resolve_panel_container)
+    directory=$(dirname "$COMPOSE_FILE")
+    override="$directory/runtime.override.json"
+    [ ! -L "$override" ] || { print_error "Refusing a symlinked runtime override"; return 1; }
+    if [ -f "$override" ]; then previous=$(<"$override"); fi
+    local panel_service=console server_service=server
+    if run_compose config --services | grep -qx betterdesk; then
+        panel_service=betterdesk
+        server_service=betterdesk
+    fi
+    payload='{"changes":['
+    for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
+        payload+="$separator\"$(installer_json_escape "$change")\""
+        separator=,
+    done
+    payload+='],"previous":'"$previous"',"panelService":"'"$panel_service"'","serverService":"'"$server_service"'"}'
+    docker exec "$container" mkdir -p /tmp/betterdesk-installer-toolkit/scripts /tmp/betterdesk-installer-toolkit/lib || return 1
+    local cli_host cli_root
+    cli_host=$(docker_host_path "$cli")
+    cli_root=$(dirname "$cli_host")
+    docker cp "$cli_host" "$container:/tmp/betterdesk-installer-toolkit/scripts/management-cli.js" || return 1
+    docker cp "$cli_root/../lib/managementCapabilities.js" "$container:/tmp/betterdesk-installer-toolkit/lib/managementCapabilities.js" || return 1
+    docker cp "$cli_root/../.env.example" "$container:/tmp/betterdesk-installer-toolkit/.env.example" || return 1
+    temporary=$(mktemp "$directory/.runtime-override.XXXXXX") || return 1
+    if ! printf '%s' "$payload" | docker exec -i -e BETTERDESK_CONSOLE_PATH=/app \
+        -e BETTERDESK_ENV_EXAMPLE=/tmp/betterdesk-installer-toolkit/.env.example "$container" \
+        node /tmp/betterdesk-installer-toolkit/scripts/management-cli.js compose-config > "$temporary"; then
+        rm -f "$temporary"
         return 1
-    }
-    [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ] || {
-        print_error "No allowlisted configuration changes supplied"
-        return 1
-    }
-    print_step "Applying allowlisted Docker configuration..."
-    BETTERDESK_CONSOLE_PATH="$SCRIPT_DIR/web-nodejs" \
-        BETTERDESK_PATH="$DATA_DIR" DATA_DIR="$DATA_DIR" \
-        node "$cli" set "${MANAGED_CONFIG_CHANGES[@]}"
-    cd "$SCRIPT_DIR"
-    $COMPOSE_CMD -f "$COMPOSE_FILE" up -d
-    start_containers
+    fi
+    chmod 0600 "$temporary"
+    backup="$override.bak.$(date +%Y%m%d%H%M%S).$$"
+    if [ -f "$override" ]; then cp -p "$override" "$backup" || return 1; fi
+    mv -f "$temporary" "$override" || return 1
+    if run_compose config --quiet && run_compose up -d && start_containers; then
+        print_success "Configuration applied and services verified"
+        return 0
+    fi
+    if [ -f "$backup" ]; then mv -f "$backup" "$override"; else rm -f "$override"; fi
+    run_compose up -d && start_containers || print_error "Rollback restart failed; inspect this Compose project"
+    print_error "Configuration failed verification; the previous override was restored"
+    return 1
 }
 
 # Auto-detect data directory
@@ -738,7 +811,7 @@ auto_detect_docker_paths() {
     
     # If DATA_DIR is already set (via env var), validate it
     if [ -n "$DATA_DIR" ]; then
-        if [ -d "$DATA_DIR" ] && [ -f "$DATA_DIR/db_v2.sqlite3" ]; then
+        if [ -d "$DATA_DIR" ]; then
             print_info "Using configured data path: $DATA_DIR"
             found=true
         else
@@ -1078,8 +1151,9 @@ choose_database_type() {
             
             # Get PostgreSQL credentials
             echo ""
-            read -p "PostgreSQL password for 'betterdesk' user [betterdesk123]: " pg_pass
-            POSTGRESQL_PASS="${pg_pass:-betterdesk123}"
+            read -rsp "PostgreSQL password (Enter to generate a random password): " pg_pass
+            echo ""
+            POSTGRESQL_PASS="${pg_pass:-$(openssl rand -hex 16)}"
             ;;
         *)
             DB_TYPE="sqlite"
@@ -1164,10 +1238,38 @@ create_compose_file_single() {
         local auth_mode
         auth_mode=$(compose_sqlite_auth_mode)
 
+        local database_url=""
+        if [ "$DB_TYPE" = "postgresql" ]; then
+            [[ "$POSTGRESQL_PASS" =~ ^[A-Za-z0-9_.-]+$ ]] || {
+                print_error "PostgreSQL password must contain only letters, numbers, dots, underscores or hyphens"
+                return 1
+            }
+            database_url="postgres://${POSTGRESQL_USER}:${POSTGRESQL_PASS}@postgres:5432/${POSTGRESQL_DB}?sslmode=disable"
+        fi
         cat > "$COMPOSE_FILE" << EOF
-version: '3.8'
-
 services:
+EOF
+        if [ "$DB_TYPE" = "postgresql" ]; then
+            cat >> "$COMPOSE_FILE" << EOF
+    postgres:
+        image: postgres:16-alpine
+        environment:
+            POSTGRES_USER: "$POSTGRESQL_USER"
+            POSTGRES_PASSWORD: "$POSTGRESQL_PASS"
+            POSTGRES_DB: "$POSTGRESQL_DB"
+        volumes:
+            - postgres_data:/var/lib/postgresql/data
+        healthcheck:
+            test: ["CMD-SHELL", "pg_isready -U $POSTGRESQL_USER -d $POSTGRESQL_DB"]
+            interval: 5s
+            timeout: 5s
+            retries: 20
+        restart: unless-stopped
+        networks:
+            - betterdesk
+EOF
+        fi
+        cat >> "$COMPOSE_FILE" << EOF
     betterdesk:
         container_name: $AIO_CONTAINER
         build:
@@ -1176,7 +1278,7 @@ services:
         image: betterdesk:local
         pull_policy: never
         ports:
-            - "5000:5000"
+            - "${CONSOLE_BIND_IP:-127.0.0.1}:5000:5000"
             - "21115:21115"
             - "21116:21116"
             - "21116:21116/udp"
@@ -1184,6 +1286,15 @@ services:
             - "21118:21118"
             - "21119:21119"
             - "21121:21121"
+        security_opt:
+            - no-new-privileges:true
+        cap_drop:
+            - ALL
+        cap_add:
+            - SETUID
+            - SETGID
+            - CHOWN
+            - FOWNER
         volumes:
             - $DATA_DIR:/opt/rustdesk
             - console_data:/app/data
@@ -1200,6 +1311,9 @@ services:
             - RUSTDESK_PATH=/opt/rustdesk
             - DATA_DIR=/app/data
             - DB_PATH=/opt/rustdesk/db_v2.sqlite3
+            - DB_TYPE=$DB_TYPE
+            - DATABASE_URL=$database_url
+            - DB_URL=$database_url
             - PUB_KEY_PATH=/opt/rustdesk/id_ed25519.pub
             - API_KEY_PATH=/opt/rustdesk/.api_key
             - DOCKER=true
@@ -1212,6 +1326,7 @@ services:
             - INIT_ADMIN_PASS=$admin_password
             - DEFAULT_ADMIN_USERNAME=admin
             - DEFAULT_ADMIN_PASSWORD=$admin_password
+            - PANEL_TRUST_SECRET=\${PANEL_TRUST_SECRET:-}
 EOF
 
         if [ -n "$auth_mode" ]; then
@@ -1233,6 +1348,7 @@ EOF
 EOF
 
         append_traefik_labels
+        append_traefik_service
 
         cat >> "$COMPOSE_FILE" << EOF
 
@@ -1241,8 +1357,13 @@ networks:
         driver: bridge
 EOF
 
-        append_traefik_service
+        printf '\nvolumes:\n    console_data:\n' >> "$COMPOSE_FILE"
+        if [ "$DB_TYPE" = "postgresql" ]; then
+            printf '    postgres_data:\n' >> "$COMPOSE_FILE"
+        fi
         append_traefik_volume
+        chmod 0600 "$COMPOSE_FILE"
+        run_compose config --quiet || return 1
 
         print_success "docker-compose.yml created (single container)"
 }
@@ -1282,13 +1403,13 @@ append_traefik_labels() {
     cat >> "$COMPOSE_FILE" << EOF
         labels:
             - "traefik.enable=true"
-            - "traefik.http.routers.bd-console.rule=Host(\`$TRAEFIK_DOMAIN\`)"
+            - "traefik.http.routers.bd-console.rule=Host(\`$TRAEFIK_DOMAIN\`) && PathPrefix(\`/api\`)"
             - "traefik.http.routers.bd-console.entrypoints=web"
-            - "traefik.http.routers.bd-console-secure.rule=Host(\`$TRAEFIK_DOMAIN\`)"
+            - "traefik.http.routers.bd-console-secure.rule=Host(\`$TRAEFIK_DOMAIN\`) && PathPrefix(\`/api\`)"
             - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
             - "traefik.http.routers.bd-console-secure.tls=true"
             - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
-            - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
+            - "traefik.http.services.bd-console.loadbalancer.server.port=21121"
             - "traefik.docker.network=betterdesk"
 EOF
 }
@@ -1498,7 +1619,7 @@ EOF
             dockerfile: docker/Dockerfile.console
         pull_policy: never
         ports:
-            - "5000:5000"
+            - "${CONSOLE_BIND_IP:-127.0.0.1}:5000:5000"
         volumes:
             - $DATA_DIR:/opt/rustdesk
             - console_data:/app/data
@@ -1563,6 +1684,7 @@ EOF
 EOF
 
         append_traefik_labels
+        append_traefik_service
 
         cat >> "$COMPOSE_FILE" << EOF
 
@@ -1587,18 +1709,24 @@ volumes:
 EOF
         fi
 
-        append_traefik_service
         append_traefik_volume
+        chmod 0600 "$COMPOSE_FILE"
+        run_compose config --quiet || return 1
 
         print_success "docker-compose.yml created"
 }
 
 build_images() {
+    if is_image_deployment; then
+        print_step "Pulling the configured official images..."
+        run_compose pull
+        return $?
+    fi
     print_step "Building Docker images..."
     
     cd "$SCRIPT_DIR"
     
-    $COMPOSE_CMD build --no-cache
+    run_compose build --no-cache
     
     print_success "Images built"
 }
@@ -1608,7 +1736,7 @@ start_containers() {
     
     cd "$SCRIPT_DIR"
     
-    $COMPOSE_CMD up -d
+    run_compose up -d
     
     sleep 5
     
@@ -1648,13 +1776,30 @@ start_containers() {
     fi
 
     local api_port="21114"
+    local console_service=console server_service=server
     if [ "$DOCKER_LAYOUT" = "single" ] || [ "$AIO_RUNNING" = true ]; then
         api_port="21121"
+        console_service=betterdesk
+        server_service=betterdesk
+    fi
+    # Compose may publish these container ports on other host ports (operators
+    # remap them). In the all-in-one layout probe from inside the container —
+    # the AIO image ships curl, so the check survives host-side remaps and the
+    # loopback-only console binding. Split layouts keep host probes using the
+    # published ports when compose reports them.
+    local mapped_console mapped_api
+    mapped_console=$(run_compose port "$console_service" 5000 2>/dev/null | head -n1 | sed 's/.*://' || true)
+    mapped_api=$(run_compose port "$server_service" "$api_port" 2>/dev/null | head -n1 | sed 's/.*://' || true)
+    if [ "$DOCKER_LAYOUT" = "single" ] || [ "$AIO_RUNNING" = true ]; then
+        console_probe() { docker exec "$AIO_CONTAINER" curl -fsS --max-time 3 http://127.0.0.1:5000/health >/dev/null 2>&1; }
+        api_probe() { docker exec "$AIO_CONTAINER" curl -fsS --max-time 3 "http://127.0.0.1:${api_port}/api/health" >/dev/null 2>&1; }
+    else
+        console_probe() { curl -fsS --max-time 3 "http://127.0.0.1:${mapped_console:-5000}/health" >/dev/null 2>&1; }
+        api_probe() { curl -fsS --max-time 3 "http://127.0.0.1:${mapped_api:-$api_port}/api/health" >/dev/null 2>&1; }
     fi
     local health_deadline=60
     while [ "$health_deadline" -gt 0 ]; do
-        if curl -fsS --max-time 3 "http://127.0.0.1:${api_port}/api/health" >/dev/null 2>&1 \
-            && curl -fsS --max-time 3 "http://127.0.0.1:5000/health" >/dev/null 2>&1; then
+        if api_probe && console_probe; then
             print_success "API and web console health checks passed"
             return 0
         fi
@@ -1672,7 +1817,7 @@ stop_containers() {
     
     cd "$SCRIPT_DIR"
     
-    $COMPOSE_CMD down 2>/dev/null || true
+    run_compose down 2>/dev/null || true
     
     print_success "Containers stopped"
 }
@@ -1817,8 +1962,12 @@ do_install() {
     
     if ! check_docker_compose; then
         print_error "Docker Compose is not available!"
-        press_enter
-        return
+        return 1
+    fi
+    installer_preflight "$(dirname "$COMPOSE_FILE")" 2048 || return 1
+    if is_image_deployment; then
+        print_error "Use Update or the remote installer to maintain this image deployment"
+        return 1
     fi
     
     detect_installation
@@ -2068,12 +2217,15 @@ update_docker_from_github() {
             rm -rf "$clone_dir"
         fi
     else
-        local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/refs/heads/${UPDATE_GITHUB_BRANCH}.tar.gz"
+        local archive_sha
+        archive_sha=$(docker_remote_branch_sha) || return 1
+        [[ "$archive_sha" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
+        local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/${archive_sha}.tar.gz"
         local tarball_path="/tmp/betterdesk-docker-update-$$.tar.gz"
         print_info "git not available, downloading tarball..."
         if curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
             mkdir -p "$clone_dir"
-            if tar -xzf "$tarball_path" -C "$clone_dir" --strip-components=1; then
+            if tar -xzf "$(posix_host_path "$tarball_path")" -C "$(posix_host_path "$clone_dir")" --strip-components=1; then
                 download_ok=1
                 print_success "Source downloaded and extracted"
             else
@@ -2096,6 +2248,13 @@ update_docker_from_github() {
         return 1
     fi
 
+    local remote_sha
+    if [ -d "$clone_dir/.git" ]; then
+        remote_sha=$(verify_clone_sha "$clone_dir") || return 1
+    else
+        remote_sha="$archive_sha"
+    fi
+    [[ "$remote_sha" =~ ^[0-9a-fA-F]{40}$ ]] || { print_error "Cannot verify the downloaded source commit"; return 1; }
     local remote_version=""
     if [ -f "$clone_dir/VERSION" ]; then
         remote_version=$(cat "$clone_dir/VERSION" | tr -d '[:space:]')
@@ -2150,8 +2309,12 @@ update_docker_from_github() {
               docker/compose/docker-compose.quick.yml docker/compose/docker-compose.quick.single.yml \
               docker/compose/docker-compose.quick.macvlan.yml docker/compose/docker-compose.quick.single.macvlan.yml \
               docker/entrypoint.sh docker/supervisord.conf docker/server-entrypoint.sh docker/console-entrypoint.sh \
-              betterdesk-docker.sh betterdesk.sh betterdesk.ps1 VERSION; do
+              betterdesk-docker.sh betterdesk.sh betterdesk.ps1 scripts/installer-lib.sh VERSION; do
         if [ -f "$clone_dir/$df" ]; then
+            if [ "$SCRIPT_DIR/$df" = "$COMPOSE_FILE" ] && [ -f "$COMPOSE_FILE" ]; then
+                print_info "Preserving the operator's active Compose file"
+                continue
+            fi
             mkdir -p "$(dirname "$SCRIPT_DIR/$df")"
             cp "$clone_dir/$df" "$SCRIPT_DIR/$df"
             lock_down_installer_artifact "$SCRIPT_DIR/$df"
@@ -2161,18 +2324,8 @@ update_docker_from_github() {
 
     print_success "$files_updated project components updated from GitHub"
 
-    # ---- Update SHA tracking for in-app updater (#192) ----
-    LAST_UPDATE_REMOTE_SHA=""
-    if command -v git &>/dev/null && [ -d "$clone_dir/.git" ]; then
-        LAST_UPDATE_REMOTE_SHA=$(git -C "$clone_dir" rev-parse HEAD 2>/dev/null || true)
-        if [ -n "$LAST_UPDATE_REMOTE_SHA" ]; then
-            mkdir -p "$SCRIPT_DIR/web-nodejs/data"
-            echo "$LAST_UPDATE_REMOTE_SHA" > "$SCRIPT_DIR/web-nodejs/data/.update_sha"
-            echo "$LAST_UPDATE_REMOTE_SHA" > "$SCRIPT_DIR/web-nodejs/data/.agent_source_sha"
-            rm -f "$SCRIPT_DIR/web-nodejs/data/.last_update_result.json"
-            print_info "SHA tracking updated: ${LAST_UPDATE_REMOTE_SHA:0:7}"
-        fi
-    fi
+    LAST_UPDATE_REMOTE_SHA="$remote_sha"
+    print_info "Commit tracking will advance after container health verification"
 
     rm -rf "$clone_dir"
     return 0
@@ -2182,15 +2335,57 @@ update_docker_from_github() {
 sync_console_update_tracking_in_container() {
     local remote_sha="${1:-}"
     [ -n "$remote_sha" ] || return 0
-    if ! docker ps --format '{{.Names}}' | grep -q "^${CONSOLE_CONTAINER}$"; then
+    [[ "$remote_sha" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
+    local container
+    container=$(resolve_panel_container)
+    docker exec "$container" sh -c \
+        'mkdir -p /app/data && printf "%s\n" "$1" > /app/data/.update_sha && printf "%s\n" "$1" > /app/data/.agent_source_sha && rm -f /app/data/.last_update_result.json' sh "$remote_sha" || return 1
+    installer_finalize_update "$SCRIPT_DIR/web-nodejs/data" "$remote_sha"
+}
+
+update_image_deployment() {
+    local sha version env_file temporary backup had_env=false override
+    read_update_github_branch_from_env
+    sha=$(docker_remote_branch_sha) || return 1
+    [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] || return 1
+    version=$(curl -fsSL --connect-timeout 15 --max-time 60 --proto '=https' --tlsv1.2 \
+        "https://raw.githubusercontent.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/${sha}/VERSION" | tr -d '\r\n') || return 1
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { print_error "Invalid remote image version"; return 1; }
+    env_file="$(dirname "$COMPOSE_FILE")/.env"
+    override="$(dirname "$COMPOSE_FILE")/runtime.override.json"
+    [ ! -L "$env_file" ] || { print_error "Refusing a symlinked image configuration"; return 1; }
+    if [ -f "$override" ] && grep -q '"image"[[:space:]]*:' "$override"; then
+        print_error "An explicit image override is present; update that pin manually"
+        return 1
+    fi
+    do_backup_silent || return 1
+    temporary=$(mktemp "$(dirname "$COMPOSE_FILE")/.image-update.XXXXXX") || return 1
+    backup="$env_file.bak.$(date +%Y%m%d%H%M%S).$$"
+    if [ -f "$env_file" ]; then
+        had_env=true
+        cp -p "$env_file" "$backup" || return 1
+        awk -v tag="$version" 'BEGIN {found=0} /^BETTERDESK_IMAGE_TAG=/ {print "BETTERDESK_IMAGE_TAG=" tag; found=1; next} {print} END {if (!found) print "BETTERDESK_IMAGE_TAG=" tag}' "$env_file" > "$temporary"
+    else
+        printf 'BETTERDESK_IMAGE_TAG=%s\n' "$version" > "$temporary"
+    fi
+    chmod 0600 "$temporary"
+    mv -f "$temporary" "$env_file" || return 1
+    print_step "Updating official images to $version (channel $UPDATE_GITHUB_BRANCH)..."
+    if run_compose config --quiet && run_compose pull && run_compose up -d && start_containers; then
+        print_success "Image update completed and services verified"
         return 0
     fi
-    docker exec "$CONSOLE_CONTAINER" sh -c \
-        "mkdir -p /app/data && printf '%s\n' '$remote_sha' > /app/data/.update_sha && rm -f /app/data/.last_update_result.json" \
-        2>/dev/null || true
+    if [ "$had_env" = true ]; then mv -f "$backup" "$env_file"; else rm -f "$env_file"; fi
+    run_compose up -d && start_containers || print_error "Previous image restart failed; use the verified backup"
+    print_error "Image update failed; the previous image configuration was restored"
+    return 1
 }
 
 do_update() {
+    if is_image_deployment; then
+        update_image_deployment
+        return $?
+    fi
     print_header
     echo -e "${WHITE}${BOLD}══════════ DOCKER UPDATE ══════════${NC}"
     echo ""
@@ -2502,12 +2697,13 @@ do_repair() {
     local repair_choice="$MENU_CHOICE"
     
     case $repair_choice in
-        1) 
-            preserve_compose_database_config
-            create_compose_file
-            stop_containers
-            build_images
-            start_containers
+        1)
+            if is_image_deployment; then
+                build_images && restart_containers_safe && start_containers || return 1
+            else
+                do_backup_silent || return 1
+                build_images && start_containers || return 1
+            fi
             ;;
         2)
             stop_containers
@@ -2520,21 +2716,24 @@ do_repair() {
             repair_docker_permissions
             ;;
         5)
-            if confirm "Are you sure you want to clean up unused Docker resources?"; then
-                docker system prune -f
-                print_success "Docker cleaned"
+            if confirm "Remove only unused images labelled for this Compose project?"; then
+                local project
+                project=$(run_compose config --format json | docker exec -i "$(resolve_panel_container)" node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>console.log(JSON.parse(s).name));') || return 1
+                [ -n "$project" ] || return 1
+                docker image prune -f --filter "label=com.docker.compose.project=$project" || return 1
+                print_success "Unused images for this Compose project cleaned"
             fi
             ;;
         6)
             repair_docker_full
             ;;
         7)
-            if repair_docker_full && confirm "Repair finished. Update from GitHub now?"; then
-                do_update
-            fi
+            repair_config_encryption_docker
             ;;
         8)
-            repair_config_encryption_docker
+            if confirm "Run all repairs, then update from GitHub?"; then
+                repair_docker_full && do_update
+            fi
             ;;
         0) return ;;
     esac
@@ -2543,14 +2742,17 @@ do_repair() {
 }
 
 repair_docker_full() {
-    preserve_compose_database_config
-    create_compose_file
-    stop_containers
-    docker system prune -f
+    do_backup_silent || return 1
+    if is_image_deployment; then
+        build_images && restart_containers_safe && start_containers || return 1
+        print_success "Image deployment repaired and services verified"
+        return 0
+    fi
+    run_compose config --quiet || return 1
     build_images || return 1
     start_containers || return 1
-    repair_database_docker
-    repair_docker_permissions
+    repair_database_docker || return 1
+    repair_docker_permissions || return 1
     print_success "Full repair completed!"
 }
 
@@ -2559,18 +2761,21 @@ repair_database_docker() {
     
     # Node.js console auto-initializes tables on startup.
     # Restarting the console container triggers full table check.
-    docker restart "$CONSOLE_CONTAINER" 2>/dev/null || {
-        print_warning "Console container is not running"
-        return
+    local container
+    container=$(resolve_panel_container)
+    docker restart "$container" 2>/dev/null || {
+        print_error "Panel container restart failed"
+        return 1
     }
     
     sleep 5
     
     # Verify via health endpoint
-    if docker exec "$CONSOLE_CONTAINER" curl -sf http://localhost:5000/health >/dev/null 2>&1; then
+    if docker exec "$container" curl -sf http://localhost:5000/health >/dev/null 2>&1; then
         print_success "Database repaired (console restarted, tables verified)"
     else
-        print_warning "Console restarted but health check failed"
+        print_error "Console restarted but health check failed"
+        return 1
     fi
 }
 
@@ -2601,7 +2806,7 @@ repair_docker_permissions() {
     auto_detect_docker_paths
     resolve_docker_puid_pgid
 
-    if [ -n "$DATA_DIR" ]; then
+    if [ -n "$DATA_DIR" ] && ! is_image_deployment; then
         create_data_directory "$DATA_DIR" || {
             print_error "Failed to repair data directory: $DATA_DIR"
             return 1
@@ -2629,7 +2834,7 @@ repair_docker_permissions() {
         if repair_named_volume_permissions "$volume"; then
             repaired_volumes=$((repaired_volumes + 1))
         fi
-    done < <(docker volume ls --format '{{.Name}}' 2>/dev/null | grep -E '(^|_)(betterdesk-data|console-data|console_data|betterdesk.*data)$' || true)
+    done < <(run_compose ps -a -q | xargs -r docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' | sort -u)
 
     if [ "$repaired_volumes" -gt 0 ]; then
         print_success "Repaired $repaired_volumes Docker volume(s)"
@@ -2766,10 +2971,10 @@ do_safe_rescue() {
         return 1
     }
 
-    repair_docker_permissions || true
-    restart_containers_safe || true
+    repair_docker_permissions || return 1
+    restart_containers_safe || return 1
     sleep 3
-    repair_database_docker || true
+    start_containers || return 1
 
     echo ""
     print_rescue_diagnostics
@@ -2915,34 +3120,51 @@ do_backup() {
     press_enter
 }
 
-do_backup_silent() {
-    local backup_name="betterdesk_docker_backup_$(date +%Y%m%d_%H%M%S)"
-    local backup_path="$BACKUP_DIR/$backup_name"
-    
-    mkdir -p "$backup_path"
-    
-    print_step "Creating backup: $backup_name"
-    
-    # Backup data directory
-    if [ -d "$DATA_DIR" ]; then
-        cp -r "$DATA_DIR"/* "$backup_path/" 2>/dev/null || true
-        print_info "  - Dane ($DATA_DIR)"
-    fi
-    
-    # Backup compose file
-    if [ -f "$COMPOSE_FILE" ]; then
-        cp "$COMPOSE_FILE" "$backup_path/"
-        print_info "  - docker-compose.yml"
-    fi
-    
-    # Create archive
-    cd "$BACKUP_DIR"
-    tar -czf "$backup_name.tar.gz" "$backup_name"
-    chmod 600 "$backup_name.tar.gz" 2>/dev/null || true
-    safe_rm_tree "$backup_path" 2>/dev/null || rm -rf "$backup_name"
-    
-    print_success "Backup saved: $BACKUP_DIR/$backup_name.tar.gz"
-}
+do_backup_silent() (
+    set -e
+    umask 077
+    local backup_name="betterdesk_docker_backup_$(date +%Y%m%d_%H%M%S)_$$"
+    local backup_path="$BACKUP_DIR/$backup_name" running all_containers volumes volume
+    [ -f "$COMPOSE_FILE" ] || { print_error "Compose file is missing; refusing an incomplete backup"; exit 1; }
+    docker image inspect alpine:3.22 >/dev/null 2>&1 || docker pull alpine:3.22 >/dev/null
+    running=$(run_compose ps -q)
+    all_containers=$(run_compose ps -a -q)
+    [ -n "$all_containers" ] || { print_error "No containers found for this Compose project"; exit 1; }
+    volumes=$(docker inspect --format '{{range .Mounts}}{{if eq .Type "volume"}}{{.Name}}{{"\n"}}{{end}}{{end}}' $all_containers | sort -u)
+    mkdir -p "$backup_path/volumes"
+    chmod 0700 "$backup_path"
+    trap 'rc=$?; if [ -n "$running" ]; then docker start $running >/dev/null || rc=1; fi; exit "$rc"' EXIT
+    print_step "Stopping this Compose project briefly for a consistent backup..."
+    run_compose stop --timeout 30
+    docker inspect --format '{{json .Mounts}}' $all_containers > "$backup_path/mounts.jsonl"
+    local bind_source bind_index=0
+    while IFS= read -r bind_source; do
+        [ -n "$bind_source" ] || continue
+        bind_index=$((bind_index + 1))
+        mkdir -p "$backup_path/binds"
+        printf '%s\n' "$bind_source" > "$backup_path/binds/bind-$bind_index.source"
+        docker run --rm --network none --mount "type=bind,source=$bind_source,target=/data,readonly" \
+            alpine:3.22 tar -C /data -czf - . > "$backup_path/binds/bind-$bind_index.tar.gz"
+        tar -tzf "$(posix_host_path "$backup_path/binds/bind-$bind_index.tar.gz")" >/dev/null
+    done < <(docker inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{if or (eq .Destination "/opt/rustdesk") (eq .Destination "/app/data")}}{{.Source}}{{"\n"}}{{end}}{{end}}{{end}}' $all_containers | sort -u)
+    cp "$COMPOSE_FILE" "$backup_path/docker-compose.yml"
+    local file directory
+    directory=$(dirname "$COMPOSE_FILE")
+    for file in .env runtime.override.json; do
+        [ ! -f "$directory/$file" ] || cp "$directory/$file" "$backup_path/$file"
+    done
+    while IFS= read -r volume; do
+        [ -n "$volume" ] || continue
+        docker run --rm --network none --mount "type=volume,source=$volume,target=/data,readonly" \
+            alpine:3.22 tar -C /data -czf - . > "$backup_path/volumes/$volume.tar.gz"
+        tar -tzf "$(posix_host_path "$backup_path/volumes/$volume.tar.gz")" >/dev/null
+    done <<< "$volumes"
+    installer_backup_manifest "$backup_path"
+    tar -czf "$(posix_host_path "$BACKUP_DIR/$backup_name.tar.gz")" -C "$(posix_host_path "$BACKUP_DIR")" "$backup_name"
+    tar -tzf "$(posix_host_path "$BACKUP_DIR/$backup_name.tar.gz")" >/dev/null
+    safe_rm_tree "$backup_path"
+    print_success "Backup saved and verified: $BACKUP_DIR/$backup_name.tar.gz"
+)
 
 #===============================================================================
 # Password Reset Functions
@@ -3083,15 +3305,15 @@ do_build() {
     case $build_choice in
         1)
             print_step "Building all images..."
-            $COMPOSE_CMD build --no-cache
+            run_compose build --no-cache
             ;;
         2)
             print_step "Building Server (Go)..."
-            $COMPOSE_CMD build --no-cache server
+            run_compose build --no-cache server
             ;;
         3)
             print_step "Building Console (Node.js)..."
-            $COMPOSE_CMD build --no-cache console
+            run_compose build --no-cache console
             ;;
         0)
             return
@@ -3440,10 +3662,10 @@ do_uninstall() {
     print_step "Stopping containers..."
     cd "$SCRIPT_DIR"
     if confirm "Remove Docker volumes (this deletes named-volume data)?"; then
-        $COMPOSE_CMD down -v 2>/dev/null || true
+        run_compose down -v 2>/dev/null || true
         print_info "Docker volumes removed"
     else
-        $COMPOSE_CMD down 2>/dev/null || true
+        run_compose down 2>/dev/null || true
         print_info "Docker volumes preserved"
     fi
     
@@ -4194,7 +4416,7 @@ EOF
     create_compose_file
 
     print_step "Applying the new configuration..."
-    if $COMPOSE_CMD -f "$COMPOSE_FILE" up -d; then
+    if run_compose up -d; then
         print_success "Traefik started — the certificate is requested on first request"
         echo ""
         print_info "Panel:   https://${TRAEFIK_DOMAIN}"
@@ -4523,6 +4745,10 @@ do_self_update_docker() {
 # Non-interactive GitHub update: same steps as the first item of the Update
 # menu, minus the prompts.
 update_docker_one_shot() {
+    if is_image_deployment; then
+        update_image_deployment
+        return $?
+    fi
     print_header
     echo -e "${WHITE}${BOLD}══════════ DOCKER UPDATE ══════════${NC}"
     echo ""
@@ -4737,7 +4963,7 @@ create_docker_diagnostics_bundle() {
         cat "'"$SCRIPT_DIR"'/betterdesk-docker.sh.update-meta" 2>/dev/null
     '
 
-    if ! tar -czf "$archive" -C "$work" . 2>/dev/null; then
+    if ! tar -czf "$(posix_host_path "$archive")" -C "$(posix_host_path "$work")" . 2>/dev/null; then
         safe_rm_tree "$work" 2>/dev/null || rm -rf "$work" 2>/dev/null || true
         print_error "Failed to create $archive"
         return 1
@@ -4802,7 +5028,8 @@ main() {
         if [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
             print_warning "Some operations may require root privileges (sudo)"
         fi
-    elif [ "$CHECK_CAPABILITIES" != true ] || [ "$CLI_ACTION" = "repair-permissions" ]; then
+    elif [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ] && [ "$CLI_ACTION" != diagnose ] \
+        && { [ "$CHECK_CAPABILITIES" != true ] || [ "$CLI_ACTION" = "repair-permissions" ]; }; then
         # --check-permissions reports script modes and does not change them (#575).
         harden_root_executed_scripts
     fi
@@ -4975,6 +5202,7 @@ main() {
     done
 }
 
-# Run
-parse_cli_args "$@"
-main "$@"
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    parse_cli_args "$@"
+    main "$@"
+fi

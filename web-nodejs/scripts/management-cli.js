@@ -51,8 +51,18 @@ function main() {
             });
             return 0;
         }
-        case 'validate':
-            printJson({ valid: true, changes: management.validateEnvChanges(parseChanges(rest)) });
+        case 'validate': {
+            const changes = management.validateEnvChanges(parseChanges(rest));
+            printJson({ valid: true, changes: Object.fromEntries(Object.entries(changes).map(([key, value]) => [key, management.maskValue(key, value)])) });
+            return 0;
+        }
+        case 'compose-config': {
+            const input = JSON.parse(require('fs').readFileSync(0, 'utf8'));
+            printJson(management.buildComposeOverride(parseChanges(input.changes), input.previous || {}, input.panelService, input.serverService));
+            return 0;
+        }
+        case 'restore':
+            printJson(management.restoreEnvBackup(rest[0]));
             return 0;
         case 'set':
             printJson(management.applyEnvChanges(parseChanges(rest)));

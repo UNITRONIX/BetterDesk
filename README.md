@@ -87,9 +87,25 @@ More detail: [Web Console](https://github.com/UNITRONIX/BetterDesk/wiki/Web-Cons
 
 ## Quick start
 
-**Requirements:** Linux or Windows. Building from source needs Go 1.25+; the web console needs Node.js 22+. Docker is optional.
+**Requirements:** Linux or Windows. Native builds use the Go version specified in `betterdesk-server/go.mod` and Node.js 22+. Docker is optional.
 
-### Linux
+### Linux — remote installer
+
+Install without manually cloning the repository. The command below downloads the complete script over HTTPS, checks its Bash syntax, then opens the standard installer. Native mode downloads the source automatically; Docker mode uses the official prebuilt image. You can choose installation, repair and configuration through the native manager; Docker also installs the `betterdesk-docker` management script.
+
+**Development channel (`dev`):** the corrected installer is available on this branch; it reaches `main` through the normal stable release process.
+
+```bash
+(tmp=$(mktemp) && trap 'rm -f "$tmp"' EXIT && curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/UNITRONIX/BetterDesk/dev/install.sh -o "$tmp" && bash -n "$tmp" && sudo bash "$tmp" --branch dev)
+```
+
+The installer pins downloaded components to one GitHub commit. It trusts the selected BetterDesk repository; the syntax check is not a signature verification. Existing Docker configuration is preserved. Unattended operation requires an explicit `--auto` (add `--native` or `--docker` to select the mode).
+
+For stable releases, use `main` in both the download URL and `--branch main`. Do not use the development channel for production unless you accept unreleased changes.
+
+**Security:** the administrator panel binds to loopback by default. Access it locally, through a VPN/reverse proxy restricted to operators, or an SSH tunnel such as `ssh -L 5000:127.0.0.1:5000 user@your-server`. Public client API endpoints need TLS; `--domain HOST --acme-email EMAIL` exposes only `/api` through Traefik, not the administrator panel.
+
+### Linux — manual checkout
 
 ```bash
 git clone https://github.com/UNITRONIX/BetterDesk.git
@@ -109,7 +125,7 @@ docker compose pull && docker compose up -d
 docker compose exec betterdesk betterdesk-show-admin-credentials
 ```
 
-Open **http://your-server:5000** (plain HTTP, not HTTPS).
+Open **http://127.0.0.1:5000** locally or through the SSH tunnel above (plain HTTP, not HTTPS). Do not publish the administrator panel to the internet.
 
 Full Docker notes (including the legacy two-container layout): [Docker wiki](https://github.com/UNITRONIX/BetterDesk/wiki/Docker).
 

@@ -192,6 +192,7 @@ $script:STATUS_MODE = [bool]$Status
 $script:STATUS_JSON = [bool]$Json
 $script:DIAG_BUNDLE = [bool]$DiagnosticsBundle
 $script:DIAG_OUT = $Out
+$script:InstallerOperationSucceeded = $false
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
 $script:ENCRYPT_CONFIG = $EncryptConfig
 $script:DECRYPT_CONFIG = $DecryptConfig
@@ -391,8 +392,25 @@ function Invoke-ManagementCli {
     $env:BETTERDESK_CONSOLE_PATH = $script:CONSOLE_PATH
     $env:BETTERDESK_PATH = $script:RUSTDESK_PATH
     $env:DATA_DIR = Join-Path $script:CONSOLE_PATH "data"
-    & $node.Source $cli $Action @Arguments
+    $output = & $node.Source $cli $Action @Arguments
     $ok = ($LASTEXITCODE -eq 0)
+    $script:ManagementResult = $null
+    if ($output) {
+        try { $script:ManagementResult = ($output -join "`n") | ConvertFrom-Json } catch { $ok = $false }
+    }
+    if ($script:ManagementResult -and $Action -eq 'check') {
+        foreach ($group in $script:ManagementResult.groups.PSObject.Properties) {
+            $state = if ($group.Value.ready) { 'ready' } else { 'blocked' }
+            Write-Host "$($group.Name): $state"
+            foreach ($check in $group.Value.checks | Where-Object { -not $_.ready }) {
+                Write-Host "  $($check.id): $($check.error)"
+            }
+        }
+    } elseif ($script:ManagementResult -and $Action -eq 'set') {
+        Write-Host "Changed: $($script:ManagementResult.changed -join ', '); backup: $($script:ManagementResult.backupPath)"
+    } elseif ($script:ManagementResult -and $Action -eq 'restore') {
+        Write-Host "Restored previous configuration: $($script:ManagementResult.envPath)"
+    } else { $output | ForEach-Object { Write-Host $_ } }
     $env:BETTERDESK_CONSOLE_PATH = $oldConsolePath
     $env:BETTERDESK_PATH = $oldServerPath
     $env:DATA_DIR = $oldDataDir
@@ -456,14 +474,27 @@ function Set-ManagedConfiguration {
         Print-Error "No allowlisted configuration changes supplied"
         return $false
     }
+    $structural = @('PORT', 'HTTPS_PORT', 'API_PORT', 'GO_API_PORT', 'CLIENT_API_PORT', 'DB_TYPE', 'DB_URL', 'DATABASE_URL', 'RUSTDESK_DIR', 'KEYS_PATH', 'PUB_KEY_PATH', 'API_KEY_PATH', 'DB_PATH', 'DATA_DIR', 'SSL_CERT_PATH', 'SSL_KEY_PATH', 'SSL_CA_PATH', 'HTTPS_ENABLED', 'HTTP_REDIRECT_HTTPS')
+    foreach ($change in $script:MANAGED_CONFIG_CHANGES) {
+        if (($change -split '=', 2)[0] -in $structural) {
+            Print-Error "Use the dedicated path, database or SSL/TLS menu for this setting"
+            return $false
+        }
+    }
     Print-Step "Applying allowlisted BetterDesk configuration..."
     if (-not (Invoke-ManagementCli -Action "set" -Arguments $script:MANAGED_CONFIG_CHANGES)) {
         return $false
     }
-    & "$env:SystemRoot\System32\sc.exe" control $script:SERVER_SERVICE paramchange 2>$null | Out-Null
+    $backup = $script:ManagementResult.backupPath
     Restart-Service -Name $script:SERVER_SERVICE -ErrorAction SilentlyContinue
     Restart-Service -Name $script:CONSOLE_SERVICE -ErrorAction SilentlyContinue
-    return (Start-ServicesWithVerification)
+    if (Start-ServicesWithVerification) { return $true }
+    if (-not (Invoke-ManagementCli -Action "restore" -Arguments @($backup))) { return $false }
+    Restart-Service -Name $script:SERVER_SERVICE -ErrorAction SilentlyContinue
+    Restart-Service -Name $script:CONSOLE_SERVICE -ErrorAction SilentlyContinue
+    Start-ServicesWithVerification | Out-Null
+    Print-Error "Configuration failed verification and was rolled back"
+    return $false
 }
 
 function Press-Enter {
@@ -1191,13 +1222,31 @@ function Install-Golang {
         return $false
     }
     
-    Print-Info "Extracting Go..."
-    if (Test-Path $goRoot) {
-        Remove-Item -Path $goRoot -Recurse -Force
+    try {
+        $releases = Invoke-RestMethod -Uri 'https://go.dev/dl/?mode=json&include=all' -TimeoutSec 60
+        $filename = ([Uri]$goUrl).Segments[-1]
+        $expected = @($releases | ForEach-Object { $_.files } | Where-Object { $_.filename -eq $filename })[0].sha256
+        if (-not $expected -or (Get-FileHash -LiteralPath $goZip -Algorithm SHA256).Hash -ne $expected) {
+            Print-Error "Go archive checksum verification failed"
+            return $false
+        }
+        $stage = Join-Path $env:TEMP "betterdesk-go-$([Guid]::NewGuid().ToString('N'))"
+        Expand-Archive -LiteralPath $goZip -DestinationPath $stage -ErrorAction Stop
+        & (Join-Path $stage 'go\bin\go.exe') version | ForEach-Object { Write-Host $_ }
+        if ($LASTEXITCODE -ne 0) { throw "Downloaded Go toolchain did not start" }
+        $previous = "$goRoot.pre-install.$PID"
+        if (Test-Path $goRoot) { Move-Item -LiteralPath $goRoot -Destination $previous -ErrorAction Stop }
+        try { Move-Item -LiteralPath (Join-Path $stage 'go') -Destination $goRoot -ErrorAction Stop }
+        catch {
+            if (Test-Path $previous) { Move-Item -LiteralPath $previous -Destination $goRoot -ErrorAction Stop }
+            throw
+        }
+        Remove-Item -LiteralPath $stage -Recurse -Force
+        Remove-Item -LiteralPath $goZip -Force
+    } catch {
+        Print-Error "Go installation failed: $($_.Exception.Message)"
+        return $false
     }
-    
-    Expand-Archive -Path $goZip -DestinationPath "C:\" -Force
-    Remove-Item -Path $goZip -Force
     
     # Add to PATH if not already there
     $envPath = [Environment]::GetEnvironmentVariable("Path", "Machine")
@@ -1230,6 +1279,7 @@ function Compile-GoServer {
     
     Print-Info "Running 'go mod tidy'..."
     & go mod tidy 2>&1 | ForEach-Object { Write-Host "  $_" }
+    if ($LASTEXITCODE -ne 0) { Set-Location $currentDir; Print-Error "Go module validation failed"; return $false }
     
     Print-Info "Building static binary..."
     $env:CGO_ENABLED = "0"
@@ -1520,7 +1570,7 @@ function Setup-PostgreSQLDatabase {
     }
     
     # Build connection URI
-    $script:POSTGRESQL_URI = "postgres://$($script:POSTGRESQL_USER):$($script:POSTGRESQL_PASS)@$($script:POSTGRESQL_HOST):$($script:POSTGRESQL_PORT)/$($script:POSTGRESQL_DB)?sslmode=disable"
+    $script:POSTGRESQL_URI = "postgres://$([Uri]::EscapeDataString($script:POSTGRESQL_USER)):$([Uri]::EscapeDataString($script:POSTGRESQL_PASS))@$($script:POSTGRESQL_HOST):$($script:POSTGRESQL_PORT)/$([Uri]::EscapeDataString($script:POSTGRESQL_DB))?sslmode=disable"
     
     Print-Info "PostgreSQL URI configured: postgres://$($script:POSTGRESQL_USER):****@$($script:POSTGRESQL_HOST):$($script:POSTGRESQL_PORT)/$($script:POSTGRESQL_DB)"
     Print-Warning "Note: On Windows, you must set up PostgreSQL manually before installation."
@@ -1960,9 +2010,14 @@ function Generate-SSLCertificates {
             & openssl pkcs12 -in $pfxPath -out $keyPath -nocerts -nodes -passin "pass:betterdesk-temp" 2>$null
             Remove-Item $pfxPath -Force -ErrorAction SilentlyContinue
         } else {
-            # Keep PFX format for Windows (Go server can use it)
-            Print-Info "OpenSSL not found - certificate stored as PFX"
-            Print-Info "PFX path: $pfxPath"
+            Remove-Item -LiteralPath $pfxPath -Force -ErrorAction SilentlyContinue
+            Remove-Item "Cert:\LocalMachine\My\$($cert.Thumbprint)" -ErrorAction SilentlyContinue
+            Print-Error "Install OpenSSL to export the PEM certificate and key required by the server"
+            return $false
+        }
+        if (-not (Test-Path $certPath) -or -not (Test-Path $keyPath)) {
+            Print-Error "PEM certificate export failed"
+            return $false
         }
         
         # Clean up certificate from store
@@ -2624,129 +2679,7 @@ function Setup-ScheduledTasks {
 }
 
 function Run-Migrations {
-    Print-Step "Running database migrations..."
-    
-    # Ensure database directory exists
-    $dbDir = Split-Path -Parent $script:DB_PATH
-    if (-not (Test-Path $dbDir)) {
-        New-Item -ItemType Directory -Path $dbDir -Force | Out-Null
-    }
-    
-    # Create database schema and add missing columns
-    $pythonScript = @"
-import sqlite3
-import os
-from datetime import datetime
-
-db_path = r'$($script:DB_PATH)'
-
-# Ensure db directory exists
-os.makedirs(os.path.dirname(db_path), exist_ok=True)
-
-conn = sqlite3.connect(db_path)
-cursor = conn.cursor()
-
-# Create peer table (matches web-nodejs ensurePeerTable schema)
-cursor.execute('''
-    CREATE TABLE IF NOT EXISTS peer (
-        id TEXT PRIMARY KEY,
-        uuid TEXT DEFAULT '',
-        pk BLOB,
-        note TEXT DEFAULT '',
-        created_at TEXT DEFAULT (datetime('now')),
-        status_online INTEGER DEFAULT 0,
-        last_online TEXT,
-        is_deleted INTEGER DEFAULT 0,
-        info TEXT DEFAULT '',
-        ip TEXT DEFAULT '',
-        "user" TEXT DEFAULT '',
-        is_banned INTEGER DEFAULT 0,
-        banned_at TEXT,
-        banned_reason TEXT DEFAULT '',
-        folder_id INTEGER DEFAULT NULL,
-        tags TEXT DEFAULT ''
-    )
-''')
-
-# Create indexes
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_created_at ON peer (created_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS index_peer_status ON peer (status_online)')
-
-# Create users table
-cursor.execute('''
-    CREATE TABLE IF NOT EXISTS users (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        username VARCHAR(50) UNIQUE NOT NULL,
-        password_hash TEXT NOT NULL,
-        role VARCHAR(20) NOT NULL DEFAULT 'viewer',
-        created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        last_login DATETIME,
-        is_active INTEGER NOT NULL DEFAULT 1
-    )
-''')
-
-# Create sessions table
-cursor.execute('''
-    CREATE TABLE IF NOT EXISTS sessions (
-        token VARCHAR(64) PRIMARY KEY,
-        user_id INTEGER NOT NULL,
-        created_at DATETIME NOT NULL,
-        expires_at DATETIME NOT NULL,
-        last_activity DATETIME NOT NULL,
-        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
-    )
-''')
-
-# Create audit_log table (matches web-nodejs ensureAuthTables schema)
-cursor.execute('''
-    CREATE TABLE IF NOT EXISTS audit_log (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        user_id INTEGER,
-        action TEXT NOT NULL,
-        details TEXT,
-        ip_address TEXT,
-        created_at TEXT DEFAULT (datetime('now'))
-    )
-''')
-
-# Create indexes for auth tables
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_created ON audit_log(created_at)')
-cursor.execute('CREATE INDEX IF NOT EXISTS idx_audit_log_action ON audit_log(action, created_at)')
-
-# Add missing columns to peer table
-columns_to_add = [
-    ('status', 'INTEGER DEFAULT 0'),
-    ('last_online', 'TEXT'),
-    ('is_deleted', 'INTEGER DEFAULT 0'),
-    ('deleted_at', 'TEXT'),
-    ('updated_at', 'TEXT'),
-    ('note', 'TEXT'),
-    ('previous_ids', 'TEXT'),
-    ('id_changed_at', 'TEXT'),
-    ('is_banned', 'INTEGER DEFAULT 0'),
-]
-
-cursor.execute("PRAGMA table_info(peer)")
-existing_columns = [col[1] for col in cursor.fetchall()]
-
-for col_name, col_def in columns_to_add:
-    if col_name not in existing_columns:
-        try:
-            cursor.execute(f"ALTER TABLE peer ADD COLUMN {col_name} {col_def}")
-            print(f"  Added column: {col_name}")
-        except Exception as e:
-            pass
-
-conn.commit()
-conn.close()
-print("Database migrations completed")
-"@
-    
-    $pythonScript | python
-    
-    Print-Success "Migrations completed"
+    Print-Info "The Go server owns database migrations; they run when it starts."
 }
 
 function Create-AdminUser {
@@ -2886,6 +2819,10 @@ function Test-PortAvailable {
     $listener = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
     
     if ($listener) {
+        $service = Get-CimInstance Win32_Service -Filter "Name='$($script:SERVER_SERVICE)'" -ErrorAction SilentlyContinue
+        if ($service -and $service.ProcessId -gt 0 -and @($listener | Where-Object { $_.OwningProcess -ne $service.ProcessId }).Count -eq 0) {
+            return $true
+        }
         $process = Get-Process -Id $listener.OwningProcess -ErrorAction SilentlyContinue
         Print-Error "Port $Port is in use by: $($process.Name) (PID: $($listener.OwningProcess))"
         return $false
@@ -2941,12 +2878,18 @@ function Test-HttpEndpoint {
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     do {
         try {
+            if ($Url -like 'https://127.0.0.1:*') {
+                $protocol = Join-Path $script:ScriptDir 'scripts\installer-protocol-check.js'
+                & node -e 'require(process.argv[1]).checkEndpoint(process.argv[2],{insecure:true}).then(r=>process.exit(r.ok?0:1))' $protocol $Url
+                if ($LASTEXITCODE -eq 0) { return $true }
+            } else {
             $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 5 -MaximumRedirection 3
             # A 3xx response is valid for a panel configured to redirect HTTP
             # to HTTPS; the listener is reachable and the operator can use
             # the protocol-specific check from the installer menu.
             if ($response.StatusCode -ge 200 -and $response.StatusCode -lt 400) {
                 return $true
+            }
             }
         } catch {
             # The service may still be warming up; retry until the deadline.
@@ -3048,7 +2991,11 @@ function Start-ServicesWithVerification {
     if (-not (Test-HttpEndpoint -Url "http://127.0.0.1:$($script:GO_API_PORT)/api/health")) {
         $healthOk = $false
     }
-    if (-not (Test-HttpEndpoint -Url "http://127.0.0.1:5000/health")) {
+    $envPath = Join-Path $script:CONSOLE_PATH '.env'
+    $panelScheme = if ((Get-EnvFileValue $envPath 'HTTPS_ENABLED' 'false') -eq 'true') { 'https' } else { 'http' }
+    $panelPort = if ($panelScheme -eq 'https') { Get-EnvFileValue $envPath 'HTTPS_PORT' '5443' } else { Get-EnvFileValue $envPath 'PORT' '5000' }
+    $panelUrl = "${panelScheme}://127.0.0.1:$panelPort/health"
+    if (-not (Test-HttpEndpoint -Url $panelUrl)) {
         $healthOk = $false
     }
     $protocolScript = Join-Path $script:ScriptDir "scripts\installer-protocol-check.js"
@@ -3056,8 +3003,8 @@ function Start-ServicesWithVerification {
     if ($node -and (Test-Path $protocolScript)) {
         & $node.Source $protocolScript `
             --api-url "http://127.0.0.1:$($script:GO_API_PORT)/api/health" `
-            --panel-url "http://127.0.0.1:5000/health" `
-            --port "127.0.0.1:21116" | ForEach-Object { Print-Info "$_" }
+            --panel-url $panelUrl `
+            --port "127.0.0.1:21116" --insecure | ForEach-Object { Print-Info "$_" }
         if ($LASTEXITCODE -ne 0) {
             $healthOk = $false
         }
@@ -3077,6 +3024,7 @@ function Start-ServicesWithVerification {
 #===============================================================================
 
 function Do-InstallMinimal {
+    $script:InstallerOperationSucceeded = $false
     Print-Header
     Write-Host "========== MINIMAL INSTALLATION (Server Only) ==========" -ForegroundColor White
     Write-Host ""
@@ -3102,10 +3050,10 @@ function Do-InstallMinimal {
     Choose-DatabaseType
     
     # Gracefully stop existing services
-    Graceful-StopServices
+    Stop-AllServices
     
     # Create installation directory
-    $installDir = $script:INSTALL_DIR
+    $installDir = $script:RUSTDESK_PATH
     if (-not (Test-Path $installDir)) {
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
     }
@@ -3119,7 +3067,6 @@ function Do-InstallMinimal {
     }
     
     # Install Go server binary
-    Detect-Architecture
     if (-not (Install-Binaries)) {
         Print-Error "Binary installation failed"
         return
@@ -3258,6 +3205,7 @@ function Setup-ServicesMinimal {
 #===============================================================================
 
 function Do-Install {
+    $script:InstallerOperationSucceeded = $false
     Print-Header
     Write-Host "========== FRESH INSTALLATION ==========" -ForegroundColor White
     Write-Host ""
@@ -3314,7 +3262,10 @@ function Do-Install {
     Print-Step "Configuring Windows Firewall rules..."
     Configure-Firewall | Out-Null
     
-    Start-Services
+    if (-not (Start-ServicesWithVerification)) {
+        Print-Error "Installation failed service verification"
+        return $false
+    }
     
     Write-Host ""
     Print-Success "Installation completed successfully!"
@@ -3384,6 +3335,8 @@ function Do-Install {
     if (-not $script:AUTO_MODE) {
         Press-Enter
     }
+    $script:InstallerOperationSucceeded = $true
+    return $true
 }
 
 #===============================================================================
@@ -3585,7 +3538,9 @@ function Update-FromGitHub {
 
     if (-not $downloaded) {
         # Fallback: download ZIP archive
-        $zipUrl = "https://github.com/$($script:UPDATE_GITHUB_OWNER)/$($script:UPDATE_GITHUB_REPO)/archive/refs/heads/$($script:UPDATE_GITHUB_BRANCH).zip"
+        $archiveSha = Resolve-UpdateRemoteSha -CloneDir $cloneDir
+        if (-not $archiveSha) { Print-Error "Could not pin the update archive"; return $false }
+        $zipUrl = "https://github.com/$($script:UPDATE_GITHUB_OWNER)/$($script:UPDATE_GITHUB_REPO)/archive/$archiveSha.zip"
         $zipPath = Join-Path $env:TEMP "betterdesk-update-$PID.zip"
         Print-Info "git not available, downloading ZIP archive..."
         try {
@@ -3629,7 +3584,7 @@ function Update-FromGitHub {
         return $false
     }
 
-    $remoteSha = Resolve-UpdateRemoteSha -CloneDir $cloneDir
+    $remoteSha = if ($archiveSha) { $archiveSha } else { Resolve-UpdateRemoteSha -CloneDir $cloneDir }
     if (-not $remoteSha) {
         Print-Error "Could not resolve the downloaded commit SHA; refusing an untracked update"
         Remove-Item -Recurse -Force $cloneDir -ErrorAction SilentlyContinue
@@ -3778,7 +3733,7 @@ function Update-FromGitHub {
         "docker/compose/docker-compose.quick.single.macvlan.yml",
         "docker/Dockerfile", "docker/Dockerfile.server", "docker/Dockerfile.console", "docker/docker-entrypoint.sh",
         "docker\entrypoint.sh", "docker\server-entrypoint.sh", "docker\console-entrypoint.sh",
-        "docker\supervisord.conf", "scripts\installer-protocol-check.js", "VERSION"
+        "docker\supervisord.conf", "scripts\installer-protocol-check.js", "scripts\installer-lib.sh", "VERSION"
     )
     $scriptsUpdated = 0
     foreach ($sf in $scriptFiles) {
@@ -3824,13 +3779,8 @@ function Update-FromGitHub {
         return $false
     }
 
-    # Only mark the update complete after the server build/deploy succeeded.
-    $dataDir = Join-Path $script:CONSOLE_PATH "data"
-    if (-not (Test-Path $dataDir)) { New-Item -ItemType Directory -Path $dataDir -Force | Out-Null }
-    Set-Content -Path (Join-Path $dataDir ".update_sha") -Value $remoteSha
-    Set-Content -Path (Join-Path $dataDir ".agent_source_sha") -Value $remoteSha
-    Remove-Item -Path (Join-Path $dataDir ".last_update_result.json") -Force -ErrorAction SilentlyContinue
-    Print-Info "SHA tracking updated: $($remoteSha.Substring(0, 7))"
+    $script:PendingUpdateSha = $remoteSha
+    Print-Info "Commit tracking will advance only after service verification"
 
     if ($remoteVersion -and (Test-Path (Join-Path $cloneDir "VERSION"))) {
         Copy-Item -Path (Join-Path $cloneDir "VERSION") -Destination (Join-Path $script:ScriptDir "VERSION") -Force -ErrorAction SilentlyContinue
@@ -3845,6 +3795,8 @@ function Update-FromGitHub {
 }
 
 function Do-Update {
+    $script:InstallerOperationSucceeded = $false
+    $script:PendingUpdateSha = ""
     Print-Header
     Write-Host "========== UPDATE ==========" -ForegroundColor White
     Write-Host ""
@@ -3973,8 +3925,15 @@ function Do-Update {
     # Informational; panel passwords live in auth.db / PostgreSQL
     Create-AdminUser | Out-Null
     
-    Start-Services
-    
+    if (-not (Start-ServicesWithVerification)) {
+        Print-Error "Update failed service verification; the commit marker was not advanced"
+        return $false
+    }
+    $dataDir = Join-Path $script:CONSOLE_PATH "data"
+    Set-Content -Path (Join-Path $dataDir ".update_sha") -Value $script:PendingUpdateSha
+    Set-Content -Path (Join-Path $dataDir ".agent_source_sha") -Value $script:PendingUpdateSha
+    Remove-Item -Path (Join-Path $dataDir ".last_update_result.json") -Force -ErrorAction SilentlyContinue
+    $script:InstallerOperationSucceeded = $true
     Print-Success "Update completed!"
     Press-Enter
 }
@@ -4319,14 +4278,22 @@ function Repair-Binaries {
     }
 
     Print-Success "BetterDesk server binaries repaired and verified!"
+    return $true
 }
 
 function Repair-Database {
-    Print-Step "Repairing database..."
-    
-    Run-Migrations
-    
-    Print-Success "Database repaired"
+    Print-Step "Backing up the database before server-owned migrations..."
+    $dbUrl = Get-GoDbUrl
+    if ($dbUrl -notmatch '^postgres(ql)?://' -and -not (Test-Path $dbUrl)) {
+        Print-Error "Database is missing; restore a verified backup instead of creating an empty database"
+        return $false
+    }
+    try { Do-BackupSilent } catch { Print-Error "Database backup failed: $($_.Exception.Message)"; return $false }
+    Restart-Service $script:SERVER_SERVICE -ErrorAction SilentlyContinue
+    Restart-Service $script:CONSOLE_SERVICE -ErrorAction SilentlyContinue
+    if (-not (Start-ServicesWithVerification)) { return $false }
+    Print-Success "Server migrations completed and services verified"
+    return $true
 }
 
 function Repair-Services {
@@ -4557,7 +4524,16 @@ function Do-Backup {
     Press-Enter
 }
 
+function Copy-SqliteSnapshot {
+    param([string]$Source, [string]$Destination)
+    if (-not (Test-Path $Source)) { return }
+    $code = 'import sqlite3,sys; from urllib.parse import quote; src=sqlite3.connect("file:"+quote(sys.argv[1],safe="/")+"?mode=ro",uri=True,timeout=30); dst=sqlite3.connect(sys.argv[2]); src.backup(dst); result=dst.execute("PRAGMA integrity_check").fetchone()[0]; dst.close(); src.close(); assert result=="ok",result'
+    $code | & python - $Source $Destination
+    if ($LASTEXITCODE -ne 0) { throw "Consistent SQLite backup failed" }
+}
+
 function Do-BackupSilent {
+    $ErrorActionPreference = 'Stop'
     $backupName = "betterdesk_backup_$(Get-Date -Format 'yyyyMMdd_HHmmss')"
     $backupPath = Join-Path $script:BACKUP_DIR $backupName
     
@@ -4565,13 +4541,15 @@ function Do-BackupSilent {
         New-Item -ItemType Directory -Path $script:BACKUP_DIR -Force | Out-Null
     }
     
-    New-Item -ItemType Directory -Path $backupPath -Force | Out-Null
+    New-Item -ItemType Directory -Path $backupPath -Force -ErrorAction Stop | Out-Null
+    & icacls $backupPath /inheritance:r /grant:r "*S-1-5-32-544:(OI)(CI)F" "*S-1-5-18:(OI)(CI)F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not protect the backup directory" }
     
     Print-Step "Creating backup: $backupName"
     
     # Backup database
     if (Test-Path $script:DB_PATH) {
-        Copy-Item -Path $script:DB_PATH -Destination $backupPath
+        Copy-SqliteSnapshot $script:DB_PATH (Join-Path $backupPath (Split-Path $script:DB_PATH -Leaf))
         Print-Info "  - Database"
     }
     
@@ -4607,9 +4585,23 @@ function Do-BackupSilent {
         Copy-Item -Path $envFile -Destination (Join-Path $backupPath "console.env")
         Print-Info "  - Console .env"
     }
-    foreach ($authDb in @("auth.db", "auth.db-wal", "auth.db-shm")) {
-        $authPath = Join-Path (Join-Path $script:CONSOLE_PATH "data") $authDb
-        if (Test-Path $authPath) { Copy-Item -Path $authPath -Destination $backupPath }
+    $authPath = Join-Path (Join-Path $script:CONSOLE_PATH "data") "auth.db"
+    Copy-SqliteSnapshot $authPath (Join-Path $backupPath "auth.db")
+    foreach ($file in @(".session_secret", ".admin_credentials")) {
+        $source = Join-Path (Join-Path $script:CONSOLE_PATH "data") $file
+        if (Test-Path $source) { Copy-Item -LiteralPath $source -Destination $backupPath -Force -ErrorAction Stop }
+    }
+    $ssl = Join-Path $script:RUSTDESK_PATH "ssl"
+    if (Test-Path $ssl) { Copy-Item -LiteralPath $ssl -Destination $backupPath -Recurse -Force -ErrorAction Stop }
+    $dsn = Get-GoDbUrl
+    if ($dsn -match '^postgres(ql)?://') {
+        if (-not (Get-Command pg_dump -ErrorAction SilentlyContinue)) { throw "pg_dump is required for a PostgreSQL backup" }
+        $previousDatabase = $env:PGDATABASE
+        try {
+            $env:PGDATABASE = $dsn
+            & pg_dump --file (Join-Path $backupPath "postgres.sql")
+            if ($LASTEXITCODE -ne 0) { throw "PostgreSQL backup failed" }
+        } finally { $env:PGDATABASE = $previousDatabase }
     }
     if (Test-Path (Join-Path $script:CONSOLE_PATH "data\auth.db")) { Print-Info "  - auth.db" }
     $masterKey = Join-Path $script:RUSTDESK_PATH "master.key"
@@ -4623,10 +4615,30 @@ function Do-BackupSilent {
 
     # Create zip archive
     $zipPath = "$backupPath.zip"
-    Compress-Archive -Path $backupPath -DestinationPath $zipPath -Force
-    Remove-Item -Path $backupPath -Recurse -Force
+    $manifest = @(Get-ChildItem -LiteralPath $backupPath -Recurse -File -Force | ForEach-Object {
+        @{ path = $_.FullName.Substring($backupPath.Length + 1); sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash }
+    })
+    Write-Utf8File (Join-Path $backupPath "manifest.json") (ConvertTo-Json -InputObject $manifest -Depth 4)
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::CreateFromDirectory($backupPath, $zipPath)
+    & icacls $zipPath /inheritance:r /grant:r "*S-1-5-32-544:F" "*S-1-5-18:F" | Out-Null
+    if ($LASTEXITCODE -ne 0) { throw "Could not protect the backup archive" }
+    $archive = [IO.Compression.ZipFile]::OpenRead($zipPath)
+    try {
+        foreach ($item in $manifest) {
+            $entry = $archive.GetEntry($item.path.Replace('\', '/'))
+            if (-not $entry) { throw "Incomplete backup archive" }
+            $stream = $entry.Open()
+            $hash = [Security.Cryptography.SHA256]::Create()
+            try {
+                $actual = ([BitConverter]::ToString($hash.ComputeHash($stream))).Replace('-', '')
+                if ($actual -ne $item.sha256) { throw "Backup checksum verification failed" }
+            } finally { $stream.Dispose(); $hash.Dispose() }
+        }
+    } finally { $archive.Dispose() }
+    Remove-Item -LiteralPath $backupPath -Recurse -Force -ErrorAction Stop
 
-    Print-Success "Backup saved: $zipPath"
+    Print-Success "Backup saved and verified: $zipPath"
 }
 
 #===============================================================================
@@ -7283,8 +7295,8 @@ function Main {
 
     if ($script:UPDATE_MODE) {
         $script:AUTO_MODE = $true
-        Do-Update
-        exit 0
+        Do-Update | ForEach-Object { Write-Host $_ }
+        exit ([int](-not $script:InstallerOperationSucceeded))
     }
 
     if ($script:ENCRYPT_CONFIG -or $script:DECRYPT_CONFIG) {
@@ -7320,9 +7332,11 @@ function Main {
         if ($script:UNINSTALL_MODE) {
             Do-Uninstall
         } elseif ($script:MINIMAL_MODE) {
-            Do-InstallMinimal
+            Do-InstallMinimal | ForEach-Object { Write-Host $_ }
+            exit ([int](-not $script:InstallerOperationSucceeded))
         } else {
-            Do-Install
+            Do-Install | ForEach-Object { Write-Host $_ }
+            exit ([int](-not $script:InstallerOperationSucceeded))
         }
         exit 0
     }

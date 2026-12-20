@@ -76,6 +76,27 @@ describe('management capabilities and configuration contract', () => {
         expect(management.maskValue('PORT', '5000')).toBe('5000');
     });
 
+    test('builds a Compose environment override without discarding prior settings', () => {
+        const previous = { services: { betterdesk: { image: 'ghcr.io/unitronix/betterdesk:3.6.86', environment: { SESSION_SECRET: 'retained' } } } };
+        const result = management.buildComposeOverride({ SESSION_SECRET: 'replacement' }, previous, 'betterdesk', 'betterdesk', paths);
+        expect(result.services.betterdesk.image).toBe(previous.services.betterdesk.image);
+        expect(result.services.betterdesk.environment.SESSION_SECRET).toBe('replacement');
+        expect(previous.services.betterdesk.environment.SESSION_SECRET).toBe('retained');
+    });
+
+    test('rejects structural Compose changes and arbitrary services', () => {
+        expect(() => management.buildComposeOverride({ PORT: '5001' }, {}, 'betterdesk', 'betterdesk', paths)).toThrow(/dedicated/);
+        expect(() => management.buildComposeOverride({ SESSION_SECRET: 'secret' }, {}, 'other', 'server', paths)).toThrow(/Unsupported/);
+    });
+
+    test('does not overwrite a precreated configuration temporary file', () => {
+        const temporary = `${paths.envPath}.tmp-${process.pid}`;
+        fs.writeFileSync(temporary, 'do not overwrite');
+        expect(() => management.applyEnvChanges({ PORT: '5443' }, paths)).toThrow();
+        expect(fs.readFileSync(temporary, 'utf8')).toBe('do not overwrite');
+        expect(fs.readFileSync(paths.envPath, 'utf8')).toContain('PORT=5000');
+    });
+
     test('reports writable paths and grouped capabilities', () => {
         const report = management.getCapabilityReport(paths);
         expect(report.success).toBe(true);

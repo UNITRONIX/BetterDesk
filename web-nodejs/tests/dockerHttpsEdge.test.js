@@ -19,18 +19,18 @@ const COMPOSE_FILES = [
     'docker-compose.yml',
 ];
 
+// The published edge is the client API only; the admin panel must stay on its
+// loopback host binding and is never reachable through Traefik. Single/AIO
+// layouts serve the API on 21121, split layouts on 21114.
+const API_EDGE_PORT = {
+    'docker/compose/docker-compose.quick.single.yml': 21121,
+    'docker/compose/docker-compose.quick.yml': 21114,
+    'docker-compose.single.yml': 21121,
+    'docker-compose.yml': 21114,
+};
+
 function readCompose(name) {
     return fs.readFileSync(path.join(REPO_ROOT, name), 'utf8');
-}
-
-/**
- * The console port became configurable, so the label may carry either a literal
- * port or the `${CONSOLE_UI_PORT:-5000}` default. Both keep Traefik pointed at
- * the console; only the spelling differs.
- */
-function hasConsoleTraefikPort(content, port) {
-    return content.includes(`traefik.http.services.bd-console.loadbalancer.server.port=${port}`)
-        || content.includes(`traefik.http.services.bd-console.loadbalancer.server.port=\${CONSOLE_UI_PORT:-${port}}`);
 }
 
 describe('Docker HTTPS edge (Traefik + Let\'s Encrypt)', () => {
@@ -41,11 +41,17 @@ describe('Docker HTTPS edge (Traefik + Let\'s Encrypt)', () => {
         expect(content).toMatch(/profiles:\s*\n\s*-\s*https/);
     });
 
-    test.each(COMPOSE_FILES)('%s points Traefik at the console with a cert resolver', (name) => {
+    test.each(COMPOSE_FILES)('%s routes only /api to the client API with a cert resolver', (name) => {
         const content = readCompose(name);
         expect(content).toContain('traefik.enable=true');
         expect(content).toContain('traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt');
-        expect(hasConsoleTraefikPort(content, 5000)).toBe(true);
+        expect(content).toContain(`traefik.http.services.bd-console.loadbalancer.server.port=${API_EDGE_PORT[name]}`);
+        // Every Host() rule must be limited to /api so the panel never surfaces.
+        const rules = content.match(/traefik\.http\.routers\.bd-console[^"]*rule=[^\n]+/g) || [];
+        expect(rules.length).toBeGreaterThanOrEqual(2);
+        for (const rule of rules) {
+            expect(rule).toContain('PathPrefix(`/api`)');
+        }
         expect(content).toContain('certificatesresolvers.letsencrypt.acme.httpchallenge=true');
         expect(content).toContain('traefik-acme:/acme');
     });

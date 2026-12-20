@@ -1,7 +1,13 @@
 ## [Unreleased]
 
 ### Changed
-- _(none yet)_
+- Harden the remote Linux installer with explicit unattended mode, commit-pinned downloads, preserved existing configuration and a documented terminal installation command. Keep administrator panels on loopback; the optional Docker TLS edge publishes only client API routes.
+
+### Fixed
+- The all-in-one image now generates and persists a missing `PANEL_TRUST_SECRET` at startup, so a Compose environment that omits the variable no longer makes supervisord refuse every service.
+- Correct Docker single-container volume and PostgreSQL generation, repair-menu dispatch, project-scoped cleanup, configuration deployment and rollback, and single/split container health checks.
+- Create consistent SQLite snapshots and complete Docker volume backups with private permissions and checksum manifests. Fail maintenance operations when backups or service verification fail, and advance update tracking only after health checks.
+- Preserve the installer menu when cancelling a submenu, avoid terminating unrelated port owners, and validate downloaded Go toolchains before replacing existing installations.
 
 ---
 

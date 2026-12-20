@@ -38,7 +38,8 @@ set -e
 # Version
 VERSION="3.6.86"
 # Bump when installer control-flow changes must apply mid-session after Update (#219).
-BETTERDESK_SH_REVISION="20261213-config-encryption"
+BETTERDESK_SH_REVISION="20261220-installer-safety"
+PENDING_UPDATE_SHA=""
 
 # Resolve symlinks so `betterdesk-config` (a /usr/local/bin symlink) still finds
 # the checkout that contains scripts/, betterdesk-server/ and web-nodejs/.
@@ -624,15 +625,33 @@ apply_managed_config() {
         print_error "No allowlisted configuration changes supplied"
         return 1
     fi
+    local change
+    for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
+        case "${change%%=*}" in
+            PORT|HTTPS_PORT|API_PORT|GO_API_PORT|CLIENT_API_PORT|DB_TYPE|DB_URL|DATABASE_URL|RUSTDESK_DIR|KEYS_PATH|PUB_KEY_PATH|API_KEY_PATH|DB_PATH|DATA_DIR|SSL_CERT_PATH|SSL_KEY_PATH|SSL_CA_PATH|HTTPS_ENABLED|HTTP_REDIRECT_HTTPS)
+                print_error "Use the dedicated path, database or SSL/TLS menu for ${change%%=*}"
+                return 1
+                ;;
+        esac
+    done
     print_step "Applying allowlisted BetterDesk configuration..."
+    local result backup
+    result=$(BETTERDESK_CONSOLE_PATH="$CONSOLE_PATH" BETTERDESK_PATH="$RUSTDESK_PATH" \
+        DATA_DIR="$CONSOLE_PATH/data" node "$cli" set "${MANAGED_CONFIG_CHANGES[@]}") || return 1
+    backup=$(printf '%s' "$result" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>console.log(JSON.parse(s).backupPath));') || return 1
+    enforce_instance_ownership || return 1
+    systemctl daemon-reload || return 1
+    if systemctl restart betterdesk-server betterdesk-console && start_services_with_verification; then
+        print_success "Configuration applied and services verified"
+        return 0
+    fi
     BETTERDESK_CONSOLE_PATH="$CONSOLE_PATH" BETTERDESK_PATH="$RUSTDESK_PATH" \
-        DATA_DIR="$CONSOLE_PATH/data" node "$cli" set "${MANAGED_CONFIG_CHANGES[@]}" || return 1
-    # The config tool may replace .env atomically; keep it owned by the service user.
-    enforce_instance_ownership || true
-    systemctl daemon-reload 2>/dev/null || true
-    systemctl restart betterdesk-server betterdesk-console 2>/dev/null || true
-    sleep 2
-    start_services_with_verification
+        DATA_DIR="$CONSOLE_PATH/data" node "$cli" restore "$backup" || return 1
+    enforce_instance_ownership || return 1
+    systemctl restart betterdesk-server betterdesk-console && start_services_with_verification || \
+        print_error "The previous configuration was restored but services still need repair"
+    print_error "Configuration failed verification and was rolled back"
+    return 1
 }
 
 configure_management() {
@@ -771,7 +790,8 @@ tui_select() {
         # Read a single keypress (with escape-sequence handling)
         IFS= read -rsn1 key 2>/dev/null
         if [[ "$key" == $'\033' ]]; then
-            read -rsn2 -t 0.05 rest 2>/dev/null
+            rest=""
+            read -rsn2 -t 0.05 rest 2>/dev/null || true
             key+="$rest"
         fi
 
@@ -832,8 +852,8 @@ menu_choose() {
     [ "$last_idx" -lt 0 ] && last_idx=0
 
     if tui_available; then
-        tui_select "$title" "$subtitle" "${_menu_items[@]}"
-        local rc=$?
+        local rc=0
+        tui_select "$title" "$subtitle" "${_menu_items[@]}" || rc=$?
         if [ "$rc" -eq 0 ] && [ -n "$TUI_RESULT" ]; then
             MENU_CHOICE="${_menu_returns[$TUI_RESULT]}"
         else
@@ -1124,6 +1144,16 @@ wait_for_service_stop() {
 
 # Kill any stale processes that might be holding files/ports
 # Free BetterDesk ports when systemd stop left orphan listeners (#219).
+is_betterdesk_process() {
+    local pid="$1" executable arguments
+    executable=$(readlink "/proc/$pid/exe" 2>/dev/null || true)
+    case "$executable" in
+        "$SERVER_BINARY_INSTALL_PATH"|"$RUSTDESK_PATH/betterdesk-server"|"$RUSTDESK_PATH/hbbs"|"$RUSTDESK_PATH/hbbr") return 0 ;;
+    esac
+    arguments=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null || true)
+    [[ "$arguments" == *"$CONSOLE_PATH/server.js"* ]]
+}
+
 kill_processes_holding_ports() {
     local port pids
     for port in 21116 21117 5000 5443 5444; do
@@ -1134,17 +1164,19 @@ kill_processes_holding_ports() {
         if [ -n "$pids" ]; then
             print_warning "Port ${port} still in use (pids: $pids) — terminating (#219)"
             for pid in $pids; do
+                is_betterdesk_process "$pid" || continue
                 kill -TERM "$pid" 2>/dev/null || true
             done
             sleep 1
             pids=$(lsof -t -iTCP:"${port}" -sTCP:LISTEN 2>/dev/null || true)
             if [ -n "$pids" ]; then
                 for pid in $pids; do
+                    is_betterdesk_process "$pid" || continue
                     kill -9 "$pid" 2>/dev/null || true
                 done
             fi
-        elif command -v fuser &>/dev/null; then
-            fuser -k "${port}/tcp" 2>/dev/null || true
+        else
+            print_warning "Port $port is occupied; no verified BetterDesk process was found to stop"
         fi
     done
     sleep 1
@@ -1161,6 +1193,7 @@ kill_stale_processes() {
         
         # Try graceful termination first
         for pid in $pids; do
+            is_betterdesk_process "$pid" || continue
             kill -TERM "$pid" 2>/dev/null || true
         done
         sleep 2
@@ -1169,6 +1202,7 @@ kill_stale_processes() {
         pids=$(pgrep -f "$process_name" 2>/dev/null || true)
         if [ -n "$pids" ]; then
             for pid in $pids; do
+                is_betterdesk_process "$pid" || continue
                 kill -9 "$pid" 2>/dev/null || true
             done
             sleep 1
@@ -1182,6 +1216,11 @@ kill_stale_processes() {
 check_port_available() {
     local port="$1"
     local service_name="${2:-unknown}"
+    local own_pid
+    own_pid=$(systemctl show betterdesk-server --property=MainPID --value 2>/dev/null || true)
+    if [[ "$own_pid" =~ ^[1-9][0-9]*$ ]] && ss -tlnp 2>/dev/null | grep ":${port} " | grep -q "pid=${own_pid},"; then
+        return 0
+    fi
     
     if ss -tlnp 2>/dev/null | grep -q ":${port} " || \
        netstat -tlnp 2>/dev/null | grep -q ":${port} "; then
@@ -2910,6 +2949,13 @@ start_services_with_verification() {
     fi
 
     if [ "$console_ok" = true ]; then
+        local protocol_script="$SCRIPT_DIR/scripts/installer-protocol-check.js"
+        local panel_scheme=http
+        [ "$(read_effective_console_setting HTTPS_ENABLED false)" != true ] || panel_scheme=https
+        if [ -f "$protocol_script" ] && command -v node >/dev/null 2>&1; then
+            node "$protocol_script" --api-url "http://127.0.0.1:${GO_API_PORT:-21114}/api/health" \
+                --panel-url "$panel_scheme://127.0.0.1:$(resolve_panel_health_port)/health" --insecure || return 1
+        fi
         print_success "All services started and verified"
         return 0
     fi
@@ -3149,6 +3195,7 @@ merge_console_env() {
 
     chmod 600 "$CONSOLE_PATH/.env" 2>/dev/null || true
     if [ "$fresh_install" = "true" ]; then
+        set_console_env_key HOST "${CONSOLE_BIND_IP:-127.0.0.1}" || return 1
         ensure_consolidated_auth_env
         print_info "Created .env configuration file (fresh install, panel users in the primary database)"
     else
@@ -3552,9 +3599,27 @@ install_golang() {
         return 1
     fi
     
-    print_info "Installing Go to /usr/local/go..."
-    rm -rf /usr/local/go
-    tar -C /usr/local -xzf "$go_tarball"
+    local expected_sha
+    expected_sha=$(curl -fsSL --connect-timeout 15 --max-time 60 'https://go.dev/dl/?mode=json&include=all' | \
+        python3 -c 'import json,sys; print(next(f["sha256"] for release in json.load(sys.stdin) for f in release["files"] if f["filename"] == sys.argv[1]))' "$go_tarball") || return 1
+    [[ "$expected_sha" =~ ^[0-9a-f]{64}$ ]] || return 1
+    printf '%s  %s\n' "$expected_sha" "$go_tarball" | sha256sum --check --status || {
+        print_error "Go archive checksum verification failed; the installed toolchain was not changed"
+        return 1
+    }
+    print_info "Installing verified Go archive to /usr/local/go..."
+    local stage previous="/usr/local/go.pre-install.$$"
+    stage=$(mktemp -d /usr/local/.betterdesk-go.XXXXXX) || return 1
+    tar -C "$stage" -xzf "$go_tarball" || { safe_rm_tree "$stage"; return 1; }
+    "$stage/go/bin/go" version >/dev/null || { safe_rm_tree "$stage"; return 1; }
+    [ ! -e /usr/local/go ] || mv /usr/local/go "$previous" || return 1
+    if ! mv "$stage/go" /usr/local/go; then
+        [ ! -e "$previous" ] || mv "$previous" /usr/local/go
+        safe_rm_tree "$stage"
+        return 1
+    fi
+    safe_rm_tree "$stage"
+    print_info "Previous Go toolchain, if any, preserved at $previous"
     rm "$go_tarball"
     
     # Add to PATH for current session
@@ -4418,12 +4483,10 @@ verify_go_binary() {
         return 1
     fi
     
-    # Verify it's executable
-    if [ -x "$binary_path" ]; then
-        return 0
-    fi
-    
-    return 1
+    [ -x "$binary_path" ] || return 1
+    local reported
+    reported=$("$binary_path" -version 2>/dev/null) || return 1
+    go_version_output_has "$reported" "${GO_SERVER_STAMPED_VERSION:-$VERSION}"
 }
 
 verify_binaries() {
@@ -4454,8 +4517,8 @@ verify_binaries() {
     fi
     
     if [ "$found" = false ]; then
-        print_warning "No BetterDesk server binary found"
-        print_info "Binary will be compiled during installation"
+        print_error "No verified BetterDesk server binary found"
+        return 1
     fi
     
     return 0
@@ -4476,9 +4539,11 @@ install_dependencies() {
     elif command -v yum &> /dev/null; then
         yum install -y -q python3 python3-pip sqlite curl wget openssl gcc gcc-c++ make
     elif command -v pacman &> /dev/null; then
-        pacman -Sy --noconfirm python python-pip sqlite curl wget openssl base-devel
+        print_error "Arch Linux requires a fully updated system and manual dependency installation"
+        return 1
     else
-        print_warning "Unknown package manager. Make sure Python 3 and SQLite are installed."
+        print_error "Unsupported package manager; install the documented dependencies manually"
+        return 1
     fi
     
     print_success "Dependencies installed"
@@ -6826,6 +6891,11 @@ do_install() {
     
     detect_installation
     choose_install_channel
+    installer_preflight "$RUSTDESK_PATH" 2048 || return 1
+    command -v systemctl >/dev/null 2>&1 || { print_error "This installer requires systemd"; return 1; }
+    for port in 21116 21117; do
+        check_port_available "$port" || return 1
+    done
     
     if [ "$INSTALL_STATUS" = "complete" ]; then
         print_warning "BetterDesk is already installed!"
@@ -6839,6 +6909,7 @@ do_install() {
     
     echo ""
     print_info "Starting BetterDesk Console v$VERSION installation..."
+    print_info "The administrator panel will bind to ${CONSOLE_BIND_IP:-127.0.0.1}; use an SSH tunnel or an operator-only proxy"
     echo ""
     
     # Choose database type (SQLite or PostgreSQL)
@@ -6847,7 +6918,7 @@ do_install() {
     # Stop services if running (prevents "Text file busy" error)
     graceful_stop_services
     
-    install_dependencies
+    install_dependencies || return 1
     
     # Install and configure PostgreSQL if selected
     if [ "$USE_POSTGRESQL" = "true" ]; then
@@ -6875,7 +6946,10 @@ do_install() {
     print_step "Configuring firewall rules..."
     configure_firewall_rules
     
-    start_services
+    if ! start_services_with_verification; then
+        print_error "Installation failed service verification; use Diagnostics before retrying"
+        return 1
+    fi
     
     # Post-install verification: confirm services are actually running
     local install_ok=true
@@ -7498,7 +7572,9 @@ update_from_github() {
         fi
     else
         # Fallback: download tarball via curl
-        local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/refs/heads/${UPDATE_GITHUB_BRANCH}.tar.gz"
+        local archive_sha
+        archive_sha=$(resolve_update_remote_sha "$clone_dir") || return 1
+        local tarball_url="https://github.com/${UPDATE_GITHUB_OWNER}/${UPDATE_GITHUB_REPO}/archive/${archive_sha}.tar.gz"
         local tarball_path="/tmp/betterdesk-update-$$.tar.gz"
         print_info "git not available, downloading tarball..."
         if curl -fsSL --connect-timeout 15 --max-time 120 -o "$tarball_path" "$tarball_url"; then
@@ -7526,7 +7602,9 @@ update_from_github() {
         return 1
     fi
 
-    if ! remote_sha=$(resolve_update_remote_sha "$clone_dir"); then
+    if [ -n "${archive_sha:-}" ]; then
+        remote_sha="$archive_sha"
+    elif ! remote_sha=$(resolve_update_remote_sha "$clone_dir"); then
         print_error "Could not resolve the downloaded commit SHA; refusing an untracked update"
         rm -rf "$clone_dir"
         return 1
@@ -7663,16 +7741,16 @@ update_from_github() {
     print_step "Installing npm dependencies..."
     cd "$CONSOLE_PATH"
     local npm_log="/tmp/betterdesk_npm_install.log"
-    if npm install --production --no-audit --no-fund > "$npm_log" 2>&1; then
+    if npm ci --omit=dev --no-audit --no-fund > "$npm_log" 2>&1; then
         print_success "npm dependencies installed"
     else
-        print_warning "npm install had issues (non-critical):"
+        print_error "npm dependency installation failed"
         tail -5 "$npm_log"
+        return 1
     fi
     rm -f "$npm_log"
 
-    console_verify_native_modules "$CONSOLE_PATH" || \
-        print_warning "Console dependencies need repair — see Repair → Repair console dependencies"
+    console_verify_native_modules "$CONSOLE_PATH" || return 1
 
     # Stage Go support-agent source for the Generator build worker
     print_step "Staging support-agent source for Generator builds..."
@@ -7699,7 +7777,7 @@ update_from_github() {
                        docker/compose/docker-compose.quick.single.macvlan.yml \
                        docker/Dockerfile docker/Dockerfile.server docker/Dockerfile.console docker/docker-entrypoint.sh \
                        docker/entrypoint.sh docker/server-entrypoint.sh docker/console-entrypoint.sh \
-                       docker/supervisord.conf scripts/installer-protocol-check.js VERSION; do
+                       docker/supervisord.conf scripts/installer-protocol-check.js scripts/installer-lib.sh VERSION; do
         if [ -f "$clone_dir/$script_file" ]; then
             mkdir -p "$(dirname "$SCRIPT_DIR/$script_file")"
             cp "$clone_dir/$script_file" "$SCRIPT_DIR/$script_file" 2>/dev/null || true
@@ -7720,12 +7798,8 @@ update_from_github() {
         return 1
     fi
 
-    # Only mark the update complete after the server build/deploy succeeded.
-    mkdir -p "$CONSOLE_PATH/data"
-    printf '%s\n' "$remote_sha" > "$CONSOLE_PATH/data/.update_sha"
-    printf '%s\n' "$remote_sha" > "$CONSOLE_PATH/data/.agent_source_sha"
-    rm -f "$CONSOLE_PATH/data/.last_update_result.json"
-    print_info "SHA tracking updated: ${remote_sha:0:7}"
+    PENDING_UPDATE_SHA="$remote_sha"
+    print_info "Files staged; commit tracking will advance only after service verification"
 
     if [ -f "$clone_dir/VERSION" ] && [ -n "$remote_version" ]; then
         cp "$clone_dir/VERSION" "$SCRIPT_DIR/VERSION" 2>/dev/null || true
@@ -7931,6 +8005,7 @@ do_update() {
         return 1
     fi
     
+    installer_finalize_update "$CONSOLE_PATH/data" "$PENDING_UPDATE_SHA" || return 1
     print_success "Update completed!"
     if [ -n "${remote_version:-}" ]; then
         print_info "BetterDesk is now at version $remote_version"
@@ -7985,12 +8060,8 @@ do_repair() {
         6) repair_console_dependencies ;;
         7) repair_legacy_auth_db ;;
         8)
-            repair_binaries
-            repair_database
-            repair_services
-            repair_permissions
-            repair_https_tls
-            repair_console_dependencies
+            repair_binaries && repair_database && repair_services && repair_permissions \
+                && repair_https_tls && repair_console_dependencies || return 1
             print_success "Full repair completed!"
             ;;
         9) repair_config_encryption ;;
@@ -8229,49 +8300,17 @@ repair_binaries() {
 }
 
 repair_database() {
-    print_step "Repair database..."
-    
-    if [ ! -f "$DB_PATH" ]; then
-        print_warning "Database does not exist, creating new one..."
-        touch "$DB_PATH"
-    fi
-    
-    # Add missing columns
-    python3 << EOF
-import sqlite3
-
-conn = sqlite3.connect('$DB_PATH')
-cursor = conn.cursor()
-
-# Ensure peer table has required columns
-columns_to_add = [
-    ('status', 'INTEGER DEFAULT 0'),
-    ('last_online', 'TEXT'),
-    ('is_deleted', 'INTEGER DEFAULT 0'),
-    ('deleted_at', 'TEXT'),
-    ('updated_at', 'TEXT'),
-    ('note', 'TEXT'),
-    ('previous_ids', 'TEXT'),
-    ('id_changed_at', 'TEXT'),
-]
-
-cursor.execute("PRAGMA table_info(peer)")
-existing_columns = [col[1] for col in cursor.fetchall()]
-
-for col_name, col_def in columns_to_add:
-    if col_name not in existing_columns:
-        try:
-            cursor.execute(f"ALTER TABLE peer ADD COLUMN {col_name} {col_def}")
-            print(f"  Added column: {col_name}")
-        except Exception as e:
-            pass
-
-conn.commit()
-conn.close()
-print("Database repaired")
-EOF
-
-    print_success "Database repaired"
+    print_step "Backing up the database before running server-owned migrations..."
+    local db_url
+    db_url=$(resolve_go_db_url)
+    case "$db_url" in
+        postgres://*|postgresql://*) ;;
+        *) [ -f "$db_url" ] || { print_error "Database is missing; restore a verified backup instead of creating an empty database"; return 1; } ;;
+    esac
+    do_backup_silent || return 1
+    systemctl restart betterdesk-server betterdesk-console || return 1
+    start_services_with_verification || return 1
+    print_success "Server migrations completed and services verified"
 }
 
 repair_services() {
@@ -8961,13 +9000,14 @@ do_backup_silent() {
     local backup_name="betterdesk_backup_$(date +%Y%m%d_%H%M%S)"
     local backup_path="$BACKUP_DIR/$backup_name"
     
-    mkdir -p "$backup_path"
+    (umask 077; mkdir -p "$backup_path") || return 1
+    chmod 0700 "$backup_path"
     
     print_step "Creating backup: $backup_name"
     
     # Backup database
     if [ -f "$DB_PATH" ]; then
-        cp "$DB_PATH" "$backup_path/"
+        installer_sqlite_backup "$DB_PATH" "$backup_path/$(basename "$DB_PATH")" || return 1
         print_info "  - Database"
     fi
     
@@ -8995,12 +9035,17 @@ do_backup_silent() {
         print_info "  - Console .env"
     fi
     local auth_db
-    for auth_db in auth.db auth.db-wal auth.db-shm; do
-        if [ -f "$CONSOLE_PATH/data/$auth_db" ]; then
-            cp "$CONSOLE_PATH/data/$auth_db" "$backup_path/"
-        fi
+    auth_db="$CONSOLE_PATH/data/auth.db"
+    if [ -f "$auth_db" ]; then
+        installer_sqlite_backup "$auth_db" "$backup_path/auth.db" || return 1
+        print_info "  - auth.db"
+    fi
+    if [ -d "$RUSTDESK_PATH/ssl" ]; then
+        cp -a "$RUSTDESK_PATH/ssl" "$backup_path/"
+    fi
+    for auth_db in "$RUSTDESK_PATH/server.env" "$CONSOLE_PATH/data/.session_secret"; do
+        [ ! -f "$auth_db" ] || cp -a "$auth_db" "$backup_path/"
     done
-    [ -f "$CONSOLE_PATH/data/auth.db" ] && print_info "  - auth.db"
     if [ -f "$RUSTDESK_PATH/master.key" ]; then
         cp "$RUSTDESK_PATH/master.key" "$backup_path/"
         chmod 600 "$backup_path/master.key" 2>/dev/null || true
@@ -9016,7 +9061,8 @@ do_backup_silent() {
             chmod 600 "$backup_path/postgres.sql" 2>/dev/null || true
             print_info "  - PostgreSQL dump"
         else
-            print_warning "  - PostgreSQL dump skipped (pg_dump or DSN unavailable)"
+            print_error "PostgreSQL backup failed; install pg_dump and provide a working database connection before continuing"
+            return 1
         fi
     fi
 
@@ -9029,11 +9075,11 @@ do_backup_silent() {
     done
     [ -d "$backup_path/systemd" ] && print_info "  - systemd units"
 
-    # Create archive
-    cd "$BACKUP_DIR"
-    tar -czf "$backup_name.tar.gz" "$backup_name"
-    chmod 600 "$backup_name.tar.gz" 2>/dev/null || true
-    safe_rm_tree "$backup_path" 2>/dev/null || rm -rf "$backup_name"
+    installer_backup_manifest "$backup_path" || return 1
+    (umask 077; tar -czf "$BACKUP_DIR/$backup_name.tar.gz" -C "$BACKUP_DIR" "$backup_name") || return 1
+    tar -tzf "$BACKUP_DIR/$backup_name.tar.gz" >/dev/null || return 1
+    chmod 600 "$BACKUP_DIR/$backup_name.tar.gz"
+    safe_rm_tree "$backup_path" || return 1
 
     print_success "Backup saved: $BACKUP_DIR/$backup_name.tar.gz"
 }

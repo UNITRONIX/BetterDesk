@@ -84,6 +84,18 @@ services:
       - PGID=${PGID:-10001}
     networks:
       - betterdesk-net
+    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
+    # Only /api is published; the admin panel stays on its loopback binding.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.bd-console.entrypoints=web"
+      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+      - "traefik.http.routers.bd-console-secure.tls=true"
+      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=21114"
+      - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     # SECURITY (audit fix L-02, 2026-04-10): drop all capabilities except
     # those needed by the entrypoint to chown volumes + su-exec to non-root.
@@ -113,7 +125,7 @@ services:
     container_name: betterdesk-console
     hostname: betterdesk-console
     ports:
-      - "5000:5000"             # Web console (admin panel)
+      - "${CONSOLE_BIND_IP:-127.0.0.1}:5000:5000" # Local admin panel
       - "21121:21121"           # Backward compat proxy → Go :21114
     volumes:
       - rustdesk-data:/opt/rustdesk        # Shared server data (keys, db) — needs write for WAL mode
@@ -166,17 +178,6 @@ services:
       - PGID=${PGID:-10001}
     networks:
       - betterdesk-net
-    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
-      - "traefik.http.routers.bd-console.entrypoints=web"
-      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
-      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
-      - "traefik.http.routers.bd-console-secure.tls=true"
-      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
-      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
-      - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     # SECURITY (audit fix L-02, 2026-04-10): drop all caps except those
     # needed by su-exec (SETUID/SETGID) and volume permission fixes (CHOWN/FOWNER).

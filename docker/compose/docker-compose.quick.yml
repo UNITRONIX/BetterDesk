@@ -101,6 +101,18 @@ services:
       - PGID=${PGID:-10001}
     networks:
       - betterdesk-net
+    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
+    # Only /api is published; the admin panel stays on its loopback binding.
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.bd-console.entrypoints=web"
+      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`) && PathPrefix(`/api`)"
+      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
+      - "traefik.http.routers.bd-console-secure.tls=true"
+      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
+      - "traefik.http.services.bd-console.loadbalancer.server.port=21114"
+      - "traefik.docker.network=betterdesk-net"
     restart: unless-stopped
     # SECURITY (audit fix L-02, 2026-04-10): drop all capabilities except
     # those needed by the entrypoint to chown volumes + su-exec to non-root.
@@ -126,7 +138,7 @@ services:
     container_name: betterdesk-console
     hostname: betterdesk-console
     ports:
-      - "5000:5000"             # Web console (admin panel)
+      - "${CONSOLE_BIND_IP:-127.0.0.1}:5000:5000" # Web console (local admin panel)
     volumes:
       - betterdesk-data:/opt/rustdesk
       - console-data:/app/data
@@ -178,17 +190,6 @@ services:
       - BETTERDESK_IMAGE_TAG=${BETTERDESK_IMAGE_TAG:-3.6.86}
     networks:
       - betterdesk-net
-    # Optional HTTPS edge (--profile https). Ignored unless Traefik is started.
-    labels:
-      - "traefik.enable=true"
-      - "traefik.http.routers.bd-console.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
-      - "traefik.http.routers.bd-console.entrypoints=web"
-      - "traefik.http.routers.bd-console-secure.rule=Host(`${BETTERDESK_DOMAIN:-localhost}`)"
-      - "traefik.http.routers.bd-console-secure.entrypoints=websecure"
-      - "traefik.http.routers.bd-console-secure.tls=true"
-      - "traefik.http.routers.bd-console-secure.tls.certresolver=letsencrypt"
-      - "traefik.http.services.bd-console.loadbalancer.server.port=5000"
-      - "traefik.docker.network=betterdesk-net"
     depends_on:
       # service_started (not healthy): server entrypoint waits for auth.db while
       # console creates it on first boot — avoids deadlock on fresh installs.

@@ -2,7 +2,7 @@
 # =============================================================================
 # BetterDesk — one-line installer (Linux)
 #
-# Docker (default — official all-in-one GHCR image, fully automated):
+# Interactive installer (native manager or official all-in-one GHCR image):
 #   curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/install.sh | sudo bash
 #
 # Docker legacy (two-container split images):
@@ -49,12 +49,19 @@ BETTERDESK_REPO="${BETTERDESK_REPO:-UNITRONIX/BetterDesk}"
 # Must match the GitHub branch that serves this install.sh URL
 # (.../dev/install.sh → dev, .../main/install.sh → main). Override with
 # --branch / BETTERDESK_BRANCH. Flip to "main" when releasing this file on main.
-BETTERDESK_INSTALLER_CHANNEL="dev"
+BETTERDESK_INSTALLER_CHANNEL="main"
 BETTERDESK_BRANCH="${BETTERDESK_BRANCH:-$BETTERDESK_INSTALLER_CHANNEL}"
+IMAGE_VERSION_EXPLICIT=false
+[ -z "${BETTERDESK_VERSION:-}" ] || IMAGE_VERSION_EXPLICIT=true
 BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.6.86}"
 BETTERDESK_RAW_BASE="${BETTERDESK_RAW_BASE:-https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BETTERDESK_BRANCH}}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/betterdesk}"
 INSTALL_MODE="docker"
+AUTO_MODE=false
+INSTALL_MODE_EXPLICIT=false
+REPAIR_PERMISSIONS=false
+BOOTSTRAP_SHA=""
+INSTALLER_TEMP_DIR=""
 DOCKER_LAYOUT="single"
 RELAY_MODE="${RELAY_MODE:-auto}"
 RELAY_SERVERS="${RELAY_SERVERS:-}"
@@ -73,8 +80,8 @@ CHECK_CAPABILITIES=false
 MANAGED_CONFIG_CHANGES=()
 
 # Docker quick-start ports (single: 21121 API; split adds 21114)
-DOCKER_PORTS_SINGLE="21115 21116 21117 21118 21119 21121 5000"
-DOCKER_PORTS_SPLIT="21114 21115 21116 21117 21118 21119 5000"
+DOCKER_PORTS_SINGLE="21116 21117 21121"
+DOCKER_PORTS_SPLIT="21114 21116 21117"
 
 # ── Output helpers ────────────────────────────────────────────────────────────
 
@@ -97,7 +104,13 @@ warn() { echo -e "${C_YELLOW}!${C_RESET} $*" >&2; }
 die()  { echo -e "${C_RED}✗${C_RESET} $*" >&2; exit 1; }
 
 usage() {
-    sed -n '5,38p' "$0" | sed 's/^# \?//'
+    printf '%s\n' 'BetterDesk Linux installer' \
+        'Usage: sudo bash install.sh [--native|--docker] [--auto] [--branch main|dev]' \
+        'Default: interactive installation. --auto explicitly selects unattended operation.' \
+        'Options: --split --install-dir PATH --version TAG --relay-mode auto|local|public' \
+        '         --relay-servers HOST[:PORT] --admin-password PASS --domain HOST --acme-email EMAIL' \
+        '         --skip-docker-install --skip-firewall --rescue --diagnose --repair-permissions' \
+        '         --check-permissions --set-config KEY=VALUE --uninstall [--purge] --help'
     exit 0
 }
 
@@ -105,17 +118,25 @@ usage() {
 
 while [ $# -gt 0 ]; do
     case "$1" in
-        --docker) INSTALL_MODE="docker"; shift ;;
+        --docker) INSTALL_MODE="docker"; INSTALL_MODE_EXPLICIT=true; shift ;;
+        --auto) AUTO_MODE=true; shift ;;
+        --interactive) AUTO_MODE=false; shift ;;
+        --install-dir|--version|--branch|--relay-mode|--relay-servers|--admin-password|--domain|--acme-email)
+            [ $# -ge 2 ] && [ -n "$2" ] && [[ "$2" != --* ]] || die "$1 requires a value"
+            case "$1" in
+                --install-dir) INSTALL_DIR="$2" ;;
+                --version) BETTERDESK_VERSION="$2" ;;
+                --branch) BETTERDESK_BRANCH="$2" ;;
+                --relay-mode) RELAY_MODE="$2" ;;
+                --relay-servers) RELAY_SERVERS="$2" ;;
+                --admin-password) ADMIN_PASSWORD="$2" ;;
+                --domain) BETTERDESK_DOMAIN="$2" ;;
+                --acme-email) BETTERDESK_ACME_EMAIL="$2" ;;
+            esac
+            shift 2
+            ;;
         --split) DOCKER_LAYOUT="split"; shift ;;
-        --native) INSTALL_MODE="native"; shift ;;
-        --install-dir) INSTALL_DIR="$2"; shift 2 ;;
-        --version) BETTERDESK_VERSION="$2"; shift 2 ;;
-        --branch) BETTERDESK_BRANCH="$2"; BETTERDESK_RAW_BASE="https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BETTERDESK_BRANCH}"; shift 2 ;;
-        --relay-mode) RELAY_MODE="$2"; shift 2 ;;
-        --relay-servers) RELAY_SERVERS="$2"; shift 2 ;;
-        --admin-password) ADMIN_PASSWORD="$2"; shift 2 ;;
-        --domain) BETTERDESK_DOMAIN="$2"; shift 2 ;;
-        --acme-email) BETTERDESK_ACME_EMAIL="$2"; shift 2 ;;
+        --native) INSTALL_MODE="native"; INSTALL_MODE_EXPLICIT=true; shift ;;
         --acme-staging) BETTERDESK_ACME_CA_SERVER="https://acme-staging-v02.api.letsencrypt.org/directory"; shift ;;
         --skip-docker-install) SKIP_DOCKER_INSTALL=true; shift ;;
         --skip-firewall) SKIP_FIREWALL=true; shift ;;
@@ -145,6 +166,63 @@ require_root() {
 
 require_command() {
     command -v "$1" >/dev/null 2>&1 || die "Required command not found: $1"
+}
+
+validate_options() {
+    [[ "$BETTERDESK_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || die "Invalid repository name"
+    [[ "$BETTERDESK_BRANCH" == main || "$BETTERDESK_BRANCH" == dev ]] || die "--branch must be main or dev"
+    [[ "$BETTERDESK_VERSION" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || die "Invalid image version"
+    case "$RELAY_MODE" in auto|local|lan|public|wan) ;; *) die "Invalid relay mode" ;; esac
+    [[ "$INSTALL_DIR" == /* && "$INSTALL_DIR" != / && "$INSTALL_DIR" != /opt && "$INSTALL_DIR" != /usr && "$INSTALL_DIR" != /etc ]] || die "Use a dedicated absolute installation directory"
+    local value
+    for value in "$RELAY_SERVERS" "$ADMIN_PASSWORD" "$BETTERDESK_DOMAIN" "$BETTERDESK_ACME_EMAIL"; do
+        [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] || die "Configuration values cannot contain line breaks"
+    done
+}
+
+resolve_bootstrap_sha() {
+    BOOTSTRAP_SHA=$(curl -fsSL --connect-timeout 15 --max-time 30 --proto '=https' --tlsv1.2 \
+        -H 'Accept: application/vnd.github+json' \
+        "https://api.github.com/repos/${BETTERDESK_REPO}/commits/${BETTERDESK_BRANCH}" | \
+        awk -F'"' '/"sha"[[:space:]]*:/ { print $4; exit }') || die "Could not resolve the installation commit"
+    [[ "$BOOTSTRAP_SHA" =~ ^[0-9a-fA-F]{40}$ ]] || die "GitHub returned an invalid commit SHA"
+    BETTERDESK_RAW_BASE="https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BOOTSTRAP_SHA}"
+    log "Source channel: $BETTERDESK_BRANCH; pinned commit: $BOOTSTRAP_SHA"
+}
+
+prepare_docker_manager() {
+    local directory="$INSTALL_DIR/docker" relative temporary
+    mkdir -p "$directory/scripts" "$directory/web-nodejs/scripts" "$directory/web-nodejs/lib"
+    for relative in betterdesk-docker.sh scripts/installer-lib.sh web-nodejs/scripts/management-cli.js web-nodejs/lib/managementCapabilities.js web-nodejs/.env.example; do
+        temporary=$(mktemp "$directory/.toolkit.XXXXXX")
+        fetch_url_to_file "$BETTERDESK_RAW_BASE/$relative" "$temporary" 100 1048576
+        case "$relative" in *.sh) bash -n "$temporary" || die "Invalid downloaded installer: $relative" ;; esac
+        install -m 0644 "$temporary" "$directory/$relative"
+        rm -f "$temporary"
+    done
+    chmod 0755 "$directory/betterdesk-docker.sh"
+}
+
+choose_installation() {
+    [ "$AUTO_MODE" = false ] || return 0
+    if [ ! -t 0 ]; then
+        [ -r /dev/tty ] && [ -w /dev/tty ] || die "Interactive installation needs a terminal; use --auto for unattended installation"
+        exec </dev/tty
+    fi
+    local answer
+    if [ "$INSTALL_MODE_EXPLICIT" = false ]; then
+        printf '\n1) Native Linux — standard BetterDesk manager\n2) Docker — prebuilt all-in-one image\n0) Cancel\n'
+        read -rp "Installation type [1]: " answer
+        case "${answer:-1}" in 1) INSTALL_MODE=native ;; 2) INSTALL_MODE=docker ;; 0) exit 0 ;; *) die "Invalid installation type" ;; esac
+    fi
+    if [ "$INSTALL_MODE" = docker ]; then
+        printf '\n1) LAN/VPN relay\n2) Public relay\n'
+        read -rp "Network mode [1]: " answer
+        case "${answer:-1}" in 1) RELAY_MODE=local ;; 2) RELAY_MODE=public ;; *) die "Invalid network mode" ;; esac
+        log "Will install Docker if needed and create $INSTALL_DIR/docker. The administrator panel stays on loopback."
+        read -rp "Continue with this installation? [y/N]: " answer
+        [[ "$answer" =~ ^[Yy]$ ]] || exit 0
+    fi
 }
 
 get_public_ip() {
@@ -185,11 +263,11 @@ resolve_relay_address() {
     case "${RELAY_MODE}" in
         local|lan)
             ip=$(get_local_ip)
-            log "Relay mode 'local': using LAN IP $ip"
+            log "Relay mode 'local': using LAN IP $ip" >&2
             ;;
         public|wan)
             ip=$(get_public_ip)
-            log "Relay mode 'public': using public IP $ip"
+            log "Relay mode 'public': using public IP $ip" >&2
             ;;
         auto|*)
             ip=$(get_public_ip)
@@ -201,6 +279,7 @@ resolve_relay_address() {
     esac
 
     # Include relay port when only an IP was detected.
+    [[ "$ip" =~ ^[A-Za-z0-9_.:-]+$ ]] || die "Relay detection returned an invalid address"
     case "$ip" in
         *:*) echo "$ip" ;;
         *) echo "${ip}:21117" ;;
@@ -265,10 +344,6 @@ install_docker_engine() {
         apt-get update -qq
         DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ca-certificates curl
         install -m 0755 -d /etc/apt/keyrings
-        curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc 2>/dev/null \
-            || curl -fsSL https://download.docker.com/linux/debian/gpg -o /etc/apt/keyrings/docker.asc
-        chmod a+r /etc/apt/keyrings/docker.asc
-
         local distro codename
         if [ -f /etc/os-release ]; then
             # shellcheck disable=SC1091
@@ -280,6 +355,9 @@ install_docker_engine() {
             codename="jammy"
         fi
 
+        case "$distro" in ubuntu|debian) ;; *) die "Install Docker manually on $distro before continuing" ;; esac
+        curl -fsSL --proto '=https' --tlsv1.2 "https://download.docker.com/linux/${distro}/gpg" -o /etc/apt/keyrings/docker.asc
+        chmod a+r /etc/apt/keyrings/docker.asc
         echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${distro} ${codename} stable" \
             > /etc/apt/sources.list.d/docker.list
         apt-get update -qq
@@ -355,6 +433,7 @@ wait_for_http() {
             ok "$label is ready"
             return 0
         fi
+        if [ $((i % 10)) -eq 0 ]; then log "$label is still starting (attempt $i/$attempts)..."; fi
         sleep 2
     done
     warn "$label did not become ready in time ($url)"
@@ -410,7 +489,8 @@ print_docker_summary() {
     echo -e "${C_CYAN}╠══════════════════════════════════════════════════════════════╣${C_RESET}"
     echo -e "${C_CYAN}║${C_RESET}  Layout:       ${C_WHITE}${DOCKER_LAYOUT} container(s)${C_RESET}"
     if [ -n "$BETTERDESK_DOMAIN" ]; then
-        echo -e "${C_CYAN}║${C_RESET}  Web panel:    ${C_WHITE}https://${BETTERDESK_DOMAIN}${C_RESET}"
+        echo -e "${C_CYAN}║${C_RESET}  Public API:   ${C_WHITE}https://${BETTERDESK_DOMAIN}/api${C_RESET}"
+        echo -e "${C_CYAN}║${C_RESET}  Admin panel:  ${C_WHITE}http://127.0.0.1:5000 (SSH tunnel / VPN)${C_RESET}"
         echo -e "${C_CYAN}║${C_RESET}  Certificate:  ${C_WHITE}Let's Encrypt (auto-renew via Traefik)${C_RESET}"
     else
         echo -e "${C_CYAN}║${C_RESET}  Web panel:    ${C_WHITE}http://${host_ip}:5000${C_RESET}"
@@ -479,6 +559,13 @@ install_docker_mode() {
     check_docker_compose || die "Docker Compose plugin is not available"
 
     mkdir -p "$compose_dir"
+    prepare_docker_manager
+    if [ -e "$env_file" ] || [ -e "$compose_file" ]; then
+        [ -f "$env_file" ] && [ -f "$compose_file" ] || die "Partial Docker installation found; use --rescue instead of overwriting configuration"
+        log "Existing Docker configuration preserved. Use betterdesk-docker --update or --set-config for changes."
+        COMPOSE_FILE="$compose_file" "$compose_dir/betterdesk-docker.sh" --rescue
+        return $?
+    fi
     relay=$(resolve_relay_address)
 
     log "Downloading ${compose_src}..."
@@ -489,6 +576,7 @@ install_docker_mode() {
     install -m 0644 "$tmp_compose" "$compose_file"
 
     log "Writing ${env_file}..."
+    (umask 077; : > "$env_file")
     cat > "$env_file" <<EOF
 # Generated by BetterDesk install.sh on $(date -u +%Y-%m-%dT%H:%M:%SZ)
 BETTERDESK_IMAGE_TAG=${BETTERDESK_VERSION}
@@ -512,9 +600,16 @@ BETTERDESK_ACME_CA_SERVER=${BETTERDESK_ACME_CA_SERVER}
 EOF
     fi
     if [ -n "$ADMIN_PASSWORD" ]; then
-        printf 'ADMIN_PASSWORD=%s\n' "$ADMIN_PASSWORD" >> "$env_file"
+        local escaped_password
+        escaped_password=${ADMIN_PASSWORD//\\/\\\\}
+        escaped_password=${escaped_password//\'/\\\'}
+        printf "ADMIN_PASSWORD='%s'\n" "$escaped_password" >> "$env_file"
     fi
     chmod 0600 "$env_file"
+    (cd "$compose_dir" && "${COMPOSE_CMD[@]}" --env-file .env "${https_profile[@]}" config --quiet) || die "Generated Docker configuration is invalid"
+    local available
+    available=$(df -Pm "$compose_dir" | awk 'NR == 2 { print $4 }')
+    [[ "$available" =~ ^[0-9]+$ ]] && [ "$available" -ge 2048 ] || die "At least 2048 MB of free space is required"
 
     log "Pulling images..."
     (cd "$compose_dir" && "${COMPOSE_CMD[@]}" --env-file .env pull)
@@ -536,9 +631,7 @@ EOF
 }
 
 rescue_docker_mode() {
-    local rescue_dir="${INSTALL_DIR}/rescue"
-    local rescue_script="${rescue_dir}/betterdesk-docker.sh"
-    local rescue_url="${BETTERDESK_RAW_BASE}/betterdesk-docker.sh"
+    local rescue_script="${INSTALL_DIR}/docker/betterdesk-docker.sh"
     local rescue_flag
 
     case "$RESCUE_ACTION" in
@@ -554,14 +647,12 @@ rescue_docker_mode() {
         check_docker_compose || die "Docker Compose plugin is not available"
     fi
 
-    mkdir -p "$rescue_dir"
-    fetch_url_to_file "$rescue_url" "$rescue_script.tmp" 4096 524288
-    install -m 0755 "$rescue_script.tmp" "$rescue_script"
-    rm -f "$rescue_script.tmp"
-    ok "Rescue script ready: $rescue_script"
-
+    if [ ! -x "$rescue_script" ]; then
+        resolve_bootstrap_sha
+        prepare_docker_manager
+    fi
     log "Running Docker rescue action: $RESCUE_ACTION"
-    DATA_DIR="${DATA_DIR:-}" COMPOSE_FILE="${COMPOSE_FILE:-}" \
+    DATA_DIR="${DATA_DIR:-}" COMPOSE_FILE="${COMPOSE_FILE:-$INSTALL_DIR/docker/docker-compose.yml}" \
         "$rescue_script" "$rescue_flag"
 }
 
@@ -596,7 +687,7 @@ native_backup_source() {
         backup_dir="${source_dir}.backup.$(date +%Y%m%d%H%M%S).${RANDOM}"
     done
     if ! mv "$source_dir" "$backup_dir"; then
-        print_error "Could not preserve existing native source at ${source_dir}"
+        warn "Could not preserve existing native source at ${source_dir}"
         return 1
     fi
     printf '%s\n' "$backup_dir"
@@ -651,68 +742,50 @@ install_native_mode() {
     local relay
     local commit_sha
     local source_backup=""
-    local checkout_error=""
 
     log "BetterDesk native installer v${VERSION}"
     log "Native install branch: ${BETTERDESK_BRANCH} (override with --branch)"
 
-    require_command git
+    if ! command -v git >/dev/null 2>&1; then
+        log "Installing Git for the native source checkout..."
+        if command -v apt-get >/dev/null 2>&1; then
+            apt-get update -qq && apt-get install -y -qq git ca-certificates || die "Git installation failed"
+        elif command -v dnf >/dev/null 2>&1; then
+            dnf install -y -q git ca-certificates || die "Git installation failed"
+        else
+            die "Install Git before running the native installer on this distribution"
+        fi
+    fi
     relay=$(resolve_relay_address)
 
-    if [ -d "$repo_dir/.git" ]; then
-        log "Updating existing clone in ${repo_dir} to ${BETTERDESK_BRANCH}..."
-        git -C "$repo_dir" remote set-url origin "https://github.com/${BETTERDESK_REPO}.git" || true
-        git -C "$repo_dir" fetch --depth 1 origin "$BETTERDESK_BRANCH"
-        # Shallow clones previously pinned to another branch need a branch switch.
-        checkout_error=$(mktemp)
-        if git -C "$repo_dir" checkout -B "$BETTERDESK_BRANCH" "FETCH_HEAD" 2>"$checkout_error"; then
-            rm -f "$checkout_error"
-        else
-            warn "Could not switch existing clone to ${BETTERDESK_BRANCH}."
-            if [ -n "$(git -C "$repo_dir" status --short 2>/dev/null || true)" ]; then
-                warn "The existing clone contains local changes; preserving it before recloning."
-                cat "$checkout_error" >&2 || true
-            else
-                warn "Git checkout failed; preserving the existing clone before recloning."
-                cat "$checkout_error" >&2 || true
-            fi
-            rm -f "$checkout_error"
-            if ! source_backup=$(native_backup_source "$repo_dir"); then
-                die "Cannot preserve ${repo_dir}; refusing to remove the existing native source"
-            fi
-            if ! native_clone_source "$repo_dir" "$source_backup"; then
-                die "Could not clone ${BETTERDESK_REPO}@${BETTERDESK_BRANCH}; original source preserved at ${source_backup}"
-            fi
-            warn "Previous native source preserved at ${source_backup}"
-        fi
-    else
-        log "Cloning ${BETTERDESK_REPO} (${BETTERDESK_BRANCH})..."
-        if [ -e "$repo_dir" ]; then
-            if ! source_backup=$(native_backup_source "$repo_dir"); then
-                die "Cannot preserve ${repo_dir}; refusing to remove the existing native source"
-            fi
-            warn "Existing non-Git source preserved at ${source_backup}"
-        fi
-        if ! native_clone_source "$repo_dir" "$source_backup"; then
-            die "Could not clone ${BETTERDESK_REPO}@${BETTERDESK_BRANCH}; original source preserved at ${source_backup:-none}"
-        fi
-        if [ -n "$source_backup" ]; then
-            warn "Previous native source preserved at ${source_backup}"
-        fi
+    if [ -e "$repo_dir" ]; then
+        source_backup=$(native_backup_source "$repo_dir") || die "Cannot preserve the existing native checkout"
+        warn "Previous native source preserved at $source_backup"
+    fi
+    log "Cloning ${BETTERDESK_REPO} (${BETTERDESK_BRANCH})..."
+    if ! native_clone_source "$repo_dir" "$source_backup"; then
+        die "Could not clone ${BETTERDESK_REPO}@${BETTERDESK_BRANCH}; the previous source was restored"
     fi
 
     commit_sha=$(git -C "$repo_dir" rev-parse --short HEAD 2>/dev/null || echo "unknown")
     log "Using ${BETTERDESK_REPO}@${BETTERDESK_BRANCH} (${commit_sha})"
 
-    chmod +x "${repo_dir}/betterdesk.sh"
+    chmod 0755 "${repo_dir}/betterdesk.sh"
 
-    log "Running betterdesk.sh --auto..."
+    if [ -n "$BOOTSTRAP_SHA" ]; then
+        git -C "$repo_dir" fetch --depth 1 origin "$BOOTSTRAP_SHA" || die "Could not fetch the pinned installation commit"
+        git -C "$repo_dir" checkout --detach "$BOOTSTRAP_SHA" || die "Could not select the pinned installation commit"
+        [ "$(git -C "$repo_dir" rev-parse HEAD)" = "$BOOTSTRAP_SHA" ] || die "Native source commit verification failed"
+    fi
+    bash -n "$repo_dir/betterdesk.sh" || die "Native installer syntax verification failed"
+    log "Running the standard BetterDesk manager..."
     export RELAY_MODE RELAY_SERVERS="$relay"
     if [ -n "$ADMIN_PASSWORD" ]; then
         export ADMIN_PASSWORD
     fi
-    (cd "$repo_dir" && BETTERDESK_UPDATE_BRANCH="$BETTERDESK_BRANCH" \
-        ./betterdesk.sh --auto --relay-servers "$relay")
+    local args=(--branch "$BETTERDESK_BRANCH" --relay-servers "$relay")
+    [ "$AUTO_MODE" = false ] || args+=(--auto)
+    (cd "$repo_dir" && BETTERDESK_UPDATE_BRANCH="$BETTERDESK_BRANCH" ./betterdesk.sh "${args[@]}")
 
     ok "Native installation finished. See ${repo_dir} for logs and credentials."
 }
@@ -758,7 +831,7 @@ run_native_management_action() {
     [ -x "$native_installer" ] || die "Native BetterDesk manager not found at ${native_installer}"
     local args=()
     [ "$CHECK_CAPABILITIES" = true ] && args+=(--check-permissions)
-    [ "$REPAIR_PERMISSIONS" = true ] && args+=(--repair-permissions)
+    [ "$REPAIR_PERMISSIONS" = false ] || args+=(--repair-permissions)
     local change
     for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
         args+=(--set-config "$change")
@@ -768,10 +841,14 @@ run_native_management_action() {
 
 run_docker_management_action() {
     local manager="${INSTALL_DIR}/docker/betterdesk-docker.sh"
-    [ -x "$manager" ] || die "Docker BetterDesk manager not found at ${manager}"
+    if [ ! -x "$manager" ]; then
+        resolve_bootstrap_sha
+        prepare_docker_manager
+    fi
+    export COMPOSE_FILE="${INSTALL_DIR}/docker/docker-compose.yml"
     local args=()
     [ "$CHECK_CAPABILITIES" = true ] && args+=(--check-permissions)
-    [ "$REPAIR_PERMISSIONS" = true ] && args+=(--repair-permissions)
+    [ "$REPAIR_PERMISSIONS" = false ] || args+=(--repair-permissions)
     local change
     for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
         args+=(--set-config "$change")
@@ -796,6 +873,7 @@ main() {
     fi
 
     require_root
+    validate_options
 
     if [ "$CHECK_CAPABILITIES" = true ] || [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
         case "$INSTALL_MODE" in
@@ -815,6 +893,9 @@ main() {
         exit 0
     fi
 
+    require_command curl
+    choose_installation
+    resolve_bootstrap_sha
     case "$INSTALL_MODE" in
         docker) install_docker_mode ;;
         native) install_native_mode ;;

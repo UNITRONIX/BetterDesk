@@ -14,7 +14,62 @@
 #   installer_self_update TARGET SOURCE [--branch B] [--expect-sha SHA]
 #                            [--syntax bash|none] [--strict-sha SHA256]
 
-INSTALLER_LIB_REVISION="20261213-installer-ux"
+INSTALLER_LIB_REVISION="20261220-installer-safety"
+
+installer_preflight() {
+    local path="$1" required_mb="${2:-2048}" parent="$1" available
+    case "$path" in
+        /*) ;;
+        *) printf 'Use an absolute, dedicated installation directory\n' >&2; return 1 ;;
+    esac
+    case "$path" in /|/bin|/boot|/dev|/etc|/home|/lib|/lib64|/opt|/proc|/root|/run|/sbin|/srv|/sys|/usr|/var|/tmp|/mnt|/media)
+        printf 'Refusing a system directory as the installation path: %s\n' "$path" >&2; return 1 ;;
+    esac
+    while [ ! -d "$parent" ]; do
+        parent=$(dirname "$parent")
+    done
+    [ -w "$parent" ] || { printf 'Installation path is not writable: %s\n' "$parent" >&2; return 1; }
+    available=$(df -Pm "$parent" | awk 'NR == 2 { print $4 }')
+    [[ "$available" =~ ^[0-9]+$ ]] && [ "$available" -ge "$required_mb" ] || {
+        printf 'At least %s MB of free space is required at %s\n' "$required_mb" "$parent" >&2
+        return 1
+    }
+}
+
+installer_sqlite_backup() {
+    local source="$1" target="$2"
+    [ -f "$source" ] || return 0
+    command -v python3 >/dev/null 2>&1 || { printf 'python3 is required for a consistent SQLite backup\n' >&2; return 1; }
+    python3 - "$source" "$target" <<'PY'
+import sqlite3, sys
+from urllib.parse import quote
+source = sqlite3.connect('file:' + quote(sys.argv[1], safe='/') + '?mode=ro', uri=True, timeout=30)
+target = sqlite3.connect(sys.argv[2])
+try:
+    source.backup(target)
+    if target.execute('PRAGMA integrity_check').fetchone()[0] != 'ok':
+        raise RuntimeError('SQLite backup integrity check failed')
+finally:
+    target.close()
+    source.close()
+PY
+}
+
+installer_backup_manifest() {
+    local directory="$1"
+    (cd "$directory" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+    (cd "$directory" && sha256sum --check --quiet SHA256SUMS)
+}
+
+installer_finalize_update() {
+    local directory="$1" sha="$2"
+    [[ "$sha" =~ ^[0-9a-fA-F]{40}$ ]] || { printf 'Cannot finalize an update without a verified commit SHA\n' >&2; return 1; }
+    mkdir -p "$directory"
+    printf '%s\n' "$sha" > "$directory/.update_sha.tmp"
+    mv -f "$directory/.update_sha.tmp" "$directory/.update_sha"
+    printf '%s\n' "$sha" > "$directory/.agent_source_sha"
+    rm -f "$directory/.last_update_result.json"
+}
 
 installer_file_sha256() {
     if command -v sha256sum >/dev/null 2>&1; then

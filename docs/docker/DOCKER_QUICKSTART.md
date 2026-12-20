@@ -14,30 +14,28 @@ Versioned tags match [CHANGELOG.md](../../CHANGELOG.md) and git releases (e.g. `
 
 ### One-line installer (automated)
 
-Fully automated: installs Docker if missing, downloads the **official all-in-one** compose + image (`ghcr.io/unitronix/betterdesk`), auto-detects relay IP, configures firewall, waits for health checks, prints credentials.
+The remote installer offers native Linux or the **official all-in-one** Docker image (`ghcr.io/unitronix/betterdesk`). It downloads components from one pinned commit and never replaces an existing Docker configuration implicitly. The administrator panel stays on loopback. See the root README for the interactive command and channel availability.
+
+For an explicitly unattended Docker installation from the development channel:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/UNITRONIX/BetterDesk/main/install.sh | sudo bash
+(tmp=$(mktemp) && trap 'rm -f "$tmp"' EXIT && curl --proto '=https' --tlsv1.2 -fsSL --connect-timeout 15 --max-time 120 https://raw.githubusercontent.com/UNITRONIX/BetterDesk/dev/install.sh -o "$tmp" && bash -n "$tmp" && sudo bash "$tmp" --auto --docker --branch dev)
 ```
 
-**Common variants:**
+Use `main` in both the URL and `--branch` for stable releases after these changes are released. Docker is installed if missing, relay configuration is detected, required firewall rules are added, and completion requires service health checks. The downloaded script must be trusted; syntax checks are not signature verification.
 
-```bash
-# Legacy two-container layout (server + console images)
-curl -fsSL .../install.sh | sudo bash -s -- --split
+**Common variants:** append these options to the `sudo bash "$tmp"` invocation above.
 
-# LAN-only deployment
-curl -fsSL .../install.sh | sudo bash -s -- --relay-mode local
+| Option | Effect |
+|---|---|
+| `--split` | Legacy two-container layout |
+| `--relay-mode local` | LAN-only relay address |
+| `--version TAG` | Pin the BetterDesk image version |
+| `--domain HOST --acme-email EMAIL` | Public HTTPS client API via Traefik; the administrator panel remains local |
+| `--uninstall` | Remove containers while preserving data volumes |
+| `--uninstall --purge` | Explicitly delete this deployment's data volumes |
 
-# Pin image version + set admin password
-curl -fsSL .../install.sh | sudo bash -s -- --version 3.3.112 --admin-password 'YourSecurePass'
-
-# Uninstall (keep data volumes)
-curl -fsSL .../install.sh | sudo bash -s -- --uninstall
-
-# Uninstall and delete volumes
-curl -fsSL .../install.sh | sudo bash -s -- --uninstall --purge
-```
+Prefer the generated admin password over placing a password in terminal history.
 
 Files are stored under `/opt/betterdesk/docker/` (`docker-compose.yml`, `.env`).
 
@@ -55,7 +53,7 @@ docker compose up -d
 docker compose exec betterdesk betterdesk-show-admin-credentials
 ```
 
-**Done!** Open **http://localhost:5000** (plain HTTP — not `https://`) and log in with `admin` / (password from step 3). The default image does not terminate TLS on port 5000; using `https://…:5000` often yields Firefox `SSL_ERROR_RX_RECORD_TOO_LONG` — see [DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md#problem-browser-shows-ssl_error_rx_record_too_long-or-chrome-err_ssl_protocol_error).
+**Done!** Open **http://127.0.0.1:5000** locally or through an SSH tunnel; do not publish this administrator panel. Open **http://127.0.0.1:5000** (plain HTTP — not `https://`) and log in with `admin` / (password from step 3). The default image does not terminate TLS on port 5000; using `https://…:5000` often yields Firefox `SSL_ERROR_RX_RECORD_TOO_LONG` — see [DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md#problem-browser-shows-ssl_error_rx_record_too_long-or-chrome-err_ssl_protocol_error).
 
 If `cat /opt/rustdesk/.admin_credentials` returns **Permission denied**, use `betterdesk-show-admin-credentials` above (or `docker compose exec -u betterdesk betterdesk …`) — see [DOCKER_TROUBLESHOOTING.md](DOCKER_TROUBLESHOOTING.md#problem-permission-denied-reading-admin_credentials).
 

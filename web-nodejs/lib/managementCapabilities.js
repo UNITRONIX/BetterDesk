@@ -182,7 +182,7 @@ function resolvePaths(options = {}) {
         dataPath: normalizePath(dataPath),
         backupPath: normalizePath(backupPath),
         envPath: normalizePath(options.envPath || path.join(consolePath, '.env')),
-        examplePath: normalizePath(options.examplePath || path.join(consolePath, '.env.example')),
+        examplePath: normalizePath(options.examplePath || process.env.BETTERDESK_ENV_EXAMPLE || path.join(consolePath, '.env.example')),
     };
 }
 
@@ -269,6 +269,9 @@ function readEnvFile(envPath) {
 function applyEnvChanges(changes, options = {}) {
     const paths = resolvePaths(options);
     const validated = validateEnvChanges(changes, paths);
+    if (fs.existsSync(paths.envPath) && fs.lstatSync(paths.envPath).isSymbolicLink()) {
+        throw new Error('Refusing a symlinked environment file');
+    }
     const existing = fs.existsSync(paths.envPath)
         ? fs.readFileSync(paths.envPath, 'utf8')
         : '';
@@ -287,11 +290,12 @@ function applyEnvChanges(changes, options = {}) {
 
     fs.mkdirSync(path.dirname(paths.envPath), { recursive: true });
     const backupPath = `${paths.envPath}.bak.${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    fs.writeFileSync(backupPath, existing, { encoding: 'utf8', mode: 0o600 });
+    fs.writeFileSync(backupPath, existing, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
     const tmpPath = `${paths.envPath}.tmp-${process.pid}`;
     fs.writeFileSync(tmpPath, `${output.join('\n').replace(/\n+$/, '')}\n`, {
         encoding: 'utf8',
         mode: 0o600,
+        flag: 'wx',
     });
     fs.renameSync(tmpPath, paths.envPath);
     try {
@@ -308,16 +312,43 @@ function applyEnvChanges(changes, options = {}) {
     };
 }
 
+function buildComposeOverride(changes, previous, panelService, serverService, options = {}) {
+    const services = new Set(['betterdesk', 'console', 'server', 'betterdesk-console', 'betterdesk-server']);
+    if (!services.has(panelService) || !services.has(serverService)) {
+        throw new Error('Unsupported BetterDesk Compose service');
+    }
+    const validated = validateEnvChanges(changes, options);
+    for (const key of Object.keys(validated)) {
+        if (PORT_KEYS.has(key) || PATH_KEYS.has(key) || ['DB_TYPE', 'DATABASE_URL', 'DB_URL', 'HTTPS_ENABLED', 'HTTP_REDIRECT_HTTPS'].includes(key)) {
+            throw new Error(`Use the dedicated database, path or protocol setup for Docker setting ${key}`);
+        }
+    }
+    const output = { services: {} };
+    for (const [service, config] of Object.entries(previous.services || {})) {
+        if (!services.has(service) || !config || typeof config !== 'object') {
+            throw new Error('Invalid Compose override');
+        }
+        output.services[service] = { environment: { ...(config.environment || {}) } };
+        if (config.image) output.services[service].image = config.image;
+    }
+    for (const service of new Set([panelService, serverService])) {
+        output.services[service] ||= { environment: {} };
+        Object.assign(output.services[service].environment, validated);
+    }
+    return output;
+}
+
 function restoreEnvBackup(backupPath, options = {}) {
     const paths = resolvePaths(options);
     if (typeof backupPath !== 'string'
         || !backupPath.startsWith(`${paths.envPath}.bak.`)
         || path.resolve(backupPath) !== backupPath
-        || !fs.existsSync(backupPath)) {
+        || !fs.existsSync(backupPath)
+        || fs.lstatSync(backupPath).isSymbolicLink()) {
         throw new Error('Invalid environment backup path');
     }
     const tmpPath = `${paths.envPath}.rollback-${process.pid}`;
-    fs.copyFileSync(backupPath, tmpPath);
+    fs.copyFileSync(backupPath, tmpPath, fs.constants.COPYFILE_EXCL);
     fs.renameSync(tmpPath, paths.envPath);
     try {
         if (!isWindows()) fs.chmodSync(paths.envPath, 0o600);
@@ -444,6 +475,7 @@ module.exports = {
     PATH_KEYS,
     SERVICE_NAMES,
     applyEnvChanges,
+    buildComposeOverride,
     canUsePrivilegedBroker,
     checkServiceControl,
     commandExists,
