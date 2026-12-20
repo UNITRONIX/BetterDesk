@@ -398,7 +398,7 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		return err
 	}
 	for _, table := range tableNames {
-		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" {
+		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" || table == "device_folder_assignments" {
 			continue
 		}
 		if err := copyCompatibleTable(candidate, table); err != nil {
@@ -429,6 +429,22 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		}
 		if mergedAudit > 0 {
 			*copied = append(*copied, "audit_log")
+		}
+	}
+
+	// device_folder_assignments maps device_id to folder_id. The same device
+	// can exist in both databases with a different folder after the operator
+	// moved it in the panel. The target (Go server) folder assignment is
+	// authoritative; only console-only devices are appended.
+	if _, hasDFA := sourceTables["device_folder_assignments"]; hasDFA {
+		if _, hasTargetDFA := targetTables["device_folder_assignments"]; hasTargetDFA {
+			mergedDFA, err := mergeDeviceFolderAssignments(candidate)
+			if err != nil {
+				return fmt.Errorf("merge legacy table device_folder_assignments: %w", err)
+			}
+			if mergedDFA > 0 {
+				*copied = append(*copied, "device_folder_assignments")
+			}
 		}
 	}
 
@@ -962,6 +978,25 @@ func mergeAuditLog(candidate *sql.DB) (int64, error) {
 	}
 	appendedRows, _ := appended.RowsAffected()
 	return keptRows + appendedRows, nil
+}
+
+// mergeDeviceFolderAssignments inserts legacy device folder assignments that
+// do not already exist in the target. The target (Go server) folder_id wins
+// when the same device exists in both databases, because the operator may
+// have moved the device after the console snapshot was taken.
+func mergeDeviceFolderAssignments(candidate *sql.DB) (int64, error) {
+	res, err := candidate.Exec(`
+		INSERT OR IGNORE INTO main.device_folder_assignments (device_id, folder_id, assigned_at)
+		SELECT legacy.device_id, legacy.folder_id, legacy.assigned_at
+		FROM legacy_auth.device_folder_assignments legacy
+		WHERE NOT EXISTS (
+			SELECT 1 FROM main.device_folder_assignments target
+			WHERE target.device_id = legacy.device_id
+		)`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
 }
 
 func createLegacyTable(candidate *sql.DB, ddl string) error {
