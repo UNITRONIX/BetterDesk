@@ -1,6 +1,13 @@
 ## [Unreleased]
 
 ### Changed
+- _(none yet)_
+
+---
+
+## [3.6.87] — 2026-12-20
+
+### Changed
 - Harden the remote Linux installer with explicit unattended mode, commit-pinned downloads, preserved existing configuration and a documented terminal installation command. Keep administrator panels on loopback; the optional Docker TLS edge publishes only client API routes.
 
 ### Fixed
@@ -6913,3 +6920,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.84]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.83...v3.6.84
 [3.6.85]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.84...v3.6.85
 [3.6.86]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.85...v3.6.86
+[3.6.87]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.86...v3.6.87
