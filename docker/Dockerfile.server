@@ -7,7 +7,7 @@
 # Build: docker build -f docker/Dockerfile.server -t betterdesk-server:local .
 
 # ---- Build stage ----
-FROM golang:1.26.12-alpine AS builder
+FROM golang:1.27.4-alpine AS builder
 ARG TARGETARCH
 
 RUN apk add --no-cache git || { sleep 2 && apk add --no-cache git; }
@@ -31,7 +31,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH=${TARGETARCH} go build \
     -o /betterdesk-server .
 
 # ---- Runtime stage ----
-FROM alpine:3.24
+FROM alpine:3.25
 
 LABEL maintainer="UNITRONIX"
 LABEL description="BetterDesk Server - RustDesk-compatible signal + relay"
