@@ -109,7 +109,7 @@ func BuildNav(v *Viewer) []NavSection {
 				}},
 				{NavItem{Href: "/users", LabelKey: "nav.users", Icon: "group", Page: "users"}, func(v *Viewer) bool { return v.HasSection("users") }},
 				{NavItem{Href: "/security-audit", LabelKey: "nav.security_audit", Icon: "security", Page: "security-audit"}, func(v *Viewer) bool { return v.HasSection("security-audit") }},
-				{NavItem{Href: "/permissions", LabelKey: "nav.permissions", Icon: "admin_panel_settings", Page: "permissions"}, func(v *Viewer) bool { return v.HasSection("permissions") }},
+				{NavItem{Href: "/permissions", LabelKey: "nav.permissions", Icon: "admin_panel_settings", Page: "permissions"}, func(v *Viewer) bool { return false }},
 				{NavItem{Href: "/languages", LabelKey: "nav.languages", Icon: "translate", Page: "languages"}, func(v *Viewer) bool { return v.HasSection("languages") }},
 			},
 		},

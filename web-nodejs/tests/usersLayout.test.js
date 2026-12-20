@@ -98,7 +98,7 @@ describe('Users page layout', () => {
             css,
             /\.users-layout\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)\s+minmax\(0,\s*3fr\)/
         );
-        assert.match(css, /@media \(max-width: 1199px\)\s*\{[\s\S]*?\.users-layout\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+        assert.match(css, /@media \(max-width: 900px\)\s*\{[\s\S]*?\.users-layout\s*\{[\s\S]*?grid-template-columns:\s*minmax\(0,\s*1fr\)/);
     });
 
     it('keeps the groups rail from pushing the table out of view', () => {

@@ -891,14 +891,20 @@
 }
 
 /* Responsive */
-@media (max-width: 1199px) {
+@media (max-width: 900px) {
     .users-layout {
         grid-template-columns: minmax(0, 1fr);
     }
 
     .user-groups-card {
         position: static;
-        max-height: none;
+        height: auto;
+        min-height: 320px;
+        max-height: 50vh;
+    }
+
+    .users-layout-main {
+        min-height: 400px;
     }
 }
 
@@ -906,6 +912,14 @@
     .users-header {
         flex-direction: column;
         align-items: stretch;
+    }
+
+    .user-groups-card {
+        min-height: 280px;
+    }
+
+    .users-layout-main {
+        min-height: 350px;
     }
 }
 
