@@ -542,7 +542,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org", "none", s.handleListOrgs) // data-scoped in handler
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org/{id}", "org:membership", s.requireOrgMembership("id", s.handleGetOrg))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}", "perm:org.edit + org:membership", s.requirePermission(auth.PermOrgEdit, s.requireOrgMembership("id", s.handleUpdateOrg)))
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}", "perm:org.delete", s.requirePermission(auth.PermOrgDelete, s.handleDeleteOrg))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/org/{id}", "perm:org.delete + org:membership", s.requirePermission(auth.PermOrgDelete, s.requireOrgMembership("id", s.handleDeleteOrg)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/org/{id}/users", "org:membership", s.requireOrgMembership("id", s.handleListOrgUsers))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/org/{id}/users", "perm:org.manage_users + org:membership", s.requirePermission(auth.PermOrgManageUsers, s.requireOrgMembership("id", s.handleCreateOrgUser)))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/org/{id}/users/{uid}", "perm:org.manage_users + org:membership", s.requirePermission(auth.PermOrgManageUsers, s.requireOrgMembership("id", s.handleUpdateOrgUser)))

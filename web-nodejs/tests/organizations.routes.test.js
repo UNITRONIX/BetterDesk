@@ -24,6 +24,40 @@ const serverBackend = require('../services/serverBackend');
 const { createTestApp, withAuth } = require('./helpers');
 const organizationsRoutes = require('../routes/organizations.routes');
 
+function grantPermissions(permissions) {
+    return (req, _res, next) => {
+        req.permissionContextLoaded = true;
+        req.effectivePermissions = new Set(permissions);
+        next();
+    };
+}
+
+async function withPanelTrustEnv(value, fn) {
+    const previous = process.env.PANEL_TRUST_SECRET;
+    if (value === undefined) delete process.env.PANEL_TRUST_SECRET;
+    else process.env.PANEL_TRUST_SECRET = value;
+    try {
+        return await fn();
+    } finally {
+        if (previous === undefined) delete process.env.PANEL_TRUST_SECRET;
+        else process.env.PANEL_TRUST_SECRET = previous;
+    }
+}
+
+function signedStatement(call) {
+    const header = call.headers && call.headers['X-BetterDesk-Panel'];
+    expect(typeof header).toBe('string');
+    return Buffer.from(header.split('.')[0], 'base64url').toString('utf8').split('\n');
+}
+
+const OPERATOR_PERMISSIONS = [
+    'device.view', 'device.connect', 'device.edit',
+    'user.view', 'org.manage_devices', 'audit.view', 'metrics.view',
+];
+const VIEWER_PERMISSIONS = [
+    'device.view', 'remote_target.view', 'audit.view', 'metrics.view', 'cdap.view', 'chat.access',
+];
+
 describe('Organizations Routes', () => {
     beforeEach(() => {
         jest.clearAllMocks();
@@ -66,6 +100,151 @@ describe('Organizations Routes', () => {
 
         expect(res.status).toBe(403);
         expect(apiClient).not.toHaveBeenCalled();
+    });
+
+    it('denies organization reads for roles without user.view', async () => {
+        const app = createTestApp();
+        withAuth(app, { id: 9, username: 'viewer1', role: 'viewer' });
+        app.use(grantPermissions(VIEWER_PERMISSIONS));
+        app.use(organizationsRoutes);
+
+        for (const path of [
+            '/api/panel/org',
+            '/api/panel/org/org-1',
+            '/api/panel/org/org-1/devices',
+            '/api/panel/org/org-1/settings',
+            '/api/panel/org/org-1/address-book',
+            '/api/panel/org/org-1/peer-credentials',
+            '/api/panel/org/org-1/device-groups',
+        ]) {
+            const res = await request(app).get(path);
+            expect(res.status).toBe(403);
+        }
+        expect(apiClient).not.toHaveBeenCalled();
+    });
+
+    it('signs operator organization requests with the panel identity', async () => {
+        await withPanelTrustEnv('organizations-routes-test-secret', async () => {
+            apiClient.mockResolvedValue({ status: 200, data: { organizations: [] } });
+
+            const app = createTestApp();
+            withAuth(app, { id: 4, username: 'operator1', role: 'operator' });
+            app.use(grantPermissions(OPERATOR_PERMISSIONS));
+            app.use(organizationsRoutes);
+
+            const list = await request(app).get('/api/panel/org');
+            expect(list.status).toBe(200);
+            expect(signedStatement(apiClient.mock.calls.at(-1)[0]).slice(1, 5))
+                .toEqual(['GET', '/api/org', 'operator1', 'operator']);
+
+            apiClient.mockResolvedValue({ status: 200, data: { devices: [] } });
+            const devices = await request(app).get('/api/panel/org/org-1/devices');
+            expect(devices.status).toBe(200);
+            expect(signedStatement(apiClient.mock.calls.at(-1)[0]).slice(1, 5))
+                .toEqual(['GET', '/api/org/org-1/devices', 'operator1', 'operator']);
+
+            apiClient.mockResolvedValue({ status: 201, data: { ok: true } });
+            const assign = await request(app)
+                .post('/api/panel/org/org-1/devices')
+                .send({ device_id: '100000001' });
+            expect(assign.status).toBe(201);
+            const assignCall = apiClient.mock.calls.at(-1)[0];
+            expect(signedStatement(assignCall).slice(1, 5))
+                .toEqual(['POST', '/api/org/org-1/devices', 'operator1', 'operator']);
+            expect(assignCall.data).toEqual({ device_id: '100000001' });
+        });
+    });
+
+    it('forwards the Go membership rejection for organization requests', async () => {
+        await withPanelTrustEnv('organizations-routes-test-secret', async () => {
+            apiClient.mockRejectedValueOnce({
+                response: { status: 403, data: { error: 'Not a member of this organization' } },
+            });
+
+            const app = createTestApp();
+            withAuth(app, { id: 4, username: 'operator1', role: 'operator' });
+            app.use(grantPermissions(OPERATOR_PERMISSIONS));
+            app.use(organizationsRoutes);
+
+            const res = await request(app).get('/api/panel/org/org-2/settings');
+
+            expect(res.status).toBe(403);
+            expect(res.body.error).toBe('Not a member of this organization');
+        });
+    });
+
+    it('refuses to fall back to the shared admin key for scoped roles when the trust bridge is off', async () => {
+        await withPanelTrustEnv(undefined, async () => {
+            const app = createTestApp();
+            withAuth(app, { id: 4, username: 'operator1', role: 'operator' });
+            app.use(grantPermissions(OPERATOR_PERMISSIONS));
+            app.use(organizationsRoutes);
+
+            const list = await request(app).get('/api/panel/org');
+            expect(list.status).toBe(503);
+            expect(list.body.error).toBe('Panel trust bridge is not configured');
+
+            const assign = await request(app)
+                .post('/api/panel/org/org-1/devices')
+                .send({ device_id: '100000001' });
+            expect(assign.status).toBe(503);
+            expect(apiClient).not.toHaveBeenCalled();
+        });
+    });
+
+    it('allows global admins to use the shared key when the trust bridge is off', async () => {
+        await withPanelTrustEnv(undefined, async () => {
+            apiClient.mockResolvedValueOnce({ status: 200, data: { organizations: [] } });
+
+            const app = createTestApp();
+            withAuth(app, { id: 5, username: 'ga1', role: 'global_admin' });
+            app.use(organizationsRoutes);
+
+            const res = await request(app).get('/api/panel/org');
+
+            expect(res.status).toBe(200);
+            expect(apiClient).toHaveBeenCalledWith({ method: 'get', url: '/org' });
+        });
+    });
+
+    it('verifies organization membership before returning local device groups', async () => {
+        await withPanelTrustEnv('organizations-routes-test-secret', async () => {
+            apiClient.mockResolvedValueOnce({ status: 200, data: { id: 'org-1', name: 'Acme' } });
+            db.getAllDeviceGroups.mockResolvedValueOnce([]);
+            db.getAllUserGroups.mockResolvedValueOnce([]);
+            serverBackend.getAllDevices.mockResolvedValueOnce([]);
+
+            const app = createTestApp();
+            withAuth(app, { id: 4, username: 'operator1', role: 'operator' });
+            app.use(grantPermissions(OPERATOR_PERMISSIONS));
+            app.use(organizationsRoutes);
+
+            const res = await request(app).get('/api/panel/org/org-1/device-groups');
+
+            expect(res.status).toBe(200);
+            expect(apiClient).toHaveBeenCalledTimes(1);
+            expect(signedStatement(apiClient.mock.calls[0][0]).slice(1, 5))
+                .toEqual(['GET', '/api/org/org-1', 'operator1', 'operator']);
+        });
+    });
+
+    it('denies device groups to organization non-members', async () => {
+        await withPanelTrustEnv('organizations-routes-test-secret', async () => {
+            apiClient.mockRejectedValueOnce({
+                response: { status: 403, data: { error: 'Not a member of this organization' } },
+            });
+
+            const app = createTestApp();
+            withAuth(app, { id: 4, username: 'operator1', role: 'operator' });
+            app.use(grantPermissions(OPERATOR_PERMISSIONS));
+            app.use(organizationsRoutes);
+
+            const res = await request(app).get('/api/panel/org/org-2/device-groups');
+
+            expect(res.status).toBe(403);
+            expect(res.body.error).toBe('Not a member of this organization');
+            expect(db.getAllDeviceGroups).not.toHaveBeenCalled();
+        });
     });
 
     it('proxies organization list requests to the Go API', async () => {

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/peer"
@@ -141,5 +142,140 @@ func TestListUserOrganizationsIncludesMembershipShape(t *testing.T) {
 	}
 	if rolesByOrg["org-a"] != "operator" || rolesByOrg["org-b"] != "admin" {
 		t.Fatalf("unexpected org roles: %+v", rolesByOrg)
+	}
+}
+
+func orgListIDs(t *testing.T, resp *http.Response) []string {
+	t.Helper()
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("list orgs status %d, want 200", resp.StatusCode)
+	}
+	var body struct {
+		Organizations []struct {
+			ID string `json:"id"`
+		} `json:"organizations"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	ids := make([]string, 0, len(body.Organizations))
+	for _, org := range body.Organizations {
+		ids = append(ids, org.ID)
+	}
+	return ids
+}
+
+func hasID(ids []string, want string) bool {
+	for _, id := range ids {
+		if id == want {
+			return true
+		}
+	}
+	return false
+}
+
+// TestPanelTrustOrgEndpointsEnforceMembership covers the panel-originated
+// organization API (GHSA-jg66-x5j7-2m53): the console sends its shared admin
+// API key together with a signed panel statement, so Go must authorize the
+// operator's own role and organization membership instead of the key's role.
+func TestPanelTrustOrgEndpointsEnforceMembership(t *testing.T) {
+	cfg := config.DefaultConfig()
+	database := testSetupDB(t)
+	t.Cleanup(func() { database.Close() })
+
+	for _, org := range []*db.Organization{
+		{ID: "org-a", Name: "Acme", Slug: "acme", CreatedAt: time.Now().UTC()},
+		{ID: "org-b", Name: "Beta", Slug: "beta", CreatedAt: time.Now().UTC()},
+	} {
+		if err := database.CreateOrganization(org); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	operator := &db.User{Username: "operator-org", PasswordHash: "hash", Role: auth.RoleOperator}
+	superAdmin := &db.User{Username: "super-org", PasswordHash: "hash", Role: auth.RoleSuperAdmin}
+	globalAdmin := &db.User{Username: "global-org", PasswordHash: "hash", Role: auth.RoleGlobalAdmin}
+	for _, user := range []*db.User{operator, superAdmin, globalAdmin} {
+		if err := database.CreateUser(user); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := database.LinkUserToOrg("org-a", operator.ID, "operator"); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg.APIPort = 20901
+	srv := New(cfg, database, peer.NewMap(), nil, "1.0.0-test")
+	srv.SetPanelTrustSecret(testPanelSecret)
+	if err := srv.Start(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { srv.Stop() })
+	time.Sleep(120 * time.Millisecond)
+	base := fmt.Sprintf("http://127.0.0.1:%d", cfg.APIPort)
+
+	do := func(method, path, subject, role, nonce string, body []byte) *http.Response {
+		req := panelTrustRequest(t, method, base+path, path, subject, role, nonce, body)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return resp
+	}
+
+	// Operator (member of org-a only) lists only their organization.
+	ids := orgListIDs(t, do(http.MethodGet, "/api/org", "operator-org", auth.RoleOperator, "org-list-op-1", nil))
+	if len(ids) != 1 || ids[0] != "org-a" {
+		t.Fatalf("operator list = %v, want [org-a]", ids)
+	}
+
+	// Super admin and global admin see every organization.
+	for _, tc := range []struct{ subject, role, nonce string }{
+		{"super-org", auth.RoleSuperAdmin, "org-list-sa-1"},
+		{"global-org", auth.RoleGlobalAdmin, "org-list-ga-1"},
+	} {
+		resp := do(http.MethodGet, "/api/org", tc.subject, tc.role, tc.nonce, nil)
+		ids := orgListIDs(t, resp)
+		if !hasID(ids, "org-a") || !hasID(ids, "org-b") {
+			t.Fatalf("%s list = %v, want both orgs", tc.subject, ids)
+		}
+	}
+
+	// Operator may read their own organization ...
+	if resp := do(http.MethodGet, "/api/org/org-a", "operator-org", auth.RoleOperator, "org-get-op-own", nil); resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("operator own org status %d, want 200", resp.StatusCode)
+	} else {
+		resp.Body.Close()
+	}
+
+	// ... but not another organization's details, settings, or device roster.
+	for _, path := range []string{"/api/org/org-b", "/api/org/org-b/settings", "/api/org/org-b/devices", "/api/org/org-b/address-book", "/api/org/org-b/peer-credentials"} {
+		resp := do(http.MethodGet, path, "operator-org", auth.RoleOperator, "org-get-denied-"+path, nil)
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusForbidden {
+			t.Fatalf("operator GET %s status %d, want 403", path, resp.StatusCode)
+		}
+	}
+
+	// Operator cannot assign or remove devices in an organization they do not belong to.
+	resp := do(http.MethodPost, "/api/org/org-b/devices", "operator-org", auth.RoleOperator, "org-assign-denied", []byte(`{"device_id":"100000001"}`))
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("operator assign foreign org status %d, want 403", resp.StatusCode)
+	}
+	resp = do(http.MethodDelete, "/api/org/org-b/devices/100000001", "operator-org", auth.RoleOperator, "org-unassign-denied", nil)
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("operator unassign foreign org status %d, want 403", resp.StatusCode)
+	}
+
+	// Global admin keeps full access.
+	if resp := do(http.MethodGet, "/api/org/org-b/settings", "global-org", auth.RoleGlobalAdmin, "org-get-ga", nil); resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		t.Fatalf("global admin foreign settings status %d, want 200", resp.StatusCode)
+	} else {
+		resp.Body.Close()
 	}
 }

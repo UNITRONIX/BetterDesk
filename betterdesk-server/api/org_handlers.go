@@ -194,8 +194,9 @@ func (s *Server) handleListOrgs(w http.ResponseWriter, r *http.Request) {
 		orgs = []*db.Organization{}
 	}
 
-	// Data scoping: non-admin users only see orgs they belong to
-	if userRole != auth.RoleAdmin {
+	// Data scoping: super admins and global admins see every organization;
+	// other roles only see organizations they belong to (matches requireOrgMembership).
+	if !auth.IsSuperAdminRole(userRole) && userRole != auth.RoleGlobalAdmin {
 		var filtered []*db.Organization
 		for _, org := range orgs {
 			member, err := s.db.GetOrgUserByUsername(org.ID, username)
