@@ -29,6 +29,7 @@
                 if (!response.ok) {
                     var error = new Error((data && (data.error || data.message)) || ('HTTP ' + response.status));
                     error.status = response.status;
+                    error.data = data;
                     throw error;
                 }
                 return data;
@@ -787,19 +788,227 @@
         }
     }
 
-    /* Updates / Advanced: report the current version and the update owner so the
-       placeholder is honest about what is missing and who owns it today. */
+    /* Updates tab: real branch-HEAD check against the tracked GitHub branch,
+       gated install/rollback that surface the exact pending host stage and the
+       pasteable host commands, plus the allowlisted service controls. All apply
+       mutations are audited server-side; nothing here runs privileged code. */
 
-    function loadUpdaterStatus () {
-        api('/api/system/control-plane/status').then(function (status) {
-            status = status || {};
-            text('settings-update-version', status.version || '-');
-            text('settings-update-owner', status.updater_owner || status.owner || '-');
-            text('settings-update-native', status.native_install ? 'yes' : 'no');
+    var updMsgs = {};
+    try {
+        var updNode = document.getElementById('settings-updates-i18n');
+        updMsgs = JSON.parse(updNode ? updNode.textContent : '{}') || {};
+    } catch (e) { updMsgs = {}; }
+
+    function uMsg (key, fallback) {
+        return updMsgs[key] || fallback;
+    }
+
+    function updSet (id, value) {
+        text('settings-upd-' + id, value);
+    }
+
+    function updRenderCheck (result) {
+        result = result || {};
+        updSet('version', result.version);
+        updSet('mode', result.mode);
+        updSet('owner', result.owner);
+        updSet('branch', result.branch + (result.channel && result.channel !== 'custom' ? ' · ' + result.channel : ''));
+        updSet('local', result.localSha ? result.localSha.slice(0, 10) : '');
+        updSet('remote', result.remoteSha ? result.remoteSha.slice(0, 10) : '');
+        updSet('last', result.checkedAt ? new Date(result.checkedAt).toLocaleString() : uMsg('neverChecked', 'never'));
+        var changedBox = document.getElementById('settings-upd-changed');
+        if (changedBox) changedBox.hidden = true;
+        var commands = document.getElementById('settings-upd-commands');
+        if (commands) commands.hidden = true;
+        var install = document.getElementById('settings-upd-install');
+        if (install) install.hidden = true;
+
+        var message = '';
+        if (result.imageBased || result.code === 'image_based_update') {
+            message = result.message || uMsg('imageBased', 'This deployment updates by pulling container images on the host.');
+            showSuccess('settings-upd-result', message);
+            showError('settings-upd-error', '');
+            if (install) install.hidden = true;
+        } else if (result.code === 'baseline_unknown') {
+            showError('settings-upd-error', result.message || uMsg('baselineUnknown', ''));
+            showSuccess('settings-upd-result', '');
+            if (install) install.hidden = true;
+        } else if (!result.ok) {
+            showError('settings-upd-error', result.message || uMsg('checkFailed', ''));
+            showSuccess('settings-upd-result', '');
+            if (install) install.hidden = true;
+        } else if (result.upToDate) {
+            showSuccess('settings-upd-result', uMsg('upToDate', ''));
+            showError('settings-upd-error', '');
+            if (install) install.hidden = true;
+        } else {
+            var behind = uMsg('behind', '%n commits behind the tracked branch.').replace('%n', result.aheadBy || '?');
+            if (result.code === 'compare_unavailable') behind += ' ' + uMsg('compareUnavailable', '');
+            showSuccess('settings-upd-result', behind);
+            showError('settings-upd-error', '');
+            if (install) install.hidden = false;
+            var counts = result.changed;
+            if (counts && changedBox) {
+                updSet('changed-server', uMsg('changedServer', 'server') + ': ' + (counts.server || 0));
+                updSet('changed-console', uMsg('changedConsole', 'console') + ': ' + (counts.console || 0));
+                updSet('changed-scripts', uMsg('changedScripts', 'scripts') + ': ' + (counts.scripts || 0));
+                updSet('changed-other', uMsg('changedOther', 'other') + ': ' + (counts.other || 0));
+                changedBox.hidden = false;
+                var trunc = document.getElementById('settings-upd-truncated');
+                if (trunc) trunc.hidden = !result.filesTruncated;
+            }
+        }
+    }
+
+    function updShowCommands (payload) {
+        var box = document.getElementById('settings-upd-commands');
+        var body = document.getElementById('settings-upd-commands-body');
+        if (!box || !body) return;
+        var commands = (payload && payload.commands) || {};
+        var lines = [];
+        Object.keys(commands).forEach(function (key) {
+            if (key === 'mode') return;
+            lines.push('$ ' + commands[key]);
+        });
+        body.textContent = lines.join('\n') || uMsg('hostOff', '');
+        box.hidden = lines.length === 0;
+        var copyBtn = box.querySelector('.settings-upd-copy');
+        if (copyBtn) copyBtn.hidden = lines.length === 0;
+    }
+
+    function updApply (path, button, confirmText) {
+        if (button.dataset.busy === 'true') return;
+        if (confirmText && !window.confirm(confirmText)) return;
+        var old = button.textContent;
+        button.dataset.busy = 'true';
+        button.disabled = true;
+        api(path, { method: 'POST' }).then(function (result) {
+            updRenderCheck(result);
+        }).catch(function (error) {
+            var payload = error.data || {};
+            if (error.status === 409 && (payload.code === 'updater_install_pending_h2' || payload.code === 'updater_rollback_pending_h2' || payload.code === 'image_based_update')) {
+                showError('settings-upd-error', (payload.message || uMsg('pending', '')));
+                updShowCommands(payload);
+                if (payload.commands && payload.commands.installer) {
+                    toast(uMsg('pending', ''), 'info');
+                }
+            } else if (error.status === 503 && payload.code === 'host_mode_off') {
+                showError('settings-upd-error', uMsg('hostOff', ''));
+            } else {
+                showError('settings-upd-error', payload.message || error.message || uMsg('applyError', ''));
+            }
+        }).finally(function () {
+            button.dataset.busy = 'false';
+            button.disabled = false;
+            button.textContent = old;
+        });
+    }
+
+    function bindUpdates () {
+        api('/api/system/updater/status').then(function (status) {
+            if (status && status.lastCheck) updRenderCheck(status.lastCheck);
+            else if (status) {
+                updSet('version', status.version);
+                updSet('mode', status.mode);
+                updSet('owner', status.owner);
+                updSet('last', uMsg('neverChecked', 'never'));
+            }
+        }).catch(function () { /* the check button still works standalone */ });
+
+        var check = document.getElementById('settings-upd-check');
+        if (check) {
+            check.addEventListener('click', function () {
+                if (check.dataset.busy === 'true') return;
+                check.dataset.busy = 'true';
+                check.disabled = true;
+                showSuccess('settings-upd-result', uMsg('checking', 'Checking…'));
+                showError('settings-upd-error', '');
+                api('/api/system/updater/check', { method: 'POST' }).then(function (result) {
+                    updRenderCheck(result);
+                }).catch(function (error) {
+                    var payload = error.data || {};
+                    updRenderCheck(payload);
+                    showError('settings-upd-error', payload.message || error.message || uMsg('checkFailed', ''));
+                }).finally(function () {
+                    check.dataset.busy = 'false';
+                    check.disabled = false;
+                });
+            });
+        }
+        var install = document.getElementById('settings-upd-install');
+        if (install) {
+            install.addEventListener('click', function () {
+                updApply('/api/system/updater/install', install, uMsg('restartHint', ''));
+            });
+            install.hidden = true;
+        }
+        // H1 ships the gated rollback endpoint only (updater_rollback_pending_h2);
+        // the updates UI deliberately renders no rollback control until the
+        // hostd file actions (H2) make it real.
+        var commands = document.getElementById('settings-upd-commands');
+        if (commands) {
+            var copy = document.createElement('button');
+            copy.type = 'button';
+            copy.className = 'btn btn-secondary btn-sm settings-upd-copy';
+            copy.textContent = uMsg('copy', 'Copy');
+            copy.addEventListener('click', function () {
+                var body = document.getElementById('settings-upd-commands-body');
+                if (!body || !navigator.clipboard) return;
+                navigator.clipboard.writeText(body.textContent).then(function () {
+                    toast(uMsg('copied', 'Copied'));
+                });
+            });
+            commands.appendChild(copy);
+        }
+        bindHostOps();
+    }
+
+    function bindHostOps () {
+        var card = document.getElementById('settings-hostops');
+        if (!card) return;
+        api('/api/system/host/status').then(function (host) {
+            host = host || {};
+            var note = document.getElementById('settings-host-status');
+            var actions = document.getElementById('settings-host-actions');
+            var select = document.getElementById('settings-host-service');
+            var available = host.available && host.applicable;
+            var services = host.restartableServices || [];
+            if (note) {
+                note.textContent = available ? '' : (host.reason || host.message || uMsg('hostUnavailable', ''));
+                note.hidden = Boolean(available);
+            }
+            if (!available || !actions || !select || !services.length) return;
+            select.innerHTML = '';
+            services.forEach(function (service) {
+                var option = document.createElement('option');
+                option.value = service;
+                option.textContent = service;
+                select.appendChild(option);
+            });
+            actions.hidden = false;
+            var restart = document.getElementById('settings-host-restart');
+            if (restart) {
+                restart.addEventListener('click', function () {
+                    api('/api/system/service/restart', { method: 'POST', body: { service: select.value } }).then(function () {
+                        toast(uMsg('restarted', 'Service restarted'));
+                    }).catch(function (error) {
+                        toast((error.data && error.data.message) || error.message, 'error');
+                    });
+                });
+            }
+            var reload = document.getElementById('settings-host-reload');
+            if (reload) {
+                reload.addEventListener('click', function () {
+                    api('/api/system/daemon/reload', { method: 'POST' }).then(function () {
+                        toast(uMsg('reloaded', 'systemd daemon reloaded'));
+                    }).catch(function (error) {
+                        toast((error.data && error.data.message) || error.message, 'error');
+                    });
+                });
+            }
         }).catch(function () {
-            text('settings-update-version', '-');
-            text('settings-update-owner', '-');
-            text('settings-update-native', '-');
+            var note = document.getElementById('settings-host-status');
+            if (note) note.textContent = uMsg('hostUnavailable', '');
         });
     }
 
@@ -1160,7 +1369,7 @@
     } else if (tab === 'branding') {
         bindBranding();
     } else if (tab === 'updates') {
-        loadUpdaterStatus();
+        bindUpdates();
     } else if (tab === 'advanced') {
         bindAdvanced();
     }

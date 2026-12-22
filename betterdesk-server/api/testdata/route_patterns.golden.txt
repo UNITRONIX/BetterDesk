@@ -235,6 +235,7 @@ GET /api/system/control-plane/status
 GET /api/system/database-status
 GET /api/system/database/migrate-postgres/{job_id}
 GET /api/system/host/status
+GET /api/system/updater/status
 GET /api/tags/{tag}/peers
 GET /api/telemetry/key
 GET /api/timesync/config
@@ -412,6 +413,8 @@ POST /api/system/server-binary/deploy
 POST /api/system/service/restart
 POST /api/system/service/stop
 POST /api/system/updater/check
+POST /api/system/updater/install
+POST /api/system/updater/rollback
 POST /api/timesync/check
 POST /api/tokens
 POST /api/tokens/generate-bulk

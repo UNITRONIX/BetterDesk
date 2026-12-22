@@ -93,6 +93,7 @@ type Server struct {
 	// separate from enrollment (a paired device must not consume the enrollment budget).
 	pairingLimiter             *ratelimit.IPLimiter
 	browserAgentLimiter        *ratelimit.IPLimiter
+	updaterLimiter             *ratelimit.IPLimiter
 	ticketChatLimiter          *ratelimit.IPLimiter
 	vapidMu                    sync.Mutex
 	keyPair                    *crypto.KeyPair // Ed25519 keypair for signing
@@ -140,6 +141,9 @@ type Server struct {
 	hostRunnerCached hostexec.Runner
 	updaterOwnerName string
 	updaterOwnerAt   time.Time
+	// updaterMu guards the cached result of the last panel update check.
+	updaterMu        sync.Mutex
+	updaterLastCheck *updaterCheckResult
 	httpSrv          *http.Server
 	wg               sync.WaitGroup
 	version          string
@@ -216,12 +220,15 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:      ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		browserAgentLimiter: ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
-		ticketChatLimiter:   ratelimit.NewIPLimiter(30, ticketChatWindow, 5*time.Minute),
-		clientTFASessions:   newTFASessionStore(),
-		browserSessions:     newBrowserSessionStore(panelSessionStore(database)),
-		wsTickets:           newWSTicketStore(),
-		secureClientKeys:    make(map[string][32]byte),
-		panelNonces:         panelauth.NewNonceCache(),
+		// Each updater check costs up to two unauthenticated GitHub API calls
+		// per operator action; keep the unforced budget modest (H1 fix batch).
+		updaterLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
+		ticketChatLimiter: ratelimit.NewIPLimiter(30, ticketChatWindow, 5*time.Minute),
+		clientTFASessions: newTFASessionStore(),
+		browserSessions:   newBrowserSessionStore(panelSessionStore(database)),
+		wsTickets:         newWSTicketStore(),
+		secureClientKeys:  make(map[string][32]byte),
+		panelNonces:       panelauth.NewNonceCache(),
 	}
 }
 
@@ -457,8 +464,13 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Database migration remains owned by the Node panel orchestrator for now.
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/database/migrate-postgres", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleDatabaseMigratePostgres))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/system/database/migrate-postgres/{job_id}", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleDatabaseMigratePostgresStatus))
-	// Native Go updater ownership is deferred until deployment and rollback parity exists.
-	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/updater/check", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleUpdaterCheck))
+	// Host updater panel surface (strangler stage H1): a real branch-HEAD check
+	// against the tracked GitHub repo, plus gated and audited install/rollback
+	// endpoints that report the pending hostd stage instead of faking progress.
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/updater/check", "perm:server.config + limit:updaterLimiter", s.rateLimitPublic(s.updaterLimiter, s.requirePermission(auth.PermServerConfig, s.handleUpdaterCheck)))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/system/updater/status", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleUpdaterStatus))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/updater/install", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleUpdaterInstall))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/system/updater/rollback", "perm:server.config", s.requirePermission(auth.PermServerConfig, s.handleUpdaterRollback))
 	// Host operations (strangler stage P1/H0): the panel drives the fixed
 	// root-owned update broker behind HOST_UPDATE_MODE. Default mode "off"
 	// leaves these routes answering 503 host_mode_off; the Node console and the

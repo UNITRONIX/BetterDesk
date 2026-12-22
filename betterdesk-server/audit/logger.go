@@ -89,6 +89,10 @@ const (
 	ActionHelpdeskAccountPasswordReset Action = "helpdesk_account_password_reset"
 	ActionHelpdeskAccountOverSeatLimit Action = "helpdesk_account_over_seat_limit"
 	ActionHelpdeskPasswordChanged      Action = "helpdesk_password_changed"
+	// ActionHostOperation logs every privileged host mutation the panel drives
+	// (service restart/stop, daemon reload, binary deploy, updater install or
+	// rollback attempts). Details never carry secrets.
+	ActionHostOperation Action = "host_operation"
 )
 
 // Event represents a single audit log entry.

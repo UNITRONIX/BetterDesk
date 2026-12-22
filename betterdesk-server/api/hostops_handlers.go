@@ -135,15 +135,18 @@ func (s *Server) handleServiceRestart(w http.ResponseWriter, r *http.Request) {
 	}
 	runner, err := s.hostRunner()
 	if err != nil {
+		s.auditHostOperation(r, "service_restart", map[string]string{"service": service, "result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
 	if err := runner.Restart(r.Context(), service); err != nil {
 		log.Printf("[hostops] service restart %q failed: %v", service, err)
+		s.auditHostOperation(r, "service_restart", map[string]string{"service": service, "result": "failed", "error": err.Error()})
 		writeHostError(w, err)
 		return
 	}
 	log.Printf("[hostops] service %q restarted via panel", service)
+	s.auditHostOperation(r, "service_restart", map[string]string{"service": service, "result": "ok"})
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "service": service})
 }
 
@@ -158,28 +161,34 @@ func (s *Server) handleServiceStop(w http.ResponseWriter, r *http.Request) {
 	}
 	runner, err := s.hostRunner()
 	if err != nil {
+		s.auditHostOperation(r, "service_stop", map[string]string{"service": service, "result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
 	if err := runner.Stop(r.Context(), service); err != nil {
 		log.Printf("[hostops] service stop %q failed: %v", service, err)
+		s.auditHostOperation(r, "service_stop", map[string]string{"service": service, "result": "failed", "error": err.Error()})
 		writeHostError(w, err)
 		return
 	}
 	log.Printf("[hostops] service %q stopped via panel", service)
+	s.auditHostOperation(r, "service_stop", map[string]string{"service": service, "result": "ok"})
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "service": service})
 }
 
 func (s *Server) handleDaemonReload(w http.ResponseWriter, r *http.Request) {
 	runner, err := s.hostRunner()
 	if err != nil {
+		s.auditHostOperation(r, "daemon_reload", map[string]string{"result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
 	if err := runner.DaemonReload(r.Context()); err != nil {
+		s.auditHostOperation(r, "daemon_reload", map[string]string{"result": "failed", "error": err.Error()})
 		writeHostError(w, err)
 		return
 	}
+	s.auditHostOperation(r, "daemon_reload", map[string]string{"result": "ok"})
 	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
@@ -224,6 +233,7 @@ func (s *Server) handleServerBinaryDeploy(w http.ResponseWriter, r *http.Request
 	}
 	runner, err := s.hostRunner()
 	if err != nil {
+		s.auditHostOperation(r, "server_binary_deploy", map[string]string{"source": source, "result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
@@ -235,6 +245,9 @@ func (s *Server) handleServerBinaryDeploy(w http.ResponseWriter, r *http.Request
 		check.Reason = err.Error()
 	}
 	if !check.Allowed {
+		s.auditHostOperation(r, "server_binary_deploy", map[string]string{
+			"source": source, "result": "deploy_gate_denied", "reason": check.Reason,
+		})
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"code":   "deploy_gate_denied",
 			"reason": check.Reason,
@@ -244,10 +257,12 @@ func (s *Server) handleServerBinaryDeploy(w http.ResponseWriter, r *http.Request
 	result, err := runner.DeployServerBinary(r.Context(), source)
 	if err != nil {
 		log.Printf("[hostops] server binary deploy failed: %v", err)
+		s.auditHostOperation(r, "server_binary_deploy", map[string]string{"source": source, "result": "failed", "error": err.Error()})
 		writeHostError(w, err)
 		return
 	}
 	log.Printf("[hostops] server binary deployed to %s (backup: %s)", result.TargetPath, result.BackupPath)
+	s.auditHostOperation(r, "server_binary_deploy", map[string]string{"source": source, "target": result.TargetPath, "result": "ok"})
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success":    true,
 		"targetPath": result.TargetPath,

@@ -94,13 +94,13 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
 | Attestation / server-attestation | — | N | no backend |
 | Agents (bundles/builds), generator | — | N | Go agents screen (mesh status, browser agents); bundles/generator stay host work in Node |
-| Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
+| Updates: install/rollback | G (4 `/api/system/updater/*` routes) | duplicate (H1) | Go renders check, status and gated apply guidance; the rollback endpoint is gated with no UI control until H2 file actions; running installs stays Node/host |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
 | Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
-for **host operations** (updates, restore, restarts, PTY), for **languages, the agent release
-importer and the deferred updates tab**, and for the **screens of domains whose Go backend already exists**
+for **host operations** (running update installs, restore, PTY), for **languages and the agent
+release importer**, and for the **screens of domains whose Go backend already exists**
 (chat, billing, CDAP; fleet and strategies now have Go screens too).
 
 ---

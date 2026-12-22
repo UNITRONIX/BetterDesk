@@ -1,8 +1,8 @@
 package web
 
 // Advanced-tab parity tests: the Go console renders the registry-driven
-// settings editor for ?tab=advanced, while the updates tab keeps its
-// hostd-deferred notice.
+// settings editor for ?tab=advanced, and the updates tab renders the real
+// H1 updater surface (branch-HEAD check, gated apply, service controls).
 
 import (
 	"encoding/json"
@@ -71,7 +71,7 @@ func TestSettingsAdvancedI18nIslandParses(t *testing.T) {
 	}
 }
 
-func TestSettingsUpdatesKeepsDeferredNotice(t *testing.T) {
+func TestSettingsUpdatesRendersRealUI(t *testing.T) {
 	handler, _ := newTestHandler(t)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings?tab=updates", nil))
@@ -79,10 +79,82 @@ func TestSettingsUpdatesKeepsDeferredNotice(t *testing.T) {
 		t.Fatalf("status = %d", rec.Code)
 	}
 	body := rec.Body.String()
-	if !strings.Contains(body, "settings-deferred") {
-		t.Fatal("updates tab lost its deferred notice")
+	for _, want := range []string{
+		`id="settings-updates"`,
+		`id="settings-upd-check"`,
+		`id="settings-upd-install"`,
+		// The host service controls ride the same permission gate as the API.
+		`id="settings-hostops"`,
+		"/js/settings.js",
+	} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("updates tab is missing %q", want)
+		}
 	}
-	if strings.Contains(body, `id="settings-advanced"`) {
-		t.Fatal("updates tab renders the advanced editor")
+	// H1 renders no rollback control: the gated endpoint answers pending_h2,
+	// so a button that can never apply would be dead UI.
+	if strings.Contains(body, `id="settings-upd-rollback"`) {
+		t.Fatal("updates tab renders a rollback control before stage H2")
+	}
+	if strings.Contains(body, "settings-deferred") {
+		t.Fatal("updates tab still renders the deferred placeholder")
+	}
+}
+
+func TestSettingsUpdatesI18nIslandParses(t *testing.T) {
+	handler, _ := newTestHandler(t)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings?tab=updates", nil))
+	body := rec.Body.String()
+	start := strings.Index(body, `id="settings-updates-i18n"`)
+	if start < 0 {
+		t.Fatal("updates i18n island missing")
+	}
+	open := strings.Index(body[start:], ">")
+	close := strings.Index(body[start:], "</script>")
+	if open < 0 || close < 0 || close < open {
+		t.Fatal("updates i18n island is malformed")
+	}
+	raw := strings.TrimSpace(body[start+open+1 : start+close])
+	var island map[string]string
+	if err := json.Unmarshal([]byte(raw), &island); err != nil {
+		t.Fatalf("updates i18n island is not a JSON string map: %v", err)
+	}
+	for _, key := range []string{"checking", "upToDate", "behind", "baselineUnknown", "pending", "hostOff", "restartService", "hostUnavailable"} {
+		if island[key] == "" {
+			t.Fatalf("updates i18n island is missing %q", key)
+		}
+	}
+}
+
+// Without server.config the updates page stays readable but the privileged
+// service-control card is not rendered (parity D1 gating).
+func TestSettingsUpdatesHidesHostOpsWithoutPermission(t *testing.T) {
+	renderer, err := New(Options{ProductVersion: "9.9.9", AppName: "BetterDesk"})
+	if err != nil {
+		t.Fatalf("New renderer: %v", err)
+	}
+	handler := NewHandler(http.NotFoundHandler(), nil, renderer, HandlerOptions{
+		Identity: func(*http.Request) (*Viewer, bool) {
+			return &Viewer{
+				Username:      "reader",
+				Role:          "viewer",
+				Permissions:   map[string]bool{},
+				SectionAccess: map[string]int{"settings": 2},
+				SectionRead:   map[string]string{},
+			}, true
+		},
+	})
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings?tab=updates", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, `id="settings-hostops"`) {
+		t.Fatal("host service controls rendered without server.config")
+	}
+	if !strings.Contains(body, `id="settings-updates"`) {
+		t.Fatal("updates card missing for a settings-section reader")
 	}
 }

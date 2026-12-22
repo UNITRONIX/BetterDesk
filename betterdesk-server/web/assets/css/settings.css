@@ -58,10 +58,46 @@
     color: var(--text-secondary, #9aa4b2);
 }
 
-.settings-deferred .settings-form p {
-    margin: 0;
-    font-size: 0.92rem;
-    color: var(--text-secondary, #c3c9d4);
+/* Updates (settings → updates): H1 updater panel surface. */
+
+.settings-updates-changed {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: baseline;
+    margin: 4px 0 0;
+    font-size: 0.87rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.settings-updates-changed > span:not(.settings-hint) {
+    padding: 2px 10px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 999px;
+    background: var(--bg-elevated, #1c2129);
+}
+
+.settings-updates-commands {
+    position: relative;
+    margin-top: 10px;
+}
+
+.settings-updates-commands pre {
+    margin: 6px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    border: 1px solid var(--border-color, #333);
+    background: var(--bg-inset, #14181f);
+    color: var(--text-primary, #e6e6e6);
+    font-size: 0.82rem;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.settings-updates-commands .settings-upd-copy {
+    position: absolute;
+    top: 0;
+    right: 0;
 }
 
 /* Console branding (settings → branding). */

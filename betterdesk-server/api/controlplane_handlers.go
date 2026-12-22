@@ -160,22 +160,6 @@ func (s *Server) handleBackupList(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"backups": backups})
 }
 
-func (s *Server) handleUpdaterCheck(w http.ResponseWriter, _ *http.Request) {
-	version := ""
-	if s != nil {
-		version = s.version
-	}
-	// Install and rollback stay on the Node console. Go only reports that fact
-	// so a future single-binary host can show the same status without a 501.
-	writeJSON(w, http.StatusOK, map[string]any{
-		"owner":         "node",
-		"nativeInstall": false,
-		"version":       version,
-		"code":          "updater_owned_by_console",
-		"message":       "The Node console remains the updater owner. Go does not install or roll back releases.",
-	})
-}
-
 func (s *Server) createPostgresBackup(w http.ResponseWriter, r *http.Request) {
 	if s.cfg == nil || !strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.cfg.DBPath)), "postgres") {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"code": "database_path_unavailable"})

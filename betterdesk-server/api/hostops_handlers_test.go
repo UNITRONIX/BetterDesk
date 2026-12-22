@@ -3,11 +3,13 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/hostexec"
 )
@@ -197,6 +199,77 @@ func TestServerBinaryCheckAndDeploy(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || decodeBody(t, rec)["code"] != "source_must_be_absolute" {
 		t.Fatalf("relative source: %d %s", rec.Code, rec.Body.String())
 	}
+}
+
+// TestHostOpsFailurePathsAudit: every host-ops failure branch must land an
+// audit.HostOperation row, not just a log line (H1 review finding 2).
+func TestHostOpsFailurePathsAudit(t *testing.T) {
+	t.Setenv("HOST_UPDATE_MODE", "broker")
+	srv := hostOpsServer(t, &stubRunner{
+		availability: hostexec.Availability{Path: "broker", Applicable: true, Available: true},
+		deployCheck:  hostexec.DeployCheck{Allowed: true, TargetPath: "/usr/local/bin/betterdesk-server"},
+		failWith:     errors.New("Job canceled by systemctl"),
+	})
+	srv.auditLog = audit.NewLogger("")
+
+	rec := httptest.NewRecorder()
+	srv.handleServiceRestart(rec, httptest.NewRequest(http.MethodPost, "/api/system/service/restart",
+		strings.NewReader(`{"service":"betterdesk-console"}`)))
+	if rec.Code == http.StatusOK {
+		t.Fatal("failing restart must not report success")
+	}
+	assertAuditRow(t, srv, "service_restart", "failed")
+
+	rec = httptest.NewRecorder()
+	srv.handleServiceStop(rec, httptest.NewRequest(http.MethodPost, "/api/system/service/stop",
+		strings.NewReader(`{"service":"betterdesk-server"}`)))
+	assertAuditRow(t, srv, "service_stop", "failed")
+
+	rec = httptest.NewRecorder()
+	srv.handleDaemonReload(rec, httptest.NewRequest(http.MethodPost, "/api/system/daemon/reload", nil))
+	assertAuditRow(t, srv, "daemon_reload", "failed")
+
+	rec = httptest.NewRecorder()
+	srv.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
+		strings.NewReader(`{"source":"/tmp/stage/betterdesk-server"}`)))
+	details := assertAuditRow(t, srv, "server_binary_deploy", "failed")
+	if details["source"] != "/tmp/stage/betterdesk-server" {
+		t.Fatalf("deploy failure audit must carry the source: %+v", details)
+	}
+
+	// A denied preflight gate is audited as its own result, with the source.
+	denied := hostOpsServer(t, &stubRunner{deployCheck: hostexec.DeployCheck{Allowed: false, Reason: "Go server runs as root"}})
+	denied.auditLog = audit.NewLogger("")
+	rec = httptest.NewRecorder()
+	denied.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
+		strings.NewReader(`{"source":"/tmp/x"}`)))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("gate denied: %d", rec.Code)
+	}
+	details = assertAuditRow(t, denied, "server_binary_deploy", "deploy_gate_denied")
+	if details["reason"] != "Go server runs as root" || details["source"] != "/tmp/x" {
+		t.Fatalf("gate denial audit: %+v", details)
+	}
+
+	// Mode off: the runner resolution failure carries its stable code.
+	t.Setenv("HOST_UPDATE_MODE", "")
+	off := hostOpsServer(t, nil)
+	off.auditLog = audit.NewLogger("")
+	rec = httptest.NewRecorder()
+	off.handleServiceRestart(rec, httptest.NewRequest(http.MethodPost, "/api/system/service/restart",
+		strings.NewReader(`{"service":"betterdesk-console"}`)))
+	assertAuditRow(t, off, "service_restart", "host_mode_off")
+}
+
+func assertAuditRow(t *testing.T, srv *Server, action, result string) map[string]string {
+	t.Helper()
+	for _, event := range srv.auditLog.Recent(20) {
+		if event.Details["action"] == action && event.Details["result"] == result {
+			return event.Details
+		}
+	}
+	t.Fatalf("no audit row for action=%s result=%s (recent: %+v)", action, result, srv.auditLog.Recent(5))
+	return nil
 }
 
 func TestUpdaterOwnerDefaultsToNodeWhenOff(t *testing.T) {

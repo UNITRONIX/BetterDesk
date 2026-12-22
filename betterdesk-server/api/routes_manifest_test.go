@@ -83,7 +83,7 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 455 {
+	if len(entries) != 458 {
 		// 419 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
@@ -105,7 +105,9 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		// + 5 /api/panel/helpdesk-accounts routes (Next 4.0 package 6, 2026-12-19).
 		// + 4 ticket workflow routes: operators list, start, helpers and the
 		//   UUID attachment download (Next 4.0 package 7, 2026-12-19).
-		t.Errorf("the registry recorded %d routes, package api mounts 455 of them", len(entries))
+		// + GET /api/system/updater/status and POST /api/system/updater/{install,rollback}
+		//   (hostd delivery stage H1, 2026-12-22).
+		t.Errorf("the registry recorded %d routes, package api mounts 458 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

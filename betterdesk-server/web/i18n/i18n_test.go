@@ -58,6 +58,53 @@ func TestLocalesCoverEnglish(t *testing.T) {
 	}
 }
 
+// TestLocalesUseNestedKeys rejects top-level dotted keys. The runtime loader
+// (nestedString in i18n.go) only descends nested objects, so a flat
+// "settings.updates_check" entry can never be looked up — yet it still passes
+// the leaf-key parity above because leafKeys keeps the raw dotted name. This
+// guard caught the H1 updates-tab regression where an insertion helper
+// appended ~37 keys at top level and every TOr call silently fell back to
+// English.
+func TestLocalesUseNestedKeys(t *testing.T) {
+	for _, lang := range MetaList() {
+		if !Has(lang.Code) {
+			continue
+		}
+		for key := range LanguageForTest(t, lang.Code) {
+			if strings.Contains(key, ".") {
+				t.Errorf("%s.json carries the flat top-level key %q; move it into its nested group", lang.Code, key)
+			}
+		}
+	}
+}
+
+// TestUpdatesKeysResolveNonEnglish is the second half of that regression:
+// the updates island must actually translate in another locale, not just
+// exist. updates_check/updates_last_check/updates_restarted are distinctive
+// enough that an identical value means the lookup fell through to English.
+func TestUpdatesKeysResolveNonEnglish(t *testing.T) {
+	reg, err := New("en")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	keys := []string{"settings.updates_check", "settings.updates_last_check", "settings.updates_restarted"}
+	for _, lang := range MetaList() {
+		if lang.Code == "en" || !Has(lang.Code) {
+			continue
+		}
+		for _, key := range keys {
+			got := reg.Translate(lang.Code, key)
+			if got == "" || got == key {
+				t.Errorf("%s %s did not resolve (%q)", lang.Code, key, got)
+				continue
+			}
+			if got == reg.Translate("en", key) {
+				t.Errorf("%s %s resolves to the English value %q", lang.Code, key, got)
+			}
+		}
+	}
+}
+
 func LanguagesForTest(t *testing.T) map[string]any {
 	t.Helper()
 	return LanguageForTest(t, "en")

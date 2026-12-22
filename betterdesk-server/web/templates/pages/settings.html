@@ -498,27 +498,78 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
     {{end}}
 
     {{if eq $tab "updates"}}
-    <section class="console-card settings-deferred">
+    <section class="console-card settings-updates" id="settings-updates">
         <div class="console-card-header">
-            <span class="material-icons" aria-hidden="true">construction</span>
+            <span class="material-icons" aria-hidden="true">system_update</span>
             <span class="console-card-title">{{.TOr "settings.updates" "Updates"}}</span>
         </div>
         <div class="settings-form">
-            <p>{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}</p>
-            <p class="settings-hint">{{.TOr "settings.updates_why" "Installing a release writes the server binary and restarts the service, so it needs the privileged host daemon (hostd). Until it ships, the Go console can only report the current version and the update owner."}}</p>
-            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.version" "Version"}}</span><span class="server-detail-value" id="settings-update-version">-</span></div>
-            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.owner" "Install owner"}}</span><span class="server-detail-value" id="settings-update-owner">-</span></div>
-            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.native_install" "Native install"}}</span><span class="server-detail-value" id="settings-update-native">-</span></div>
-            {{if .NodeURL}}
+            <p class="settings-hint">{{.TOr "settings.updates_intro" "The panel compares the recorded install commit with the tracked GitHub branch. Applying a release still runs through the privileged host path; the Go console shows exactly which stage is missing and the host command to run instead."}}</p>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.version" "Version"}}</span><span class="server-detail-value" id="settings-upd-version">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_owner" "Update owner"}}</span><span class="server-detail-value" id="settings-upd-owner">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_mode" "Host mode"}}</span><span class="server-detail-value" id="settings-upd-mode">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_branch" "Tracked branch"}}</span><span class="server-detail-value" id="settings-upd-branch">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_local" "Installed commit"}}</span><span class="server-detail-value" id="settings-upd-local">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_remote" "Latest commit"}}</span><span class="server-detail-value" id="settings-upd-remote">-</span></div>
+            <div class="server-detail-row"><span class="server-detail-label">{{.TOr "settings.updates_last_check" "Last check"}}</span><span class="server-detail-value" id="settings-upd-last">-</span></div>
+            <div class="form-success" id="settings-upd-result" hidden></div>
+            <div class="settings-updates-changed" id="settings-upd-changed" hidden>
+                <span id="settings-upd-changed-server"></span>
+                <span id="settings-upd-changed-console"></span>
+                <span id="settings-upd-changed-scripts"></span>
+                <span id="settings-upd-changed-other"></span>
+                <span class="settings-hint" id="settings-upd-truncated" hidden>{{.TOr "settings.updates_truncated" "The changed-file counts are a lower bound: GitHub caps the compare list at 300 files."}}</span>
+            </div>
+            <p class="form-error" id="settings-upd-error" hidden></p>
+            <div class="settings-updates-commands" id="settings-upd-commands" hidden>
+                <p class="settings-hint">{{.TOr "settings.updates_pending_title" "Run one of these on the host until the native apply stage ships:"}}</p>
+                <pre id="settings-upd-commands-body"></pre>
+            </div>
             <div class="settings-form-actions">
+                <button type="button" class="btn btn-primary" id="settings-upd-check">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "settings.updates_check" "Check for updates"}}
+                </button>
+                <button type="button" class="btn btn-secondary" id="settings-upd-install" hidden>
+                    <span class="material-icons" aria-hidden="true">download</span>
+                    {{.TOr "settings.updates_install" "Install update"}}
+                </button>
+                {{if .NodeURL}}
                 <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab=updates" target="_blank" rel="noopener noreferrer">
                     <span class="material-icons" aria-hidden="true">open_in_new</span>
                     {{.TOr "settings.open_node" "Open in the Node console"}}
                 </a>
+                {{end}}
             </div>
-            {{end}}
         </div>
     </section>
+    <script type="application/json" id="settings-updates-i18n">
+{"checking":{{.TOr "settings.updates_checking" "Checking…"}},"checkFailed":{{.TOr "settings.updates_check_failed" "The update check failed"}},"upToDate":{{.TOr "settings.updates_up_to_date" "This install matches the tracked branch HEAD."}},"behind":{{.TOr "settings.updates_behind" "%n commits behind the tracked branch."}},"baselineUnknown":{{.TOr "settings.updates_baseline_unknown" "No tracked update commit was found, so the panel cannot diff this install yet. Run one update through the installer or the Node console to record the baseline."}},"imageBased":{{.TOr "settings.updates_image_based" "This deployment updates by pulling container images on the host."}},"compareUnavailable":{{.TOr "settings.updates_compare_unavailable" "The branch head is known but the per-file comparison is unavailable."}},"changed":{{.TOr "settings.updates_changed" "Changed files"}},"changedServer":{{.TOr "settings.updates_changed_server" "server"}},"changedConsole":{{.TOr "settings.updates_changed_console" "console"}},"changedScripts":{{.TOr "settings.updates_changed_scripts" "scripts/installers"}},"changedOther":{{.TOr "settings.updates_changed_other" "other"}},"neverChecked":{{.TOr "settings.updates_never_checked" "never"}},"applyError":{{.TOr "settings.updates_apply_failed" "The host operation failed"}},"pending":{{.TOr "settings.updates_pending" "Applying from this panel needs a later host stage; the commands above run it now."}},"hostOff":{{.TOr "settings.updates_host_off" "Host operations are disabled on this server (HOST_UPDATE_MODE=off)."}},"copied":{{.TOr "settings.updates_copied" "Copied"}},"copy":{{.TOr "settings.updates_copy" "Copy"}},"service":{{.TOr "settings.updates_service" "Service"}},"restartService":{{.TOr "settings.updates_restart" "Restart service"}},"restarted":{{.TOr "settings.updates_restarted" "Service restarted"}},"daemonReload":{{.TOr "settings.updates_daemon_reload" "Reload systemd"}},"reloaded":{{.TOr "settings.updates_reloaded" "systemd daemon reloaded"}},"hostUnavailable":{{.TOr "settings.updates_host_unavailable" "The privileged host path is not available on this install."}},"restartHint":{{.TOr "settings.updates_restart_hint" "After a binary deploy restart the betterdesk-server service; connected devices reconnect on their own."}}}
+    </script>
+    {{if .HasPermission "server.config"}}
+    <section class="console-card settings-updates" id="settings-hostops">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">tune</span>
+            <span class="console-card-title">{{.TOr "settings.updates_host_title" "Host service controls"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-hint" id="settings-host-status">{{.TOr "settings.updates_host_unavailable" "The privileged host path is not available on this install."}}</p>
+            <div class="settings-form-actions" id="settings-host-actions" hidden>
+                <label class="form-label" for="settings-host-service">{{.TOr "settings.updates_service" "Service"}}</label>
+                <select class="form-select" id="settings-host-service"></select>
+                <button type="button" class="btn btn-secondary" id="settings-host-restart">
+                    <span class="material-icons" aria-hidden="true">restart_alt</span>
+                    {{.TOr "settings.updates_restart" "Restart service"}}
+                </button>
+                <button type="button" class="btn btn-secondary" id="settings-host-reload">
+                    <span class="material-icons" aria-hidden="true">settings_backup_restore</span>
+                    {{.TOr "settings.updates_daemon_reload" "Reload systemd"}}
+                </button>
+            </div>
+            <p class="settings-hint">{{.TOr "settings.updates_restart_hint" "After a binary deploy restart the betterdesk-server service; connected devices reconnect on their own."}}</p>
+        </div>
+    </section>
+    {{end}}
     {{end}}
 
     {{if eq $tab "advanced"}}
