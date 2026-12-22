@@ -1,17 +1,7 @@
-/* BetterDesk Go console — settings hub. */
-
-.settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-    gap: var(--space-lg, 20px);
-}
-
-.settings-form {
-    padding: 16px 20px 20px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-}
+/* BetterDesk Go console — settings hub.
+   Shared primitives (.settings-grid, .settings-form, .settings-form-actions,
+   .settings-hint/.settings-muted, .settings-adv-badge*) live in
+   console-shared.css, which every consumer page loads first. */
 
 .settings-form-grid {
     display: grid;
@@ -29,22 +19,8 @@
     gap: 18px;
 }
 
-.settings-form-actions {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
 .settings-test-recipient {
     max-width: 280px;
-}
-
-.settings-hint,
-.settings-muted {
-    margin: 0;
-    font-size: 0.85rem;
-    color: var(--text-secondary, #9aa4b2);
 }
 
 .settings-line {
@@ -312,22 +288,8 @@
     }
 }
 
-/* Auth sub-tabs: LDAP and OIDC forms (settings parity) ---------------- */
-
-.settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-    gap: 0.75rem;
-}
-
-.settings-grid .form-group { margin: 0; }
-
-.settings-grid .form-check {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: 0.8125rem;
-}
+/* Auth sub-tabs: LDAP and OIDC forms (settings parity)
+   (the .settings-grid primitives themselves live in console-shared.css) */
 
 /* Restore instructions (settings backup tab) --------------------------- */
 
@@ -342,4 +304,122 @@
     line-height: 1.5;
     overflow-x: auto;
     white-space: pre;
+}
+
+/* Advanced tab: registry-driven settings editor ------------------------ */
+
+.settings-advanced-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+}
+
+.settings-adv-search {
+    flex: 1 1 16rem;
+    max-width: 24rem;
+}
+
+.settings-adv-groups {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+}
+
+.settings-adv-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.settings-adv-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+    gap: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border, #30363d);
+    border-radius: 10px;
+    background: var(--surface-2, #161b22);
+}
+
+.settings-adv-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    min-width: 0;
+}
+
+.settings-adv-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.8125rem;
+    color: var(--text-primary, #e6edf3);
+    word-break: break-all;
+}
+
+.settings-adv-badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem;
+}
+
+.settings-adv-desc,
+.settings-adv-hint {
+    margin: 0;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: #9aa4b2;
+}
+
+.settings-adv-value {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    justify-content: center;
+    min-width: 0;
+}
+
+.settings-adv-display {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+    color: #c9d1d9;
+    word-break: break-all;
+    max-height: 7rem;
+    overflow: auto;
+}
+
+.settings-adv-editor {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+}
+
+.settings-adv-editor .form-input {
+    width: 100%;
+}
+
+.settings-adv-json {
+    resize: vertical;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 0.75rem;
+}
+
+.settings-adv-actions {
+    display: flex;
+    gap: 0.4rem;
+}
+
+.settings-adv-row-error {
+    margin: 0;
+    font-size: 0.75rem;
+}
+
+@media (max-width: 860px) {
+    .settings-adv-row {
+        grid-template-columns: 1fr;
+    }
+
+    .settings-adv-search {
+        max-width: none;
+    }
 }

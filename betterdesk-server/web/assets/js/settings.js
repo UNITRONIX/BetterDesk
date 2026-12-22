@@ -803,6 +803,338 @@
         });
     }
 
+    /* ── Advanced: registry-driven settings editor ────────────────────────
+       Renders the config.Definition catalog from GET /api/settings/registry.
+       Go database keys are editable through PUT /api/settings/{key}; Node-
+       owned, environment and dynamic pattern keys are listed read-only. */
+
+    var advMsgs = {};
+    try {
+        var advNode = document.getElementById('settings-advanced-i18n');
+        advMsgs = JSON.parse(advNode ? advNode.textContent : '{}') || {};
+    } catch (e) { advMsgs = {}; }
+
+    function aMsg (key, fallback) {
+        return advMsgs[key] || fallback;
+    }
+
+    var advState = { items: [], group: 'all', query: '', loaded: false };
+
+    // Same sentinels the server treats as "keep the stored secret" (config.IsSensitiveMask).
+    function advIsMask (value) {
+        var trimmed = (value || '').trim();
+        return trimmed === '••••••••' || trimmed === '********';
+    }
+
+    function advGroupOf (item) {
+        if (item.pattern) return 'dynamic';
+        if (item.store === 'env') return 'env';
+        if (item.owner === 'node' || item.store === 'settings') return 'node';
+        return 'db';
+    }
+
+    function advMatchesQuery (item, query) {
+        if (!query) return true;
+        return (item.name + ' ' + (item.description || '')).toLowerCase().indexOf(query) >= 0;
+    }
+
+    function advBadge (label, kind) {
+        var badge = document.createElement('span');
+        badge.className = 'settings-adv-badge settings-adv-badge-' + (kind || 'muted');
+        badge.textContent = label;
+        return badge;
+    }
+
+    function advSourceLabel (item) {
+        switch (item.source) {
+            case 'db': return aMsg('sourceDb', 'database');
+            case 'env': return aMsg('sourceEnv', 'environment');
+            case 'node': return aMsg('sourceNode', 'node');
+            case 'dynamic': return aMsg('sourceDynamic', 'dynamic');
+            default: return aMsg('sourceDefault', 'default');
+        }
+    }
+
+    function advValidate (item, value) {
+        if (value === '' || advIsMask(value)) return '';
+        if (item.kind === 'int' && !/^-?\d+$/.test(value.trim())) return aMsg('invalidInt', 'Enter a whole number.');
+        if (item.kind === 'json') {
+            try { JSON.parse(value); } catch (e) { return aMsg('invalidJson', 'Enter valid JSON.'); }
+        }
+        // Durations are validated server-side (time.ParseDuration); a lax
+        // client check here would reject composite values like 1h30m.
+        return '';
+    }
+
+    function advBuildEditor (item, row) {
+        var editor = document.createElement('div');
+        editor.className = 'settings-adv-editor';
+        var error = document.createElement('p');
+        error.className = 'form-error settings-adv-row-error';
+        error.hidden = true;
+
+        var control;
+        if (item.kind === 'enum' && item.enum && item.enum.length) {
+            control = document.createElement('select');
+            control.className = 'form-input';
+            var blank = document.createElement('option');
+            blank.value = '';
+            blank.textContent = aMsg('useDefault', 'Leave empty to use the default');
+            control.appendChild(blank);
+            item.enum.forEach(function (choice) {
+                var opt = document.createElement('option');
+                opt.value = choice;
+                opt.textContent = choice;
+                control.appendChild(opt);
+            });
+            if (item.value && item.enum.indexOf(item.value) < 0) {
+                var keep = document.createElement('option');
+                keep.value = item.value;
+                keep.textContent = item.value;
+                control.appendChild(keep);
+            }
+            control.value = item.value || '';
+        } else if (item.kind === 'bool') {
+            control = document.createElement('select');
+            control.className = 'form-input';
+            [['', aMsg('useDefault', 'Leave empty to use the default')], ['true', 'true'], ['false', 'false']].forEach(function (pair) {
+                var opt = document.createElement('option');
+                opt.value = pair[0];
+                opt.textContent = pair[1];
+                control.appendChild(opt);
+            });
+            var normalized = String(item.value || '').toLowerCase();
+            control.value = normalized === 'true' || normalized === '1' ? 'true'
+                : normalized === 'false' || normalized === '0' ? 'false' : '';
+        } else if (item.kind === 'json') {
+            control = document.createElement('textarea');
+            control.className = 'form-input settings-adv-json';
+            control.rows = 3;
+            control.spellcheck = false;
+            control.value = item.value || '';
+            control.placeholder = item.description || '';
+        } else {
+            control = document.createElement('input');
+            control.className = 'form-input';
+            control.type = item.sensitive ? 'password' : 'text';
+            control.autocomplete = item.sensitive ? 'new-password' : 'off';
+            control.spellcheck = false;
+            control.value = item.value || '';
+            if (item.default) control.placeholder = aMsg('useDefault', 'Leave empty to use the default') + ' (' + item.default + ')';
+        }
+        editor.appendChild(control);
+
+        var actions = document.createElement('div');
+        actions.className = 'settings-adv-actions';
+        var save = document.createElement('button');
+        save.type = 'button';
+        save.className = 'btn btn-primary btn-sm';
+        save.textContent = aMsg('save', 'Save');
+        var clear = document.createElement('button');
+        clear.type = 'button';
+        clear.className = 'btn btn-secondary btn-sm';
+        clear.textContent = aMsg('clear', 'Clear');
+        clear.hidden = !item.set;
+        actions.appendChild(save);
+        actions.appendChild(clear);
+        editor.appendChild(actions);
+        editor.appendChild(error);
+
+        function showRowError (message) {
+            error.textContent = message || '';
+            error.hidden = !message;
+        }
+
+        save.addEventListener('click', function () {
+            var value = control.value;
+            var invalid = advValidate(item, value);
+            if (invalid) {
+                showRowError(invalid);
+                return;
+            }
+            showRowError('');
+            save.disabled = true;
+            api('/api/settings/' + encodeURIComponent(item.name), { method: 'PUT', body: { value: value } })
+                .then(function (result) {
+                    if (result && result.unchanged) {
+                        toast(aMsg('saved', 'Setting saved'), 'success');
+                    } else if (result && result.restart_required) {
+                        toast(aMsg('restartHint', 'Restart the server for this change to take effect.'), 'info');
+                    } else {
+                        toast(aMsg('saved', 'Setting saved'), 'success');
+                    }
+                    return loadAdvanced(true);
+                })
+                .catch(function (error_) {
+                    showRowError(error_.message || String(error_));
+                })
+                .finally(function () {
+                    save.disabled = false;
+                });
+        });
+
+        clear.addEventListener('click', function () {
+            showRowError('');
+            clear.disabled = true;
+            api('/api/settings/' + encodeURIComponent(item.name), { method: 'PUT', body: { value: '' } })
+                .then(function () {
+                    toast(aMsg('cleared', 'Setting cleared'), 'success');
+                    return loadAdvanced(true);
+                })
+                .catch(function (error_) {
+                    showRowError(error_.message || String(error_));
+                })
+                .finally(function () {
+                    clear.disabled = false;
+                });
+        });
+
+        return editor;
+    }
+
+    function advBuildRow (item) {
+        var row = document.createElement('div');
+        row.className = 'settings-adv-row settings-adv-group-' + advGroupOf(item);
+        row.setAttribute('data-key', item.name);
+
+        var info = document.createElement('div');
+        info.className = 'settings-adv-info';
+        var name = document.createElement('code');
+        name.className = 'settings-adv-name';
+        name.textContent = item.name;
+        info.appendChild(name);
+
+        var badges = document.createElement('div');
+        badges.className = 'settings-adv-badges';
+        badges.appendChild(advBadge(item.kind, 'kind'));
+        badges.appendChild(advBadge(advSourceLabel(item), item.source === 'db' ? 'ok' : 'muted'));
+        if (item.restart_required) badges.appendChild(advBadge(aMsg('restartRequired', 'Restart required'), 'warn'));
+        var editable = canWrite && item.settable && advGroupOf(item) === 'db';
+        if (!editable) badges.appendChild(advBadge(aMsg('readOnly', 'Read-only'), 'muted'));
+        info.appendChild(badges);
+
+        if (item.description) {
+            var desc = document.createElement('p');
+            desc.className = 'settings-adv-desc';
+            desc.textContent = item.description;
+            info.appendChild(desc);
+        }
+
+        var hint = document.createElement('p');
+        hint.className = 'settings-adv-hint';
+        if (item.pattern || advGroupOf(item) === 'dynamic') {
+            hint.textContent = aMsg('dynamicHint', 'Operational state written by the server.');
+        } else if (advGroupOf(item) === 'node') {
+            hint.textContent = aMsg('nodeHint', 'Owned by the Node console - edit it there.');
+        } else if (advGroupOf(item) === 'env') {
+            hint.textContent = aMsg('envHint', 'Environment variable') + ': ' + (item.env_var || item.name);
+        } else if (item.hide_value) {
+            hint.textContent = aMsg('hiddenValue', 'Value hidden');
+        } else if (editable && item.masked) {
+            hint.textContent = aMsg('keepMasked', 'A secret is stored. Saving the mask unchanged keeps it.');
+        } else {
+            hint.hidden = true;
+        }
+        if (!hint.hidden) info.appendChild(hint);
+        row.appendChild(info);
+
+        var value = document.createElement('div');
+        value.className = 'settings-adv-value';
+        if (editable) {
+            value.appendChild(advBuildEditor(item, row));
+        } else {
+            var display = document.createElement('span');
+            display.className = 'settings-adv-display';
+            if (item.hide_value || advGroupOf(item) === 'node') {
+                display.textContent = item.set ? '•' : aMsg('unset', 'Not set');
+            } else if (item.set && item.value) {
+                display.textContent = item.value;
+            } else {
+                display.textContent = aMsg('unset', 'Not set');
+            }
+            value.appendChild(display);
+            if (advGroupOf(item) === 'node' && page.getAttribute('data-node-url')) {
+                var link = document.createElement('a');
+                link.className = 'btn btn-secondary btn-sm settings-adv-nodelink';
+                link.href = page.getAttribute('data-node-url') + '/settings';
+                link.target = '_blank';
+                link.rel = 'noopener noreferrer';
+                link.textContent = aMsg('editNode', 'Open in the Node console');
+                value.appendChild(link);
+            }
+        }
+        row.appendChild(value);
+        return row;
+    }
+
+    function renderAdvanced () {
+        var list = document.getElementById('settings-adv-list');
+        if (!list) return;
+        var empty = document.getElementById('settings-adv-empty');
+        list.innerHTML = '';
+        var query = advState.query.trim().toLowerCase();
+        var shown = 0;
+        advState.items.forEach(function (item) {
+            if (advState.group !== 'all' && advGroupOf(item) !== advState.group) return;
+            if (!advMatchesQuery(item, query)) return;
+            list.appendChild(advBuildRow(item));
+            shown += 1;
+        });
+        if (empty) empty.hidden = !(advState.loaded && shown === 0);
+        list.hidden = shown === 0;
+    }
+
+    function loadAdvanced (keepQuiet) {
+        var list = document.getElementById('settings-adv-list');
+        if (!list) return Promise.resolve();
+        if (!keepQuiet) {
+            list.innerHTML = '';
+            var skeleton = document.createElement('div');
+            skeleton.className = 'settings-adv-row';
+            var bar = document.createElement('span');
+            bar.className = 'skeleton skeleton-text';
+            bar.style.cssText = 'width:280px;display:inline-block';
+            skeleton.appendChild(bar);
+            list.appendChild(skeleton);
+        }
+        showError('settings-adv-error', '');
+        return api('/api/settings/registry').then(function (payload) {
+            payload = payload || {};
+            advState.items = payload.settings || [];
+            advState.loaded = true;
+            var note = document.getElementById('settings-adv-storage-note');
+            if (note) note.hidden = payload.settings_storage !== false;
+            renderAdvanced();
+        }).catch(function (error) {
+            advState.loaded = true;
+            if (list) list.hidden = true;
+            showError('settings-adv-error', error.message || aMsg('loadFailed', 'Could not load the settings registry.'));
+        });
+    }
+
+    function bindAdvanced () {
+        var filter = document.getElementById('settings-adv-filter');
+        if (filter) {
+            filter.addEventListener('input', function () {
+                advState.query = filter.value || '';
+                renderAdvanced();
+            });
+        }
+        var groups = document.querySelectorAll('.settings-adv-group');
+        Array.prototype.forEach.call(groups, function (button) {
+            button.addEventListener('click', function () {
+                advState.group = button.getAttribute('data-group') || 'all';
+                Array.prototype.forEach.call(groups, function (other) {
+                    other.classList.toggle('active', other === button);
+                });
+                renderAdvanced();
+            });
+        });
+        var refresh = document.getElementById('settings-adv-refresh');
+        if (refresh) refresh.addEventListener('click', function () { loadAdvanced(); });
+        loadAdvanced();
+    }
+
     if (!canWrite && tab !== 'general' && tab !== 'time') {
         // The section gate already enforces read permission; writes stay hidden
         // where the API would reject them.
@@ -827,7 +1159,9 @@
         bindBackup();
     } else if (tab === 'branding') {
         bindBranding();
-    } else if (tab === 'updates' || tab === 'advanced') {
+    } else if (tab === 'updates') {
         loadUpdaterStatus();
+    } else if (tab === 'advanced') {
+        bindAdvanced();
     }
 })();

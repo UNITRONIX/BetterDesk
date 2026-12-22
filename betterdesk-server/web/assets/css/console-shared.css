@@ -1,0 +1,68 @@
+/* BetterDesk Go console — shared page primitives.
+   Single source for the small settings-hub vocabulary the settings, fleet and
+   agents pages all consume (cards' forms, hints, muted text, badge chips).
+   Loaded before the page-specific stylesheets. */
+
+.settings-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 0.75rem;
+}
+
+.settings-grid .form-group { margin: 0; }
+
+.settings-grid .form-check {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-size: 0.8125rem;
+}
+
+.settings-form {
+    padding: 16px 20px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.settings-form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.settings-hint,
+.settings-muted {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--text-secondary, #9aa4b2);
+}
+
+.settings-adv-badge {
+    display: inline-block;
+    padding: 0.1rem 0.45rem;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    letter-spacing: 0.02em;
+    border: 1px solid var(--border, #30363d);
+    color: #9aa4b2;
+}
+
+.settings-adv-badge-kind {
+    background: rgba(88, 166, 255, 0.12);
+    border-color: rgba(88, 166, 255, 0.35);
+    color: #79b8ff;
+}
+
+.settings-adv-badge-warn {
+    background: rgba(227, 179, 65, 0.12);
+    border-color: rgba(227, 179, 65, 0.4);
+    color: #e3b341;
+}
+
+.settings-adv-badge-ok {
+    background: rgba(63, 185, 80, 0.12);
+    border-color: rgba(63, 185, 80, 0.4);
+    color: #3fb950;
+}

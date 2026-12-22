@@ -28,15 +28,16 @@ keeps its own session store, its copy of the permission catalog and the host-lev
 
 ### Panel pages
 
-Served by Go (25):
+Served by Go (27):
 `/`, `/account`, `/devices`, `/users`, `/registrations`, `/server-management`, `/keys`,
 `/automation`, `/activity`, `/security-audit`, `/tickets`, `/reports`, `/tokens`,
 `/permissions`, `/network`, `/dataguard`, `/settings`, `/client-branding`, `/pairing`,
-`/organizations`, `/policies`, `/strategies`, `/chat`, `/commercialization`, `/cdap`.
+`/organizations`, `/policies`, `/strategies`, `/chat`, `/commercialization`, `/cdap`,
+`/fleet`, `/agents`.
 
-Delegated to Node (10):
-`/agents`, `/attestation`, `/languages`, `/inventory`, `/toolkit`,
-`/scaling`, `/fleet`, `/cdap-studio`, `/resource-control`,
+Delegated to Node (8):
+`/attestation`, `/languages`, `/inventory`, `/toolkit`,
+`/scaling`, `/cdap-studio`, `/resource-control`,
 `/server-attestation`.
 
 A delegated page does not pretend to be finished: Go renders the header, checks the section
@@ -83,7 +84,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Identity: password reset, invitations, 2FA self-service, OIDC→Go session | G | duplicate | — |
 | Organizations, memberships and org policies | G (29 routes) | duplicate | Go screen for members, groups, devices and policies |
 | Chat | B (9 routes) | N (UI) | no Go screen |
-| Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | no Go screen |
+| Fleet / MeshCentral | B (17 `/api/mesh/*` routes) | N (UI) | Go fleet screen (mesh devices, groups, recordings); org resources/tasks/builder stay Node |
 | Billing / commercialisation | B (19 routes) | N (UI) | no Go screen |
 | Pairing, strategies, client-branding | G (5 + 2) / B (6) | duplicate (strategies UI) | strategies screen still Node |
 | Remote targets (RDP/VNC) | B (11 routes) | duplicate | BDclient viewer renders targets in Go; the live tunnel runs through the Go `/ws/*` bridge |
@@ -92,15 +93,15 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Panel access policies (`panel_access_policies`) | — | N | no Go model |
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
 | Attestation / server-attestation | — | N | no backend |
-| Agents (bundles/builds), generator | — | N | host work |
+| Agents (bundles/builds), generator | — | N | Go agents screen (mesh status, browser agents); bundles/generator stay host work in Node |
 | Updates: install/rollback | — | N | Go only has `POST /api/system/updater/check` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
 | Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
-for **host operations** (updates, restore, restarts, PTY), for **languages, agents and the
-deferred settings tabs**, and for the **screens of domains whose Go backend already exists**
-(chat, fleet, billing, strategies, CDAP).
+for **host operations** (updates, restore, restarts, PTY), for **languages, the agent release
+importer and the deferred updates tab**, and for the **screens of domains whose Go backend already exists**
+(chat, billing, CDAP; fleet and strategies now have Go screens too).
 
 ---
 

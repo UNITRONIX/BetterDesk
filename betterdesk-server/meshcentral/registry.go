@@ -186,6 +186,31 @@ func (g *Gateway) AssignDeviceGroup(peerID, groupID string) error {
 	return nil
 }
 
+// DeviceGroupMap returns the persisted mesh group membership per peer from the
+// mesh_group_id_* config keys written at registration and assignment. Peers
+// without a stored (non-empty) group are omitted. The underscore in the prefix
+// is a LIKE wildcard in the store query, so keys are filtered literally too.
+func (g *Gateway) DeviceGroupMap() map[string]string {
+	const prefix = "mesh_group_id_"
+	configs, err := g.db.ListConfigByPrefix(prefix)
+	if err != nil {
+		return map[string]string{}
+	}
+	out := make(map[string]string, len(configs))
+	for _, c := range configs {
+		if !strings.HasPrefix(c.Key, prefix) {
+			continue
+		}
+		peerID := strings.TrimPrefix(c.Key, prefix)
+		groupID := strings.TrimSpace(c.Value)
+		if peerID == "" || groupID == "" {
+			continue
+		}
+		out[peerID] = groupID
+	}
+	return out
+}
+
 func (g *Gateway) BuildMSH(meshName, meshIDHex, meshServerURL string) string {
 	meshID := NormalizeMeshIDHex(meshIDHex)
 	if !IsValidMeshIDHex(meshID) {

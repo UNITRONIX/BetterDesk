@@ -1,0 +1,121 @@
+{{define "fleet_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "nodes") (eq $tab "groups") (eq $tab "recordings"))}}{{$tab = "nodes"}}{{end}}<div class="console-page fleet-page" id="fleet-page"
+     data-tab="{{$tab}}" data-can-manage="{{.HasPermission "server.config"}}" data-can-connect="{{.HasPermission "device.connect"}}"
+     data-node-url="{{.NodeURL}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "fleet.title" "Fleet"}}</h1>
+            <p class="subtitle">{{.TOr "fleet.subtitle" "Mesh-connected devices, fleet groups and session recordings for this server."}}</p>
+        </div>
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "fleet.title" "Fleet"}}">
+        <a class="tab-btn{{if eq $tab "nodes"}} active{{end}}" href="/fleet">
+            <span class="material-icons" aria-hidden="true">devices</span>
+            {{.TOr "fleet.tab_nodes" "Devices"}}
+        </a>
+        {{if .HasPermission "server.config"}}
+        <a class="tab-btn{{if eq $tab "groups"}} active{{end}}" href="/fleet?tab=groups">
+            <span class="material-icons" aria-hidden="true">folder</span>
+            {{.TOr "fleet.tab_groups" "Groups"}}
+        </a>
+        {{end}}
+        <a class="tab-btn{{if eq $tab "recordings"}} active{{end}}" href="/fleet?tab=recordings">
+            <span class="material-icons" aria-hidden="true">videocam</span>
+            {{.TOr "fleet.tab_recordings" "Recordings"}}
+        </a>
+    </nav>
+
+    <p class="form-error" id="fleet-error" hidden></p>
+
+    {{if eq $tab "nodes"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">devices_other</span>
+            <span class="console-card-title">{{.TOr "fleet.nodes_title" "Fleet devices"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" id="fleet-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "fleet.col_device" "Device"}}</th>
+                        <th>{{.TOr "fleet.col_status" "Status"}}</th>
+                        <th>{{.TOr "fleet.col_transport" "Transport"}}</th>
+                        <th>{{.TOr "fleet.col_last_online" "Last online"}}</th>
+                        {{if .HasPermission "server.config"}}<th>{{.TOr "fleet.col_group" "Mesh group"}}</th>{{end}}
+                        <th>{{.TOr "common.actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="fleet-nodes-body">
+                    <tr><td colspan="6" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:220px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="settings-hint">{{.TOr "fleet.nodes_hint" "Devices registered on this server with their live transport state. Mesh rows can be reached through the compatibility gateway."}}</p>
+    </section>
+    {{end}}
+
+    {{if eq $tab "groups"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">folder</span>
+            <span class="console-card-title">{{.TOr "fleet.groups_title" "Mesh groups"}}</span>
+        </div>
+        <div class="fleet-groups" id="fleet-groups"></div>
+        <div class="fleet-group-add">
+            <input class="form-input" id="fleet-group-name" type="text" maxlength="64" autocomplete="off"
+                   placeholder="{{.TOr "fleet.group_name_placeholder" "New group name"}}"
+                   aria-label="{{.TOr "fleet.group_name_placeholder" "New group name"}}">
+            <button type="button" class="btn btn-secondary btn-sm" id="fleet-group-add">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "fleet.group_add" "Add group"}}
+            </button>
+        </div>
+        <p class="settings-hint">{{.TOr "fleet.groups_hint" "Groups drive the MeshCentral compatibility layout and per-group .msh downloads. Deleting a group does not remove its devices."}}</p>
+        <div class="settings-form-actions">
+            <button type="button" class="btn btn-primary btn-sm" id="fleet-groups-save">{{.TOr "common.save" "Save"}}</button>
+        </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "recordings"}}
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">videocam</span>
+            <span class="console-card-title">{{.TOr "fleet.recordings_title" "Session recordings"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" id="fleet-rec-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "fleet.rec_col_file" "File"}}</th>
+                        <th>{{.TOr "fleet.rec_col_device" "Device"}}</th>
+                        <th>{{.TOr "fleet.rec_col_size" "Size"}}</th>
+                        <th>{{.TOr "fleet.rec_col_modified" "Modified"}}</th>
+                        <th>{{.TOr "common.actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="fleet-recordings-body">
+                    <tr><td colspan="5" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:220px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="settings-hint">{{.TOr "fleet.recordings_hint" "Recordings are captured server-side for mesh desktop sessions started with recording enabled."}}</p>
+    </section>
+    {{end}}
+
+    <script type="application/json" id="fleet-i18n">
+{"online":{{.ScriptJSON (.TOr "fleet.status_online" "online")}},"offline":{{.ScriptJSON (.TOr "fleet.status_offline" "offline")}},"mesh":{{.ScriptJSON (.TOr "fleet.transport_mesh" "mesh")}},"signal":{{.ScriptJSON (.TOr "fleet.transport_signal" "signal")}},"cdap":{{.ScriptJSON (.TOr "fleet.transport_cdap" "cdap")}},"desktop":{{.ScriptJSON (.TOr "fleet.action_desktop" "Open desktop")}},"desktopSent":{{.ScriptJSON (.TOr "fleet.desktop_opened" "Desktop session opened in a new tab")}},"groupSaved":{{.ScriptJSON (.TOr "fleet.group_saved" "Device group updated")}},"noDevices":{{.ScriptJSON (.TOr "fleet.no_devices" "No devices registered yet.")}},"noGroups":{{.ScriptJSON (.TOr "fleet.no_groups" "No groups defined yet.")}},"noRecordings":{{.ScriptJSON (.TOr "fleet.no_recordings" "No recordings on this server.")}},"groupDefault":{{.ScriptJSON (.TOr "fleet.group_default" "Default group")}},"groupAssign":{{.ScriptJSON (.TOr "fleet.group_assign" "Assign")}},"groupRemove":{{.ScriptJSON (.TOr "fleet.group_remove" "Remove")}},"groupColName":{{.ScriptJSON (.TOr "fleet.group_col_name" "Group name")}},"groupsSaved":{{.ScriptJSON (.TOr "fleet.groups_saved" "Mesh groups saved")}},"nameRequired":{{.ScriptJSON (.TOr "fleet.group_name_required" "Enter a group name.")}},"nameDuplicate":{{.ScriptJSON (.TOr "fleet.group_name_duplicate" "A group with this name already exists.")}},"download":{{.ScriptJSON (.TOr "actions.download" "Download")}},"loadFailed":{{.ScriptJSON (.TOr "fleet.load_failed" "Could not load the fleet data.")}},"meshDisabled":{{.ScriptJSON (.TOr "fleet.mesh_disabled" "The mesh compatibility layer is disabled on this server.")}}}
+    </script>
+</div>{{end}}

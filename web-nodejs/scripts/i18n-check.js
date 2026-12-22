@@ -10,6 +10,7 @@
  * Usage:
  *   node web-nodejs/scripts/i18n-check.js
  *   node web-nodejs/scripts/i18n-check.js --system web-nodejs
+ *   node web-nodejs/scripts/i18n-check.js --system go-web
  *   node web-nodejs/scripts/i18n-check.js --system agent-client
  *   node web-nodejs/scripts/i18n-check.js --system mgmt
  *   node web-nodejs/scripts/i18n-check.js --json
@@ -23,6 +24,7 @@ const path = require('path');
 const REFERENCE_FILES = ['en.json', 'pl.json'];
 const DEFAULT_SYSTEMS = [
     { id: 'web-nodejs', label: 'Web Console', dir: 'web-nodejs/lang' },
+    { id: 'go-web', label: 'Go Console', dir: 'betterdesk-server/web/i18n' },
     { id: 'agent-client', label: 'Agent Client', dir: 'betterdesk-agent-client/src/locales' },
     { id: 'mgmt', label: 'MGMT Client', dir: 'betterdesk-mgmt/src/locales' }
 ];

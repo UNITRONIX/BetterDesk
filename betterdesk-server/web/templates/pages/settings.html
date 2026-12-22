@@ -497,27 +497,62 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
     </script>
     {{end}}
 
-    {{if or (eq $tab "updates") (eq $tab "advanced")}}
+    {{if eq $tab "updates"}}
     <section class="console-card settings-deferred">
         <div class="console-card-header">
             <span class="material-icons" aria-hidden="true">construction</span>
-            <span class="console-card-title">{{if eq $tab "updates"}}{{.TOr "settings.updates" "Updates"}}{{else}}{{.TOr "settings.advanced" "Advanced"}}{{end}}</span>
+            <span class="console-card-title">{{.TOr "settings.updates" "Updates"}}</span>
         </div>
         <div class="settings-form">
-            <p>{{if eq $tab "updates"}}{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}{{else}}{{.TOr "settings.advanced_notice" "Raw configuration files and process restarts are still managed by the Node console."}}{{end}}</p>
-            <p class="settings-hint">{{if eq $tab "updates"}}{{.TOr "settings.updates_why" "Installing a release writes the server binary and restarts the service, so it needs the privileged host daemon (hostd). Until it ships, the Go console can only report the current version and the update owner."}}{{else}}{{.TOr "settings.advanced_why" "Editing raw configuration and restarting processes also needs the privileged host daemon (hostd). Until it ships, use the server shell or the Node console."}}{{end}}</p>
+            <p>{{.TOr "settings.updates_notice" "Binary updates, release channels and preflight checks are still orchestrated by the Node console."}}</p>
+            <p class="settings-hint">{{.TOr "settings.updates_why" "Installing a release writes the server binary and restarts the service, so it needs the privileged host daemon (hostd). Until it ships, the Go console can only report the current version and the update owner."}}</p>
             <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.version" "Version"}}</span><span class="server-detail-value" id="settings-update-version">-</span></div>
             <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.owner" "Install owner"}}</span><span class="server-detail-value" id="settings-update-owner">-</span></div>
             <div class="server-detail-row"><span class="server-detail-label">{{.TOr "server_management.native_install" "Native install"}}</span><span class="server-detail-value" id="settings-update-native">-</span></div>
             {{if .NodeURL}}
             <div class="settings-form-actions">
-                <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab={{$tab}}" target="_blank" rel="noopener noreferrer">
+                <a class="btn btn-secondary" href="{{.NodeURL}}/settings?tab=updates" target="_blank" rel="noopener noreferrer">
                     <span class="material-icons" aria-hidden="true">open_in_new</span>
                     {{.TOr "settings.open_node" "Open in the Node console"}}
                 </a>
             </div>
             {{end}}
         </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "advanced"}}
+    <section class="console-card settings-advanced" id="settings-advanced">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">build</span>
+            <span class="console-card-title">{{.TOr "settings.advanced_editor_title" "Configuration registry"}}</span>
+        </div>
+        <div class="settings-form settings-advanced-body">
+            <p class="settings-hint">{{.TOr "settings.advanced_editor_intro" "Every setting the server knows about, straight from the code-side catalog. Database-backed settings are editable here; Node-owned and environment keys stay read-only."}}</p>
+            <p class="form-error" id="settings-adv-storage-note" hidden>{{.TOr "settings.advanced_storage_note" "The settings storage is unavailable on this database engine; server_settings keys cannot be read or written."}}</p>
+            <div class="settings-advanced-toolbar">
+                <input class="form-input settings-adv-search" id="settings-adv-filter" type="search" autocomplete="off"
+                       placeholder="{{.TOr "settings.advanced_search" "Filter by key or description"}}"
+                       aria-label="{{.TOr "settings.advanced_search" "Filter by key or description"}}">
+                <div class="settings-adv-groups" role="group" aria-label="{{.TOr "settings.advanced_editor_title" "Configuration registry"}}">
+                    <button type="button" class="btn btn-secondary btn-sm settings-adv-group active" data-group="all">{{.TOr "settings.advanced_group_all" "All"}}</button>
+                    <button type="button" class="btn btn-secondary btn-sm settings-adv-group" data-group="db">{{.TOr "settings.advanced_group_db" "Go database"}}</button>
+                    <button type="button" class="btn btn-secondary btn-sm settings-adv-group" data-group="node">{{.TOr "settings.advanced_group_node" "Node console"}}</button>
+                    <button type="button" class="btn btn-secondary btn-sm settings-adv-group" data-group="env">{{.TOr "settings.advanced_group_env" "Environment"}}</button>
+                    <button type="button" class="btn btn-secondary btn-sm settings-adv-group" data-group="dynamic">{{.TOr "settings.advanced_group_dynamic" "Dynamic"}}</button>
+                </div>
+                <button type="button" class="btn btn-secondary btn-sm" id="settings-adv-refresh">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    {{.TOr "actions.refresh" "Refresh"}}
+                </button>
+            </div>
+            <p class="form-error" id="settings-adv-error" hidden></p>
+            <div class="settings-adv-list" id="settings-adv-list" data-node-url="{{.NodeURL}}"></div>
+            <p class="settings-hint" id="settings-adv-empty" hidden>{{.TOr "settings.advanced_no_matches" "No settings match the filter."}}</p>
+        </div>
+        <script type="application/json" id="settings-advanced-i18n">
+{"sourceDefault":{{.ScriptJSON (.TOr "settings.advanced_source_default" "default")}},"sourceDb":{{.ScriptJSON (.TOr "settings.advanced_source_db" "database")}},"sourceEnv":{{.ScriptJSON (.TOr "settings.advanced_source_env" "environment")}},"sourceNode":{{.ScriptJSON (.TOr "settings.advanced_source_node" "node")}},"sourceDynamic":{{.ScriptJSON (.TOr "settings.advanced_source_dynamic" "dynamic")}},"restartRequired":{{.ScriptJSON (.TOr "settings.advanced_restart_required" "Restart required")}},"readOnly":{{.ScriptJSON (.TOr "settings.advanced_read_only" "Read-only")}},"unset":{{.ScriptJSON (.TOr "settings.advanced_unset" "Not set")}},"hiddenValue":{{.ScriptJSON (.TOr "settings.advanced_hidden_value" "Value hidden")}},"keepMasked":{{.ScriptJSON (.TOr "settings.advanced_keep_masked" "A secret is stored. Saving the mask unchanged keeps it.")}},"nodeHint":{{.ScriptJSON (.TOr "settings.advanced_node_hint" "Owned by the Node console - edit it there.")}},"editNode":{{.ScriptJSON (.TOr "settings.open_node" "Open in the Node console")}},"envHint":{{.ScriptJSON (.TOr "settings.advanced_env_hint" "Environment variable")}},"dynamicHint":{{.ScriptJSON (.TOr "settings.advanced_dynamic_hint" "Operational state written by the server.")}},"save":{{.ScriptJSON (.TOr "settings.advanced_save_value" "Save")}},"clear":{{.ScriptJSON (.TOr "settings.advanced_clear" "Clear")}},"saved":{{.ScriptJSON (.TOr "settings.advanced_value_saved" "Setting saved")}},"cleared":{{.ScriptJSON (.TOr "settings.advanced_cleared" "Setting cleared")}},"restartHint":{{.ScriptJSON (.TOr "settings.advanced_restart_hint" "Restart the server for this change to take effect.")}},"invalidInt":{{.ScriptJSON (.TOr "settings.advanced_invalid_int" "Enter a whole number.")}},"invalidDuration":{{.ScriptJSON (.TOr "settings.advanced_invalid_duration" "Enter a duration such as 30s or 5m.")}},"invalidJson":{{.ScriptJSON (.TOr "settings.advanced_invalid_json" "Enter valid JSON.")}},"noMatches":{{.ScriptJSON (.TOr "settings.advanced_no_matches" "No settings match the filter.")}},"loadFailed":{{.ScriptJSON (.TOr "settings.advanced_load_failed" "Could not load the settings registry.")}},"useDefault":{{.ScriptJSON (.TOr "settings.advanced_use_default" "Leave empty to use the default")}}}
+        </script>
     </section>
     {{end}}
 </div>{{end}}

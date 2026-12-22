@@ -47,6 +47,9 @@ func (s *Server) handleMeshGroupsList(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"groups": s.meshGw.ListGroups(),
+		// device_groups maps peer id -> mesh group id so the fleet screen can
+		// pre-select the current group of each row without a per-peer read.
+		"device_groups": s.meshGw.DeviceGroupMap(),
 	})
 }
 

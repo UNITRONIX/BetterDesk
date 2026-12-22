@@ -57,7 +57,8 @@ var consolePages = []pageDef{
 		BodyClass: "section-page", Styles: []string{"tickets"}, Scripts: []string{"tickets"}},
 	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",
 		BodyClass: "section-page", Styles: []string{"reports"}, Scripts: []string{"reports"}},
-	{Path: "/agents", Section: "agents", Page: "agents", TitleKey: "nav.agents", Deferred: "node"},
+	{Path: "/agents", Section: "agents", Template: "agents_page", Page: "agents", TitleKey: "nav.agents",
+		BodyClass: "section-page", Styles: []string{"console-shared", "console-pages", "fleet"}, Scripts: []string{"agents"}},
 	{Path: "/tokens", Section: "settings", Template: "tokens_page", Page: "tokens", TitleKey: "nav.tokens",
 		BodyClass: "section-page", Styles: []string{"tokens"}, Scripts: []string{"tokens"}},
 	{Path: "/organizations", Section: "organizations", Template: "organizations_page", Page: "organizations", TitleKey: "nav.organizations",
@@ -77,7 +78,8 @@ var consolePages = []pageDef{
 		BodyClass: "section-page", Styles: []string{"network"}, Scripts: []string{"network"}},
 	{Path: "/cdap", Section: "cdap", Template: "cdap_page", Page: "cdap", TitleKey: "nav.cdap",
 		BodyClass: "section-page", Styles: []string{"cdap"}, Scripts: []string{"cdap-devices"}},
-	{Path: "/fleet", Section: "fleet", Page: "fleet", TitleKey: "nav.fleet", Deferred: "node"},
+	{Path: "/fleet", Section: "fleet", Template: "fleet_page", Page: "fleet", TitleKey: "nav.fleet",
+		BodyClass: "section-page", Styles: []string{"console-shared", "console-pages", "fleet"}, Scripts: []string{"fleet"}},
 	{Path: "/chat", Section: "chat", Template: "chat_page", Page: "chat", TitleKey: "nav.chat",
 		BodyClass: "section-page", Styles: []string{"chat"}, Scripts: []string{"chatCrypto", "chat"}},
 	{Path: "/cdap-studio", Section: "cdap", Page: "cdap-studio", TitleKey: "nav.sdk_studio", Deferred: "node"},
@@ -87,7 +89,7 @@ var consolePages = []pageDef{
 	{Path: "/commercialization", Section: "commercialization", Template: "commercialization_page", Page: "commercialization", TitleKey: "nav.commercialization",
 		BodyClass: "section-page", Styles: []string{"commercialization"}, Scripts: []string{"commercialization"}},
 	{Path: "/settings", Section: "settings", Template: "settings_page", Page: "settings", TitleKey: "nav.settings",
-		BodyClass: "section-page", Styles: []string{"settings"}, Scripts: []string{"settings"}},
+		BodyClass: "section-page", Styles: []string{"console-shared", "settings"}, Scripts: []string{"settings"}},
 	{Path: "/server-attestation", Section: "server-attestation", Page: "server-attestation", TitleKey: "nav.server_attestation", Deferred: "node"},
 }
 

@@ -1,0 +1,154 @@
+{{define "agents_page"}}<div class="console-page agents-page" id="agents-page"
+     data-can-edit="{{.HasPermission "device.edit"}}" data-node-url="{{.NodeURL}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "agents.title" "BetterDesk Agents"}}</h1>
+            <p class="subtitle">{{.TOr "agents.subtitle" "Incoming-only Support clients are built on BetterDesk-Client — this panel imports and serves verified releases."}}</p>
+        </div>
+    </div>
+
+    <div class="settings-grid">
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">info</span>
+                <span class="console-card-title">{{.TOr "agents.what_title" "What are BetterDesk Agents?"}}</span>
+            </div>
+            <div class="settings-form">
+                <p class="settings-hint">{{.TOr "agents.what_body" "BetterDesk Support Agents are incoming-only desktop clients for end users."}}</p>
+                <p class="settings-hint">{{.TOr "agents.note_no_build" "This console no longer builds client installers."}}</p>
+            </div>
+        </section>
+
+        <section class="console-card">
+            <div class="console-card-header">
+                <span class="material-icons" aria-hidden="true">cable</span>
+                <span class="console-card-title">{{.TOr "agents.mesh_title" "Mesh compatibility layer"}}</span>
+            </div>
+            <div class="server-detail-list">
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "agents.mesh_enabled" "Enabled"}}</span><span class="server-detail-value" id="agents-mesh-enabled">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "agents.mesh_core" "Core version"}}</span><span class="server-detail-value" id="agents-mesh-core">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "agents.mesh_online" "Agents online"}}</span><span class="server-detail-value" id="agents-mesh-online">-</span></div>
+                <div class="server-detail-row"><span class="server-detail-label">{{.TOr "agents.mesh_server_id" "Server ID"}}</span><span class="server-detail-value" id="agents-mesh-server-id">-</span></div>
+            </div>
+            {{if .HasPermission "server.config"}}
+            <div class="settings-form-actions">
+                <a class="btn btn-secondary btn-sm" href="/api/mesh/download.msh">
+                    <span class="material-icons" aria-hidden="true">download</span>
+                    {{.TOr "agents.mesh_download" "Download meshagents.msh"}}
+                </a>
+            </div>
+            {{end}}
+        </section>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">vpn_lock</span>
+            <span class="console-card-title">{{.TOr "agents.browser_title" "Browser agent enrollments"}}</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "agents.browser_col_label" "Label"}}</th>
+                        <th>{{.TOr "agents.browser_col_created" "Created"}}</th>
+                        <th>{{.TOr "agents.browser_col_by" "By"}}</th>
+                        <th>{{.TOr "agents.browser_col_expires" "Expires"}}</th>
+                        <th>{{.TOr "common.actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="agents-browser-body">
+                    <tr><td colspan="5" style="text-align:center;padding:32px"><span class="skeleton skeleton-text" style="width:220px;display:inline-block"></span></td></tr>
+                </tbody>
+            </table>
+        </div>
+        {{if .HasPermission "device.edit"}}
+        <form class="settings-form" id="agents-enroll-form">
+            <div class="settings-grid">
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "agents.enroll_label" "Link label"}}</span>
+                    <input class="form-input" id="agents-enroll-label" maxlength="80" autocomplete="off">
+                </label>
+                <label class="form-group">
+                    <span class="form-label">{{.TOr "agents.enroll_ttl" "Validity (minutes)"}}</span>
+                    <input class="form-input" id="agents-enroll-ttl" type="number" min="1" max="10080" placeholder="60">
+                </label>
+            </div>
+            <div class="settings-form-actions">
+                <button type="submit" class="btn btn-primary btn-sm">{{.TOr "agents.enroll_create" "Create enrollment link"}}</button>
+            </div>
+            <p class="form-error" id="agents-enroll-error" hidden></p>
+            <p class="settings-hint" id="agents-enroll-result" hidden></p>
+        </form>
+        {{end}}
+        <p class="settings-hint">{{.TOr "agents.browser_hint" "Enrollment links are single-use URLs that activate browser-based agents."}}</p>
+    </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">download</span>
+            <span class="console-card-title">{{.TOr "agents.get_title" "Where to get agents"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-hint">{{.TOr "agents.get_body" "Download signed Support Agent packages from BetterDesk-Client releases, or share this server's public portal."}}</p>
+            <div class="settings-form-actions">
+                <a class="btn btn-primary" href="https://github.com/UNITRONIX-pl/BetterDesk-Client/releases" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">open_in_new</span>
+                    {{.TOr "agents.get_github" "BetterDesk-Client releases"}}
+                </a>
+                {{if .NodeURL}}
+                <a class="btn btn-secondary" href="{{.NodeURL}}/portal" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">public</span>
+                    {{.TOr "agents.get_portal" "Open download portal"}}
+                </a>
+                <a class="btn btn-secondary" href="{{.NodeURL}}/agents" target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">cloud_download</span>
+                    {{.TOr "agents.sync_node" "Import releases in the Node console"}}
+                </a>
+                {{end}}
+            </div>
+        </div>
+    </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">help_outline</span>
+            <span class="console-card-title">{{.TOr "agents.distribution_title" "Generic downloads and preconfigured clients"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-hint">{{.TOr "agents.distribution_body" "The public portal serves generic, signed releases for pairing by QR or one-time code."}}</p>
+            <p class="settings-hint">{{.TOr "agents.distribution_warning" "Do not copy a signing seed from a client release into this server."}}</p>
+        </div>
+    </section>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">checklist</span>
+            <span class="console-card-title">{{.TOr "agents.steps_title" "How to onboard an agent"}}</span>
+        </div>
+        <div class="settings-form">
+            <ol class="agents-steps">
+                <li>{{.TOr "agents.step1" "Download the agent."}}</li>
+                <li>{{.TOr "agents.step2" "Install the agent on the end-user device."}}</li>
+                <li>{{.TOr "agents.step3" "Open Pair with code, generate a one-time code."}}</li>
+                <li>{{.TOr "agents.step4" "Approve enrollment if your policy requires it."}}</li>
+            </ol>
+            <div class="settings-form-actions">
+                <a class="btn btn-primary" href="/pairing">
+                    <span class="material-icons" aria-hidden="true">pin</span>
+                    {{.TOr "agents.pair_activate" "Open pairing"}}
+                </a>
+                <a class="btn btn-secondary" href="/client-branding">
+                    <span class="material-icons" aria-hidden="true">palette</span>
+                    {{.TOr "agents.branding_link" "Client branding"}}
+                </a>
+            </div>
+            <p class="settings-hint">{{.TOr "agents.pair_body" "Pairing uses a short one-time code."}}</p>
+            <p class="settings-hint">{{.TOr "agents.branding_body" "Appearance is loaded at runtime from Client Branding."}}</p>
+        </div>
+    </section>
+
+    <script type="application/json" id="agents-i18n">
+{"yes":{{.ScriptJSON (.TOr "common.yes" "Yes")}},"no":{{.ScriptJSON (.TOr "common.no" "No")}},"revoked":{{.ScriptJSON (.TOr "agents.enroll_revoked" "Enrollment revoked")}},"revoke":{{.ScriptJSON (.TOr "actions.revoke" "Revoke")}},"confirmRevoke":{{.ScriptJSON (.TOr "agents.enroll_revoke_confirm" "Revoke this enrollment link?")}},"empty":{{.ScriptJSON (.TOr "agents.enroll_empty" "No active enrollment links.")}},"created":{{.ScriptJSON (.TOr "agents.enroll_created" "Enrollment link created — open it on the target browser:")}},"labelRequired":{{.ScriptJSON (.TOr "agents.enroll_label_required" "Enter a label for the enrollment link.")}},"loadFailed":{{.ScriptJSON (.TOr "agents.load_failed" "Could not load agent data.")}}}
+    </script>
+</div>{{end}}

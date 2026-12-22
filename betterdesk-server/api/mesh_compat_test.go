@@ -213,3 +213,44 @@ func TestMeshRecordingListAndDownload(t *testing.T) {
 		}
 	}
 }
+
+// TestMeshGroupsListCarriesDeviceMap pins the fleet pre-selection data source:
+// GET /api/mesh/groups pairs the group catalog with the persisted peer -> group
+// mapping (the mesh_group_id_* config keys), so the fleet screen can mark each
+// device's current group without exposing per-key config reads.
+func TestMeshGroupsListCarriesDeviceMap(t *testing.T) {
+	s, _ := newTestMeshServer(t)
+
+	if err := s.meshGw.SaveGroups([]meshcentral.MeshGroup{{ID: "lab", Name: "Lab"}}); err != nil {
+		t.Fatalf("save groups: %v", err)
+	}
+	if err := s.meshGw.AssignDeviceGroup("peer-a", "lab"); err != nil {
+		t.Fatalf("assign peer-a: %v", err)
+	}
+	if err := s.meshGw.AssignDeviceGroup("peer-b", ""); err != nil {
+		t.Fatalf("assign peer-b: %v", err)
+	}
+
+	rec := httptest.NewRecorder()
+	s.handleMeshGroupsList(rec, httptest.NewRequest(http.MethodGet, "/api/mesh/groups", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+
+	var payload struct {
+		Groups       []meshcentral.MeshGroup `json:"groups"`
+		DeviceGroups map[string]string       `json:"device_groups"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode groups payload: %v", err)
+	}
+	if len(payload.Groups) != 1 || payload.Groups[0].ID != "lab" {
+		t.Fatalf("groups = %+v, want the single saved group", payload.Groups)
+	}
+	if payload.DeviceGroups["peer-a"] != "lab" {
+		t.Errorf("device_groups[peer-a] = %q, want %q", payload.DeviceGroups["peer-a"], "lab")
+	}
+	if _, ok := payload.DeviceGroups["peer-b"]; ok {
+		t.Errorf("device_groups carries the empty assignment for peer-b: %+v", payload.DeviceGroups)
+	}
+}
