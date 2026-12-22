@@ -15,6 +15,11 @@ concurrency:
 
 jobs:
   update:
+    permissions:
+      contents: write
+      pull-requests: write
+      # Only this updater needs to dispatch read-only validation for its own PR.
+      actions: write
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -50,10 +55,12 @@ jobs:
         run: python3 scripts/verify_remote_gateway.py
 
       - name: Create reviewed update PR
+        id: pr
         if: steps.existing-pr.outputs.exists != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           if git diff --quiet -- remote-gateway/manifest.json; then
             echo "No update PR required"
             exit 0
@@ -64,8 +71,35 @@ jobs:
           git add remote-gateway/manifest.json
           git commit -m "chore(remote-gateway): update pinned upstream source"
           git push --set-upstream origin automation/remote-gateway-update
-          gh pr create \
-            --base dev \
-            --head automation/remote-gateway-update \
-            --title "chore(remote-gateway): update pinned upstream source" \
-            --body "Automated candidate update. CI must verify checksums, licenses, SBOM and gateway tests before merge."
+          if gh pr view automation/remote-gateway-update --json number >/dev/null 2>&1; then
+            echo "PR for automation/remote-gateway-update already exists"
+          else
+            gh pr create \
+              --base dev \
+              --head automation/remote-gateway-update \
+              --title "chore(remote-gateway): update pinned upstream source" \
+              --body "Automated candidate update. CI must verify checksums, licenses, SBOM and gateway tests before merge."
+          fi
+          PR_NUMBER=$(gh pr view automation/remote-gateway-update --json number --jq .number)
+          PR_HEAD=$(gh pr view automation/remote-gateway-update --json headRefOid --jq .headRefOid)
+          echo "number=${PR_NUMBER}" >> "$GITHUB_OUTPUT"
+          echo "head_sha=${PR_HEAD}" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN-created PRs do not start ordinary pull_request CI, so the
+      # update PR is validated by an explicit dispatch of a read-only reusable
+      # workflow pinned to the exact head SHA. Candidate code never receives
+      # privileged credentials; this is not a required-check substitution.
+      - name: Dispatch read-only validation of the update PR
+        if: steps.pr.outputs.head_sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          gh workflow run bot-pr-validation.yml \
+            --ref main \
+            -f pr="${PR_NUMBER}" \
+            -f head_sha="${PR_HEAD_SHA}" \
+            -f kind=gateway
+          echo "Dispatched bot-pr-validation for PR #${PR_NUMBER} at ${PR_HEAD_SHA}"

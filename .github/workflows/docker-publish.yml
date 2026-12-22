@@ -22,6 +22,13 @@
 # multi-arch again (#476); ARM runs last so amd64 still publishes if ARM fails
 # (soft-merge). Native ARM avoids the old QEMU/npm 6h limit (#401).
 #
+# Stable runs (refs/tags/vX.Y.Z, or a latest/main dispatch) get three extra
+# gates: read-version refuses a tag whose VERSION file disagrees, the
+# stable-identity-guard job refuses to move `latest` backwards versus the
+# version already published, and merge-images requires both architectures per
+# image instead of soft-merging. Dev and custom tags keep the documented
+# soft-merge behaviour.
+#
 # Triggers: release published, workflow_dispatch
 # =============================================================================
 
@@ -42,6 +49,8 @@ on:
 concurrency:
   # Serialize image publication per ref/tag. A release is published by the
   # release event only; the tag push is intentionally not a Docker trigger.
+  # Mutable stable tags (latest, major.minor) are additionally serialized per
+  # image inside merge-images, because two different refs can publish them.
   group: docker-publish-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && github.event.inputs.tag || 'auto' }}
   cancel-in-progress: false
 
@@ -60,6 +69,7 @@ jobs:
       contents: read
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      stable: ${{ steps.ver.outputs.stable }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Validate manual publish tag
@@ -69,13 +79,126 @@ jobs:
         run: |
           echo "::error::The latest tag may only be published from main or a release tag. Use tag=dev or a custom test tag such as dev-arm."
           exit 1
-      - id: ver
+      # A tag run publishes semver + latest + major.minor identities: the mutable
+      # tags must describe the tagged release, not whatever VERSION happened to be
+      # on the commit. Images embed VERSION, so the two must agree.
+      - name: Validate stable tag identity
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
-          if [ -f VERSION ]; then
-            echo "version=$(tr -d '\n\r' < VERSION)" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=dev" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          TAG_NAME="${GITHUB_REF#refs/tags/}"
+          TAG_VERSION="${TAG_NAME#v}"
+          FILE_VERSION="$(tr -d '\r\n' < VERSION)"
+          if ! printf '%s' "${TAG_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::${TAG_NAME} is not a plain vX.Y.Z stable tag - refusing to touch stable image identities."
+            exit 1
           fi
+          if [ "${TAG_VERSION}" != "${FILE_VERSION}" ]; then
+            echo "::error::Tag ${TAG_NAME} wants version ${TAG_VERSION} but VERSION at ${GITHUB_SHA} is '${FILE_VERSION}'. Refusing to republish latest/major.minor from a mismatched identity."
+            exit 1
+          fi
+          echo "Tag ${TAG_NAME} and VERSION agree (${FILE_VERSION})"
+      - id: ver
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          if [ -f VERSION ]; then
+            version="$(tr -d '\n\r' < VERSION)"
+          else
+            version=dev
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          # "stable" means this run touches the shared mutable identities
+          # (latest, major.minor, semver), so it gets the extra publication gates.
+          stable=false
+          case "${REF}" in
+            refs/tags/v[0-9]*)
+              [ "${RELEASE_PRERELEASE:-false}" != "true" ] && stable=true
+              ;;
+          esac
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ] \
+            && { [ -z "${INPUT_TAG}" ] || [ "${INPUT_TAG}" = "latest" ]; } \
+            && [ "${REF}" = "refs/heads/main" ]; then
+            stable=true
+          fi
+          echo "stable=${stable}" >> "$GITHUB_OUTPUT"
+          echo "Publishing version ${version} (stable channel: ${stable})"
+
+  # Stable runs must not downgrade the rolling channel: if the image currently
+  # published as `latest` carries a newer product version than this run, stop
+  # before any tag is written instead of overwriting the newer identity.
+  stable-identity-guard:
+    needs: [read-version, ghcr-preflight]
+    if: needs.read-version.outputs.stable == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Compare with the published latest image
+        env:
+          NEW_VERSION: ${{ needs.read-version.outputs.version }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          repo="unitronix%2Fbetterdesk-server"
+          # Same auth shape as ghcr-preflight: exchange the GitHub token for a
+          # registry pull token (a raw GitHub bearer is rejected by GHCR).
+          token=$(curl -fsS -m 20 -u "${GHCR_USER}:${GHCR_TOKEN}" \
+            "https://${REGISTRY}/token?scope=repository%3A${repo}%3Apull&service=${REGISTRY}" \
+            | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+          if [ -z "${token}" ]; then
+            echo "::notice::Could not obtain a GHCR pull token - the published latest version is unknown, continuing without a downgrade check."
+            exit 0
+          fi
+          manifest=$(curl -fsS -m 20 \
+            -H "Authorization: Bearer ${token}" \
+            -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json,application/vnd.docker.distribution.manifest.v2+json,application/vnd.oci.image.manifest.v1+json" \
+            "https://${REGISTRY}/v2/unitronix/betterdesk-server/manifests/latest" || echo '')
+          if [ -z "${manifest}" ]; then
+            echo "::notice::ghcr.io/unitronix/betterdesk-server:latest is not readable (first publication or visibility change) - no downgrade check possible."
+            exit 0
+          fi
+          # An index carries per-platform manifests; follow linux/amd64.
+          config=$(printf '%s' "${manifest}" | jq -r '.config.digest // empty')
+          if [ -z "${config}" ]; then
+            config=$(printf '%s' "${manifest}" \
+              | jq -r '[.manifests[]? | select(.platform.architecture=="amd64")][0].digest // empty')
+            if [ -n "${config}" ]; then
+              config=$(curl -fsS -m 20 -H "Authorization: Bearer ${token}" \
+                -H "Accept: application/vnd.oci.image.manifest.v1+json,application/vnd.docker.distribution.manifest.v2+json" \
+                "https://${REGISTRY}/v2/unitronix/betterdesk-server/manifests/${config}" \
+                | jq -r '.config.digest // empty')
+            fi
+          fi
+          if [ -z "${config}" ]; then
+            echo "::notice::Could not resolve the latest image config - skipping the downgrade check."
+            exit 0
+          fi
+          published=$(curl -fsSL -m 30 -H "Authorization: Bearer ${token}" \
+            "https://${REGISTRY}/v2/unitronix/betterdesk-server/blobs/${config}" \
+            | jq -r '(.config // {})["org.opencontainers.image.version"] // empty')
+          if [ -z "${published}" ]; then
+            echo "::notice::Published latest image has no version label - skipping the downgrade check."
+            exit 0
+          fi
+          echo "Published latest is ${published}; this run publishes ${NEW_VERSION}."
+          if [ "${published}" = "${NEW_VERSION}" ]; then
+            echo "Idempotent re-publication of ${NEW_VERSION} - allowed."
+            exit 0
+          fi
+          newest=$(printf '%s\n%s\n' "${published}" "${NEW_VERSION}" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)
+          if [ "${newest}" = "${published}" ]; then
+            echo "::error::Refusing to move latest/major.minor backwards: GHCR latest is ${published}, this run would publish ${NEW_VERSION} from ${GITHUB_REF}. Re-run this workflow on the newer release commit instead."
+            exit 1
+          fi
+          echo "This run is newer than the published latest (${published}) - stable channel may advance."
 
   # Guard against GHCR authorization outages. On 2026-11-18 a publish failed with
   # "permission_denied ... circuit breaker is open" from GitHub's authzd service —
@@ -469,15 +592,23 @@ jobs:
           if-no-files-found: error
 
   # Soft-merge (#476): require amd64 success; include ARM digests when present.
-  # ARM failure still publishes amd64-only (or partial) tags so the channel stays live.
+  # ARM failure still publishes amd64-only (or partial) tags so the dev channel
+  # stays live. Stable runs are stricter: both architectures are mandatory.
   merge-images:
-    needs: [read-version, ghcr-preflight, build-server, build-console, build-allinone, build-arm64, build-aio-arm64]
+    needs: [read-version, ghcr-preflight, stable-identity-guard, build-server, build-console, build-allinone, build-arm64, build-aio-arm64]
     if: |
       always() &&
       needs.read-version.result == 'success' &&
+      (needs.stable-identity-guard.result == 'success' || needs.stable-identity-guard.result == 'skipped') &&
       needs.build-server.result == 'success' &&
       needs.build-console.result == 'success' &&
       needs.build-allinone.result == 'success'
+    concurrency:
+      # `latest` and major.minor are shared mutable identities: per-image
+      # serialization keeps two runs of different refs from racing a tag move.
+      # Non-stable runs get a run-scoped group so they never block each other.
+      group: ${{ needs.read-version.outputs.stable == 'true' && format('docker-publish-stable-{0}', matrix.image) || format('docker-publish-run-{0}-{1}', github.run_id, matrix.image) }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
@@ -508,6 +639,31 @@ jobs:
         run: |
           echo "::warning::ARM64 build did not fully succeed (build-arm64=${{ needs.build-arm64.result }}, build-aio-arm64=${{ needs.build-aio-arm64.result }}). Publishing manifests from available digests (may be amd64-only until the next green ARM run)."
 
+      # A stable image must not silently degrade to one architecture: an
+      # amd64-only latest/semver tag makes arm64 pulls fail with a confusing
+      # manifest error, and consumers cache the mutable tag immediately.
+      - name: Require both architectures for stable images
+        env:
+          STABLE: ${{ needs.read-version.outputs.stable }}
+          IMAGE_NAME: ${{ matrix.name }}
+          CONSOLE_ARM_RESULT: ${{ needs.build-arm64.result }}
+          AIO_ARM_RESULT: ${{ needs.build-aio-arm64.result }}
+        run: |
+          set -euo pipefail
+          if [ "${STABLE}" != "true" ]; then
+            echo "Non-stable channel - soft merge (#476) remains allowed."
+            exit 0
+          fi
+          case "${IMAGE_NAME}" in
+            aio) arm_result="${AIO_ARM_RESULT}" ;;
+            *) arm_result="${CONSOLE_ARM_RESULT}" ;;
+          esac
+          if [ "${arm_result}" != "success" ]; then
+            echo "::error::Stable publication of ${IMAGE_NAME} is blocked: its ARM64 leg ended '${arm_result}'. An amd64-only stable tag would silently drop arm64 support - repair the ARM build and re-run this workflow."
+            exit 1
+          fi
+          echo "Stable ${IMAGE_NAME}: both architecture legs available."
+
       - name: Download platform digests
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
@@ -537,12 +693,19 @@ jobs:
         env:
           IMAGE: ${{ env.IMAGE_PREFIX }}/${{ matrix.image }}
           TAGS: ${{ steps.meta.outputs.tags }}
+          STABLE: ${{ needs.read-version.outputs.stable }}
         run: |
           set -euo pipefail
           mapfile -t tags < <(printf '%s\n' "$TAGS" | sed '/^[[:space:]]*$/d')
           mapfile -t digests < <(find /tmp/digests -maxdepth 1 -type f -printf '%f\n' | sort)
           test "${#tags[@]}" -gt 0
           test "${#digests[@]}" -gt 0
+          # Final safety net for the architecture gate above: a stable manifest
+          # must carry both platform digests before any tag is moved.
+          if [ "${STABLE}" = "true" ] && [ "${#digests[@]}" -lt 2 ]; then
+            echo "::error::Refusing to publish stable ${IMAGE} tags from ${#digests[@]} digest(s); two architectures are required."
+            exit 1
+          fi
 
           sources=()
           for digest in "${digests[@]}"; do

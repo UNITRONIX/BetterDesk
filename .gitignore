@@ -257,6 +257,8 @@ tasks/todo.md
 
 # --- Local security findings (never publish remediation notes) ---
 SECURITY-REMEDIATION-PLAN.md
+# Daily local security-scan diff state (written by the scheduled automation; never commit)
+.security-scan-state.json
 
 # Route-classification dump from the throwaway E0 migration generator; it is written
 # wherever the generator runs, so match the name at any depth.

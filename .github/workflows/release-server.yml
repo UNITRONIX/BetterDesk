@@ -51,6 +51,31 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      - name: Verify tag and VERSION identity on stable runs
+        run: |
+          set -euo pipefail
+          case "${GITHUB_REF}" in
+            refs/tags/v*)
+              TAG_NAME="${GITHUB_REF#refs/tags/}"
+              TAG_VERSION="${TAG_NAME#v}"
+              FILE_VERSION="$(tr -d '\r\n' < VERSION)"
+              if ! printf '%s' "${TAG_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+                echo "::error::Tag ${TAG_NAME} is not a plain vX.Y.Z stable tag."
+                exit 1
+              fi
+              # Binaries embed VERSION, so a tag whose commit carries a different
+              # VERSION would publish artefacts that identify another release.
+              if [ "${TAG_VERSION}" != "${FILE_VERSION}" ]; then
+                echo "::error::${TAG_NAME} expects version ${TAG_VERSION} but VERSION at ${GITHUB_SHA} is '${FILE_VERSION}'. Refusing to build stable binaries from a mismatched identity."
+                exit 1
+              fi
+              echo "Tag ${TAG_NAME} and VERSION agree (${FILE_VERSION})"
+              ;;
+            *)
+              echo "Branch or manual run - no tag identity to enforce"
+              ;;
+          esac
+
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
@@ -159,6 +184,48 @@ jobs:
           done
           cat SERVER_CHECKSUMS.sha256
 
+      # Stable identity: the tag must still resolve to this commit and every
+      # build manifest must describe this commit/version, otherwise assets would
+      # be attached to a release that identifies something else.
+      - name: Verify tag, commit and manifest identity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          TAG_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          EXPECTED_VERSION="${TAG_NAME#v}"
+          # gh's built-in --jq keeps this independent of runner jq availability.
+          TAG_TYPE=$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG_NAME}" --jq '.object.type' 2>/dev/null || echo '')
+          TAG_SHA=$(gh api "repos/${GH_REPO}/git/ref/tags/${TAG_NAME}" --jq '.object.sha' 2>/dev/null || echo '')
+          if [ -z "${TAG_SHA}" ]; then
+            echo "::error::Tag ${TAG_NAME} is not resolvable via the Git refs API; refusing to publish assets."
+            exit 1
+          fi
+          if [ "${TAG_TYPE}" = "tag" ]; then
+            # Annotated tag: the ref object is the tag, not the commit.
+            TAG_SHA=$(gh api "repos/${GH_REPO}/git/tags/${TAG_SHA}" --jq '.object.sha')
+          fi
+          if [ "${TAG_SHA}" != "${GITHUB_SHA}" ]; then
+            echo "::error::${TAG_NAME} points at ${TAG_SHA} but this run built ${GITHUB_SHA}. The tag moved; not publishing assets for a different commit."
+            exit 1
+          fi
+          python3 - "${GITHUB_SHA}" "${EXPECTED_VERSION}" <<'PY'
+          import glob, json, sys
+          sha, version = sys.argv[1], sys.argv[2]
+          manifests = sorted(glob.glob('*/betterdesk-*.manifest.json'))
+          if len(manifests) != 6:
+              print(f"::error::Expected 6 build manifests (server+hostd for 3 targets), found {len(manifests)}: {manifests}")
+              sys.exit(1)
+          for path in manifests:
+              with open(path, encoding='utf-8') as handle:
+                  meta = json.load(handle)
+              if meta.get('commit') != sha or meta.get('version') != version:
+                  print(f"::error::{path} reports commit={meta.get('commit')} version={meta.get('version')}, expected commit={sha} version={version}")
+                  sys.exit(1)
+          print(f"Verified {len(manifests)} manifests against {sha} / {version}")
+          PY
+
       - name: Upload server artifacts to GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -195,9 +262,17 @@ jobs:
             sleep 10
           done
 
-          if [ "$found" -ne 1 ]; then
+          if [ "$found" -eq 1 ]; then
+            # Never attach a stable build to a release that targets another commit.
+            RELEASE_TARGET=$(gh release view "$TAG_NAME" --json targetCommit --jq .targetCommit)
+            if [ -n "${RELEASE_TARGET}" ] && [ "${RELEASE_TARGET}" != "${GITHUB_SHA}" ]; then
+              echo "::error::Release ${TAG_NAME} targets ${RELEASE_TARGET}, not this build commit ${GITHUB_SHA}. Its assets belong to a different identity - reconcile the tag/release first."
+              exit 1
+            fi
+          else
             echo "Creating GitHub Release ${TAG_NAME} (version-bump did not publish it in time)"
-            # No --verify-tag: release job has no .git checkout.
+            # No --verify-tag: release job has no .git checkout; the identity gate
+            # above already proved the tag resolves to GITHUB_SHA.
             gh release create "$TAG_NAME" \
               --title "BetterDesk ${TAG_NAME#v}" \
               --notes "BetterDesk ${TAG_NAME#v} server artifacts." \
@@ -220,3 +295,32 @@ jobs:
             migrate-linux-amd64/migrate-linux-amd64 \
             SERVER_CHECKSUMS.sha256 \
             --clobber
+
+          # Partial publication must not read as success: assert the complete
+          # asset set is on the Release after the upload.
+          required=(
+            betterdesk-server-linux-amd64
+            betterdesk-server-linux-amd64.manifest.json
+            betterdesk-hostd-linux-amd64
+            betterdesk-hostd-linux-amd64.manifest.json
+            betterdesk-server-linux-arm64
+            betterdesk-server-linux-arm64.manifest.json
+            betterdesk-hostd-linux-arm64
+            betterdesk-hostd-linux-arm64.manifest.json
+            betterdesk-server-windows-amd64.exe
+            betterdesk-server-windows-amd64.exe.manifest.json
+            betterdesk-hostd-windows-amd64.exe
+            betterdesk-hostd-windows-amd64.exe.manifest.json
+            migrate-linux-amd64
+            SERVER_CHECKSUMS.sha256
+          )
+          present=$(gh release view "$TAG_NAME" --json assets --jq '.assets[].name')
+          missing=""
+          for want in "${required[@]}"; do
+            printf '%s\n' "$present" | grep -qxF "$want" || missing="${missing} ${want}"
+          done
+          if [ -n "${missing}" ]; then
+            echo "::error::Release ${TAG_NAME} is missing required assets after upload:${missing}"
+            exit 1
+          fi
+          echo "Release ${TAG_NAME} published all ${#required[@]} server assets."

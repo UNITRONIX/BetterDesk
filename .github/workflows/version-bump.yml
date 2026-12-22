@@ -7,15 +7,42 @@
 #                protected). Then dispatch docker-publish (tag=dev):
 #                GITHUB_TOKEN branch pushes do not re-trigger workflows (#401).
 #
-# main (PR merged): bump version on a release branch, tag + GitHub Release
-#                from the bump commit, dispatch release-server/docker-publish
-#                explicitly (GITHUB_TOKEN events never start other
-#                workflows, #488), verify the Release got assets, and open a
-#                PR to land VERSION files on protected main.
+# main (PR merged): three independent jobs so a slow publisher can never delay
+#                or mask the durable part of a release:
+#                  release-stable      bump + release branch + tag + GitHub
+#                                      Release + explicit publisher dispatches
+#                                      (GITHUB_TOKEN events never start other
+#                                      workflows, #488). Bound to the merged
+#                                      commit, never to the moving main tip.
+#                  reconcile-main      opens the PR that lands VERSION on
+#                                      protected main and dispatches read-only
+#                                      validation of that exact PR head.
+#                  verify-publication  bounded, correlated publication
+#                                      verification (Release assets + GHCR).
 #                Hotfix (+0.0.1): title/label contains "hotfix". Otherwise
 #                +0.1.0. Skip (no bump): docs(/docs:/[skip-release] title, or
 #                docs/skip-release labels. Agent rules:
 #                .cursor/rules/main-skip-release.mdc
+#
+# Release identity (release-stable):
+#   VERSION, the tag and the release branch are derived from
+#   github.event.pull_request.merge_commit_sha. The tag is only ever created
+#   (never moved), an existing tag whose commit differs from the release commit
+#   is a hard failure, and a release branch is never force-replaced.
+#   web-nodejs/package.json is propagated by scripts/bump-version.js; the
+#   web-nodejs lockfile version is only rewritten when a JSON round-trip is
+#   byte-identical, otherwise the step defers explicitly.
+#
+# Verification deadlines (verify-publication, 60-minute job budget):
+#   publisher run correlation   <= 3 min  (no correlated run  -> hard failure)
+#   Release asset gate         <= 35 min  (release-server legs are 30 min;
+#                                          missing required assets -> failure)
+#   GHCR image gate            <= 20 min  (docker-publish legs may run for
+#                                          hours; a publisher that is still
+#                                          building at the deadline is reported
+#                                          as UNVERIFIED with its run link, a
+#                                          publisher that finished without the
+#                                          version tag is a hard failure)
 #
 # Repo setting required for the bump PR step:
 #   Settings -> Actions -> General -> Workflow permissions
@@ -37,11 +64,9 @@ permissions:
   pull-requests: write
   # Publishing verification reads GHCR package tags.
   packages: read
-  # Required to dispatch release-server / docker-publish: tag and Release
-  # creation use GITHUB_TOKEN, and GITHUB_TOKEN-produced events never trigger
-  # other workflows. Explicit dispatch is the documented exception, so without
-  # this scope a stable release ships with zero artifacts and no image (#488).
-  actions: write
+  # Narrowed: only release-stable (publisher dispatches) and reconcile-main
+  # (read-only PR validation dispatch) add actions: write at job level.
+  actions: read
 
 concurrency:
   # dev bumps queue on their own group, stable releases on another; neither
@@ -59,11 +84,16 @@ jobs:
       !startsWith(github.event.head_commit.message, 'chore: release version')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      # Dispatches docker-publish tag=dev: GITHUB_TOKEN pushes do not re-trigger.
+      actions: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
@@ -73,7 +103,7 @@ jobs:
         id: bump
         run: |
           node scripts/bump-version.js --patch
-          NEW_VERSION=$(cat VERSION | tr -d '\n')
+          NEW_VERSION=$(cat VERSION | tr -d '\r\n')
           echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Commit and push version bump
@@ -81,6 +111,7 @@ jobs:
         env:
           NEW_VERSION: ${{ steps.bump.outputs.version }}
         run: |
+          set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add $(node scripts/bump-version.js --list-paths)
@@ -98,7 +129,7 @@ jobs:
             echo "Push failed (attempt ${attempt}/5) — rebasing and retrying..."
             git pull --rebase origin dev
           done
-          echo "Version bump push failed after retries"
+          echo "::error::Version bump push failed after 5 retries"
           exit 1
 
       - name: Trigger GHCR :dev image publish
@@ -106,6 +137,7 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          set -euo pipefail
           # Explicit dispatch — bump commits from GITHUB_TOKEN do not start workflows.
           gh workflow run .github/workflows/docker-publish.yml --ref dev -f tag=dev
           echo "Dispatched docker-publish for :dev (VERSION ${{ steps.bump.outputs.version }})"
@@ -126,77 +158,209 @@ jobs:
       !contains(join(github.event.pull_request.labels.*.name, ','), 'docs')
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: write
+      # Explicit publisher dispatches (#488) stay in this job only.
+      actions: write
+    outputs:
+      version: ${{ steps.identity.outputs.version }}
+      tag: ${{ steps.identity.outputs.tag }}
+      merge_sha: ${{ steps.identity.outputs.merge_sha }}
+      release_sha: ${{ steps.tag.outputs.release_sha || steps.commit.outputs.release_sha }}
+      has_bump: ${{ steps.commit.outputs.has_bump }}
+      branch: ${{ steps.commit.outputs.branch }}
+      dispatched_at: ${{ steps.dispatch.outputs.dispatched_at }}
     steps:
+      # The whole release is derived from the merged commit, not from the
+      # moving main tip: a second merge that lands before the previous bump PR
+      # was reconciled can therefore never reuse an old version/tag silently.
+      - name: Resolve release identity from the merged commit
+        id: identity
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+          if ! printf '%s' "${MERGE_SHA}" | grep -Eq '^[0-9a-f]{40}$'; then
+            echo "::error::pull_request.merge_commit_sha is missing or malformed; refusing to release from a moving branch."
+            exit 1
+          fi
+          CURRENT=$(gh api "repos/${GITHUB_REPOSITORY}/contents/VERSION?ref=${MERGE_SHA}" --jq .content | base64 -d | tr -d '\r\n')
+          if ! printf '%s' "${CURRENT}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION at ${MERGE_SHA} is not a plain semver: '${CURRENT}'"
+            exit 1
+          fi
+          # Stable feature releases: +0.1.0. Hotfix PRs (label "hotfix" or title
+          # containing "hotfix", e.g. 3.4.0 -> 3.4.1): +0.0.1.
+          KIND=minor
+          LABELS_LC=$(echo "${PR_LABELS}" | tr '[:upper:]' '[:lower:]')
+          TITLE_LC=$(echo "${PR_TITLE}" | tr '[:upper:]' '[:lower:]')
+          if echo "${LABELS_LC}" | grep -qw 'hotfix' || echo "${TITLE_LC}" | grep -q 'hotfix'; then
+            KIND=patch
+            echo "Hotfix detected - using patch bump (+0.0.1)"
+          else
+            echo "Stable release - using minor bump (+0.1.0)"
+          fi
+          NEW_VERSION=$(printf '%s' "${CURRENT}" | awk -F. -v kind="${KIND}" 'BEGIN{OFS="."} { if (kind == "patch") { $3 = $3 + 1 } else { $2 = $2 + 1; $3 = 0 } print }')
+          if ! printf '%s' "${NEW_VERSION}" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Computed version is not semver: '${NEW_VERSION}'"
+            exit 1
+          fi
+          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          echo "merge_sha=${MERGE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "Current ${CURRENT} -> release ${NEW_VERSION} (${KIND}) at ${MERGE_SHA}"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
-          ref: main
+          ref: ${{ steps.identity.outputs.merge_sha }}
           token: ${{ secrets.GITHUB_TOKEN }}
+          persist-credentials: true
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
         with:
           node-version: '24'
 
-      - name: Bump version (minor release or hotfix patch)
-        id: bump
+      - name: Apply the resolved version
         env:
-          PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          NEW_VERSION: ${{ steps.identity.outputs.version }}
         run: |
-          # Stable feature releases: +0.1.0. Hotfix PRs (label "hotfix" or title
-          # containing "hotfix", e.g. 3.4.0 -> 3.4.1): +0.0.1.
-          BUMP_ARGS=(--minor)
-          LABELS_LC=$(echo "$PR_LABELS" | tr '[:upper:]' '[:lower:]')
-          TITLE_LC=$(echo "$PR_TITLE" | tr '[:upper:]' '[:lower:]')
-          if echo "$LABELS_LC" | grep -qw 'hotfix' || echo "$TITLE_LC" | grep -q 'hotfix'; then
-            BUMP_ARGS=(--patch)
-            echo "Hotfix detected - using patch bump (+0.0.1)"
-          else
-            echo "Stable release - using minor bump (+0.1.0)"
-          fi
-          node scripts/bump-version.js "${BUMP_ARGS[@]}"
-          NEW_VERSION=$(cat VERSION | tr -d '\n')
-          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "branch=release/v${NEW_VERSION}" >> "$GITHUB_OUTPUT"
+          set -euo pipefail
+          node scripts/bump-version.js --set "${NEW_VERSION}"
 
-      - name: Commit version bump on release branch
+      - name: Propagate the version into the console lockfile
+        env:
+          NEW_VERSION: ${{ steps.identity.outputs.version }}
+        run: |
+          set -euo pipefail
+          node - "${NEW_VERSION}" <<'NODE'
+          const fs = require('fs');
+          const target = process.argv[2];
+          const file = 'web-nodejs/package-lock.json';
+          const raw = fs.readFileSync(file, 'utf8');
+          const parsed = JSON.parse(raw);
+          // Only rewrite when npm's own 2-space layout round-trips exactly, so
+          // the release commit can never contain a whole-file formatting churn.
+          if (JSON.stringify(parsed, null, 2) + '\n' !== raw) {
+            console.log('::notice::web-nodejs/package-lock.json is not a 2-space JSON round-trip; deferring its version field to `npm install --package-lock-only` (out of workflow scope).');
+            process.exit(0);
+          }
+          const next = JSON.parse(raw);
+          let changed = false;
+          if (typeof next.version === 'string' && next.version !== target) { next.version = target; changed = true; }
+          if (next.packages && next.packages[''] && typeof next.packages[''].version === 'string' && next.packages[''].version !== target) {
+            next.packages[''].version = target; changed = true;
+          }
+          if (!changed) { console.log('Lockfile version already matches ' + target); process.exit(0); }
+          const strip = (o) => { const c = JSON.parse(JSON.stringify(o)); delete c.version; if (c.packages && c.packages['']) delete c.packages[''].version; return c; };
+          if (JSON.stringify(strip(parsed)) !== JSON.stringify(strip(next))) {
+            console.error('::error::Refusing to rewrite the lockfile: anything beyond the version fields differs.');
+            process.exit(1);
+          }
+          fs.writeFileSync(file, JSON.stringify(next, null, 2) + '\n');
+          console.log('Propagated version into ' + file);
+          NODE
+
+      - name: Verify the staged version before publishing
+        run: |
+          set -euo pipefail
+          node scripts/bump-version.js --verify
+
+      - name: Commit version bump on a release branch
         id: commit
         env:
-          NEW_VERSION: ${{ steps.bump.outputs.version }}
-          BUMP_BRANCH: ${{ steps.bump.outputs.branch }}
+          NEW_VERSION: ${{ steps.identity.outputs.version }}
+          MERGE_SHA: ${{ steps.identity.outputs.merge_sha }}
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add $(node scripts/bump-version.js --list-paths)
+          git add $(node scripts/bump-version.js --list-paths) web-nodejs/package-lock.json
+          # Branch name carries the merged commit, so two releases minted before
+          # main was reconciled cannot collide on one branch.
+          BRANCH="release/v${NEW_VERSION}-$(printf '%s' "${MERGE_SHA}" | cut -c1-12)"
           if git diff --cached --quiet; then
-            echo "No version files changed - tagging current main tip only"
+            echo "No version files changed - tagging the merged commit itself"
             echo "has_bump=false" >> "$GITHUB_OUTPUT"
+            echo "branch=" >> "$GITHUB_OUTPUT"
+            echo "release_sha=${MERGE_SHA}" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          git checkout -B "$BUMP_BRANCH"
+          git switch -c "${BRANCH}"
           git commit -m "chore: release version ${NEW_VERSION} [version-bump]"
-          git push -u origin "HEAD:${BUMP_BRANCH}" --force
+          REMOTE_SHA=$(git ls-remote --heads origin "${BRANCH}" | awk '{print $1}')
+          if [ -n "${REMOTE_SHA}" ]; then
+            # Never force-replace. Reuse only an identical release branch (a
+            # re-run of this same release); anything else is a hard failure.
+            git fetch --no-tags origin "+refs/heads/${BRANCH}:refs/remotes/origin/${BRANCH}"
+            if [ "$(git rev-parse "refs/remotes/origin/${BRANCH}^{tree}")" = "$(git rev-parse 'HEAD^{tree}')" ]; then
+              echo "Release branch ${BRANCH} already exists at ${REMOTE_SHA} with identical content - reusing it"
+              git reset --hard "refs/remotes/origin/${BRANCH}"
+            else
+              echo "::error::Release branch ${BRANCH} already exists at ${REMOTE_SHA} with different content than this release commit. Reconcile the pending version-bump PR into main before releasing ${NEW_VERSION} again; this workflow will not overwrite the branch."
+              exit 1
+            fi
+          else
+            git push origin "HEAD:refs/heads/${BRANCH}"
+          fi
           echo "has_bump=true" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+          echo "release_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - name: Create tag and GitHub Release
         id: tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_VERSION: ${{ steps.bump.outputs.version }}
-          HAS_BUMP: ${{ steps.commit.outputs.has_bump }}
+          NEW_VERSION: ${{ steps.identity.outputs.version }}
+          RELEASE_SHA: ${{ steps.commit.outputs.release_sha }}
         run: |
           set -euo pipefail
           TAG="v${NEW_VERSION}"
-          NOTES_FILE=$(mktemp)
-          trap 'rm -f "$NOTES_FILE"' EXIT
+          # tags/VERSION must agree on the exact commit being tagged.
+          COMMIT_VERSION=$(git show "${RELEASE_SHA}:VERSION" | tr -d '\r\n')
+          if [ "${COMMIT_VERSION}" != "${NEW_VERSION}" ]; then
+            echo "::error::VERSION at ${RELEASE_SHA} is '${COMMIT_VERSION}' but the release is ${NEW_VERSION}."
+            exit 1
+          fi
+          if git ls-remote --tags --refs origin "refs/tags/${TAG}" | grep -q .; then
+            EXISTING=$(git ls-remote --tags --refs origin "refs/tags/${TAG}" | awk '{print $1}')
+            git fetch --no-tags --force origin "+refs/tags/${TAG}:refs/tags/${TAG}"
+            TAG_COMMIT=$(git rev-parse "refs/tags/${TAG}^{commit}")
+            if [ "${TAG_COMMIT}" != "${RELEASE_SHA}" ]; then
+              # Lightweight and annotated tags are rejected unless they carry
+              # byte-identical content (an idempotent re-run of this release).
+              if [ "$(git rev-parse "${TAG_COMMIT}^{tree}")" = "$(git rev-parse "${RELEASE_SHA}^{tree}")" ]; then
+                echo "Tag ${TAG} already exists at ${TAG_COMMIT} with identical content - reusing that commit"
+                RELEASE_SHA="${TAG_COMMIT}"
+              else
+                echo "::error::Tag ${TAG} already points at ${TAG_COMMIT}, which is not this release commit ${RELEASE_SHA} and has different content. The tag is never moved; reconcile main or delete the stale tag deliberately first."
+                exit 1
+              fi
+            fi
+          else
+            git tag "${TAG}" "${RELEASE_SHA}"
+            git push origin "refs/tags/${TAG}"
+          fi
+          echo "release_sha=${RELEASE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
           # Dev-side bumps move [Unreleased] into a new section, so at release
           # time the exact-version section is often "_(none yet)_" and the
           # Release body was empty (v3.6.20, v3.6.56). Notes are built from what
           # changed since the previous published release instead.
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            echo "GitHub Release ${TAG} already exists"
+            echo "release_created=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          NOTES_FILE=$(mktemp)
+          trap 'rm -f "$NOTES_FILE"' EXIT
           PREV_TAG="$(gh release list --limit 1 --json tagName --jq '.[0].tagName // ""' 2>/dev/null || true)"
           if ! printf '%s\n' "${PREV_TAG}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
-            PREV_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -1 || true)"
+            PREV_TAG="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -v "^v${NEW_VERSION}$" | head -1 || true)"
           fi
           PREV_VERSION="${PREV_TAG#v}"
           # Never let an equal or newer bound suppress the notes (re-runs).
@@ -224,40 +388,11 @@ jobs:
             echo "Release notes: $(wc -c < "$NOTES_FILE") bytes (previous tag v${PREV_VERSION:-none})"
           fi
 
-          # Tag the bump commit when present; otherwise clean main tip
-          # (discard uncommitted local bump so tag SHA matches published VERSION).
-          if [ "${HAS_BUMP}" = "true" ]; then
-            git checkout "release/v${NEW_VERSION}"
-          else
-            git fetch origin main
-            git reset --hard origin/main
-            NEW_VERSION=$(tr -d '\n' < VERSION)
-            TAG="v${NEW_VERSION}"
-            echo "No bump commit - using VERSION on main (${NEW_VERSION})"
-          fi
-
-          # Record the resolved version/tag for the dispatch step below
-          # ("no bump commit" can override TAG from the VERSION file).
-          echo "version=${NEW_VERSION}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-
-          if ! git rev-parse "$TAG" >/dev/null 2>&1; then
-            git tag "$TAG"
-            git push origin "$TAG"
-          else
-            echo "Tag ${TAG} already exists - checking release state"
-          fi
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "GitHub Release ${TAG} already exists"
-            echo "release_created=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          gh release create "$TAG" \
+          gh release create "${TAG}" \
             --title "BetterDesk ${NEW_VERSION}" \
             --notes-file "$NOTES_FILE" \
-            --verify-tag
+            --verify-tag \
+            --target "${RELEASE_SHA}"
           echo "release_created=true" >> "$GITHUB_OUTPUT"
 
       # A tag/Release created with GITHUB_TOKEN does not trigger `push:
@@ -266,98 +401,241 @@ jobs:
       # never gets the version tag or `latest` (#488).
       - name: Publish Release artifacts and container images
         if: steps.tag.outputs.tag != ''
+        id: dispatch
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_VERSION: ${{ steps.tag.outputs.version }}
+          NEW_VERSION: ${{ steps.identity.outputs.version }}
           TAG: ${{ steps.tag.outputs.tag }}
         run: |
           set -euo pipefail
+          # Timestamp before the dispatches so verify-publication can correlate
+          # exactly these runs (never an older run of the same workflow).
+          echo "dispatched_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_OUTPUT"
           echo "Dispatching server artifact release for ${TAG}"
-          gh workflow run "Build & Release Go Server" --ref "$TAG"
+          gh workflow run "Build & Release Go Server" --ref "${TAG}"
           echo "Dispatching container image publish for ${TAG}"
-          gh workflow run .github/workflows/docker-publish.yml --ref "$TAG" -f tag=latest
+          gh workflow run .github/workflows/docker-publish.yml --ref "${TAG}" -f tag=latest
           echo "Dispatched both publishers for ${TAG}"
           echo "${TAG}" > "${RUNNER_TEMP}/released_tag"
 
-      # Guards against silent regression of #488: a stable release must end up
-      # with downloadable binaries on the Release. Image publication is
-      # reported, not enforced - docker-publish can legitimately take 1-3h and
-      # exceeding the job timeout would fail a release that is actually fine.
-      - name: Verify Release assets published
-        if: steps.tag.outputs.tag != ''
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_VERSION: ${{ steps.tag.outputs.version }}
-          TAG: ${{ steps.tag.outputs.tag }}
-        run: |
-          set -uo pipefail
-
-          assets_ok=false
-          for attempt in $(seq 1 60); do
-            count=$(gh release view "$TAG" --json assets --jq '.assets | length' 2>/dev/null || echo 0)
-            if [ "${count:-0}" -gt 0 ]; then
-              echo "Release ${TAG} has ${count} asset(s)"
-              assets_ok=true
-              break
-            fi
-            echo "Waiting for Release assets on ${TAG} (attempt ${attempt}/60)..."
-            sleep 20
-          done
-
-          images_ok=false
-          for attempt in $(seq 1 45); do
-            if gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" >/dev/null 2>&1 \
-               && curl -fsS -o /dev/null \
-                    -H "Authorization: Bearer ${GH_TOKEN}" \
-                    -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json" \
-                    "https://ghcr.io/v2/unitronix/betterdesk-server/manifests/${NEW_VERSION}" 2>/dev/null; then
-              echo "GHCR betterdesk-server:${NEW_VERSION} published"
-              images_ok=true
-              break
-            fi
-            echo "Waiting for GHCR tag ${NEW_VERSION} (attempt ${attempt}/45)..."
-            sleep 20
-          done
-
-          if [ "$images_ok" != true ]; then
-            echo "::warning::GHCR tag ${NEW_VERSION} was not visible within 15 minutes. Images may still be building - check the 'Build & Publish Docker Images' run before assuming a failure."
-          else
-            echo "Container images present for ${NEW_VERSION}."
-          fi
-
-          if [ "$assets_ok" != true ]; then
-            echo "::error::Stable release ${TAG} has no downloadable assets. Inspect the dispatched 'Build & Release Go Server' run, then upload the binaries manually."
-            exit 1
-          fi
-          echo "Stable release ${TAG} verified."
-
+  # Durable release/main reconciliation. Independent of verify-publication:
+  # slow publication must never block landing VERSION on main, and a failed
+  # reconciliation must never look like a failed publication.
+  reconcile-main:
+    needs: release-stable
+    if: needs.release-stable.outputs.has_bump == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+      # Dispatches the read-only validation workflow for the PR opened here.
+      actions: write
+    outputs:
+      pr_number: ${{ steps.pr.outputs.number }}
+      pr_head_sha: ${{ steps.pr.outputs.head_sha }}
+    steps:
       - name: Open version-bump PR into main
-        if: steps.commit.outputs.has_bump == 'true'
-        continue-on-error: true
+        id: pr
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          NEW_VERSION: ${{ steps.bump.outputs.version }}
-          BUMP_BRANCH: ${{ steps.bump.outputs.branch }}
+          NEW_VERSION: ${{ needs.release-stable.outputs.version }}
+          RELEASE_SHA: ${{ needs.release-stable.outputs.release_sha }}
+          BUMP_BRANCH: ${{ needs.release-stable.outputs.branch }}
         run: |
           set -euo pipefail
-          if gh pr view "$BUMP_BRANCH" --json number >/dev/null 2>&1; then
-            echo "PR for ${BUMP_BRANCH} already exists"
-            gh pr view "$BUMP_BRANCH" --json url -q .url
-            exit 0
-          fi
-          BODY=$(printf '%s\n' \
-            "Automated stable version bump to ${NEW_VERSION} after merge to main." \
-            "" \
-            "Tag v${NEW_VERSION} and the GitHub Release are created from this bump commit." \
-            "Merge this PR so VERSION on main matches the published tag." \
-            "" \
-            "Do not remove the [version-bump] marker from the title (prevents recursive bumps)." \
-            "Server/Docker asset workflows attach to the tag, not to this PR merge.")
-          if ! gh pr create \
-            --base main \
-            --head "$BUMP_BRANCH" \
-            --title "chore: release version ${NEW_VERSION} [version-bump]" \
-            --body "$BODY"; then
-            echo "::warning::Could not open version-bump PR (enable Settings > Actions > Workflow permissions > Allow GitHub Actions to create and approve pull requests). Branch ${BUMP_BRANCH} is pushed; open the PR manually."
+          if [ -z "${BUMP_BRANCH}" ]; then
+            echo "::error::release-stable reported a bump without a release branch."
             exit 1
           fi
+          if gh pr view "${BUMP_BRANCH}" --json number >/dev/null 2>&1; then
+            echo "PR for ${BUMP_BRANCH} already exists"
+          else
+            BODY=$(printf '%s\n' \
+              "Automated stable version bump to ${NEW_VERSION} after merge to main." \
+              "" \
+              "Tag v${NEW_VERSION} and the GitHub Release are created from commit ${RELEASE_SHA}." \
+              "Merge this PR so VERSION on main matches the published tag." \
+              "" \
+              "Do not remove the [version-bump] marker from the title (prevents recursive bumps)." \
+              "Server/Docker asset workflows attach to the tag, not to this PR merge.")
+            if ! gh pr create \
+              --base main \
+              --head "${BUMP_BRANCH}" \
+              --title "chore: release version ${NEW_VERSION} [version-bump]" \
+              --body "$BODY"; then
+              echo "::error::Could not open version-bump PR (enable Settings > Actions > General > Workflow permissions > 'Allow GitHub Actions to create and approve pull requests'). Branch ${BUMP_BRANCH} is pushed; open the PR manually."
+              exit 1
+            fi
+          fi
+          HEAD_SHA=$(gh pr view "${BUMP_BRANCH}" --json headRefOid --jq .headRefOid)
+          if [ "${HEAD_SHA}" != "${RELEASE_SHA}" ]; then
+            echo "::error::PR head ${HEAD_SHA} does not match the tagged release commit ${RELEASE_SHA}; refusing to validate a different commit."
+            exit 1
+          fi
+          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          echo "number=$(gh pr view "${BUMP_BRANCH}" --json number --jq .number)" >> "$GITHUB_OUTPUT"
+
+      # GITHUB_TOKEN-created PRs never start ordinary pull_request CI (#488
+      # family). Dispatch the trusted validation workflow from main, pinned to
+      # this exact PR head, so the candidate commit is proven without giving
+      # untrusted code privileged credentials.
+      - name: Dispatch read-only validation of the release PR
+        if: steps.pr.outputs.head_sha != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ steps.pr.outputs.number }}
+          PR_HEAD_SHA: ${{ steps.pr.outputs.head_sha }}
+        run: |
+          set -euo pipefail
+          gh workflow run bot-pr-validation.yml \
+            --ref main \
+            -f pr="${PR_NUMBER}" \
+            -f head_sha="${PR_HEAD_SHA}" \
+            -f kind=release
+          echo "Dispatched bot-pr-validation for PR #${PR_NUMBER} at ${PR_HEAD_SHA}"
+          echo "## Release reconciliation" >> "$GITHUB_STEP_SUMMARY"
+          echo "PR #${PR_NUMBER} → main at \`${PR_HEAD_SHA}\` (read-only validation dispatched from main)." >> "$GITHUB_STEP_SUMMARY"
+
+  verify-publication:
+    needs: release-stable
+    if: needs.release-stable.outputs.tag != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: read
+      actions: read
+    env:
+      NEW_VERSION: ${{ needs.release-stable.outputs.version }}
+      TAG: ${{ needs.release-stable.outputs.tag }}
+      RELEASE_SHA: ${{ needs.release-stable.outputs.release_sha }}
+      DISPATCHED_AT: ${{ needs.release-stable.outputs.dispatched_at }}
+    steps:
+      # Everything below is keyed on the two dispatched runs, so a publisher
+      # failure can never be reported as "we ran out of time".
+      - name: Correlate dispatched publisher runs
+        id: runs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -uo pipefail
+          find_run() {
+            gh run list --workflow "$1" --limit 50 --json databaseId,headSha,createdAt,htmlUrl \
+              --jq "[.[] | select(.headSha==\"${RELEASE_SHA}\") | select(.createdAt >= \"${DISPATCHED_AT}\")] | .[0].databaseId // empty"
+          }
+          server_run_id=''
+          docker_run_id=''
+          for attempt in $(seq 1 12); do
+            [ -n "${DISPATCHED_AT}" ] || { echo "No dispatch timestamp available"; break; }
+            server_run_id=$(find_run "Build & Release Go Server" || echo '')
+            docker_run_id=$(find_run "Build & Publish Docker Images" || echo '')
+            if [ -n "${server_run_id}" ] && [ -n "${docker_run_id}" ]; then break; fi
+            echo "Correlating publisher runs (attempt ${attempt}/12): server='${server_run_id}' docker='${docker_run_id}'"
+            sleep 15
+          done
+          echo "server_run_id=${server_run_id}" >> "$GITHUB_OUTPUT"
+          echo "docker_run_id=${docker_run_id}" >> "$GITHUB_OUTPUT"
+          if [ -z "${server_run_id}" ] || [ -z "${docker_run_id}" ]; then
+            echo "::error::No 'Build & Release Go Server' / 'Build & Publish Docker Images' run was created for ${TAG} (${RELEASE_SHA}) within 3 minutes of the dispatch. The publishers never started - dispatch permissions or the workflows themselves need attention."
+            exit 1
+          fi
+          echo "Correlated publisher runs: server ${server_run_id}, docker ${docker_run_id}"
+
+      # Blocking gate: every Release needs the full cross-architecture binary
+      # set, not merely "some asset". A partial publication is a failure.
+      - name: Verify Release assets published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          SERVER_RUN_ID: ${{ steps.runs.outputs.server_run_id }}
+        run: |
+          set -uo pipefail
+          required=(
+            betterdesk-server-linux-amd64
+            betterdesk-server-linux-amd64.manifest.json
+            betterdesk-hostd-linux-amd64
+            betterdesk-hostd-linux-amd64.manifest.json
+            betterdesk-server-linux-arm64
+            betterdesk-server-linux-arm64.manifest.json
+            betterdesk-hostd-linux-arm64
+            betterdesk-hostd-linux-arm64.manifest.json
+            betterdesk-server-windows-amd64.exe
+            betterdesk-server-windows-amd64.exe.manifest.json
+            betterdesk-hostd-windows-amd64.exe
+            betterdesk-hostd-windows-amd64.exe.manifest.json
+            migrate-linux-amd64
+            SERVER_CHECKSUMS.sha256
+          )
+          missing="unknown"
+          for attempt in $(seq 1 105); do
+            present=$(gh release view "${TAG}" --json assets --jq '.assets[].name' 2>/dev/null || echo '')
+            missing=""
+            for want in "${required[@]}"; do
+              printf '%s\n' "${present}" | grep -qxF "${want}" || missing="${missing} ${want}"
+            done
+            if [ -z "${missing}" ]; then
+              echo "Release ${TAG} has the complete server asset set."
+              exit 0
+            fi
+            run_state=$(gh run view "${SERVER_RUN_ID}" --json status,conclusion --jq '.status + ":" + .conclusion' 2>/dev/null || echo unknown)
+            case "${run_state}" in
+              completed:failure|completed:cancelled)
+                echo "::error::'Build & Release Go Server' run ${SERVER_RUN_ID} ended ${run_state}; ${TAG} is missing:${missing}"
+                exit 1 ;;
+            esac
+            echo "Waiting for Release assets on ${TAG} (attempt ${attempt}/105, publisher ${run_state}); missing:${missing}"
+            sleep 20
+          done
+          echo "::error::Stable release ${TAG} still lacks required assets after 35 minutes:${missing}. Publisher run: ${SERVER_RUN_ID}. Upload the binaries manually or re-run 'Build & Release Go Server' for ${TAG}."
+          exit 1
+
+      # GHCR probe authenticates like docker-publish.yml ghcr-preflight: the
+      # GitHub token is exchanged for a registry token first (a raw GitHub-token
+      # bearer is rejected by GHCR), and the request is bounded by -m.
+      - name: Verify GHCR image published
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DOCKER_RUN_ID: ${{ steps.runs.outputs.docker_run_id }}
+        run: |
+          set -uo pipefail
+          ghcr_visible() {
+            token=$(curl -fsS -m 20 \
+              -u "${GHCR_USER}:${GHCR_TOKEN}" \
+              "https://ghcr.io/token?scope=repository%3Aunitronix%2Fbetterdesk-server%3Apull&service=ghcr.io" \
+              | sed -n 's/.*"token"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')
+            [ -n "${token}" ] || return 1
+            curl -fsS -o /dev/null -m 20 \
+              -H "Authorization: Bearer ${token}" \
+              -H "Accept: application/vnd.oci.image.index.v1+json,application/vnd.docker.distribution.manifest.list.v2+json" \
+              "https://ghcr.io/v2/unitronix/betterdesk-server/manifests/${NEW_VERSION}"
+          }
+          docker_run="${DOCKER_RUN_ID}"
+          for attempt in $(seq 1 60); do
+            if ghcr_visible; then
+              echo "GHCR betterdesk-server:${NEW_VERSION} published (docker run ${docker_run})."
+              exit 0
+            fi
+            run_state=$(gh run view "${docker_run}" --json status,conclusion --jq '.status + ":" + .conclusion' 2>/dev/null || echo unknown)
+            case "${run_state}" in
+              completed:failure|completed:cancelled)
+                echo "::error::'Build & Publish Docker Images' run ${docker_run} ended ${run_state}; GHCR has no ${NEW_VERSION} tag. Stable images are not published."
+                exit 1 ;;
+              completed:success)
+                # Publisher says it finished but the tag is not resolvable with a
+                # correct registry token: that is a real publication failure.
+                echo "::error::docker-publish run ${docker_run} concluded success, yet ghcr.io/unitronix/betterdesk-server:${NEW_VERSION} is not resolvable. Publication is incomplete - inspect the merge-images job."
+                exit 1 ;;
+            esac
+            echo "Waiting for GHCR tag ${NEW_VERSION} (attempt ${attempt}/60, publisher ${run_state})..."
+            sleep 20
+          done
+          run_state=$(gh run view "${docker_run}" --json status,conclusion --jq '.status + ":" + .conclusion' 2>/dev/null || echo unknown)
+          case "${run_state}" in
+            queued:|waiting:*) stage="still queued (runner capacity or approval)" ;;
+            in_progress:*) stage="still building" ;;
+            *) stage="in state ${run_state}" ;;
+          esac
+          echo "::warning::UNVERIFIED after 20 minutes: GHCR tag ${NEW_VERSION} is not visible yet while docker-publish run ${docker_run} is ${stage}. Images may still publish - this gate does not fail a release that is merely slow, but the image publication for ${TAG} is NOT confirmed by this workflow."
+          echo "| GHCR ${NEW_VERSION} | UNVERIFIED at deadline (docker run ${docker_run}: ${stage}) |" >> "$GITHUB_STEP_SUMMARY"

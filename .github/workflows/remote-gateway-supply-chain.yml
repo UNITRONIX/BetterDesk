@@ -15,12 +15,18 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      head_sha:
+        description: 'Exact bot PR head to validate with read-only permissions'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: remote-gateway-supply-chain-${{ github.ref }}
+  group: remote-gateway-supply-chain-${{ inputs.head_sha || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,6 +36,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: Verify pinned upstream source, checksums and licenses
         env:
@@ -47,6 +56,9 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.head_sha || github.sha }}
+          persist-credentials: false
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7

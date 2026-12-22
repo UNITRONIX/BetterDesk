@@ -1,0 +1,113 @@
+# GITHUB_TOKEN-created PRs do not emit ordinary pull_request CI events.
+# Dispatch this trusted workflow on main, never on the candidate branch.
+# All candidate-code jobs are read-only and receive no repository secrets.
+# These runs do not replace required PR checks or claim merge-ref coverage.
+name: Bot PR Validation
+run-name: Bot PR Validation PR ${{ inputs.pr }} at ${{ inputs.head_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 'Open, same-repository bot PR number'
+        required: true
+        type: string
+      head_sha:
+        description: 'Exact expected PR head commit (40 hex characters)'
+        required: true
+        type: string
+      kind:
+        description: 'Controlled automation producing this PR'
+        required: true
+        type: choice
+        options: [release, gateway]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bot-pr-validation-${{ inputs.pr }}-${{ inputs.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  authorize:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      head_sha: ${{ steps.pr.outputs.head_sha }}
+    steps:
+      - name: Validate bot PR identity without executing candidate code
+        id: pr
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ inputs.pr }}
+          HEAD_SHA: ${{ inputs.head_sha }}
+          KIND: ${{ inputs.kind }}
+        run: |
+          set -euo pipefail
+          [[ "$PR" =~ ^[0-9]+$ ]]
+          [[ "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          timeout 30s gh api "repos/${GH_REPO}/pulls/${PR}" > "$RUNNER_TEMP/pr.json"
+          python3 - <<'PY'
+          import json, os, re
+          with open(os.environ['RUNNER_TEMP'] + '/pr.json') as f:
+              pr = json.load(f)
+          assert pr['state'] == 'open' and not pr['merged'], 'PR is not open'
+          assert pr['user']['login'] == 'github-actions[bot]', 'Not an automation-owned PR'
+          assert pr['head']['repo']['full_name'] == os.environ['GH_REPO'], 'Fork PR rejected'
+          assert pr['head']['sha'] == os.environ['HEAD_SHA'], 'PR head changed; dispatch the new head explicitly'
+          branch, base = pr['head']['ref'], pr['base']['ref']
+          if os.environ['KIND'] == 'release':
+              assert base == 'main' and re.fullmatch(r'release/v[0-9]+\.[0-9]+\.[0-9]+-[0-9a-f]{12,40}', branch), 'Unexpected release PR'
+          else:
+              assert os.environ['KIND'] == 'gateway' and base == 'dev' and branch == 'automation/remote-gateway-update', 'Unexpected gateway PR'
+          PY
+          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+
+  go:
+    needs: authorize
+    if: inputs.kind == 'release'
+    uses: ./.github/workflows/go-server-ci.yml
+    with:
+      head_sha: ${{ needs.authorize.outputs.head_sha }}
+    permissions:
+      contents: read
+
+  web:
+    needs: authorize
+    if: inputs.kind == 'release'
+    uses: ./.github/workflows/web-nodejs-ci.yml
+    with:
+      head_sha: ${{ needs.authorize.outputs.head_sha }}
+    permissions:
+      contents: read
+
+  gateway:
+    needs: authorize
+    if: inputs.kind == 'gateway'
+    uses: ./.github/workflows/remote-gateway-supply-chain.yml
+    with:
+      head_sha: ${{ needs.authorize.outputs.head_sha }}
+    permissions:
+      contents: read
+
+  version-parity:
+    needs: authorize
+    if: inputs.kind == 'release'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ needs.authorize.outputs.head_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+        with:
+          node-version: '24'
+      - name: Verify managed product versions (read-only)
+        run: node scripts/bump-version.js --verify
