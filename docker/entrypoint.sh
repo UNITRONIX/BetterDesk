@@ -26,7 +26,7 @@ ensure_betterdesk_user
 
 echo "========================================"
 echo "  BetterDesk All-in-One Container"
-echo "  Version: ${BETTERDESK_IMAGE_VERSION:-3.6.93}"
+echo "  Version: ${BETTERDESK_IMAGE_VERSION:-3.6.94}"
 echo "========================================"
 echo ""
 echo "Components:"
