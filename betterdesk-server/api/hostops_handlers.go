@@ -2,11 +2,16 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -227,8 +232,18 @@ func (s *Server) handleServerBinaryDeploy(w http.ResponseWriter, r *http.Request
 		return
 	}
 	source := strings.TrimSpace(body.Source)
-	if !strings.HasPrefix(source, "/") {
+	if !strings.HasPrefix(source, "/") && !filepath.IsAbs(source) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "source_must_be_absolute"})
+		return
+	}
+	// The checksum identity is mandatory (H2 review fix): the panel computes it
+	// from the staged file here, so neither the daemon nor the swap can run
+	// against an unverified source. An unreadable or non-regular file is
+	// refused before the privileged path is touched.
+	sha256Sum, size, err := hashStagedBinary(source)
+	if err != nil {
+		s.auditHostOperation(r, "server_binary_deploy", map[string]string{"source": source, "result": "source_unreadable", "error": err.Error()})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"code": "source_unreadable", "reason": err.Error()})
 		return
 	}
 	runner, err := s.hostRunner()
@@ -254,7 +269,7 @@ func (s *Server) handleServerBinaryDeploy(w http.ResponseWriter, r *http.Request
 		})
 		return
 	}
-	result, err := runner.DeployServerBinary(r.Context(), source)
+	result, err := runner.DeployServerBinary(r.Context(), source, sha256Sum, size)
 	if err != nil {
 		log.Printf("[hostops] server binary deploy failed: %v", err)
 		s.auditHostOperation(r, "server_binary_deploy", map[string]string{"source": source, "result": "failed", "error": err.Error()})
@@ -326,4 +341,28 @@ func (s *Server) hostRunnerLocked() (hostexec.Runner, error) {
 	}
 	s.hostRunnerCached = runner
 	return runner, nil
+}
+
+// hashStagedBinary streams the staged source once and returns its sha256 and
+// size. Non-regular files and unreadable sources are refused here, so the
+// privileged path only ever sees a checksum identity the panel itself computed.
+func hashStagedBinary(source string) (string, int64, error) {
+	info, err := os.Lstat(source)
+	if err != nil {
+		return "", 0, err
+	}
+	if !info.Mode().IsRegular() {
+		return "", 0, fmt.Errorf("source %q is not a regular file", source)
+	}
+	f, err := os.Open(source)
+	if err != nil {
+		return "", 0, err
+	}
+	defer f.Close()
+	h := sha256.New()
+	size, err := io.Copy(h, f)
+	if err != nil {
+		return "", 0, err
+	}
+	return hex.EncodeToString(h.Sum(nil)), size, nil
 }

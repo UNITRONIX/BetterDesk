@@ -25,7 +25,11 @@ type Runner interface {
 	Stop(ctx context.Context, service string) error
 	DaemonReload(ctx context.Context) error
 	InspectDeploy(ctx context.Context) (DeployCheck, error)
-	DeployServerBinary(ctx context.Context, source string) (DeployResult, error)
+	// DeployServerBinary swaps the live server binary for a staged file. The
+	// sha256/size identity is mandatory (H2 review fix): the panel computes it
+	// from the staged file, and the privileged side verifies it before the swap
+	// — an unverified root-owned deploy is refused everywhere.
+	DeployServerBinary(ctx context.Context, source, sha256 string, size int64) (DeployResult, error)
 }
 
 // Availability mirrors getRootBrokerMaintenanceStatus: applicable answers
@@ -259,12 +263,20 @@ func (c *BrokerClient) InspectDeploy(ctx context.Context) (DeployCheck, error) {
 	}, nil
 }
 
-func (c *BrokerClient) DeployServerBinary(ctx context.Context, source string) (DeployResult, error) {
+func (c *BrokerClient) DeployServerBinary(ctx context.Context, source, sha256 string, size int64) (DeployResult, error) {
 	source = strings.TrimSpace(source)
 	if !strings.HasPrefix(source, "/") {
 		return DeployResult{}, errors.New("server binary deploy requires an absolute source path")
 	}
-	resp, err := c.action(ctx, hostops.Request{Action: hostops.ActionDeployServerBinary, Source: source})
+	if strings.TrimSpace(sha256) == "" || size <= 0 {
+		return DeployResult{}, errors.New("server binary deploy requires a sha256 checksum and size")
+	}
+	// The SHA256/Size fields predate the daemon's mandatory gate; the broker
+	// protocol carries them and an older broker simply ignores them.
+	resp, err := c.action(ctx, hostops.Request{
+		Action: hostops.ActionDeployServerBinary, Source: source,
+		SHA256: strings.TrimSpace(sha256), Size: size,
+	})
 	if err != nil {
 		return DeployResult{}, err
 	}

@@ -481,6 +481,10 @@ HOSTD_CONFIG_PATH="${HOSTD_CONFIG_PATH:-/etc/betterdesk/hostd.json}"
 HOSTD_KEY_PATH="${HOSTD_KEY_PATH:-/etc/betterdesk/hostd.key}"
 HOSTD_SOCKET_PATH="${HOSTD_SOCKET_PATH:-/run/betterdesk/hostd.sock}"
 HOSTD_AUDIT_PATH="${HOSTD_AUDIT_PATH:-/var/log/betterdesk/hostd-audit.log}"
+# Root-owned staging directory (stage H2): the daemon's stage_server_binary
+# action copies verified downloads here and deploy_server_binary only accepts
+# sources from it, so a panel-writable location can never pre-plant a swap.
+HOSTD_STAGING_DIR="${HOSTD_STAGING_DIR:-/var/lib/betterdesk/updater-staging}"
 
 # Database configuration
 USE_POSTGRESQL="${USE_POSTGRESQL:-false}"  # true = PostgreSQL, false = SQLite
@@ -5551,6 +5555,13 @@ install_hostd() {
     chmod 0755 /etc/betterdesk
     chmod 0750 "$(dirname "$HOSTD_AUDIT_PATH")"
 
+    # Root-owned staging directory: 0700 root:root, so only the daemon (and an
+    # operator with sudo) can read or write it. The panel downloads into its
+    # own data dir and the daemon copies verified bytes in here.
+    mkdir -p "$HOSTD_STAGING_DIR"
+    chown root:root "$HOSTD_STAGING_DIR"
+    chmod 0700 "$HOSTD_STAGING_DIR"
+
     # HMAC key: generated once, group-readable so the panel (running as the
     # service user) can sign envelopes; the daemon also pins peer credentials.
     if [ ! -s "$HOSTD_KEY_PATH" ]; then
@@ -5577,7 +5588,10 @@ install_hostd() {
   "allowStop": ["betterdesk-server"],
   "keyPath": "$HOSTD_KEY_PATH",
   "auditPath": "$HOSTD_AUDIT_PATH",
-  "systemctlPath": "$(command -v systemctl || echo /usr/bin/systemctl)"
+  "systemctlPath": "$(command -v systemctl || echo /usr/bin/systemctl)",
+  "serverBinaryPath": "$SERVER_BINARY_INSTALL_PATH",
+  "allowDeploySourcePrefixes": ["$HOSTD_STAGING_DIR"],
+  "stagingDir": "$HOSTD_STAGING_DIR"
 }
 EOF
     chown root:betterdesk "$HOSTD_CONFIG_PATH"
@@ -5620,7 +5634,10 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH")
+# The daemon writes timestamped backups next to the server binary and stages
+# verified updates in its root-owned staging directory, so both must stay
+# writable under ProtectSystem=strict.
+ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH") $(dirname "$SERVER_BINARY_INSTALL_PATH") $HOSTD_STAGING_DIR
 
 [Install]
 WantedBy=multi-user.target

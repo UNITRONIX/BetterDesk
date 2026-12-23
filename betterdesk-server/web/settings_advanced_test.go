@@ -83,6 +83,11 @@ func TestSettingsUpdatesRendersRealUI(t *testing.T) {
 		`id="settings-updates"`,
 		`id="settings-upd-check"`,
 		`id="settings-upd-install"`,
+		// Stage H2 makes rollback real: the control ships from the start and is
+		// revealed by JS on hostd hosts.
+		`id="settings-upd-rollback"`,
+		// Apply progress rides the same island.
+		`id="settings-upd-progress"`,
 		// The host service controls ride the same permission gate as the API.
 		`id="settings-hostops"`,
 		"/js/settings.js",
@@ -90,11 +95,6 @@ func TestSettingsUpdatesRendersRealUI(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Fatalf("updates tab is missing %q", want)
 		}
-	}
-	// H1 renders no rollback control: the gated endpoint answers pending_h2,
-	// so a button that can never apply would be dead UI.
-	if strings.Contains(body, `id="settings-upd-rollback"`) {
-		t.Fatal("updates tab renders a rollback control before stage H2")
 	}
 	if strings.Contains(body, "settings-deferred") {
 		t.Fatal("updates tab still renders the deferred placeholder")
@@ -120,7 +120,15 @@ func TestSettingsUpdatesI18nIslandParses(t *testing.T) {
 	if err := json.Unmarshal([]byte(raw), &island); err != nil {
 		t.Fatalf("updates i18n island is not a JSON string map: %v", err)
 	}
-	for _, key := range []string{"checking", "upToDate", "behind", "baselineUnknown", "pending", "hostOff", "restartService", "hostUnavailable"} {
+	for _, key := range []string{
+		"checking", "upToDate", "behind", "baselineUnknown", "pending", "hostOff",
+		"restartService", "hostUnavailable",
+		// Stage H2 apply/rollback keys.
+		"rollback", "rollbackConfirm", "busy", "applying", "restarting",
+		"applyDone", "applyDoneRestarted", "stageStaging", "stageVerified",
+		"stageDeploying", "stageSwapDone", "stageRollbackDone", "stageRestarting",
+		"stageRestartFailed",
+	} {
 		if island[key] == "" {
 			t.Fatalf("updates i18n island is missing %q", key)
 		}

@@ -789,9 +789,10 @@
     }
 
     /* Updates tab: real branch-HEAD check against the tracked GitHub branch,
-       gated install/rollback that surface the exact pending host stage and the
-       pasteable host commands, plus the allowlisted service controls. All apply
-       mutations are audited server-side; nothing here runs privileged code. */
+       real staged apply/rollback through the privileged hostd daemon (stage H2)
+       with observable progress, plus the allowlisted service controls. All
+       apply mutations are audited server-side; nothing here runs privileged
+       code directly. */
 
     var updMsgs = {};
     try {
@@ -876,31 +877,118 @@
         if (copyBtn) copyBtn.hidden = lines.length === 0;
     }
 
+    var updPollTimer = null;
+    var updPollState = { sawJob: false, startedAt: 0 };
+
+    function updStageLabel (stage) {
+        switch (stage) {
+            case 'staging': return uMsg('stageStaging', 'Downloading the verified build…');
+            case 'verified': return uMsg('stageVerified', 'Build verified; staging for the privileged daemon…');
+            case 'deploying': return uMsg('stageDeploying', 'Swapping the server binary…');
+            case 'swap_done': return uMsg('stageSwapDone', 'Binary swapped; restarting the service…');
+            case 'rollback_swap_done': return uMsg('stageRollbackDone', 'Backup restored; restarting the service…');
+            case 'restarting': return uMsg('stageRestarting', 'Restarting the service…');
+            case 'restart_failed': return uMsg('stageRestartFailed', 'The binary was updated but the restart failed.');
+            default: return stage || '';
+        }
+    }
+
+    function updRenderApply (apply) {
+        var box = document.getElementById('settings-upd-progress');
+        if (!box) return;
+        if (!apply || !apply.stage) { box.hidden = true; box.textContent = ''; return; }
+        box.hidden = false;
+        if (apply.error) {
+            box.className = 'form-error';
+            var head = apply.stage === 'failed' ? uMsg('applyError', 'The host operation failed') : updStageLabel(apply.stage);
+            box.textContent = head + ' — ' + apply.error;
+        } else {
+            box.className = 'form-success';
+            box.textContent = updStageLabel(apply.stage) + (apply.percent ? ' (' + apply.percent + '%)' : '');
+        }
+    }
+
+    function updStopPolling (finish) {
+        if (updPollTimer) { clearInterval(updPollTimer); updPollTimer = null; }
+        updPollState = { sawJob: false, startedAt: 0 };
+        if (finish) finish();
+    }
+
+    // updPollApply watches the single-flight apply job. The service restart
+    // usually kills the panel mid-job: failed polls after the job started are
+    // the restarting path, and a clean status without an apply state means the
+    // restart completed.
+    function updPollApply (finish) {
+        updPollState = { sawJob: false, startedAt: Date.now() };
+        if (updPollTimer) clearInterval(updPollTimer);
+        updPollTimer = setInterval(function () {
+            if (Date.now() - updPollState.startedAt > 5 * 60 * 1000) {
+                updRenderApply(null);
+                showError('settings-upd-error', uMsg('applyError', 'The host operation failed'));
+                updStopPolling(finish);
+                return;
+            }
+            api('/api/system/updater/status').then(function (status) {
+                var apply = status && status.apply;
+                if (apply && apply.stage) {
+                    updPollState.sawJob = true;
+                    if (apply.stage === 'done') {
+                        updRenderApply(null);
+                        showError('settings-upd-error', '');
+                        showSuccess('settings-upd-result', uMsg('applyDone', 'Update applied.'));
+                        updStopPolling(finish);
+                        return;
+                    }
+                    if (apply.stage === 'failed' || apply.stage === 'restart_failed') {
+                        updRenderApply(apply);
+                        updStopPolling(finish);
+                        return;
+                    }
+                    updRenderApply(apply);
+                    return;
+                }
+                if (updPollState.sawJob) {
+                    updRenderApply(null);
+                    showSuccess('settings-upd-result', uMsg('applyDoneRestarted', 'The server restarted with the updated binary.'));
+                    updStopPolling(finish);
+                }
+            }).catch(function () {
+                if (updPollState.sawJob) updRenderApply({ stage: 'restarting' });
+            });
+        }, 1500);
+    }
+
     function updApply (path, button, confirmText) {
         if (button.dataset.busy === 'true') return;
         if (confirmText && !window.confirm(confirmText)) return;
-        var old = button.textContent;
         button.dataset.busy = 'true';
         button.disabled = true;
+        var rollback = document.getElementById('settings-upd-rollback');
         api(path, { method: 'POST' }).then(function (result) {
-            updRenderCheck(result);
+            showError('settings-upd-error', '');
+            showSuccess('settings-upd-result', uMsg('applying', 'Applying the update…'));
+            updRenderApply(result && result.apply);
+            if (rollback) rollback.disabled = true;
+            updPollApply(function () {
+                button.dataset.busy = 'false';
+                button.disabled = false;
+                if (rollback) rollback.disabled = false;
+            });
         }).catch(function (error) {
             var payload = error.data || {};
-            if (error.status === 409 && (payload.code === 'updater_install_pending_h2' || payload.code === 'updater_rollback_pending_h2' || payload.code === 'image_based_update')) {
-                showError('settings-upd-error', (payload.message || uMsg('pending', '')));
+            var code = payload.code || '';
+            if (error.status === 409 && code === 'updater_apply_busy') {
+                showError('settings-upd-error', payload.message || uMsg('busy', ''));
+            } else if (error.status === 409 && (code.indexOf('pending_h2') >= 0 || code.indexOf('needs_hostd') >= 0 || code === 'image_based_update')) {
+                showError('settings-upd-error', payload.message || uMsg('pending', ''));
                 updShowCommands(payload);
-                if (payload.commands && payload.commands.installer) {
-                    toast(uMsg('pending', ''), 'info');
-                }
-            } else if (error.status === 503 && payload.code === 'host_mode_off') {
+            } else if (error.status === 503 && code === 'host_mode_off') {
                 showError('settings-upd-error', uMsg('hostOff', ''));
             } else {
                 showError('settings-upd-error', payload.message || error.message || uMsg('applyError', ''));
             }
-        }).finally(function () {
             button.dataset.busy = 'false';
             button.disabled = false;
-            button.textContent = old;
         });
     }
 
@@ -912,6 +1000,19 @@
                 updSet('mode', status.mode);
                 updSet('owner', status.owner);
                 updSet('last', uMsg('neverChecked', 'never'));
+            }
+            // Rollback is a real host mutation on hostd hosts only; the server
+            // answers honestly when the daemon predates the file actions.
+            var rollback = document.getElementById('settings-upd-rollback');
+            if (rollback) rollback.hidden = !(status && status.mode === 'hostd');
+            // Resume progress when the page loads onto a running or stuck job.
+            var apply = status && status.apply;
+            if (apply && apply.stage && apply.stage !== 'done') {
+                if (apply.stage === 'failed' || apply.stage === 'restart_failed') {
+                    updRenderApply(apply);
+                } else {
+                    updPollApply(null);
+                }
             }
         }).catch(function () { /* the check button still works standalone */ });
 
@@ -938,13 +1039,19 @@
         var install = document.getElementById('settings-upd-install');
         if (install) {
             install.addEventListener('click', function () {
-                updApply('/api/system/updater/install', install, uMsg('restartHint', ''));
+                updApply('/api/system/updater/install', install, null);
             });
             install.hidden = true;
         }
-        // H1 ships the gated rollback endpoint only (updater_rollback_pending_h2);
-        // the updates UI deliberately renders no rollback control until the
-        // hostd file actions (H2) make it real.
+        // Stage H2 makes rollback real on hostd hosts: restore the newest
+        // timestamped backup and restart, with the same progress polling.
+        var rollback = document.getElementById('settings-upd-rollback');
+        if (rollback) {
+            rollback.addEventListener('click', function () {
+                updApply('/api/system/updater/rollback', rollback, uMsg('rollbackConfirm', ''));
+            });
+            rollback.hidden = true;
+        }
         var commands = document.getElementById('settings-upd-commands');
         if (commands) {
             var copy = document.createElement('button');

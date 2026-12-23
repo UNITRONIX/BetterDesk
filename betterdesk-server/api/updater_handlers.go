@@ -1,6 +1,6 @@
 package api
 
-// Updater panel surface (strangler stage H1).
+// Updater panel surface (strangler stages H1 + H2).
 //
 // The check is real and unprivileged: it compares the recorded install commit
 // (data/.update_sha, written by the installers and the Node update engine)
@@ -9,11 +9,15 @@ package api
 // not tags or an appcast. Docker image-based installs report the pull
 // instructions instead, like the Node console.
 //
-// Install and rollback exist as gated, audited endpoints that report exactly
-// which privileged stage is still missing and the pasteable host command, per
-// the approved hostd plan (file staging and binary deploy arrive in H2, the
-// native update install in H3). Nothing here executes repository code as root,
-// and with HOST_UPDATE_MODE=off every mutation answers 503 host_mode_off.
+// Install and rollback are gated, audited endpoints (stage H2): the panel
+// fetches the commit-bound build artifact for the target SHA, verifies it
+// against the workflow manifest, stages it, and delegates the verified binary
+// swap and the rollback restore to the hostd daemon (updater_apply.go). A
+// host whose runner predates the UpdateApplier surface — the JS broker or an
+// H1 daemon — keeps the honest pending refusal with the pasteable host command.
+// Nothing here executes repository code as root, and with HOST_UPDATE_MODE=off
+// every mutation answers 503 host_mode_off. The native installer experience
+// (console sources, service units, .env) remains stage H3.
 
 import (
 	"context"
@@ -308,7 +312,9 @@ func (s *Server) handleUpdaterCheck(w http.ResponseWriter, r *http.Request) {
 }
 
 // GET /api/system/updater/status — poll target for the updates UI. Reports the
-// cached check result plus the live ownership picture; performs no network I/O.
+// cached check result, the live ownership picture and (stage H2) the apply
+// job state: stage, percent and error, in memory or from the journal a crashed
+// apply left behind. Performs no network I/O.
 func (s *Server) handleUpdaterStatus(w http.ResponseWriter, _ *http.Request) {
 	s.updaterMu.Lock()
 	last := s.updaterLastCheck
@@ -317,87 +323,214 @@ func (s *Server) handleUpdaterStatus(w http.ResponseWriter, _ *http.Request) {
 		"mode":       hostexec.Mode(),
 		"owner":      s.updaterOwner(),
 		"version":    s.version,
-		"applyStage": "h1",
+		"applyStage": "h2",
 		"lastCheck":  last,
+		"apply":      s.updaterApplySnapshot(),
 	}
 	writeJSON(w, http.StatusOK, body)
 }
 
-// updaterHostGuidance is the honest H1 answer for apply/rollback: the endpoints
-// exist, are permission- and CSRF-gated, are audited, and refuse until the
-// matching hostd stage ships, each with the exact host command to run instead.
+// newestBackupPlan mirrors the daemon's restore selection: the newest
+// timestamped binary backup next to the deploy target (the provenance metas
+// share the prefix and are skipped), plus the baseline commit its meta records.
+func newestBackupPlan(target string) (string, string) {
+	if strings.TrimSpace(target) == "" {
+		return "", ""
+	}
+	matches, err := filepath.Glob(target + ".bak-*")
+	if err != nil {
+		return "", ""
+	}
+	newest := ""
+	for _, path := range matches {
+		if strings.HasSuffix(path, backupMetaSuffix) {
+			continue
+		}
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() && path > newest {
+			newest = path
+		}
+	}
+	if newest == "" {
+		return "", ""
+	}
+	return newest, backupMetaCommit(newest)
+}
+
+// updaterHostGuidance is the honest refusal for hosts whose runner predates
+// the UpdateApplier surface (the JS broker or an H1 daemon): apply needs the
+// hostd file actions, and the panel says so instead of guessing.
 func (s *Server) updaterHostGuidance(r *http.Request, op string) map[string]any {
+	if hostexec.Mode() == hostexec.ModeHostd {
+		s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": "daemon_without_file_actions"})
+		return map[string]any{
+			"code":       "updater_" + op + "_needs_hostd",
+			"message":    "The running hostd daemon predates the file actions (stage H2): upgrade the daemon package so stage_server_binary, deploy_server_binary and restore_server_binary are configured, then retry.",
+			"applyStage": "h2",
+		}
+	}
 	commands := map[string]string{
 		"cli":       "cd /opt/BetterDeskConsole && node scripts/update-cli.js",
 		"installer": "sudo bash /opt/BetterDesk/betterdesk.sh --update",
 	}
-	if hostexec.Mode() == hostexec.ModeHostd {
-		commands["mode"] = "HOST_UPDATE_MODE=hostd"
-	}
 	s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": "pending_hostd_stage"})
 	return map[string]any{
 		"code":       "updater_" + op + "_pending_h2",
-		"message":    "Applying an update from the Go console arrives with the hostd file actions (stage H2); the check, the service controls and the binary deploy gate are already wired. Run one of the listed host commands to update now.",
+		"message":    "Applying an update from the Go console needs the hostd file actions (HOST_UPDATE_MODE=hostd with a daemon that carries stage_server_binary, deploy_server_binary and restore_server_binary). Run one of the listed host commands to update now.",
 		"commands":   commands,
 		"applyStage": "h1",
 	}
 }
 
-// POST /api/system/updater/install
-func (s *Server) handleUpdaterInstall(w http.ResponseWriter, r *http.Request) {
+// updaterLastRemoteSha returns the freshest known target commit: the cached
+// check's remote sha, so install never needs a fresh GitHub round-trip.
+func (s *Server) updaterLastRemoteSha() string {
+	s.updaterMu.Lock()
+	last := s.updaterLastCheck
+	s.updaterMu.Unlock()
+	if last == nil {
+		return ""
+	}
+	return strings.TrimSpace(last.RemoteSha)
+}
+
+// startUpdaterApply is the shared single-flight front for install and
+// rollback: image refusal, busy guard, runner availability and the UpdateApplier
+// capability gate all live here, then the job runs in the background with its
+// own timeout while this request answers 202.
+func (s *Server) startUpdaterApply(w http.ResponseWriter, r *http.Request, op string) {
 	if s.updaterImageBased() {
-		s.auditHostOperation(r, "updater_install_attempt", map[string]string{"result": "image_based"})
+		s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": "image_based"})
 		writeJSON(w, http.StatusConflict, map[string]any{
 			"code":    "image_based_update",
-			"message": "Docker image deployments update with docker compose pull && docker compose up -d on the host. In-app installs are rejected.",
+			"message": "Docker image deployments " + map[bool]string{true: "update with docker compose pull && docker compose up -d on the host. In-app installs are rejected.", false: "roll back by pinning BETTERDESK_IMAGE_TAG to the previous release and recreating the containers."}[op == "install"],
+		})
+		return
+	}
+	if s.updaterApplyActive() {
+		s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": "busy"})
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code":    "updater_apply_busy",
+			"message": "Another updater apply or rollback is already running; poll GET /api/system/updater/status for its progress.",
 		})
 		return
 	}
 	runner, err := s.hostRunner()
 	if err != nil {
-		s.auditHostOperation(r, "updater_install_attempt", map[string]string{"result": hostErrorCode(err)})
+		s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
 	// Probe the privileged path first so a stale/missing broker or hostd reads
-	// as its own code instead of a generic pending refusal.
+	// as its own code instead of a generic refusal.
 	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
 	defer cancel()
 	if _, err := runner.Availability(ctx); err != nil {
-		s.auditHostOperation(r, "updater_install_attempt", map[string]string{"result": hostErrorCode(err)})
+		s.auditHostOperation(r, "updater_"+op+"_attempt", map[string]string{"result": hostErrorCode(err)})
 		writeHostError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusConflict, s.updaterHostGuidance(r, "install"))
+	applier, ok := runner.(hostexec.UpdateApplier)
+	if !ok {
+		writeJSON(w, http.StatusConflict, s.updaterHostGuidance(r, op))
+		return
+	}
+
+	var body struct {
+		DryRun    bool   `json:"dryRun"`
+		TargetSha string `json:"targetSha"`
+	}
+	_ = json.NewDecoder(io.LimitReader(r.Body, 16*1024)).Decode(&body)
+	target := strings.TrimSpace(body.TargetSha)
+	if target == "" {
+		target = s.updaterLastRemoteSha()
+	}
+	if op == "install" && target == "" {
+		s.auditHostOperation(r, "updater_install_attempt", map[string]string{"result": "no_target"})
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code":    "updater_no_target",
+			"message": "No update target is known yet: run an update check first so the panel knows which commit to apply.",
+		})
+		return
+	}
+	if op == "install" && target != "" && target == strings.TrimSpace(s.updaterLocalSha()) {
+		s.auditHostOperation(r, "updater_install_attempt", map[string]string{"result": "up_to_date"})
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"code":    "updater_up_to_date",
+			"message": "The recorded baseline already matches the target commit; refusing a no-op apply.",
+		})
+		return
+	}
+
+	if op == "install" && body.DryRun {
+		// Preflight: resolve nothing, write nothing; report exactly what a real
+		// apply would do so operators can rehearse on a locked host.
+		plan := map[string]any{
+			"mode":        hostexec.Mode(),
+			"owner":       s.updaterOwner(),
+			"targetSha":   target,
+			"localSha":    s.updaterLocalSha(),
+			"asset":       updaterAssetName(),
+			"downloadDir": updaterDownloadPath(s),
+			"service":     updaterServiceName(),
+			"journal":     updaterJournalPath(s),
+		}
+		if check, err := runner.InspectDeploy(ctx); err == nil {
+			plan["deployAllowed"] = check.Allowed
+			plan["deployTarget"] = check.TargetPath
+			plan["deployReason"] = check.Reason
+		}
+		s.auditHostOperation(r, "updater_install_dry_run", map[string]string{"target": target, "result": "ok"})
+		writeJSON(w, http.StatusOK, map[string]any{"dryRun": true, "plan": plan})
+		return
+	}
+
+	if op == "rollback" && body.DryRun {
+		// Rehearse the rollback without touching anything (H2 review fix):
+		// name the newest binary backup next to the deploy target and the
+		// baseline commit its provenance meta carries — exactly what the daemon
+		// would restore — but never call RestoreUpdate or restart.
+		plan := map[string]any{
+			"mode":     hostexec.Mode(),
+			"owner":    s.updaterOwner(),
+			"localSha": s.updaterLocalSha(),
+			"service":  updaterServiceName(),
+			"journal":  updaterJournalPath(s),
+		}
+		check, err := runner.InspectDeploy(ctx)
+		if err != nil {
+			plan["deployAllowed"] = false
+			plan["deployReason"] = err.Error()
+		} else {
+			plan["deployAllowed"] = check.Allowed
+			plan["deployTarget"] = check.TargetPath
+			plan["deployReason"] = check.Reason
+			if backup, commit := newestBackupPlan(check.TargetPath); backup != "" {
+				plan["restorable"] = true
+				plan["restoreFrom"] = backup
+				plan["restoreCommit"] = commit
+			} else {
+				plan["restorable"] = false
+			}
+		}
+		s.auditHostOperation(r, "updater_rollback_dry_run", map[string]string{"result": "ok"})
+		writeJSON(w, http.StatusOK, map[string]any{"dryRun": true, "plan": plan})
+		return
+	}
+
+	state := s.beginUpdaterApply(op, target, getUsernameFromCtx(r))
+	s.auditHostOperation(r, "updater_"+op+"_started", map[string]string{"target": target})
+	go s.runUpdaterApply(state, applier, runner)
+	writeJSON(w, http.StatusAccepted, map[string]any{"accepted": true, "op": op, "apply": s.updaterApplySnapshot()})
+}
+
+// POST /api/system/updater/install
+func (s *Server) handleUpdaterInstall(w http.ResponseWriter, r *http.Request) {
+	s.startUpdaterApply(w, r, "install")
 }
 
 // POST /api/system/updater/rollback
 func (s *Server) handleUpdaterRollback(w http.ResponseWriter, r *http.Request) {
-	if s.updaterImageBased() {
-		s.auditHostOperation(r, "updater_rollback_attempt", map[string]string{"result": "image_based"})
-		writeJSON(w, http.StatusConflict, map[string]any{
-			"code":    "image_based_update",
-			"message": "Docker image deployments roll back by pinning BETTERDESK_IMAGE_TAG to the previous release and recreating the containers.",
-		})
-		return
-	}
-	runner, err := s.hostRunner()
-	if err != nil {
-		s.auditHostOperation(r, "updater_rollback_attempt", map[string]string{"result": hostErrorCode(err)})
-		writeHostError(w, err)
-		return
-	}
-	ctx, cancel := context.WithTimeout(r.Context(), 8*time.Second)
-	defer cancel()
-	if _, err := runner.Availability(ctx); err != nil {
-		s.auditHostOperation(r, "updater_rollback_attempt", map[string]string{"result": hostErrorCode(err)})
-		writeHostError(w, err)
-		return
-	}
-	guidance := s.updaterHostGuidance(r, "rollback")
-	guidance["message"] = "Rollback needs the hostd file actions (stage H2) for the binary and the environment restore; the binary deploy keeps timestamped backups next to /usr/local/bin/betterdesk-server. The Node console and the installer keep the rollback path until then."
-	delete(guidance["commands"].(map[string]string), "cli")
-	writeJSON(w, http.StatusConflict, guidance)
+	s.startUpdaterApply(w, r, "rollback")
 }
 
 // auditHostOperation records one privileged host mutation (or refusal) through

@@ -2197,6 +2197,14 @@ function Install-BetterDeskHostd {
     }
     $jsonPath = Join-Path $hostdHome "hostd.json"
 
+    # Root-owned staging directory (stage H2): the daemon's stage_server_binary
+    # action copies verified downloads here and deploy_server_binary only
+    # accepts sources from it. Only SYSTEM reaches it; the panel account talks
+    # through the pipe and can never pre-plant a swap candidate.
+    $stagingDir = Join-Path $hostdHome "updater-staging"
+    New-Item -ItemType Directory -Force -Path $stagingDir | Out-Null
+    icacls $stagingDir /inheritance:r /grant "SYSTEM:F" 2>$null | Out-Null
+
     # The panel runs as the NT SERVICE virtual account of its own service; the
     # daemon pins that SID on the pipe, so resolve it from the installed
     # BetterDeskServer service (must exist before this runs).
@@ -2218,6 +2226,12 @@ function Install-BetterDeskHostd {
         allowStop      = @("BetterDeskServer")
         keyPath        = $keyPath
         auditPath      = (Join-Path $hostdHome "hostd-audit.log")
+        # Stage H2 file actions: the daemon swaps the live server binary, stages
+        # verified downloads in its own root-owned directory and only accepts
+        # deploy sources from there.
+        serverBinaryPath          = (Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe")
+        allowDeploySourcePrefixes = @($stagingDir)
+        stagingDir                = $stagingDir
     }
     $cfg | ConvertTo-Json | Set-Content -Encoding ascii $jsonPath
 

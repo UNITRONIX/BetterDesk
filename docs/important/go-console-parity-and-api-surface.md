@@ -95,7 +95,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Inventory, languages, toolkit, scaling, resource-control | — | N | no backend and no UI |
 | Attestation / server-attestation | — | N | no backend |
 | Agents (bundles/builds), generator | — | N | Go agents screen (mesh status, browser agents); bundles/generator stay host work in Node |
-| Updates: install/rollback | G (4 `/api/system/updater/*` routes) | duplicate (H1) | Go renders check, status and gated apply guidance; the rollback endpoint is gated with no UI control until H2 file actions; running installs stays Node/host |
+| Updates: install/rollback | G (4 `/api/system/updater/*` routes) | duplicate (H2) | Go renders check, status, real apply/rollback via `hostd` (stage H2: staged artifact fetch + identity gates, single-flight apply with journal, timestamped backup swap, rollback restores newest backup); the rollback UI control is back on `/settings?tab=updates`; image-based installs and running Node/host installs stay outside this path |
 | Webhooks (outbound event push) | G (7 `/api/panel/webhooks*` routes) | — | Go-only domain (webhooks stage, 2026-12-23): settings `webhooks` tab, signed deliveries with retry/backoff and auto-disable, bus bridge over catalog events; contract in `docs/features/WEBHOOKS.md` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
 | Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
@@ -139,6 +139,22 @@ on Windows; actions `check`, `daemon_reload`, `restart`, `stop` behind the
 and release artifacts `betterdesk-hostd-<platform>`. Deploy/backup/migration actions arrive in
 H2; `HOST_UPDATE_MODE=hostd` without an installed daemon fails closed with
 `host_path_unavailable`.
+
+**Progress (2026-12-23, stage H2):** the file actions are real. `cmd/hostd` gained
+`deploy_server_binary_check`, `stage_server_binary`, `deploy_server_binary` and
+`restore_server_binary` behind a fail-closed `serverBinaryPath` + `allowDeploySourcePrefixes` +
+`stagingDir` config (both installers render the fields; the Linux staging directory is
+`root:root 0700`, the Windows one SYSTEM-only, and deploy accepts only staged copies from it).
+Size + sha256 are mandatory for every file action; source containment resolves symlinks before the
+prefix boundary match. The Go panel apply engine (`api/updater_apply.go`) fetches the commit-bound
+CI artifact, verifies manifest identity (commit/goos/goarch/size/sha256), downloads into its own
+scratch dir, hands the file to `stage_server_binary`, swaps the binary through the daemon with a
+timestamped backup + provenance meta and a `.last-deploy.json` sidecar used for crash
+reconciliation, and restarts the service — single-flight with a crash-recoverable journal, `dryRun`
+preflight for install and rollback, observable progress on `/updater/status`, and the rollback
+control restored in the Go settings UI. Trust boundary until H3 signed-artifact verification (the
+daemon trusts caller-supplied checksums): see `docs/important/betterdesk-update-flow.md`. Native
+installer-based updates (H3) remain stubbed.
 
 - update install/rollback with signature and version verification,
 - `systemctl restart` for selected services, config read/write behind a key allowlist,

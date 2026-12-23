@@ -8,13 +8,26 @@ import (
 	"time"
 )
 
-// Action names accepted by the daemon (stage H1: systemctl surface only).
+// Action names accepted by the daemon (stage H1: systemctl surface; stage H2
+// adds the configured file actions from deploy.go).
 const (
 	actionCheck        = "check"
 	actionDaemonReload = "daemon_reload"
 	actionRestart      = "restart"
 	actionStop         = "stop"
 )
+
+// daemonActions lists the always-available actions; the H2 file actions join
+// only when the config carries a deploy target, source prefixes and the
+// root-owned staging directory.
+func (d *daemon) daemonActions() []string {
+	actions := []string{actionCheck, actionDaemonReload, actionRestart, actionStop}
+	if d.cfg.deployEnabled() {
+		actions = append(actions, actionDeployServerBinaryStub, actionStageServerBinary,
+			actionDeployServerBinary, actionRestoreServerBinary)
+	}
+	return actions
+}
 
 // Stable error codes; the panel maps them to HTTP.
 const (
@@ -39,7 +52,7 @@ func (d *daemon) handle(action string, payload json.RawMessage) (result map[stri
 	case actionCheck:
 		return map[string]any{
 			"hostdVersion": hostdVersion(),
-			"actions":      []string{actionCheck, actionDaemonReload, actionRestart, actionStop},
+			"actions":      d.daemonActions(),
 		}, "", ""
 	case actionDaemonReload:
 		if out, err := d.runSystemctl(context.Background(), "daemon-reload"); err != nil {
@@ -50,6 +63,14 @@ func (d *daemon) handle(action string, payload json.RawMessage) (result map[stri
 		return d.serviceOp(payload, d.cfg.AllowRestart, "restart")
 	case actionStop:
 		return d.serviceOp(payload, d.cfg.AllowStop, "stop")
+	case actionDeployServerBinaryStub:
+		return d.inspectDeploy()
+	case actionStageServerBinary:
+		return d.stageServerBinary(payload)
+	case actionDeployServerBinary:
+		return d.deployServerBinary(payload)
+	case actionRestoreServerBinary:
+		return d.restoreServerBinary()
 	default:
 		return nil, codeUnknownAction, fmt.Sprintf("action %q is not allowlisted", action)
 	}

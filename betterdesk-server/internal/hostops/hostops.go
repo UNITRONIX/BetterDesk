@@ -37,6 +37,14 @@ const (
 	ActionRestoreEnv             = "restore_env"
 	ActionDeployServerBinary     = "deploy_server_binary"
 	ActionDeployServerBinaryStub = "deploy_server_binary_check"
+	// ActionRestoreServerBinary restores the newest timestamped binary backup
+	// (stage H2 file actions; the broker predates it and refuses).
+	ActionRestoreServerBinary = "restore_server_binary"
+	// ActionStageServerBinary copies a caller-supplied, checksum-verified file
+	// into the daemon's root-owned staging directory (stage H2 review fix):
+	// deploy_server_binary then only accepts sources from that directory, so a
+	// compromised panel cannot pre-plant files under the deploy allowlist.
+	ActionStageServerBinary = "stage_server_binary"
 )
 
 // Service allowlists mirrored from the broker. The panel enforces them before
@@ -69,10 +77,16 @@ type Response struct {
 
 // Request is one broker call. Fields beyond Action are action-specific, and
 // the JSON encoder drops the empty ones so the payload matches what the Node
-// helper sends today.
+// helper sends today. The SHA256/Size/Commit trio rides only on the H2
+// deploy_server_binary calls: the daemon verifies the staged artifact against
+// them before it touches the live binary, and an older broker simply ignores
+// unknown fields.
 type Request struct {
 	Action  string         `json:"action"`
 	Service string         `json:"service,omitempty"`
 	Source  string         `json:"source,omitempty"`
 	Vars    map[string]any `json:"vars,omitempty"`
+	SHA256  string         `json:"sha256,omitempty"`
+	Size    int64          `json:"size,omitempty"`
+	Commit  string         `json:"commit,omitempty"`
 }

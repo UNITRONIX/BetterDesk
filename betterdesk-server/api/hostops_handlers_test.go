@@ -2,10 +2,14 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -23,6 +27,8 @@ type stubRunner struct {
 	deployCheck  hostexec.DeployCheck
 	deployErr    error
 	deployed     []string
+	lastSHA      string
+	lastSize     int64
 	failWith     error
 }
 
@@ -58,12 +64,24 @@ func (r *stubRunner) InspectDeploy(context.Context) (hostexec.DeployCheck, error
 	return r.deployCheck, r.deployErr
 }
 
-func (r *stubRunner) DeployServerBinary(_ context.Context, source string) (hostexec.DeployResult, error) {
+func (r *stubRunner) DeployServerBinary(_ context.Context, source, sha256 string, size int64) (hostexec.DeployResult, error) {
 	if r.failWith != nil {
 		return hostexec.DeployResult{}, r.failWith
 	}
 	r.deployed = append(r.deployed, source)
+	r.lastSHA, r.lastSize = sha256, size
 	return hostexec.DeployResult{TargetPath: "/usr/local/bin/betterdesk-server", BackupPath: "x.bak.1"}, nil
+}
+
+// writeStagedSource creates a real staged file the handler can hash before
+// invoking the runner; the checksum identity is mandatory (H2 review fix).
+func writeStagedSource(t *testing.T) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "betterdesk-server")
+	if err := os.WriteFile(path, []byte("staged-binary-content"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func hostOpsServer(t *testing.T, runner hostexec.Runner) *Server {
@@ -179,18 +197,24 @@ func TestServerBinaryCheckAndDeploy(t *testing.T) {
 
 	rec = httptest.NewRecorder()
 	denied.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
-		strings.NewReader(`{"source":"/tmp/betterdesk-server"}`)))
+		strings.NewReader(`{"source":`+jsonQuote(writeStagedSource(t))+`}`)))
 	if rec.Code != http.StatusConflict || decodeBody(t, rec)["code"] != "deploy_gate_denied" {
 		t.Fatalf("deploy against denied gate: %d %s", rec.Code, rec.Body.String())
 	}
 
 	runner := &stubRunner{deployCheck: hostexec.DeployCheck{Allowed: true, TargetPath: "/usr/local/bin/betterdesk-server"}}
 	allowed := hostOpsServer(t, runner)
+	source := writeStagedSource(t)
 	rec = httptest.NewRecorder()
 	allowed.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
-		strings.NewReader(`{"source":"/tmp/stage/betterdesk-server"}`)))
-	if rec.Code != http.StatusOK || len(runner.deployed) != 1 {
+		strings.NewReader(`{"source":`+jsonQuote(source)+`}`)))
+	if rec.Code != http.StatusOK || len(runner.deployed) != 1 || runner.deployed[0] != source {
 		t.Fatalf("deploy: %d %s deployed=%v", rec.Code, rec.Body.String(), runner.deployed)
+	}
+	// The runner receives the checksum identity the panel computed itself.
+	sum := sha256.Sum256([]byte("staged-binary-content"))
+	if runner.lastSHA != hex.EncodeToString(sum[:]) || runner.lastSize != int64(len("staged-binary-content")) {
+		t.Fatalf("checksum identity: sha=%s size=%d", runner.lastSHA, runner.lastSize)
 	}
 
 	rec = httptest.NewRecorder()
@@ -199,6 +223,28 @@ func TestServerBinaryCheckAndDeploy(t *testing.T) {
 	if rec.Code != http.StatusBadRequest || decodeBody(t, rec)["code"] != "source_must_be_absolute" {
 		t.Fatalf("relative source: %d %s", rec.Code, rec.Body.String())
 	}
+
+	// An unreadable or non-regular source is refused before the privileged
+	// path is touched, and the runner is never called.
+	runner.deployed = nil
+	rec = httptest.NewRecorder()
+	allowed.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
+		strings.NewReader(`{"source":`+jsonQuote(filepath.Join(t.TempDir(), "absent"))+`}`)))
+	if rec.Code != http.StatusBadRequest || decodeBody(t, rec)["code"] != "source_unreadable" {
+		t.Fatalf("unreadable source: %d %s", rec.Code, rec.Body.String())
+	}
+	if len(runner.deployed) != 0 {
+		t.Fatalf("unreadable source reached the runner: %v", runner.deployed)
+	}
+}
+
+// jsonQuote renders a Go string as a JSON string literal for request bodies.
+func jsonQuote(s string) string {
+	out, err := json.Marshal(s)
+	if err != nil {
+		panic(err)
+	}
+	return string(out)
 }
 
 // TestHostOpsFailurePathsAudit: every host-ops failure branch must land an
@@ -230,24 +276,26 @@ func TestHostOpsFailurePathsAudit(t *testing.T) {
 	assertAuditRow(t, srv, "daemon_reload", "failed")
 
 	rec = httptest.NewRecorder()
+	failedSource := writeStagedSource(t)
 	srv.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
-		strings.NewReader(`{"source":"/tmp/stage/betterdesk-server"}`)))
+		strings.NewReader(`{"source":`+jsonQuote(failedSource)+`}`)))
 	details := assertAuditRow(t, srv, "server_binary_deploy", "failed")
-	if details["source"] != "/tmp/stage/betterdesk-server" {
+	if details["source"] != failedSource {
 		t.Fatalf("deploy failure audit must carry the source: %+v", details)
 	}
 
 	// A denied preflight gate is audited as its own result, with the source.
 	denied := hostOpsServer(t, &stubRunner{deployCheck: hostexec.DeployCheck{Allowed: false, Reason: "Go server runs as root"}})
 	denied.auditLog = audit.NewLogger("")
+	deniedSource := writeStagedSource(t)
 	rec = httptest.NewRecorder()
 	denied.handleServerBinaryDeploy(rec, httptest.NewRequest(http.MethodPost, "/api/system/server-binary/deploy",
-		strings.NewReader(`{"source":"/tmp/x"}`)))
+		strings.NewReader(`{"source":`+jsonQuote(deniedSource)+`}`)))
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("gate denied: %d", rec.Code)
 	}
 	details = assertAuditRow(t, denied, "server_binary_deploy", "deploy_gate_denied")
-	if details["reason"] != "Go server runs as root" || details["source"] != "/tmp/x" {
+	if details["reason"] != "Go server runs as root" || details["source"] != deniedSource {
 		t.Fatalf("gate denial audit: %+v", details)
 	}
 

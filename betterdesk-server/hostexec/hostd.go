@@ -11,6 +11,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -244,15 +245,171 @@ func (c *HostdClient) DaemonReload(ctx context.Context) error {
 	return err
 }
 
-// InspectDeploy and DeployServerBinary arrive with the file actions in stage
-// H2; the daemon refuses them before that, and the client says so locally to
-// keep the API mapping stable.
-func (c *HostdClient) InspectDeploy(context.Context) (DeployCheck, error) {
-	return DeployCheck{}, fmt.Errorf("%w: hostd deploy actions arrive in stage H2", ErrUnavailable)
+// InspectDeploy probes the daemon's deploy gate: allowed answers whether the
+// configured binary target and source prefixes exist, so the panel can refuse
+// before staging a download the daemon would drop.
+func (c *HostdClient) InspectDeploy(ctx context.Context) (DeployCheck, error) {
+	result, err := c.call(ctx, hostops.ActionDeployServerBinaryStub, nil)
+	if err != nil {
+		return DeployCheck{Reason: err.Error()}, err
+	}
+	var res struct {
+		Allowed    bool   `json:"allowed"`
+		Reason     string `json:"reason"`
+		TargetPath string `json:"targetPath"`
+	}
+	if err := json.Unmarshal(result, &res); err != nil {
+		return DeployCheck{}, fmt.Errorf("%w: unreadable deploy gate answer", ErrUnavailable)
+	}
+	return DeployCheck{Allowed: res.Allowed, Reason: res.Reason, TargetPath: res.TargetPath}, nil
 }
 
-func (c *HostdClient) DeployServerBinary(context.Context, string) (DeployResult, error) {
-	return DeployResult{}, fmt.Errorf("%w: hostd deploy actions arrive in stage H2", ErrUnavailable)
+// DeployServerBinary hands a staged absolute source path plus its mandatory
+// checksum identity to the daemon, which swaps it in behind a timestamped
+// backup. The updater path uses DeployUpdate instead so the commit rides along.
+func (c *HostdClient) DeployServerBinary(ctx context.Context, source, sha256 string, size int64) (DeployResult, error) {
+	source = strings.TrimSpace(source)
+	if !strings.HasPrefix(source, "/") && !filepath.IsAbs(source) {
+		return DeployResult{}, errors.New("server binary deploy requires an absolute source path")
+	}
+	if strings.TrimSpace(sha256) == "" || size <= 0 {
+		return DeployResult{}, errors.New("server binary deploy requires a sha256 checksum and size")
+	}
+	req, err := c.call(ctx, hostops.ActionDeployServerBinary, map[string]any{
+		"source": source, "sha256": strings.TrimSpace(sha256), "size": size,
+	})
+	if err != nil {
+		return DeployResult{}, err
+	}
+	var res struct {
+		TargetPath string `json:"targetPath"`
+		BackupPath string `json:"backupPath"`
+	}
+	if err := json.Unmarshal(req, &res); err != nil {
+		return DeployResult{}, fmt.Errorf("%w: unreadable deploy result", ErrUnavailable)
+	}
+	return DeployResult{TargetPath: res.TargetPath, BackupPath: res.BackupPath}, nil
+}
+
+// UpdateDeployRequest is the updater's deploy payload: the staged source plus
+// the manifest identity the daemon verifies before the swap, and the commit the
+// live binary was built from so the backup's provenance stays honest.
+type UpdateDeployRequest struct {
+	Source         string `json:"source"`
+	SHA256         string `json:"sha256"`
+	Size           int64  `json:"size"`
+	Commit         string `json:"commit"`
+	PreviousCommit string `json:"previousCommit"`
+}
+
+// UpdateDeployResult echoes what the daemon put in place.
+type UpdateDeployResult struct {
+	TargetPath string `json:"targetPath"`
+	BackupPath string `json:"backupPath"`
+	SHA256     string `json:"sha256"`
+	Commit     string `json:"commit"`
+}
+
+// UpdateRestoreResult names the backup that was restored and the baseline
+// commit it carries (the daemon reads the per-backup meta written at deploy).
+type UpdateRestoreResult struct {
+	TargetPath   string `json:"targetPath"`
+	RestoredFrom string `json:"restoredFrom"`
+	Commit       string `json:"commit"`
+}
+
+// StageUpdateRequest asks the daemon to copy a freshly downloaded (still
+// untrusted) file into its root-owned staging directory after verifying the
+// caller-supplied size + sha256. DeployUpdate then only accepts the returned
+// stagedPath, so a panel-writable location can never pre-plant a swap
+// candidate.
+type StageUpdateRequest struct {
+	Source string `json:"source"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size"`
+}
+
+// StageUpdateResult names the root-owned staged copy the daemon produced.
+type StageUpdateResult struct {
+	StagedPath string `json:"stagedPath"`
+	SHA256     string `json:"sha256"`
+	Size       int64  `json:"size"`
+}
+
+// UpdateApplier is the stage-H2 file-action surface. Runners that predate it
+// (the JS broker) do not implement it, and the updater answers its honest
+// pending guidance instead of guessing.
+type UpdateApplier interface {
+	StageUpdate(ctx context.Context, req StageUpdateRequest) (StageUpdateResult, error)
+	DeployUpdate(ctx context.Context, req UpdateDeployRequest) (UpdateDeployResult, error)
+	RestoreUpdate(ctx context.Context) (UpdateRestoreResult, error)
+}
+
+func (c *HostdClient) StageUpdate(ctx context.Context, req StageUpdateRequest) (StageUpdateResult, error) {
+	req.Source = filepath.Clean(strings.TrimSpace(req.Source))
+	if !filepath.IsAbs(req.Source) {
+		return StageUpdateResult{}, errors.New("update staging requires an absolute source path")
+	}
+	if strings.TrimSpace(req.SHA256) == "" || req.Size <= 0 {
+		return StageUpdateResult{}, errors.New("update staging requires a sha256 checksum and size")
+	}
+	raw, err := c.call(ctx, hostops.ActionStageServerBinary, map[string]any{
+		"source": req.Source, "sha256": strings.TrimSpace(req.SHA256), "size": req.Size,
+	})
+	if err != nil {
+		return StageUpdateResult{}, err
+	}
+	var res StageUpdateResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return StageUpdateResult{}, fmt.Errorf("%w: unreadable stage result", ErrUnavailable)
+	}
+	return res, nil
+}
+
+func (c *HostdClient) DeployUpdate(ctx context.Context, req UpdateDeployRequest) (UpdateDeployResult, error) {
+	req.Source = filepath.Clean(strings.TrimSpace(req.Source))
+	if !filepath.IsAbs(req.Source) {
+		return UpdateDeployResult{}, errors.New("update deploy requires an absolute staged source path")
+	}
+	// The daemon gate is mandatory (H2 review fix): refuse client-side too so a
+	// missing identity never costs a round-trip to the privileged path.
+	if strings.TrimSpace(req.SHA256) == "" || req.Size <= 0 {
+		return UpdateDeployResult{}, errors.New("update deploy requires a sha256 checksum and size")
+	}
+	payload := map[string]any{"source": req.Source}
+	if strings.TrimSpace(req.SHA256) != "" {
+		payload["sha256"] = strings.TrimSpace(req.SHA256)
+	}
+	if req.Size > 0 {
+		payload["size"] = req.Size
+	}
+	if strings.TrimSpace(req.Commit) != "" {
+		payload["commit"] = strings.TrimSpace(req.Commit)
+	}
+	if strings.TrimSpace(req.PreviousCommit) != "" {
+		payload["previousCommit"] = strings.TrimSpace(req.PreviousCommit)
+	}
+	raw, err := c.call(ctx, hostops.ActionDeployServerBinary, payload)
+	if err != nil {
+		return UpdateDeployResult{}, err
+	}
+	var res UpdateDeployResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return UpdateDeployResult{}, fmt.Errorf("%w: unreadable deploy result", ErrUnavailable)
+	}
+	return res, nil
+}
+
+func (c *HostdClient) RestoreUpdate(ctx context.Context) (UpdateRestoreResult, error) {
+	raw, err := c.call(ctx, hostops.ActionRestoreServerBinary, nil)
+	if err != nil {
+		return UpdateRestoreResult{}, err
+	}
+	var res UpdateRestoreResult
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return UpdateRestoreResult{}, fmt.Errorf("%w: unreadable restore result", ErrUnavailable)
+	}
+	return res, nil
 }
 
 func randomHex(n int) string {

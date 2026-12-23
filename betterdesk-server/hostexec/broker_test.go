@@ -157,18 +157,43 @@ func TestDeployCheckDecodesGate(t *testing.T) {
 
 func TestDeployRequiresAbsoluteSource(t *testing.T) {
 	client, _, payloads := fakeRunner(t, func(req hostops.Request) (any, error) { return ok(req.Action), nil })
-	if _, err := client.DeployServerBinary(context.Background(), "relative/path"); err == nil {
+	if _, err := client.DeployServerBinary(context.Background(), "relative/path", "abc", 10); err == nil {
 		t.Fatal("relative source accepted")
+	}
+	if _, err := client.DeployServerBinary(context.Background(), "/tmp/x", "", 10); err == nil {
+		t.Fatal("missing checksum accepted")
+	}
+	if _, err := client.DeployServerBinary(context.Background(), "/tmp/x", "abc", 0); err == nil {
+		t.Fatal("missing size accepted")
 	}
 	if len(*payloads) != 0 {
 		t.Fatalf("invalid source reached sudo: %+v", *payloads)
 	}
 }
 
+func TestDeployCarriesChecksumIdentity(t *testing.T) {
+	client, _, payloads := fakeRunner(t, func(req hostops.Request) (any, error) {
+		return map[string]any{
+			"success": true, "action": req.Action, "version": hostops.BrokerProtocolVersion,
+			"targetPath": "/usr/local/bin/betterdesk-server", "backupPath": "/usr/local/bin/betterdesk-server.bak-1",
+		}, nil
+	})
+	res, err := client.DeployServerBinary(context.Background(), "/tmp/staged", "deadbeef", 42)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.TargetPath != "/usr/local/bin/betterdesk-server" {
+		t.Fatalf("deploy result = %+v", res)
+	}
+	if len(*payloads) != 1 || (*payloads)[0].SHA256 != "deadbeef" || (*payloads)[0].Size != 42 {
+		t.Fatalf("payload must carry the checksum identity: %+v", *payloads)
+	}
+}
+
 func TestPayloadCap(t *testing.T) {
 	client, _, _ := fakeRunner(t, func(req hostops.Request) (any, error) { return ok(req.Action), nil })
 	huge := strings.Repeat("x", hostops.MaxPayloadBytes)
-	if _, err := client.DeployServerBinary(context.Background(), "/tmp/"+huge); err == nil ||
+	if _, err := client.DeployServerBinary(context.Background(), "/tmp/"+huge, "abc", 10); err == nil ||
 		!strings.Contains(err.Error(), "too large") {
 		t.Fatalf("oversized payload error = %v, want cap message", err)
 	}

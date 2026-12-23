@@ -51,6 +51,55 @@
   Installation is opt-in (`BETTERDESK_INSTALL_HOSTD=1` on both installers) and `HOST_UPDATE_MODE`
   stays the single switch; when the daemon is unreachable the routes fail closed with
   `host_path_unavailable` and never fall back to sudo or Node.
+- **Host file actions (stage H2, 2026-12-23):** `deploy_server_binary_check`, `stage_server_binary`,
+  `deploy_server_binary` and `restore_server_binary` are live in `cmd/hostd` and fail closed unless
+  `hostd.json` configures all three of `serverBinaryPath` (absolute), `allowDeploySourcePrefixes`
+  (absolute) and `stagingDir` (absolute); the installers render all of them. Linux: target
+  `/usr/local/bin/betterdesk-server`, staging directory `/var/lib/betterdesk/updater-staging`
+  (`root:root 0700`, the allowlisted source prefix itself, listed in the unit's `ReadWritePaths`);
+  Windows: target `C:\BetterDesk\betterdesk-server.exe`, staging directory
+  `%ProgramData%\BetterDesk\hostd\updater-staging` (SYSTEM-only DACL). Size + sha256 are **mandatory**
+  for every file action: a deploy or stage without the full identity is refused (`invalid_payload`), and
+  the panel computes the checksum from the staged file before it ever calls the runner. Source
+  containment resolves symlinks first: the source and each prefix go through `EvalSymlinks` before the
+  separator-boundary match, so a symlinked directory component inside the prefix cannot smuggle a file
+  from outside it, and an unresolvable source is refused. `stage_server_binary` verifies the
+  caller-supplied download (size + sha256 must match) and copies it into the daemon's root-owned staging
+  directory with a post-copy re-verification; `deploy_server_binary` accepts **only** sources under that
+  staging directory, backs up the **live** binary to a timestamped `.bak-*` sibling with a `.meta.json`
+  provenance record (0644: the backed-up binary's commit, sha256 and size), re-verifies the staged copy,
+  pins `0755 root:root` and swaps via atomic rename plus a `.last-deploy.json` sidecar. Restore picks the
+  newest backup (meta files excluded), copies through a `.restore-pid` temp file and reports the restored
+  commit. The Go panel (`api/updater_apply.go`) drives the whole apply: it fetches the commit-bound
+  GitHub workflow artifact, gates on manifest identity (commit, goos/arch, size, sha256), downloads into
+  its own scratch directory `data/updater-download/`, hands the file to `stage_server_binary`, deploys
+  the returned staged path, runs single-flight with a crash-recoverable journal
+  (`data/.updater_apply.json`, reconciled against the daemon's `.last-deploy.json` sidecar on startup so a
+  crash between the swap and the journal update still finalizes the baseline), and restarts the service
+  through the same daemon. Image-based installs keep their 409 refusal, `HOST_UPDATE_MODE=off` keeps 503,
+  every mutation (including failures) is audited, and `dryRun` — for install **and** rollback — returns
+  the preflight plan (rollback rehearses the newest backup and its baseline commit) without touching the
+  host.
+- **Trust boundary (stage H2, stated honestly):** staging is root-owned and deploy accepts only staged
+  copies, but until stage H3 the sha256 the panel hands the daemon is the checksum of the artifact **the
+  panel** downloaded (verified against the workflow manifest at fetch time). A compromised panel process
+  could stage arbitrary bytes that match a checksum it supplies itself, and the daemon cannot tell. The
+  containment guarantees (root-owned 0700 staging, mandatory identity, symlink-resolved prefixes,
+  verified atomic swap, timestamped backups) constrain *where* and *how* a file gets installed, not
+  *whether the caller is trustworthy*. H3 adds signed-artifact verification so the daemon validates
+  provenance independently of the caller.
+- **Post-update verification and manual rollback (hostd, 2026-12-23):** after a panel apply or rollback,
+  verify on the host: `systemctl is-active betterdesk-server`, then compare the live binary against the
+  deploy record — `sha256sum /usr/local/bin/betterdesk-server` and
+  `cat /usr/local/bin/betterdesk-server.last-deploy.json` (the sidecar names the deployed commit, sha256,
+  size and backup path); `data/.update_sha` should carry the same commit. An automated post-restart
+  health probe (service up + panel answering within N seconds, automatic restore on failure) is **stage
+  H3** and does not exist yet — the check above is the current procedure. The daemon has no CLI surface:
+  rollback is the `restore_server_binary` action on the hostd socket, triggered through the panel's
+  "Roll back update" button or `POST /api/system/updater/rollback` (with `"dryRun":true` to rehearse
+  first). A root operator can also restore a backup by hand:
+  `sudo cp /usr/local/bin/betterdesk-server.bak-<stamp> /usr/local/bin/betterdesk-server && sudo systemctl restart betterdesk-server`,
+  then record the baseline commit named in that backup's `.meta.json` into `data/.update_sha`.
 - **Go data directory modes (#568):** `$RUSTDESK_PATH` (typically `/opt/rustdesk`) is **`2770 root:betterdesk`** so SQLite can create `-wal`/`-shm` when services run as `User=betterdesk`. `$RUSTDESK_PATH/ssl` stays **`2750`**. The Go binary remains **`/usr/local/bin/betterdesk-server`** (`root:root`). Ensure refuses to migrate `User=root` → `User=betterdesk` until the service account can write the data directory. Do not add `betterdesk` to the root group.
 - **Broker protocol version (audit H10, 2026-11-13):** the panel reads `version` from a stdin `{ action: 'check' }` call — the same argv sudoers allows. An extra `--check` argument does not match the exact sudoers rule and is reported as "broker not installed". A broker installed by an older release predates the secrets cleanup and must be replaced by rerunning the ensure script; the panel treats a stale broker as unavailable rather than assuming feature parity. **Version 3** adds the gated `deploy_server_binary` action. **Version 4** adds an allowlisted stop operation and a dedicated SQLite→PostgreSQL environment commit. **Version 5** adds a backup operation restricted to the configured SQLite database and its sidecars; none of these actions adds database secrets to the general managed-key manifest. A host whose broker predates v5 needs one root run of `node web-nodejs/scripts/linux-ensure-console-user.js` before using the migration wizard. The ensure script also moves `betterdesk-server` from `User=root` (or a missing `User=`) to `User=betterdesk`; a custom service account is left unchanged and still needs the manual binary deploy.
 - The fixed broker also permits only validated BetterDesk `.env` writes and

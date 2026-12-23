@@ -108,7 +108,7 @@ func TestUpdaterCheckReportsDeltaAndCounts(t *testing.T) {
 	srv.handleUpdaterStatus(rec, httptest.NewRequest(http.MethodGet, "/api/system/updater/status", nil))
 	status := decodeBody(t, rec)
 	last, _ := status["lastCheck"].(map[string]any)
-	if status["applyStage"] != "h1" || last == nil || last["remoteSha"] != "remotesha1" {
+	if status["applyStage"] != "h2" || status["apply"] != nil || last == nil || last["remoteSha"] != "remotesha1" {
 		t.Fatalf("status: %+v", status)
 	}
 }
@@ -203,6 +203,8 @@ func TestUpdaterApplyModeOff(t *testing.T) {
 }
 
 func TestUpdaterApplyPendingGuidance(t *testing.T) {
+	// A hostd-mode runner without the UpdateApplier surface is a stale daemon:
+	// the refusal names the file actions instead of offering host commands.
 	t.Setenv("DATA_DIR", t.TempDir())
 	t.Setenv("HOST_UPDATE_MODE", "hostd")
 	runner := &stubRunner{availability: hostexec.Availability{Path: "hostd", Applicable: true, Available: true}}
@@ -211,29 +213,32 @@ func TestUpdaterApplyPendingGuidance(t *testing.T) {
 	rec := httptest.NewRecorder()
 	srv.handleUpdaterInstall(rec, httptest.NewRequest(http.MethodPost, "/api/system/updater/install", nil))
 	body := decodeBody(t, rec)
-	if rec.Code != http.StatusConflict || body["code"] != "updater_install_pending_h2" {
-		t.Fatalf("install pending: %d %+v", rec.Code, body)
+	if rec.Code != http.StatusConflict || body["code"] != "updater_install_needs_hostd" {
+		t.Fatalf("install needs hostd: %d %+v", rec.Code, body)
 	}
-	commands, _ := body["commands"].(map[string]any)
-	if commands["cli"] == nil || commands["installer"] == nil || commands["mode"] != "HOST_UPDATE_MODE=hostd" {
-		t.Fatalf("install commands: %+v", body["commands"])
+	if msg, _ := body["message"].(string); !strings.Contains(msg, "file actions") {
+		t.Fatalf("install message should name the file actions: %q", msg)
 	}
 
 	rec = httptest.NewRecorder()
 	srv.handleUpdaterRollback(rec, httptest.NewRequest(http.MethodPost, "/api/system/updater/rollback", nil))
 	body = decodeBody(t, rec)
-	if rec.Code != http.StatusConflict || body["code"] != "updater_rollback_pending_h2" {
-		t.Fatalf("rollback pending: %d %+v", rec.Code, body)
+	if rec.Code != http.StatusConflict || body["code"] != "updater_rollback_needs_hostd" {
+		t.Fatalf("rollback needs hostd: %d %+v", rec.Code, body)
 	}
-	commands, _ = body["commands"].(map[string]any)
-	if _, ok := commands["cli"]; ok {
-		t.Fatalf("rollback must not offer the update cli: %+v", commands)
+
+	// Broker mode keeps the honest pending refusal with the pasteable commands.
+	t.Setenv("HOST_UPDATE_MODE", "broker")
+	srv = hostOpsServer(t, &stubRunner{availability: hostexec.Availability{Path: "broker", Applicable: true, Available: true}})
+	rec = httptest.NewRecorder()
+	srv.handleUpdaterInstall(rec, httptest.NewRequest(http.MethodPost, "/api/system/updater/install", nil))
+	body = decodeBody(t, rec)
+	if rec.Code != http.StatusConflict || body["code"] != "updater_install_pending_h2" {
+		t.Fatalf("install pending: %d %+v", rec.Code, body)
 	}
-	if _, ok := commands["backup"]; ok {
-		t.Fatalf("prose notes must not ride in the commands map: %+v", commands)
-	}
-	if msg, _ := body["message"].(string); !strings.Contains(msg, "timestamped backups") {
-		t.Fatalf("rollback message should carry the backup note: %q", msg)
+	commands, _ := body["commands"].(map[string]any)
+	if commands["cli"] == nil || commands["installer"] == nil {
+		t.Fatalf("install commands: %+v", body["commands"])
 	}
 }
 

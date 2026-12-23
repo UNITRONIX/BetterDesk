@@ -146,12 +146,15 @@ type Server struct {
 	webhookStore   db.WebhookStore
 	webhookWorker  *webhooks.Worker
 	updaterOwnerAt time.Time
-	// updaterMu guards the cached result of the last panel update check.
-	updaterMu        sync.Mutex
-	updaterLastCheck *updaterCheckResult
-	httpSrv          *http.Server
-	wg               sync.WaitGroup
-	version          string
+	// updaterMu guards the cached result of the last panel update check and the
+	// single-flight updater apply state (strangler stage H2).
+	updaterMu           sync.Mutex
+	updaterLastCheck    *updaterCheckResult
+	updaterApplyRunning bool
+	updaterApply        *updaterApplyState
+	httpSrv             *http.Server
+	wg                  sync.WaitGroup
+	version             string
 }
 
 // SetPanelStore attaches the panel data source for RustDesk group/folder sync.
@@ -207,7 +210,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 	activityStore, _ := database.(db.PanelActivityStore)
 	automationStore, _ := database.(db.PanelAutomationStore)
 	reportsStore, _ := database.(db.PanelReportsStore)
-	return &Server{
+	srv := &Server{
 		cfg:                  cfg,
 		db:                   database,
 		panelActivityStore:   activityStore,
@@ -235,6 +238,10 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		secureClientKeys:  make(map[string][32]byte),
 		panelNonces:       panelauth.NewNonceCache(),
 	}
+	// Stage H2: an apply job that died mid-swap (the restart it requested
+	// killed this process) leaves its journal for the next boot to finalize.
+	srv.finalizeUpdaterJournal()
+	return srv
 }
 
 // rateLimitPublic wraps a public (no-auth) handler with the supplied IP limiter.
