@@ -1,6 +1,7 @@
 package events
 
 import (
+	"strconv"
 	"testing"
 	"time"
 )
@@ -118,5 +119,66 @@ func TestMarshalEvent(t *testing.T) {
 	data := MarshalEvent(evt)
 	if len(data) == 0 {
 		t.Error("expected non-empty JSON")
+	}
+}
+
+// TestReliableSubscriberAbsorbsBurst pins the webhooks-queue contract (review
+// #5): a burst far beyond the buffers is absorbed by the bounded internal
+// queue, and what the overflow drops is counted, not silent. With 300 events,
+// a 64-slot channel and a 100-slot queue the accounting is exact:
+// 300 = 64 (channel) + 100 (queue) + 135 (dropped, oldest first) + 1 (the one
+// event the drainer holds in flight when Unsubscribe stops it).
+func TestReliableSubscriberAbsorbsBurst(t *testing.T) {
+	bus := NewBus()
+	sub := bus.SubscribeReliable("", 100)
+
+	const total = 300
+	for i := 0; i < total; i++ {
+		bus.Publish(Event{Type: EventPeerOnline, Data: map[string]string{"i": strconv.Itoa(i)}})
+	}
+	// Let the drainer settle: channel fills to capacity, queue to capacity.
+	time.Sleep(200 * time.Millisecond)
+
+	bus.Unsubscribe(sub)
+	received := 0
+	for range sub.Ch {
+		received++
+	}
+	if received != 64 {
+		t.Fatalf("received %d events, want 64 (channel capacity)", received)
+	}
+	if dropped := sub.Dropped(); dropped != total-64-100-1 {
+		t.Fatalf("dropped %d, want %d", dropped, total-64-100-1)
+	}
+	// Double unsubscribe is a no-op; the channel closes exactly once.
+	bus.Unsubscribe(sub)
+}
+
+// TestReliableSubscriberNoDropsWhenConsumed proves the common path: a
+// consumer keeping up sees every event and the drop counter stays at zero.
+func TestReliableSubscriberNoDropsWhenConsumed(t *testing.T) {
+	bus := NewBus()
+	sub := bus.SubscribeReliable("", 1024)
+	defer bus.Unsubscribe(sub)
+
+	const total = 500
+	for i := 0; i < total; i++ {
+		bus.Publish(Event{Type: EventPeerOnline})
+	}
+	received := 0
+	deadline := time.After(3 * time.Second)
+	for received < total {
+		select {
+		case _, ok := <-sub.Ch:
+			if !ok {
+				t.Fatal("channel closed early")
+			}
+			received++
+		case <-deadline:
+			t.Fatalf("received %d/%d — the reliable queue lost events during normal consumption", received, total)
+		}
+	}
+	if dropped := sub.Dropped(); dropped != 0 {
+		t.Fatalf("dropped %d, want 0", dropped)
 	}
 }

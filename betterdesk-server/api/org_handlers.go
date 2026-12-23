@@ -42,6 +42,7 @@ import (
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/events"
 )
 
 var slugRegexp = regexp.MustCompile(`^[a-z0-9][a-z0-9\-]{1,62}[a-z0-9]$`)
@@ -293,22 +294,33 @@ func (s *Server) handleUpdateOrg(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"failed to update"}`, http.StatusInternalServerError)
 		return
 	}
-	if store, ok := s.db.(db.CompanyGroupStore); ok {
-		if group, err := store.GetCompanyGroupByOrganization(org.ID); err == nil && group != nil {
+	// The company_guid tag lets company-scoped webhook endpoints receive their
+	// own organization's updates (delivery scoping, WEBHOOKS.md §1); untagged
+	// events stay platform-only.
+	groupStore, isGroupStore := s.db.(db.CompanyGroupStore)
+	companyGUID := ""
+	if isGroupStore {
+		if group, err := groupStore.GetCompanyGroupByOrganization(org.ID); err == nil && group != nil {
+			companyGUID = group.GUID
 			updated := *group
 			updated.Name = org.Name
 			if slug := deriveCompanySlug(org.Slug); slug != updated.Slug {
-				if unique, uerr := s.uniqueCompanySlug(store, slug, updated.GUID); uerr == nil {
+				if unique, uerr := s.uniqueCompanySlug(groupStore, slug, updated.GUID); uerr == nil {
 					updated.Slug = unique
 				}
 			}
 			if body.Settings != nil {
 				updated.SeatLimit = companySeatLimitFromOrgSettings(org.Settings)
 			}
-			if uerr := store.UpdateCompanyGroup(&updated); uerr != nil {
+			if uerr := groupStore.UpdateCompanyGroup(&updated); uerr != nil {
 				log.Printf("[org] sync company group error: %v", uerr)
 			}
 		}
+	}
+	if s.eventBus != nil {
+		s.eventBus.Publish(events.Event{Type: events.EventOrgUpdated, Data: map[string]string{
+			"org_id": org.ID, "name": org.Name, "slug": org.Slug, "company_guid": companyGUID,
+		}})
 	}
 
 	w.Header().Set("Content-Type", "application/json")

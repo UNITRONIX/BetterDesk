@@ -1344,6 +1344,293 @@
         loadAdvanced();
     }
 
+    /* ── Webhooks (settings?tab=webhooks) ─────────────────── */
+
+    function whMsg (key, fallback) {
+        var node = document.getElementById('settings-webhooks-i18n');
+        var strings = {};
+        try { strings = node ? JSON.parse(node.textContent) : {}; } catch (e) { strings = {}; }
+        return strings[key] || fallback;
+    }
+
+    function whPercent (template, value) {
+        return String(template || '').replace('%n', String(value));
+    }
+
+    function bindWebhooks () {
+        var state = { endpoints: [], events: [], unrestricted: false, editingId: null, deliveryTarget: null };
+
+        function eventLabel (name) { return whMsg('ev.' + name, name); }
+
+        function renderFormEvents (selected) {
+            var host = document.getElementById('settings-wh-events');
+            if (!host) return;
+            host.textContent = '';
+            state.events.forEach(function (name) {
+                var label = document.createElement('label');
+                label.className = 'settings-wh-event';
+                var box = document.createElement('input');
+                box.type = 'checkbox';
+                box.value = name;
+                box.checked = !selected ? false : selected.indexOf(name) !== -1;
+                label.appendChild(box);
+                label.appendChild(document.createTextNode(' ' + eventLabel(name)));
+                host.appendChild(label);
+            });
+        }
+
+        function selectedFormEvents () {
+            return Array.prototype.slice.call(document.querySelectorAll('#settings-wh-events input:checked'))
+                .map(function (box) { return box.value; });
+        }
+
+        function resetForm () {
+            state.editingId = null;
+            var title = document.getElementById('settings-wh-form-title');
+            if (title) title.textContent = whMsg('createTitle', 'New endpoint');
+            var saveLabel = document.getElementById('settings-wh-save-label');
+            if (saveLabel) saveLabel.textContent = whMsg('create', 'Create endpoint');
+            var cancel = document.getElementById('settings-wh-cancel');
+            if (cancel) cancel.hidden = true;
+            ['settings-wh-name', 'settings-wh-url'].forEach(function (id) {
+                var node = document.getElementById(id);
+                if (node) node.value = '';
+            });
+            var enabled = document.getElementById('settings-wh-enabled');
+            if (enabled) enabled.checked = true;
+            renderFormEvents(null);
+        }
+
+        function showSecret (secret) {
+            var panel = document.getElementById('settings-wh-secret');
+            if (!panel || !secret) return;
+            document.getElementById('settings-wh-secret-value').textContent = secret;
+            panel.hidden = false;
+        }
+
+        function endpointRow (item) {
+            var e = item.endpoint;
+            var tr = document.createElement('tr');
+
+            var nameCell = document.createElement('td');
+            var strong = document.createElement('strong');
+            strong.textContent = e.name;
+            nameCell.appendChild(strong);
+            var url = document.createElement('div');
+            url.className = 'settings-wh-url';
+            url.textContent = e.url;
+            nameCell.appendChild(url);
+            if (state.unrestricted && e.company_guid) {
+                var company = document.createElement('div');
+                company.className = 'settings-wh-company';
+                company.textContent = e.company_guid;
+                nameCell.appendChild(company);
+            }
+            tr.appendChild(nameCell);
+
+            var eventsCell = document.createElement('td');
+            (e.events || []).forEach(function (name) {
+                var chip = document.createElement('span');
+                chip.className = 'settings-wh-chip';
+                chip.textContent = eventLabel(name);
+                eventsCell.appendChild(chip);
+            });
+            tr.appendChild(eventsCell);
+
+            var stateCell = document.createElement('td');
+            var badge = document.createElement('span');
+            badge.className = 'settings-wh-state ' + (e.enabled ? 'is-active' : 'is-off');
+            if (!e.enabled && e.disabledReason === 'auto_disabled_failures') {
+                badge.textContent = whMsg('stateAutoDisabled', 'Auto-disabled after repeated failures');
+            } else if (e.enabled) {
+                badge.textContent = whMsg('stateEnabled', 'Active');
+            } else {
+                badge.textContent = whMsg('stateDisabled', 'Disabled');
+            }
+            stateCell.appendChild(badge);
+            if (e.consecutiveFailures) {
+                var fails = document.createElement('div');
+                fails.className = 'settings-wh-failures';
+                fails.textContent = whPercent(whMsg('failures', '%n consecutive failures'), e.consecutiveFailures);
+                stateCell.appendChild(fails);
+            }
+            var lastLine = document.createElement('div');
+            lastLine.className = 'settings-wh-last';
+            lastLine.textContent = whMsg('lastSuccess', 'Last success') + ' ' + formatDate(e.lastSuccessAt) +
+                ' · ' + whMsg('lastFailure', 'Last failure') + ' ' + formatDate(e.lastFailureAt);
+            stateCell.appendChild(lastLine);
+            tr.appendChild(stateCell);
+
+            var countsCell = document.createElement('td');
+            countsCell.className = 'settings-wh-counts';
+            countsCell.textContent = item.pending + ' ' + whMsg('pendingCount', 'pending') + ' · ' +
+                item.delivered + ' ' + whMsg('deliveredCount', 'delivered') + ' · ' +
+                item.failed + ' ' + whMsg('failedCount', 'failed');
+            tr.appendChild(countsCell);
+
+            var actionsCell = document.createElement('td');
+            actionsCell.className = 'settings-wh-actions';
+            function addButton (label, kind, handler) {
+                var btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-secondary btn-sm wh-' + kind;
+                btn.textContent = label;
+                btn.addEventListener('click', handler);
+                actionsCell.appendChild(btn);
+            }
+            if (canWrite) {
+                addButton(whMsg('testAction', 'Test'), 'test', function () {
+                    api('/api/panel/webhooks/' + encodeURIComponent(e.id) + '/test', { method: 'POST' }).then(function (result) {
+                        if (result && result.success) toast(whMsg('testOk', 'Test delivered') + ' (' + result.code + ')', 'success');
+                        else toast(whMsg('testFailed', 'Test ping failed') + ' (' + (result && result.code || '?') + ')', 'error');
+                        load();
+                    }).catch(function (error) {
+                        toast(error.message || whMsg('testFailed', 'Test ping failed'), 'error');
+                    });
+                });
+                addButton(whMsg('rotateAction', 'Rotate secret'), 'rotate', function () {
+                    api('/api/panel/webhooks/' + encodeURIComponent(e.id) + '/rotate', { method: 'POST' }).then(function (result) {
+                        toast(whMsg('rotated', 'Secret rotated - copy it now'), 'success');
+                        showSecret(result && result.secret);
+                    }).catch(function (error) { toast(error.message, 'error'); });
+                });
+            }
+            addButton(whMsg('historyAction', 'History'), 'history', function () {
+                state.deliveryTarget = { id: e.id, name: e.name };
+                loadDeliveries();
+            });
+            if (canWrite) {
+                addButton(whMsg('editAction', 'Edit'), 'edit', function () {
+                    state.editingId = e.id;
+                    var title = document.getElementById('settings-wh-form-title');
+                    if (title) title.textContent = e.name;
+                    var saveLabel = document.getElementById('settings-wh-save-label');
+                    if (saveLabel) saveLabel.textContent = whMsg('saveEdit', 'Save changes');
+                    var cancel = document.getElementById('settings-wh-cancel');
+                    if (cancel) cancel.hidden = false;
+                    document.getElementById('settings-wh-name').value = e.name;
+                    document.getElementById('settings-wh-url').value = e.url;
+                    document.getElementById('settings-wh-enabled').checked = !!e.enabled;
+                    renderFormEvents(e.events || []);
+                    document.getElementById('settings-webhooks-form-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+                });
+                addButton(whMsg('deleteAction', 'Delete'), 'delete', function () {
+                    if (!window.confirm(whMsg('confirmDelete', 'Delete this endpoint and its delivery history?'))) return;
+                    api('/api/panel/webhooks/' + encodeURIComponent(e.id), { method: 'DELETE' }).then(function () {
+                        toast(whMsg('deleted', 'Endpoint deleted'), 'success');
+                        load();
+                    }).catch(function (error) { toast(error.message, 'error'); });
+                });
+            }
+            tr.appendChild(actionsCell);
+            return tr;
+        }
+
+        function loadDeliveries () {
+            var target = state.deliveryTarget;
+            var label = document.getElementById('settings-wh-delivery-target');
+            if (label) label.textContent = target ? target.name : whMsg('deliveryTargetAll', 'newest across visible endpoints');
+            var query = target ? '?endpoint_id=' + encodeURIComponent(target.id) + '&limit=50' : '?limit=50';
+            if (!target && !state.unrestricted) {
+                target = state.endpoints[0] && state.endpoints[0].endpoint;
+                if (!target) return;
+                state.deliveryTarget = { id: target.id, name: target.name };
+                if (label) label.textContent = target.name;
+                query = '?endpoint_id=' + encodeURIComponent(target.id) + '&limit=50';
+            }
+            api('/api/panel/webhooks/deliveries' + query).then(function (data) {
+                var rows = document.getElementById('settings-wh-delivery-rows');
+                var empty = document.getElementById('settings-wh-delivery-empty');
+                if (!rows) return;
+                rows.textContent = '';
+                var items = (data && data.deliveries) || [];
+                if (empty) empty.hidden = items.length > 0;
+                items.forEach(function (d) {
+                    var tr = document.createElement('tr');
+                    function cell (text, cls) {
+                        var td = document.createElement('td');
+                        td.textContent = text === undefined || text === null || text === '' ? '-' : String(text);
+                        if (cls) td.className = cls;
+                        tr.appendChild(td);
+                    }
+                    cell(d.event);
+                    cell(d.status, 'settings-wh-delivery-' + d.status);
+                    cell(d.attempts + (d.responseCode ? ' · HTTP ' + d.responseCode : ''));
+                    cell(formatDate(d.deliveredAt || d.nextAttemptAt || d.createdAt));
+                    cell(d.lastError);
+                    rows.appendChild(tr);
+                });
+            }).catch(function (error) {
+                showError('settings-wh-storage', error.message || '');
+            });
+        }
+
+        function load () {
+            return api('/api/panel/webhooks').then(function (data) {
+                var storageNote = document.getElementById('settings-wh-storage');
+                if (storageNote) storageNote.hidden = true;
+                state.endpoints = (data && data.webhooks) || [];
+                state.events = (data && data.events) || state.events;
+                state.unrestricted = !!(data && data.unrestricted);
+                var rows = document.getElementById('settings-wh-rows');
+                var empty = document.getElementById('settings-wh-empty');
+                if (rows) rows.textContent = '';
+                if (empty) empty.hidden = state.endpoints.length > 0;
+                if (rows) state.endpoints.forEach(function (item) { rows.appendChild(endpointRow(item)); });
+                if (!state.editingId) renderFormEvents(selectedFormEvents());
+                loadDeliveries();
+            }).catch(function (error) {
+                if (error.status === 503) {
+                    var note = document.getElementById('settings-wh-storage');
+                    if (note) note.hidden = false;
+                    return;
+                }
+                toast(error.message || 'Could not load webhooks', 'error');
+            });
+        }
+
+        var save = document.getElementById('settings-wh-save');
+        if (save) {
+            save.addEventListener('click', function () {
+                var name = (document.getElementById('settings-wh-name').value || '').trim();
+                var url = (document.getElementById('settings-wh-url').value || '').trim();
+                var events = selectedFormEvents();
+                var enabled = document.getElementById('settings-wh-enabled').checked;
+                if (!name) { showError('settings-wh-error', whMsg('nameRequired', 'Name is required')); return; }
+                if (!url) { showError('settings-wh-error', whMsg('urlRequired', 'A valid https target is required')); return; }
+                if (!events.length) { showError('settings-wh-error', whMsg('eventsRequired', 'Pick at least one event')); return; }
+                showError('settings-wh-error', '');
+                var body = { name: name, url: url, events: events, enabled: enabled };
+                var request = state.editingId
+                    ? api('/api/panel/webhooks/' + encodeURIComponent(state.editingId), { method: 'PUT', body: body })
+                    : api('/api/panel/webhooks', { method: 'POST', body: body });
+                request.then(function (result) {
+                    toast(state.editingId ? whMsg('updated', 'Endpoint updated') : whMsg('created', 'Endpoint created'), 'success');
+                    if (!state.editingId && result && result.secret) showSecret(result.secret);
+                    resetForm();
+                    load();
+                }).catch(function (error) {
+                    showError('settings-wh-error', (error.data && error.data.error) || error.message || '');
+                });
+            });
+        }
+        var cancel = document.getElementById('settings-wh-cancel');
+        if (cancel) cancel.addEventListener('click', resetForm);
+        var copySecret = document.getElementById('settings-wh-secret-copy');
+        if (copySecret) {
+            copySecret.addEventListener('click', function () {
+                var value = document.getElementById('settings-wh-secret-value');
+                if (!value || !navigator.clipboard) return;
+                navigator.clipboard.writeText(value.textContent).then(function () {
+                    toast(whMsg('copied', 'Copied'), 'success');
+                });
+            });
+        }
+
+        resetForm();
+        load();
+    }
+
     if (!canWrite && tab !== 'general' && tab !== 'time') {
         // The section gate already enforces read permission; writes stay hidden
         // where the API would reject them.
@@ -1370,6 +1657,8 @@
         bindBranding();
     } else if (tab === 'updates') {
         bindUpdates();
+    } else if (tab === 'webhooks') {
+        bindWebhooks();
     } else if (tab === 'advanced') {
         bindAdvanced();
     }

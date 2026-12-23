@@ -93,6 +93,9 @@ const (
 	// (service restart/stop, daemon reload, binary deploy, updater install or
 	// rollback attempts). Details never carry secrets.
 	ActionHostOperation Action = "host_operation"
+	// ActionWebhookChanged logs endpoint create/update/delete/rotate/test.
+	// The signing secret is never part of the details.
+	ActionWebhookChanged Action = "webhook_changed"
 )
 
 // Event represents a single audit log entry.

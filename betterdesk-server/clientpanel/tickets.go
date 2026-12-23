@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/ticketchat"
 )
 
@@ -262,6 +263,16 @@ func (s *Server) handleTicketCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		writeErrorJSON(w, http.StatusInternalServerError, "Internal server error")
 		return
+	}
+	if s.events != nil {
+		s.events.Publish(events.Event{Type: events.EventTicketCreated, Data: map[string]string{
+			"ticket_id":    strconv.FormatInt(created.ID, 10),
+			"company_guid": created.CompanyGUID,
+			"title":        created.Title,
+			"status":       created.Status,
+			"priority":     created.Priority,
+			"created_by":   created.CreatedBy,
+		}})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "ticket": helpdeskCustomerTicketView(created)})
 }

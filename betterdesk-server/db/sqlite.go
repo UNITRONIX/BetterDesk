@@ -749,6 +749,9 @@ func (s *SQLiteDB) Migrate() error {
 	if err := migrateSQLitePanelTickets(s.db); err != nil {
 		return err
 	}
+	if err := migrateSQLiteWebhooks(s.db); err != nil {
+		return err
+	}
 	if err := migrateSQLitePanelOps(s.db); err != nil {
 		return err
 	}
@@ -1626,9 +1629,11 @@ func parseSQLiteDateTime(raw string) time.Time {
 }
 
 // StartPeerConnectionSession inserts or refreshes an open session for host+peer.
-func (s *SQLiteDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int64, error) {
+// created reports whether a new row was inserted; the debounce path reuses the
+// existing open session and returns created=false.
+func (s *SQLiteDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int64, bool, error) {
 	if sess == nil || strings.TrimSpace(sess.HostID) == "" {
-		return 0, fmt.Errorf("host_id required")
+		return 0, false, fmt.Errorf("host_id required")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -1684,7 +1689,7 @@ func (s *SQLiteDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int6
 					existingID,
 				)
 			}
-			return existingID, nil
+			return existingID, false, nil
 		}
 		// Stale open session — close it before inserting a new one.
 		_, _ = s.db.Exec(
@@ -1692,7 +1697,7 @@ func (s *SQLiteDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int6
 			now.Format("2006-01-02 15:04:05"), existingID,
 		)
 	} else if err != nil && err != sql.ErrNoRows {
-		return 0, err
+		return 0, false, err
 	}
 
 	// Close any other open sessions for this pair older than the debounce window.
@@ -1710,25 +1715,30 @@ func (s *SQLiteDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int6
 		sess.Transport, sess.RelayUUID, sess.StartedAt.UTC().Format("2006-01-02 15:04:05"), sess.Source,
 	)
 	if err != nil {
-		return 0, err
+		return 0, false, err
 	}
-	return res.LastInsertId()
+	id, err := res.LastInsertId()
+	return id, err == nil, err
 }
 
-func (s *SQLiteDB) EndPeerConnectionSessionByRelay(relayUUID string) error {
+func (s *SQLiteDB) EndPeerConnectionSessionByRelay(relayUUID string) (bool, error) {
 	relayUUID = strings.TrimSpace(relayUUID)
 	if relayUUID == "" {
-		return nil
+		return false, nil
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now().UTC().Format("2006-01-02 15:04:05")
-	_, err := s.db.Exec(
+	res, err := s.db.Exec(
 		`UPDATE peer_connection_sessions SET ended_at = ?
 		 WHERE relay_uuid = ? AND ended_at IS NULL`,
 		now, relayUUID,
 	)
-	return err
+	if err != nil {
+		return false, err
+	}
+	affected, _ := res.RowsAffected()
+	return affected > 0, nil
 }
 
 func (s *SQLiteDB) ListPeerConnectionSessions(hostID string, limit int) ([]*PeerConnectionSession, error) {

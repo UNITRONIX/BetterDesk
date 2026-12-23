@@ -211,6 +211,9 @@ var catalogDefinitions = []Definition{
 	goSetting("mesh_groups", StoreServerConfig, KindJSON,
 		"MeshCentral compatibility layer: additional device groups as JSON."),
 
+	withDefault(goSetting("webhooks_allow_private_targets", StoreServerConfig, KindBool,
+		"Allow outbound webhook targets to resolve to loopback/private/link-local addresses (plain http included). Default off: webhook sinks must be public HTTPS endpoints."), "false"),
+
 	// ---------------------------------------------------------------------
 	// Go server — server_settings (typed console settings)
 	// ---------------------------------------------------------------------

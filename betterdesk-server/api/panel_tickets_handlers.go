@@ -12,6 +12,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/routereg"
 )
 
@@ -99,6 +100,42 @@ func (s *Server) registerPanelTicketRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/{id}/attachments", "perm:helpdesk.read", read(s.handlePanelTicketAttachmentsList))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/tickets/{id}/attachments", "perm:helpdesk.write", write(s.handlePanelTicketAttachmentCreate))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/ticket-attachments/{id}", "perm:helpdesk.read", read(s.handlePanelTicketAttachmentGet))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/tickets/activity", "perm:helpdesk.read", read(s.handleTicketsActivity))
+}
+
+// handleTicketsActivity aggregates cross-ticket workflow changes and public
+// comments into one feed (Webhooks stage activity API). since is RFC3339,
+// defaulting to the last 7 days; company_guid filters like the tickets list.
+func (s *Server) handleTicketsActivity(w http.ResponseWriter, r *http.Request) {
+	store, ok := s.db.(db.TicketActivityStore)
+	if !ok {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": db.ErrNoActivityStore.Error()})
+		return
+	}
+	since := time.Now().UTC().Add(-7 * 24 * time.Hour)
+	if raw := strings.TrimSpace(r.URL.Query().Get("since")); raw != "" {
+		parsed, err := time.Parse(time.RFC3339, raw)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "since must be RFC3339"})
+			return
+		}
+		since = parsed.UTC()
+	}
+	limit := 100
+	if raw := strings.TrimSpace(r.URL.Query().Get("limit")); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 && parsed <= 500 {
+			limit = parsed
+		}
+	}
+	rows, err := store.ListTicketActivity(since, strings.TrimSpace(r.URL.Query().Get("company_guid")), limit)
+	if err != nil {
+		writeInternalError(w, err, "ListTicketActivity")
+		return
+	}
+	if rows == nil {
+		rows = []*db.TicketActivity{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"activity": rows, "since": since.Format(time.RFC3339)})
 }
 
 func parsePanelTicketID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -260,6 +297,16 @@ func (s *Server) handlePanelTicketsCreate(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		writeInternalError(w, err, "GetPanelTicket")
 		return
+	}
+	if s.eventBus != nil {
+		s.eventBus.Publish(events.Event{Type: events.EventTicketCreated, Data: map[string]string{
+			"ticket_id":    strconv.FormatInt(created.ID, 10),
+			"company_guid": created.CompanyGUID,
+			"title":        created.Title,
+			"status":       created.Status,
+			"priority":     created.Priority,
+			"created_by":   created.CreatedBy,
+		}})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"success": true, "ticket": created})
 }

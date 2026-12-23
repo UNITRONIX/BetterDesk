@@ -16,6 +16,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
+	"github.com/unitronix/betterdesk-server/events"
 	"github.com/unitronix/betterdesk-server/ticketchat"
 )
 
@@ -130,8 +131,54 @@ func (s *Server) mutateTicket(w http.ResponseWriter, r *http.Request, id int64, 
 		writeJSON(w, 201, map[string]any{"success": true, "comment": m.Comment})
 		return true
 	}
+	// Webhook emissions live strictly on this post-commit path: the 404/403/409
+	// branches above return before any event exists, so a conflict never
+	// announces a mutation that did not persist.
+	s.publishTicketChange(ticket, m)
 	writeJSON(w, 200, map[string]any{"success": true, "ticket": ticket})
 	return true
+}
+
+// publishTicketChange maps a committed TicketMutation onto the ticket_* bus
+// events consumed by the webhook bridge (and any future notifier).
+func (s *Server) publishTicketChange(ticket *db.PanelTicket, m db.TicketMutation) {
+	if s.eventBus == nil || ticket == nil {
+		return
+	}
+	base := map[string]string{
+		"ticket_id":    strconv.FormatInt(ticket.ID, 10),
+		"company_guid": ticket.CompanyGUID,
+		"title":        ticket.Title,
+		"status":       ticket.Status,
+		"actor":        m.Actor,
+	}
+	if field := m.Fields["assigned_to"]; field != nil {
+		data := cloneStringMap(base)
+		data["assigned_to"] = *field
+		s.eventBus.Publish(events.Event{Type: events.EventTicketAssigned, Data: data})
+	} else if field := m.Fields["lead"]; field != nil {
+		data := cloneStringMap(base)
+		data["lead"] = *field
+		s.eventBus.Publish(events.Event{Type: events.EventTicketAssigned, Data: data})
+	} else if m.Start || m.Helper != "" || m.RemoveHelper {
+		data := cloneStringMap(base)
+		data["lead"] = ticket.Lead
+		s.eventBus.Publish(events.Event{Type: events.EventTicketAssigned, Data: data})
+	}
+	if m.Fields != nil {
+		if _, ok := m.Fields["status"]; ok {
+			data := cloneStringMap(base)
+			s.eventBus.Publish(events.Event{Type: events.EventTicketStatus, Data: data})
+		}
+	}
+}
+
+func cloneStringMap(in map[string]string) map[string]string {
+	out := make(map[string]string, len(in)+2)
+	for k, v := range in {
+		out[k] = v
+	}
+	return out
 }
 func (s *Server) handleTicketStart(w http.ResponseWriter, r *http.Request) {
 	id, ok := parsePanelTicketID(w, r)

@@ -2942,8 +2942,24 @@ func (s *Server) recordConnectionSession(raddr *net.UDPAddr, initiatorID, target
 			}
 		}
 	}
-	if _, err := s.db.StartPeerConnectionSession(sess); err != nil {
+	// PunchHole retries re-enter this funnel while a session is already open;
+	// the debounce path reports created=false, and only a genuine new row
+	// emits session.started (no duplicate webhook emissions on retry).
+	_, created, err := s.db.StartPeerConnectionSession(sess)
+	if err != nil {
 		log.Printf("[signal] connection session record failed: %v", err)
+		return
+	}
+	if s.eventBus != nil && created {
+		s.eventBus.Publish(events.Event{Type: events.EventSessionStarted, Data: map[string]string{
+			"host_id":    sess.HostID,
+			"peer_id":    sess.PeerID,
+			"peer_name":  sess.PeerName,
+			"username":   sess.Username,
+			"transport":  sess.Transport,
+			"relay_uuid": sess.RelayUUID,
+			"started_at": sess.StartedAt.UTC().Format(time.RFC3339),
+		}})
 	}
 }
 

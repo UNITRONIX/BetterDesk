@@ -28,6 +28,7 @@ DELETE /api/panel/network/targets/{id}
 DELETE /api/panel/reports/saved/{id}
 DELETE /api/panel/strategies/{guid}
 DELETE /api/panel/tickets/{id}
+DELETE /api/panel/webhooks/{id}
 DELETE /api/peers/{id}
 DELETE /api/peers/{id}/access-policy
 DELETE /api/remote-targets/{id}
@@ -188,6 +189,7 @@ GET /api/panel/strategies/{guid}
 GET /api/panel/ticket-attachments/{id}
 GET /api/panel/ticket-attachments/{public_id}/download
 GET /api/panel/tickets
+GET /api/panel/tickets/activity
 GET /api/panel/tickets/operators
 GET /api/panel/tickets/stats
 GET /api/panel/tickets/{id}
@@ -195,6 +197,8 @@ GET /api/panel/tickets/{id}/attachments
 GET /api/panel/tickets/{id}/comments
 GET /api/panel/user-groups
 GET /api/panel/users/{id}/grants
+GET /api/panel/webhooks
+GET /api/panel/webhooks/deliveries
 GET /api/peer-key/{id}
 GET /api/peers
 GET /api/peers/list
@@ -383,6 +387,9 @@ POST /api/panel/tickets/{id}/comments
 POST /api/panel/tickets/{id}/helpers
 POST /api/panel/tickets/{id}/start
 POST /api/panel/users/invite
+POST /api/panel/webhooks
+POST /api/panel/webhooks/{id}/rotate
+POST /api/panel/webhooks/{id}/test
 POST /api/panel/ws-publish
 POST /api/panel/ws-ticket
 POST /api/peers/list
@@ -453,6 +460,7 @@ PUT /api/panel/settings/branding
 PUT /api/panel/settings/mail
 PUT /api/panel/settings/security
 PUT /api/panel/users/{id}/grants
+PUT /api/panel/webhooks/{id}
 PUT /api/peers/{id}/access-policy
 PUT /api/peers/{id}/tags
 PUT /api/remote-targets/{id}/credentials

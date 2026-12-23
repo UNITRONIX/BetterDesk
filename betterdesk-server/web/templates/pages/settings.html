@@ -1,4 +1,4 @@
-{{define "settings_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "general") (eq $tab "auth") (eq $tab "email") (eq $tab "time") (eq $tab "backup") (eq $tab "branding") (eq $tab "updates") (eq $tab "advanced"))}}{{$tab = "general"}}{{end}}<div class="console-page settings-page" id="settings-page"
+{{define "settings_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "general") (eq $tab "auth") (eq $tab "email") (eq $tab "time") (eq $tab "backup") (eq $tab "branding") (eq $tab "updates") (eq $tab "webhooks") (eq $tab "advanced"))}}{{$tab = "general"}}{{end}}<div class="console-page settings-page" id="settings-page"
      data-tab="{{$tab}}" data-can-write="{{.HasPermission "server.config"}}" data-node-url="{{.NodeURL}}">
     <div class="console-page-header">
         <div class="page-title">
@@ -35,6 +35,10 @@
         <a class="tab-btn{{if eq $tab "updates"}} active{{end}}" href="/settings?tab=updates">
             <span class="material-icons" aria-hidden="true">system_update</span>
             {{.TOr "settings.updates" "Updates"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "webhooks"}} active{{end}}" href="/settings?tab=webhooks">
+            <span class="material-icons" aria-hidden="true">upload</span>
+            {{.TOr "settings.webhooks" "Webhooks"}}
         </a>
         <a class="tab-btn{{if eq $tab "advanced"}} active{{end}}" href="/settings?tab=advanced">
             <span class="material-icons" aria-hidden="true">build</span>
@@ -570,6 +574,101 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
         </div>
     </section>
     {{end}}
+    {{end}}
+
+    {{if eq $tab "webhooks"}}
+    <section class="console-card settings-webhooks" id="settings-webhooks">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">upload</span>
+            <span class="console-card-title">{{.TOr "settings.webhooks_title" "Outbound webhooks"}}</span>
+        </div>
+        <div class="settings-form">
+            <p class="settings-hint">{{.TOr "settings.webhooks_intro" "Every signed event the server can push to your integrations. Deliveries retry with backoff and endpoints that keep failing are disabled automatically."}}</p>
+            <p class="form-error" id="settings-wh-storage" hidden>{{.TOr "settings.webhooks_storage_unavailable" "The selected database does not support webhooks."}}</p>
+            <p class="settings-hint">{{.TOr "settings.webhooks_ssrf_hint" "Targets must be public HTTPS endpoints by default. To deliver to a LAN or loopback sink, enable webhooks_allow_private_targets in the Advanced tab."}}</p>
+            <div class="settings-webhooks-table-wrapper">
+                <table class="settings-webhooks-table" id="settings-wh-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "settings.webhooks_col_endpoint" "Endpoint"}}</th>
+                            <th>{{.TOr "settings.webhooks_col_events" "Events"}}</th>
+                            <th class="col-state">{{.TOr "settings.webhooks_col_state" "State"}}</th>
+                            <th class="col-deliveries">{{.TOr "settings.webhooks_col_deliveries" "Deliveries"}}</th>
+                            <th class="col-actions">{{.TOr "settings.webhooks_col_actions" "Actions"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="settings-wh-rows"></tbody>
+                </table>
+            </div>
+            <p class="settings-hint" id="settings-wh-empty" hidden>{{.TOr "settings.webhooks_empty" "No webhook endpoints yet. Create one below."}}</p>
+            <div class="form-success settings-wh-secret" id="settings-wh-secret" hidden>
+                <strong>{{.TOr "settings.webhooks_secret_title" "Signing secret"}}</strong>
+                <code id="settings-wh-secret-value"></code>
+                <button type="button" class="btn btn-secondary btn-sm" id="settings-wh-secret-copy">
+                    <span class="material-icons" aria-hidden="true">visibility</span>
+                    {{.TOr "settings.webhooks_copy_secret" "Copy"}}
+                </button>
+                <p class="settings-hint">{{.TOr "settings.webhooks_secret_hint" "This is shown once. Store it now, or rotate to get a new secret."}}</p>
+            </div>
+        </div>
+    </section>
+    <section class="console-card" id="settings-webhooks-form-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">add</span>
+            <span class="console-card-title" id="settings-wh-form-title">{{.TOr "settings.webhooks_create_title" "New endpoint"}}</span>
+        </div>
+        <div class="settings-form">
+            <div class="settings-form-row">
+                <label class="form-label" for="settings-wh-name">{{.TOr "settings.webhooks_name" "Name"}}</label>
+                <input class="form-input" id="settings-wh-name" type="text" maxlength="120" autocomplete="off" placeholder="n8n · ticket sink">
+            </div>
+            <div class="settings-form-row">
+                <label class="form-label" for="settings-wh-url">{{.TOr "settings.webhooks_url" "Target URL"}}</label>
+                <input class="form-input" id="settings-wh-url" type="url" autocomplete="off" spellcheck="false" placeholder="https://hooks.example.com/betterdesk">
+            </div>
+            <span class="form-label">{{.TOr "settings.webhooks_events" "Events"}}</span>
+            <div class="settings-wh-events" id="settings-wh-events"></div>
+            <label class="settings-wh-enabled">
+                <input type="checkbox" id="settings-wh-enabled" checked>
+                <span>{{.TOr "settings.webhooks_enabled" "Enabled"}}</span>
+            </label>
+            <p class="form-error" id="settings-wh-error" hidden></p>
+            <div class="settings-form-actions">
+                <button type="button" class="btn btn-primary" id="settings-wh-save">
+                    <span class="material-icons" aria-hidden="true">save</span>
+                    <span id="settings-wh-save-label">{{.TOr "settings.webhooks_create" "Create endpoint"}}</span>
+                </button>
+                <button type="button" class="btn btn-secondary" id="settings-wh-cancel" hidden>{{.TOr "settings.webhooks_cancel_edit" "Cancel"}}</button>
+            </div>
+        </div>
+    </section>
+    <section class="console-card" id="settings-webhooks-deliveries">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">schedule</span>
+            <span class="console-card-title">{{.TOr "settings.webhooks_deliveries_title" "Recent deliveries"}}</span>
+            <span class="settings-wh-delivery-target" id="settings-wh-delivery-target"></span>
+        </div>
+        <div class="settings-form">
+            <div class="settings-webhooks-table-wrapper">
+                <table class="settings-webhooks-table settings-webhooks-delivery-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "settings.webhooks_delivery_event" "Event"}}</th>
+                            <th class="col-state">{{.TOr "settings.webhooks_delivery_status" "Status"}}</th>
+                            <th class="col-deliveries">{{.TOr "settings.webhooks_delivery_attempts" "Attempts"}}</th>
+                            <th>{{.TOr "settings.webhooks_delivery_when" "When"}}</th>
+                            <th>{{.TOr "settings.webhooks_delivery_error" "Last error"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="settings-wh-delivery-rows"></tbody>
+                </table>
+            </div>
+            <p class="settings-hint" id="settings-wh-delivery-empty" hidden>{{.TOr "settings.webhooks_no_deliveries" "No deliveries recorded yet."}}</p>
+        </div>
+    </section>
+    <script type="application/json" id="settings-webhooks-i18n">
+{"testing":{{.ScriptJSON (.TOr "settings.webhooks_testing" "Sending test ping…")}},"testOk":{{.ScriptJSON (.TOr "settings.webhooks_test_ok" "Test delivered")}},"testFailed":{{.ScriptJSON (.TOr "settings.webhooks_test_failed" "Test ping failed")}},"created":{{.ScriptJSON (.TOr "settings.webhooks_created" "Endpoint created")}},"updated":{{.ScriptJSON (.TOr "settings.webhooks_updated" "Endpoint updated")}},"deleted":{{.ScriptJSON (.TOr "settings.webhooks_deleted" "Endpoint deleted")}},"rotated":{{.ScriptJSON (.TOr "settings.webhooks_rotated" "Secret rotated - copy it now")}},"copied":{{.ScriptJSON (.TOr "settings.webhooks_copied" "Copied")}},"createTitle":{{.ScriptJSON (.TOr "settings.webhooks_create_title" "New endpoint")}},"create":{{.ScriptJSON (.TOr "settings.webhooks_create" "Create endpoint")}},"eventsRequired":{{.ScriptJSON (.TOr "settings.webhooks_events_required" "Pick at least one event")}},"nameRequired":{{.ScriptJSON (.TOr "settings.webhooks_name_required" "Name is required")}},"urlRequired":{{.ScriptJSON (.TOr "settings.webhooks_url_required" "A valid https target is required")}},"confirmDelete":{{.ScriptJSON (.TOr "settings.webhooks_confirm_delete" "Delete this endpoint and its delivery history?")}},"stateEnabled":{{.ScriptJSON (.TOr "settings.webhooks_state_enabled" "Active")}},"stateDisabled":{{.ScriptJSON (.TOr "settings.webhooks_state_disabled" "Disabled")}},"stateAutoDisabled":{{.ScriptJSON (.TOr "settings.webhooks_state_auto_disabled" "Auto-disabled after repeated failures")}},"failures":{{.ScriptJSON (.TOr "settings.webhooks_failures" "%n consecutive failures")}},"lastSuccess":{{.ScriptJSON (.TOr "settings.webhooks_last_success" "Last success")}},"lastFailure":{{.ScriptJSON (.TOr "settings.webhooks_last_failure" "Last failure")}},"pendingCount":{{.ScriptJSON (.TOr "settings.webhooks_pending" "pending")}},"deliveredCount":{{.ScriptJSON (.TOr "settings.webhooks_delivered" "delivered")}},"failedCount":{{.ScriptJSON (.TOr "settings.webhooks_failed" "failed")}},"testAction":{{.ScriptJSON (.TOr "settings.webhooks_test" "Test")}},"rotateAction":{{.ScriptJSON (.TOr "settings.webhooks_rotate" "Rotate secret")}},"historyAction":{{.ScriptJSON (.TOr "settings.webhooks_history" "History")}},"editAction":{{.ScriptJSON (.TOr "actions.edit" "Edit")}},"deleteAction":{{.ScriptJSON (.TOr "actions.delete" "Delete")}},"deliveryTargetAll":{{.ScriptJSON (.TOr "settings.webhooks_delivery_target_all" "newest across visible endpoints")}},"saveEdit":{{.ScriptJSON (.TOr "settings.webhooks_save_edit" "Save changes")}},"ev.device.online":{{.ScriptJSON (.TOr "settings.webhooks_event_device_online" "device.online")}},"ev.device.offline":{{.ScriptJSON (.TOr "settings.webhooks_event_device_offline" "device.offline")}},"ev.session.started":{{.ScriptJSON (.TOr "settings.webhooks_event_session_started" "session.started")}},"ev.session.closed":{{.ScriptJSON (.TOr "settings.webhooks_event_session_closed" "session.closed")}},"ev.registration.pending":{{.ScriptJSON (.TOr "settings.webhooks_event_reg_pending" "registration.pending")}},"ev.registration.approved":{{.ScriptJSON (.TOr "settings.webhooks_event_reg_approved" "registration.approved")}},"ev.ticket.created":{{.ScriptJSON (.TOr "settings.webhooks_event_ticket_created" "ticket.created")}},"ev.ticket.assigned":{{.ScriptJSON (.TOr "settings.webhooks_event_ticket_assigned" "ticket.assigned")}},"ev.ticket.status_changed":{{.ScriptJSON (.TOr "settings.webhooks_event_ticket_status" "ticket.status_changed")}},"ev.ticket.commented":{{.ScriptJSON (.TOr "settings.webhooks_event_ticket_commented" "ticket.commented")}},"ev.organization.updated":{{.ScriptJSON (.TOr "settings.webhooks_event_org_updated" "organization.updated")}}}
+    </script>
     {{end}}
 
     {{if eq $tab "advanced"}}

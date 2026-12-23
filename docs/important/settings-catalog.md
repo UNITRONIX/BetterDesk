@@ -104,6 +104,7 @@ not possible to merge silently.
 | `telemetry_x25519_private` | string | yes | yes | X25519 private key for encrypted device telemetry; generated on first start. |
 | `timesync_config` | json | no | yes | NTP time-sync policy persisted by the timesync service (servers, interval, skew limits). |
 | `timesync_last_status` | json | no | no | Last NTP sync result written by the timesync service. |
+| `webhooks_allow_private_targets` | bool | no | no | Allow outbound webhook targets to resolve to loopback/private/link-local addresses (plain http included). Default off: webhook sinks must be public HTTPS endpoints. |
 
 ## Dynamic key families
 

@@ -76,7 +76,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Registrations, approval, key rotation | G | duplicate | shared tables |
 | Server keys, API keys, device tokens | G | duplicate | naming is scattered (see §4) |
 | Automation, activity, security audit | G | proxy | P5 domains |
-| Tickets / help requests | G | duplicate | Go tickets board + `/helpdesk` overview close Gate A; two models: `/api/help/*` and `/api/panel/tickets/*` |
+| Tickets / help requests | G | duplicate | Go tickets board + `/helpdesk` overview close Gate A; two models: `/api/help/*` and `/api/panel/tickets/*`; the aggregated feed rides `GET /api/panel/tickets/activity` (webhooks stage, 2026-12-23) |
 | Tenants (`tenants.ejs`, `/api/tenants/*` in Node) | — | — | **Ruling:** tenants is the legacy super-admin alias of organization management; the Go `/organizations` page and 4.0 org APIs (scoped to the operator by f491f8c8) are the single canonical entry — no Go tenants route or page will ship, Node `/tenants` stays admin-only until retirement |
 | Reports, CSV/JSON exports | G | proxy | `internal/report` |
 | Network (targets, tests, history), DataGuard | G | proxy | — |
@@ -96,6 +96,7 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Attestation / server-attestation | — | N | no backend |
 | Agents (bundles/builds), generator | — | N | Go agents screen (mesh status, browser agents); bundles/generator stay host work in Node |
 | Updates: install/rollback | G (4 `/api/system/updater/*` routes) | duplicate (H1) | Go renders check, status and gated apply guidance; the rollback endpoint is gated with no UI control until H2 file actions; running installs stays Node/host |
+| Webhooks (outbound event push) | G (7 `/api/panel/webhooks*` routes) | — | Go-only domain (webhooks stage, 2026-12-23): settings `webhooks` tab, signed deliveries with retry/backoff and auto-disable, bus bridge over catalog events; contract in `docs/features/WEBHOOKS.md` |
 | Service restarts, raw config, host PTY | — | N | restart/reload via `hostd` (H1); config and PTY pending |
 | Remote preview/terminal/file transfer (live sessions) | document in Go | duplicate | BDclient viewer/login/dashboard are Go documents and the `/ws/*` session bridge runs in the Go console |
 

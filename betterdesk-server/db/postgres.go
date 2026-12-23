@@ -750,6 +750,9 @@ func (pg *PostgresDB) Migrate() error {
 	if err := migratePostgresPanelTickets(pg); err != nil {
 		return err
 	}
+	if err := pg.migrateWebhooks(); err != nil {
+		return err
+	}
 	if err := migratePostgresPanelSessions(pg); err != nil {
 		return err
 	}
@@ -1305,9 +1308,11 @@ func (pg *PostgresDB) CleanupOldAvailabilityEvents(maxAge time.Duration) (int64,
 }
 
 // StartPeerConnectionSession inserts or refreshes an open session for host+peer.
-func (pg *PostgresDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int64, error) {
+// created reports whether a new row was inserted; the debounce path reuses the
+// existing open session and returns created=false.
+func (pg *PostgresDB) StartPeerConnectionSession(sess *PeerConnectionSession) (int64, bool, error) {
 	if sess == nil || strings.TrimSpace(sess.HostID) == "" {
-		return 0, fmt.Errorf("host_id required")
+		return 0, false, fmt.Errorf("host_id required")
 	}
 	ctx, cancel := pg.opCtx()
 	defer cancel()
@@ -1343,14 +1348,14 @@ func (pg *PostgresDB) StartPeerConnectionSession(sess *PeerConnectionSession) (i
 				 WHERE id = $6`,
 				sess.RelayUUID, sess.PeerIP, sess.PeerName, sess.Username, sess.Transport, existingID,
 			)
-			return existingID, nil
+			return existingID, false, nil
 		}
 		_, _ = pg.pool.Exec(ctx,
 			`UPDATE peer_connection_sessions SET ended_at = $1 WHERE id = $2 AND ended_at IS NULL`,
 			now, existingID,
 		)
 	} else if err != nil && err != pgx.ErrNoRows {
-		return 0, err
+		return 0, false, err
 	}
 
 	_, _ = pg.pool.Exec(ctx,
@@ -1368,22 +1373,28 @@ func (pg *PostgresDB) StartPeerConnectionSession(sess *PeerConnectionSession) (i
 		sess.HostID, sess.PeerID, sess.PeerName, sess.PeerIP, sess.Username,
 		sess.Transport, sess.RelayUUID, sess.StartedAt.UTC(), sess.Source,
 	).Scan(&id)
-	return id, err
+	if err != nil {
+		return 0, false, err
+	}
+	return id, true, nil
 }
 
-func (pg *PostgresDB) EndPeerConnectionSessionByRelay(relayUUID string) error {
+func (pg *PostgresDB) EndPeerConnectionSessionByRelay(relayUUID string) (bool, error) {
 	relayUUID = strings.TrimSpace(relayUUID)
 	if relayUUID == "" {
-		return nil
+		return false, nil
 	}
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	_, err := pg.pool.Exec(ctx,
+	tag, err := pg.pool.Exec(ctx,
 		`UPDATE peer_connection_sessions SET ended_at = NOW()
 		 WHERE relay_uuid = $1 AND ended_at IS NULL`,
 		relayUUID,
 	)
-	return err
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() > 0, nil
 }
 
 func (pg *PostgresDB) ListPeerConnectionSessions(hostID string, limit int) ([]*PeerConnectionSession, error) {

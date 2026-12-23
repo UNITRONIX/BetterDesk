@@ -17,7 +17,7 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 		t.Fatalf("Migrate: %v", err)
 	}
 
-	id1, err := db.StartPeerConnectionSession(&PeerConnectionSession{
+	id1, created1, err := db.StartPeerConnectionSession(&PeerConnectionSession{
 		HostID:    "HOST1",
 		PeerID:    "PEER1",
 		PeerName:  "Caller",
@@ -32,8 +32,11 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 	if id1 <= 0 {
 		t.Fatalf("expected id > 0, got %d", id1)
 	}
+	if !created1 {
+		t.Fatal("first start must report created=true (webhook emitters gate on it)")
+	}
 
-	id2, err := db.StartPeerConnectionSession(&PeerConnectionSession{
+	id2, created2, err := db.StartPeerConnectionSession(&PeerConnectionSession{
 		HostID:    "HOST1",
 		PeerID:    "PEER1",
 		Transport: "request_relay",
@@ -45,6 +48,9 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 	}
 	if id2 != id1 {
 		t.Fatalf("debounce should reuse id %d, got %d", id1, id2)
+	}
+	if created2 {
+		t.Fatal("debounce reuse must report created=false (no duplicate session.started emit)")
 	}
 
 	list, err := db.ListPeerConnectionSessions("HOST1", 10)
@@ -61,8 +67,26 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 		t.Fatal("expected active session")
 	}
 
-	if err := db.EndPeerConnectionSessionByRelay("uuid-abc"); err != nil {
+	closed1, err := db.EndPeerConnectionSessionByRelay("uuid-abc")
+	if err != nil {
 		t.Fatalf("End: %v", err)
+	}
+	if !closed1 {
+		t.Fatal("ending an open session must report closed=true (webhook emitters gate on it)")
+	}
+	closed2, err := db.EndPeerConnectionSessionByRelay("uuid-abc")
+	if err != nil {
+		t.Fatalf("End repeat: %v", err)
+	}
+	if closed2 {
+		t.Fatal("re-ending an already-ended relay must report closed=false (no spurious session.closed emit)")
+	}
+	unknownClosed, err := db.EndPeerConnectionSessionByRelay("uuid-never-existed")
+	if err != nil {
+		t.Fatalf("End unknown: %v", err)
+	}
+	if unknownClosed {
+		t.Fatal("ending an unknown relay must report closed=false")
 	}
 	list, err = db.ListPeerConnectionSessions("HOST1", 10)
 	if err != nil {
@@ -77,7 +101,7 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 
 	// After end, a new start should create a new row.
 	time.Sleep(10 * time.Millisecond)
-	id3, err := db.StartPeerConnectionSession(&PeerConnectionSession{
+	id3, created3, err := db.StartPeerConnectionSession(&PeerConnectionSession{
 		HostID:    "HOST1",
 		PeerID:    "PEER1",
 		Transport: "punch_hole",
@@ -87,5 +111,8 @@ func TestPeerConnectionSessionDebounceAndEnd(t *testing.T) {
 	}
 	if id3 == id1 {
 		t.Fatalf("expected new session id, got same %d", id3)
+	}
+	if !created3 {
+		t.Fatal("post-end start must report created=true")
 	}
 }

@@ -48,6 +48,7 @@ import (
 	sigServer "github.com/unitronix/betterdesk-server/signal"
 	"github.com/unitronix/betterdesk-server/timesync"
 	"github.com/unitronix/betterdesk-server/web"
+	"github.com/unitronix/betterdesk-server/webhooks"
 )
 
 var (
@@ -589,8 +590,14 @@ func main() {
 		}
 		relaySrv.SetBillingCallbacks(billingSvc.ActivateRelay, func(uuid string) {
 			billingSvc.EndRelay(uuid)
-			if err := database.EndPeerConnectionSessionByRelay(uuid); err != nil {
+			closed, err := database.EndPeerConnectionSessionByRelay(uuid)
+			if err != nil {
 				log.Printf("[warn] end connection session for relay %s: %v", uuid, err)
+			}
+			// Only a row that actually transitioned to ended emits
+			// session.closed; a repeated relay-close callback stays silent.
+			if eb := sig.EventBus(); eb != nil && closed {
+				eb.Publish(events.Event{Type: events.EventSessionClosed, Data: map[string]string{"relay_uuid": uuid}})
 			}
 		})
 		if err := relaySrv.Start(ctx); err != nil {
@@ -605,6 +612,7 @@ func main() {
 		apiSrv.SetBandwidthLimiter(bwLimiter)
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
+		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
@@ -736,6 +744,7 @@ func main() {
 		apiSrv.SetBandwidthLimiter(bwLimiter)
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
+		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
@@ -809,6 +818,37 @@ func main() {
 // listener. The browser client (/remote), every WebSocket path and the assets
 // those pages load stay on the Node console whatever PANEL_UI says; PANEL_UI
 // only decides who serves the remaining panel pages.
+// startWebhooks wires the v1 outbound webhook pipeline: the durable delivery
+// worker, the events.Bus bridge, and the panel endpoints on apiSrv. It is a
+// no-op when the selected engine does not implement db.WebhookStore.
+func startWebhooks(ctx context.Context, apiSrv *api.Server, bus *events.Bus, database db.Database) {
+	store, ok := database.(db.WebhookStore)
+	if !ok {
+		log.Printf("[webhooks] disabled: the selected database does not support webhooks")
+		return
+	}
+	allowPrivate := func() bool { return false }
+	if getter, ok := database.(interface{ GetConfig(string) (string, error) }); ok {
+		allowPrivate = func() bool {
+			value, err := getter.GetConfig(db.ConfigWebhooksAllowPrivateTargets)
+			return err == nil && strings.EqualFold(strings.TrimSpace(value), "true")
+		}
+	}
+	worker := webhooks.NewWorker(store, allowPrivate)
+	bridge := webhooks.StartBridge(bus, worker)
+	if bridge != nil {
+		// Shutdown stops the bridge subscription so the bus subscriber map
+		// does not outlive the server (and queued events are not consumed by
+		// a dead process).
+		go func() {
+			<-ctx.Done()
+			bridge.Stop()
+		}()
+	}
+	go worker.Run(ctx)
+	apiSrv.SetWebhooks(worker)
+}
+
 func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, eventBus *events.Bus) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil

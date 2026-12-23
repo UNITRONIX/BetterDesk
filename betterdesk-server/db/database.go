@@ -596,8 +596,13 @@ type Database interface {
 	InvalidateAvailabilityHistoryCache()
 
 	// Connection sessions — server-observed PunchHole/RequestRelay + relay end.
-	StartPeerConnectionSession(sess *PeerConnectionSession) (int64, error)
-	EndPeerConnectionSessionByRelay(relayUUID string) error
+	// StartPeerConnectionSession returns created=false when the debounce path
+	// reused an existing open session, so emitters fire session.started only on
+	// a genuine new row. EndPeerConnectionSessionByRelay returns closed=false
+	// when no open session matched the relay, so session.closed fires only when
+	// a row actually transitioned to ended.
+	StartPeerConnectionSession(sess *PeerConnectionSession) (id int64, created bool, err error)
+	EndPeerConnectionSessionByRelay(relayUUID string) (closed bool, err error)
 	ListPeerConnectionSessions(hostID string, limit int) ([]*PeerConnectionSession, error)
 	CleanupOldPeerConnectionSessions(maxAge time.Duration) (int64, error)
 

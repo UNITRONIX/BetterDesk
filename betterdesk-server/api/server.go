@@ -45,6 +45,7 @@ import (
 	"github.com/unitronix/betterdesk-server/routereg"
 	"github.com/unitronix/betterdesk-server/security"
 	"github.com/unitronix/betterdesk-server/timesync"
+	"github.com/unitronix/betterdesk-server/webhooks"
 
 	"github.com/coder/websocket"
 	"golang.org/x/crypto/bcrypt"
@@ -140,7 +141,11 @@ type Server struct {
 	hostMu           sync.Mutex
 	hostRunnerCached hostexec.Runner
 	updaterOwnerName string
-	updaterOwnerAt   time.Time
+	// webhooks v1: the delivery worker (nil = webhooks disabled) and an
+	// optional store override used by tests.
+	webhookStore   db.WebhookStore
+	webhookWorker  *webhooks.Worker
+	updaterOwnerAt time.Time
 	// updaterMu guards the cached result of the last panel update check.
 	updaterMu        sync.Mutex
 	updaterLastCheck *updaterCheckResult
@@ -318,6 +323,11 @@ func (s *Server) SetBandwidthLimiter(bw *ratelimit.BandwidthLimiter) {
 // SetAuditLogger sets the audit logger for recording admin actions.
 func (s *Server) SetAuditLogger(al *audit.Logger) {
 	s.auditLog = al
+}
+
+// SetWebhooks attaches the delivery worker (panel endpoints + test pings).
+func (s *Server) SetWebhooks(w *webhooks.Worker) {
+	s.webhookWorker = w
 }
 
 // SetEventBus sets the event bus for real-time WebSocket push.
@@ -755,6 +765,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
+	s.registerWebhookRoutes(rs)
 	s.registerPanelAccessRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(rs)

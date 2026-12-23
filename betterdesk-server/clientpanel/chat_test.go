@@ -197,13 +197,23 @@ func TestHelpdeskCommentValidationRateLimitAndPublish(t *testing.T) {
 		t.Fatalf("created comment = %+v", created.Comment)
 	}
 
-	select {
-	case evt := <-sub.Ch:
-		if evt.Type != ticketchat.EventPublic || evt.Data["public_id"] != created.Comment.PublicID || evt.Data["body"] != "Hello support" {
-			t.Fatalf("published event = %+v", evt)
+	// The bus also carries the ticket_created emission from createTicketViaAPI
+	// (webhooks stage), so skip non-chat chatter until the public comment lands.
+	verified := false
+	busDeadline := time.After(2 * time.Second)
+	for !verified {
+		select {
+		case evt := <-sub.Ch:
+			if evt.Type != ticketchat.EventPublic {
+				continue
+			}
+			if evt.Data["public_id"] != created.Comment.PublicID || evt.Data["body"] != "Hello support" {
+				t.Fatalf("published event = %+v", evt)
+			}
+			verified = true
+		case <-busDeadline:
+			t.Fatal("client comment was not published to the bus")
 		}
-	case <-time.After(2 * time.Second):
-		t.Fatal("client comment was not published to the bus")
 	}
 
 	// The same session has used its budget; another session still may write.
