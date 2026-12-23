@@ -147,6 +147,7 @@ func TestSectionPagesRender(t *testing.T) {
 		"/automation":        "automation-page",
 		"/activity":          "activity-console-page",
 		"/tickets":           "tickets-page",
+		"/helpdesk":          "helpdesk-page",
 		"/tokens":            "tokens-page",
 		"/reports":           "reports-page",
 		"/settings":          "settings-page",

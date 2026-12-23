@@ -55,6 +55,12 @@ var consolePages = []pageDef{
 	// the page is finished.
 	{Path: "/tickets", Section: "tickets", Template: "tickets_page", Page: "tickets", TitleKey: "nav.tickets",
 		BodyClass: "section-page", Styles: []string{"tickets"}, Scripts: []string{"tickets"}},
+	// The helpdesk overview (Node helpdesk-overview.ejs port): the overview tab
+	// of the same tickets module, so it shares the section gate, the sidebar
+	// highlight (Page "tickets") and the tickets styles; only the extra
+	// overview stylesheet and script are new.
+	{Path: "/helpdesk", Section: "tickets", Template: "helpdesk_page", Page: "tickets", TitleKey: "nav.tickets",
+		BodyClass: "section-page", Styles: []string{"console-shared", "tickets", "helpdesk"}, Scripts: []string{"helpdesk"}},
 	{Path: "/reports", Section: "reports", Template: "reports_page", Page: "reports", TitleKey: "nav.reports",
 		BodyClass: "section-page", Styles: []string{"reports"}, Scripts: []string{"reports"}},
 	{Path: "/agents", Section: "agents", Template: "agents_page", Page: "agents", TitleKey: "nav.agents",

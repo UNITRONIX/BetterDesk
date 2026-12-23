@@ -1,0 +1,169 @@
+{{define "helpdesk_page"}}<div class="console-page helpdesk-page" id="helpdesk-page"
+     data-can-write="{{.HasPermission "helpdesk.write"}}" data-node-url="{{.NodeURL}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "tickets.ov_title" "Helpdesk overview"}}</h1>
+            <p class="subtitle">{{.TOr "tickets.ov_subtitle" "Track tickets, SLA and team performance at a glance."}}</p>
+        </div>
+        {{if .HasPermission "helpdesk.write"}}
+        <div class="console-page-actions">
+            <a class="btn btn-primary" href="/tickets?new=1">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "tickets.ov_new" "New ticket"}}
+            </a>
+        </div>
+        {{end}}
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "tickets.title" "Tickets"}}">
+        <a class="tab-btn active" href="/helpdesk" aria-selected="true">
+            <span class="material-icons" aria-hidden="true">space_dashboard</span>
+            {{.TOr "tickets.ov_tab" "Overview"}}
+        </a>
+        <a class="tab-btn" href="/tickets">
+            <span class="material-icons" aria-hidden="true">confirmation_number</span>
+            {{.TOr "tickets.title" "Tickets"}}
+        </a>
+        {{if .Viewer.HasSection "help-requests"}}
+        <a class="tab-btn" href="/tickets?tab=help-requests">
+            <span class="material-icons" aria-hidden="true">support_agent</span>
+            {{.TOr "nav.help_requests" "Help Requests"}}
+        </a>
+        {{end}}
+    </nav>
+
+    <p class="form-error" id="hd-ov-error" hidden></p>
+
+    <section class="hd-kpi-grid" aria-label="{{.TOr "tickets.ov_kpi_label" "Ticket summary"}}">
+        <article class="hd-kpi-card">
+            <span class="hd-kpi-label">{{.TOr "tickets.status_open" "Open"}}</span>
+            <strong class="hd-kpi-value" id="hd-kpi-open">—</strong>
+            <span class="hd-kpi-hint">{{.TOr "tickets.ov_open_hint" "Waiting for an agent"}}</span>
+        </article>
+        <article class="hd-kpi-card">
+            <span class="hd-kpi-label">{{.TOr "tickets.status_in_progress" "In progress"}}</span>
+            <strong class="hd-kpi-value" id="hd-kpi-progress">—</strong>
+            <span class="hd-kpi-hint">{{.TOr "tickets.ov_progress_hint" "Being worked on"}}</span>
+        </article>
+        <article class="hd-kpi-card">
+            <span class="hd-kpi-label">{{.TOr "tickets.ov_unassigned" "Unassigned"}}</span>
+            <strong class="hd-kpi-value" id="hd-kpi-unassigned">—</strong>
+            <span class="hd-kpi-hint">{{.TOr "tickets.ov_unassigned_hint" "Nobody picked them up yet"}}</span>
+        </article>
+        <article class="hd-kpi-card hd-kpi-danger">
+            <span class="hd-kpi-label">{{.TOr "tickets.ov_overdue" "SLA overdue"}}</span>
+            <strong class="hd-kpi-value" id="hd-kpi-overdue">—</strong>
+            <span class="hd-kpi-hint">{{.TOr "tickets.ov_overdue_hint" "Past the response target"}}</span>
+        </article>
+        <article class="hd-kpi-card">
+            <span class="hd-kpi-label">{{.TOr "tickets.ov_resolved_week" "Resolved (7 days)"}}</span>
+            <strong class="hd-kpi-value" id="hd-kpi-resolved-week">—</strong>
+            <span class="hd-kpi-hint">{{.TOr "tickets.ov_resolved_hint" "Closed in the last week"}}</span>
+        </article>
+    </section>
+
+    <div class="hd-overview-layout">
+        <div class="hd-overview-main">
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_sla_title" "SLA compliance"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_sla_subtitle" "Resolved tickets answered within their SLA target."}}</p>
+                    </div>
+                    <span class="hd-sla-percent" id="hd-sla-percent">—</span>
+                </div>
+                <div class="hd-meter" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="hd-sla-meter">
+                    <span class="hd-meter-fill" id="hd-sla-fill"></span>
+                </div>
+                <p class="hd-card-foot" id="hd-sla-detail">{{.TOr "common.loading" "Loading…"}}</p>
+            </section>
+
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_resolved_title" "Resolved in the last 7 days"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_resolved_subtitle" "Tickets closed per day."}}</p>
+                    </div>
+                </div>
+                <div class="hd-bars" id="hd-resolved-bars" aria-hidden="true"></div>
+                <div class="hd-bars-labels" id="hd-resolved-labels"></div>
+            </section>
+
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_attention_title" "Needs attention"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_attention_subtitle" "Overdue or critical tickets that are still open."}}</p>
+                    </div>
+                    <a class="hd-link" href="/tickets">{{.TOr "tickets.ov_all" "All tickets"}}</a>
+                </div>
+                <div id="hd-attention-list" class="hd-attention-list"></div>
+                <p class="hd-muted" id="hd-attention-empty" hidden>{{.TOr "tickets.ov_attention_empty" "Nothing needs urgent attention."}}</p>
+            </section>
+        </div>
+
+        <div class="hd-overview-side">
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_recent_title" "Recent ticket chat activity"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_recent_subtitle" "Latest operator replies across tickets."}}</p>
+                    </div>
+                </div>
+                <p class="hd-muted" id="hd-recent-pending">{{.TOr "tickets.ov_recent_pending" "Cross-ticket chat activity lands with the webhooks/notification stage; open the ticket views for per-ticket histories meanwhile."}}</p>
+                <div class="hd-quick-links">
+                    <a class="hd-link" href="/tickets">{{.TOr "tickets.title" "Tickets"}}</a>
+                    {{if .Viewer.HasSection "help-requests"}}
+                    <a class="hd-link" href="/tickets?tab=help-requests">{{.TOr "nav.help_requests" "Help Requests"}}</a>
+                    {{end}}
+                </div>
+            </section>
+
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_status_title" "Tickets by status"}}</h3>
+                    </div>
+                </div>
+                <div id="hd-status-breakdown" class="hd-status-list"></div>
+            </section>
+
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_team_title" "Team performance"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_team_subtitle" "Assigned vs resolved per assignee."}}</p>
+                    </div>
+                </div>
+                <table class="hd-team-table">
+                    <thead>
+                        <tr>
+                            <th>{{.TOr "tickets.assigned_to" "Assignee"}}</th>
+                            <th class="hd-num">{{.TOr "tickets.ov_assigned" "Assigned"}}</th>
+                            <th class="hd-num">{{.TOr "tickets.ov_resolved" "Resolved"}}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="hd-team-body">
+                        <tr><td colspan="3" class="hd-muted">{{.TOr "common.loading" "Loading…"}}</td></tr>
+                    </tbody>
+                </table>
+            </section>
+
+            <section class="console-card hd-card">
+                <div class="hd-card-head">
+                    <div>
+                        <h3 class="hd-card-title">{{.TOr "tickets.ov_org_title" "Organizations"}}</h3>
+                        <p class="hd-card-subtitle">{{.TOr "tickets.ov_org_subtitle" "Companies behind the tickets, from the organization directory."}}</p>
+                    </div>
+                </div>
+                <div id="hd-org-list" class="hd-org-list"></div>
+                <p class="hd-muted" id="hd-org-empty" hidden>{{.TOr "organizations.empty" "No organizations yet."}}</p>
+                <a class="hd-link" href="/organizations">{{.TOr "tickets.ov_org_link" "Open organizations"}}</a>
+            </section>
+        </div>
+    </div>
+
+    <script type="application/json" id="helpdesk-i18n">
+{"loadError":{{.TOr "tickets.ov_error" "The helpdesk overview could not load."}},"slaNoData":{{.TOr "tickets.ov_sla_no_data" "No completed tickets with an SLA target yet."}},"slaDetail":{{.TOr "tickets.ov_sla_detail" "resolved tickets answered within SLA"}},"unassignedLabel":{{.TOr "tickets.ov_unassigned" "Unassigned"}},"overdueSuffix":{{.TOr "tickets.ov_overdue_suffix" "overdue"}},"leftSuffix":{{.TOr "tickets.ov_left_suffix" "left"}},"openStatus":{{.TOr "tickets.status_open" "Open"}},"progressStatus":{{.TOr "tickets.status_in_progress" "In progress"}},"resolvedStatus":{{.TOr "tickets.status_resolved" "Resolved"}},"closedStatus":{{.TOr "tickets.status_closed" "Closed"}},"orgsCount":{{.TOr "tickets.ov_orgs_count" "organizations"}},"unauthorized":{{.TOr "errors.unauthorized" "Not authorized"}}}
+    </script>
+</div>{{end}}

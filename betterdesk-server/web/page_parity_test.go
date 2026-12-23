@@ -131,8 +131,8 @@ func TestEveryRegistryPageRendersForEveryRole(t *testing.T) {
 		t.Fatalf("New renderer: %v", err)
 	}
 
-	if len(consolePages) != 35 {
-		t.Fatalf("the registry holds %d pages, the console ships 35", len(consolePages))
+	if len(consolePages) != 36 {
+		t.Fatalf("the registry holds %d pages, the console ships 36", len(consolePages))
 	}
 
 	for _, role := range parityRoles {

@@ -20,6 +20,10 @@
     </div>
 
     <nav class="tab-bar" aria-label="{{.TOr "tickets.title" "Tickets"}}">
+        <a class="tab-btn" href="/helpdesk">
+            <span class="material-icons" aria-hidden="true">space_dashboard</span>
+            {{.TOr "tickets.ov_tab" "Overview"}}
+        </a>
         <a class="tab-btn{{if not $helpTab}} active{{end}}" href="/tickets">
             <span class="material-icons" aria-hidden="true">confirmation_number</span>
             {{.TOr "tickets.title" "Tickets"}}

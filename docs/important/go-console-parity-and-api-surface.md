@@ -76,7 +76,8 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 | Registrations, approval, key rotation | G | duplicate | shared tables |
 | Server keys, API keys, device tokens | G | duplicate | naming is scattered (see §4) |
 | Automation, activity, security audit | G | proxy | P5 domains |
-| Tickets / help requests | G | proxy | two models: `/api/help/*` and `/api/panel/tickets/*` |
+| Tickets / help requests | G | duplicate | Go tickets board + `/helpdesk` overview close Gate A; two models: `/api/help/*` and `/api/panel/tickets/*` |
+| Tenants (`tenants.ejs`, `/api/tenants/*` in Node) | — | — | **Ruling:** tenants is the legacy super-admin alias of organization management; the Go `/organizations` page and 4.0 org APIs (scoped to the operator by f491f8c8) are the single canonical entry — no Go tenants route or page will ship, Node `/tenants` stays admin-only until retirement |
 | Reports, CSV/JSON exports | G | proxy | `internal/report` |
 | Network (targets, tests, history), DataGuard | G | proxy | — |
 | Settings: SMTP, 2FA policy, time, backup create/list, console branding (logo, zone colours, micro-texts) | G | duplicate | backup **restore** is Node only |
@@ -101,7 +102,8 @@ Legend: **G** — complete in Go, **B** — backend in Go, no screen, **N** — 
 **Conclusion:** for day-to-day fleet management Go is sufficient. Node is still more functional
 for **host operations** (running update installs, restore, PTY), for **languages and the agent
 release importer**, and for the **screens of domains whose Go backend already exists**
-(chat, billing, CDAP; fleet and strategies now have Go screens too).
+(chat, billing, CDAP; fleet, strategies and the tickets module — board plus `/helpdesk`
+overview — now have Go screens too; tenants stays Node-only as the legacy org alias).
 
 ---
 
