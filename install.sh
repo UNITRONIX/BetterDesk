@@ -18,7 +18,7 @@
 #   --docker | --native          Installation mode (default: docker)
 #   --split                      Legacy two-container layout (server + console images)
 #   --install-dir PATH             Install directory (default: /opt/betterdesk)
-#   --version TAG                  Docker image tag / release baseline (default: 3.6.97)
+#   --version TAG                  Docker image tag / release baseline (default: 3.6.98)
 #   --branch BRANCH                Git branch for native install (default: this installer channel)
 #   --relay-mode auto|local|public Relay auto-detection strategy
 #   --relay-servers IP[:port]      Fixed relay address (overrides --relay-mode)
@@ -53,7 +53,7 @@ BETTERDESK_INSTALLER_CHANNEL="main"
 BETTERDESK_BRANCH="${BETTERDESK_BRANCH:-$BETTERDESK_INSTALLER_CHANNEL}"
 IMAGE_VERSION_EXPLICIT=false
 [ -z "${BETTERDESK_VERSION:-}" ] || IMAGE_VERSION_EXPLICIT=true
-BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.6.97}"
+BETTERDESK_VERSION="${BETTERDESK_VERSION:-3.6.98}"
 BETTERDESK_RAW_BASE="${BETTERDESK_RAW_BASE:-https://raw.githubusercontent.com/${BETTERDESK_REPO}/${BETTERDESK_BRANCH}}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/betterdesk}"
 INSTALL_MODE="docker"
