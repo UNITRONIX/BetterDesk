@@ -1,7 +1,11 @@
 ## [Unreleased]
 
 ### Changed
-- _(none yet)_
+- Document the internal-admin / public-client hostname layout in the reverse-proxy guide: `PANEL_PUBLIC_HOST` is a client-facing value rather than the address the console listens on, the internal admin name must stay out of the public proxy, and `PUBLIC_API_URL` is what pins a Quick Support profile.
+
+### Fixed
+- Quick Support no longer bakes the hostname the console was opened on into the agent profile when `PUBLIC_SERVER_ID` or `PANEL_PUBLIC_HOST` declares the client-facing host, so an internal-only admin domain cannot hand agents an address they cannot resolve.
+- Private-only names (`.internal`, `.local`, `.lan`, `home.arpa`, bare container names) now count as unreachable for agents: they are never adopted from the request `Host` header as a client endpoint, and the Dashboard and Keys pages warn when such a name ends up in a configuration QR.
 
 ---
 

@@ -13,6 +13,11 @@ const config = require('../config/config');
 const HOST_RE = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i;
 const IP_V4_RE = /^(?:\d{1,3}\.){3}\d{1,3}$/;
 
+const PRIVATE_ONLY_SUFFIXES = new Set([
+    'local', 'localhost', 'internal', 'intranet', 'lan', 'home', 'corp',
+    'test', 'invalid', 'localdomain', 'private', 'infra', 'onion', 'home.arpa',
+]);
+
 function clip(value, max) {
     return typeof value === 'string' ? value.trim().slice(0, max) : '';
 }
@@ -147,7 +152,29 @@ function isLoopbackOrInternalHost(host) {
     if (lower === 'localhost' || lower.endsWith('.localhost')) return true;
     if (lower === 'betterdesk-server' || lower === 'betterdesk' || lower === 'host.docker.internal') return true;
     if (/^127\./.test(lower) || lower === '::1' || lower === '0.0.0.0') return true;
-    return false;
+    return isPrivateOnlyName(lower);
+}
+
+/**
+ * Names that only resolve inside the network that publishes them: RFC 6761 and
+ * RFC 8375 special-use suffixes, the usual LAN conventions, and single-label
+ * container or NetBIOS names. An agent outside that network cannot resolve any
+ * of them, so they must never be baked into a connection profile by accident.
+ *
+ * LAN-routable addresses (192.168.x.x) are deliberately not included — offline
+ * and intranet-only deployments advertise those on purpose.
+ *
+ * @param {string} raw
+ * @returns {boolean}
+ */
+function isPrivateOnlyName(raw) {
+    const lower = String(raw || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+    if (!lower || lower.includes(':') || IP_V4_RE.test(lower)) return false;
+    const labels = lower.split('.');
+    if (labels.length === 1) return true;
+    const last = labels[labels.length - 1];
+    if (PRIVATE_ONLY_SUFFIXES.has(last)) return true;
+    return PRIVATE_ONLY_SUFFIXES.has(labels.slice(-2).join('.'));
 }
 
 /**
@@ -163,7 +190,7 @@ function requestConnectionDefaults(req = {}) {
         api_port: defaultApiPort(),
         use_https: defaultUseHttps(),
     };
-    const { env } = publicEndpointEnv();
+    const { env, panelHost } = publicEndpointEnv();
     if (String(env.public_api_url || '').trim()) return defaults;
 
     const headers = req.headers || {};
@@ -172,6 +199,11 @@ function requestConnectionDefaults(req = {}) {
     const hostHeader = forwardedHost || headers.host || '';
     const requestHost = hostnameFromHost(hostHeader);
     if (!requestHost || isLoopbackOrInternalHost(requestHost)) return defaults;
+    // Split DNS: the console may be opened on an internal admin hostname while
+    // clients and agents use a public one. Only the request host that matches
+    // the declared public host may contribute scheme and port.
+    const declared = hostnameOnly(env.public_server_id) || hostnameOnly(panelHost);
+    if (declared && requestHost !== declared) return defaults;
 
     const https = forwardedProto === 'https'
         || req.secure === true
@@ -308,6 +340,7 @@ module.exports = {
     defaultRelayHost,
     requestConnectionDefaults,
     isLoopbackOrInternalHost,
+    isPrivateOnlyName,
     normalizeServerHost,
     relayEndpointForHost,
     buildApiUrl,

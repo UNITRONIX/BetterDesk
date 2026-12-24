@@ -423,7 +423,7 @@ When the panel, ID server, relay, and Client API use different public names:
 
 | Env variable | Example | Purpose |
 |--------------|---------|---------|
-| `PANEL_PUBLIC_HOST` | `console.example.com` | Dashboard client-config hostname |
+| `PANEL_PUBLIC_HOST` | `console.example.com` | Dashboard client-config hostname (a **client-facing** name — not the address you open the panel on) |
 | `PUBLIC_SERVER_ID` | `desk.example.com` | RustDesk ID server in client settings |
 | `PUBLIC_RELAY_SERVER` | `desk.example.com` | Relay hostname (defaults to ID server). Optional `host:port` (e.g. `desk.example.com:21119`) is kept as-is. A bare hostname is advertised to clients as `host:21117` in Dashboard / deploy strings / QR so RustDesk 1.4.8/1.4.9 does not fall back to the API port. |
 | `PUBLIC_API_URL` | `https://api.example.com` | Full Client API URL for deploy strings / QR |
@@ -431,6 +431,47 @@ When the panel, ID server, relay, and Client API use different public names:
 You can also edit these in **Settings → Public client endpoints** (no console restart required for display values). Native clients still need direct `21116`/`21117` (or WebSocket Mode on 443) — HTTPS reverse proxy alone does not replace those ports.
 
 **Docker:** panel saves to `/app/data/public-endpoints.env` on the `console-data` volume (survives container recreate). Non-empty Compose `environment:` values for these keys take precedence over the file. Do not set empty `PUBLIC_*=` keys in compose. On first read after upgrade, values are migrated from console `.env` if the durable file is empty.
+
+### Internal-only admin hostname, public client hostname
+
+A common layout is to open the console through a private name (LAN DNS or a VPN
+zone) while clients and Support Agents use a public one:
+
+```
+betterdesk.domain.internal  -> console (operators only, never published)
+betterdesk.domain.com       -> Client API / ID / relay advertised to clients
+```
+
+None of the `PUBLIC_*` or `PANEL_PUBLIC_HOST` variables choose where the console
+listens — they only choose which hostname gets handed to clients. So:
+
+- **Never** set `PANEL_PUBLIC_HOST` to the internal name. It feeds the Dashboard
+  client config, QR codes, deploy strings and the pairing bundle, and it also
+  decides the HTTP→HTTPS redirect target. Agents outside that DNS zone then fail
+  with a connect timeout.
+- Set `PUBLIC_SERVER_ID`, `PUBLIC_RELAY_SERVER` and `PUBLIC_API_URL` to the
+  **public** name. `PUBLIC_API_URL` additionally pins the Quick Support profile
+  (scheme, port and host), so set it even when API and panel share one host.
+- Keep the internal name out of the public proxy: the Go console binds all
+  interfaces on `CONSOLE_UI_PORT`, and `ADMIN_PANEL_LOCAL_ONLY` is enforced on
+  the Node console by **peer address**, not by hostname — a public router that
+  reaches the console is exposed even with the flag on.
+- Session cookies are host-only, so each hostname logs in separately. There is no
+  Host allowlist and no Origin pinning to configure; both names work at once.
+- Private-only names (`.internal`, `.local`, `.lan`, `home.arpa`, bare container
+  names) are treated as unreachable for agents: they are never taken from the
+  request `Host`/`X-Forwarded-Host` as a client-endpoint fallback, and the
+  Dashboard and Keys pages warn when such a name ends up in a QR. LAN-routable
+  addresses (`192.168.x.x`) stay allowed for offline deployments.
+
+```env
+PUBLIC_SERVER_ID=betterdesk.domain.com
+PUBLIC_RELAY_SERVER=betterdesk.domain.com
+PUBLIC_API_URL=https://betterdesk.domain.com
+TRUST_PROXY=true
+TRUSTED_PROXIES=172.16.0.0/12,127.0.0.0/8,::1/128
+# PANEL_PUBLIC_HOST intentionally unset (or the public name)
+```
 
 See [RustDesk Client Deployment](RUSTDESK_CLIENT_DEPLOYMENT.md).
 

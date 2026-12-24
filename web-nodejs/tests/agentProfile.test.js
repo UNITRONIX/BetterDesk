@@ -333,4 +333,47 @@ describe('agentConnection public endpoint defaults', () => {
         expect(defaults.use_https).toBe(false);
         expect(defaults.api_port).toBe('21114');
     });
+
+    test('internal admin host does not replace the declared public client host', () => {
+        process.env.PUBLIC_SERVER_ID = 'desk.example.com';
+        const defaults = agentConnection.requestConnectionDefaults({
+            headers: { host: 'betterdesk.domain.internal', 'x-forwarded-proto': 'https' },
+            protocol: 'http',
+        });
+        expect(defaults.server_host).toBe('desk.example.com');
+    });
+
+    test('PANEL_PUBLIC_HOST alone is enough to hold the client host', () => {
+        process.env.PANEL_PUBLIC_HOST = 'desk.example.com';
+        const defaults = agentConnection.requestConnectionDefaults({
+            headers: { host: 'console.internal:5000' },
+            protocol: 'http',
+        });
+        expect(defaults.server_host).toBe('desk.example.com');
+    });
+
+    test('request host equal to the declared host still supplies scheme and port', () => {
+        process.env.PUBLIC_SERVER_ID = 'desk.example.com';
+        const defaults = agentConnection.requestConnectionDefaults({
+            headers: { host: 'desk.example.com', 'x-forwarded-proto': 'https' },
+            protocol: 'http',
+        });
+        expect(defaults.server_host).toBe('desk.example.com');
+        expect(defaults.use_https).toBe(true);
+        expect(defaults.api_port).toBe('443');
+    });
+
+    test('private-only names count as internal, LAN-routable addresses do not', () => {
+        expect(agentConnection.isPrivateOnlyName('betterdesk.domain.internal')).toBe(true);
+        expect(agentConnection.isPrivateOnlyName('desk.lan')).toBe(true);
+        expect(agentConnection.isPrivateOnlyName('desk.home.arpa')).toBe(true);
+        expect(agentConnection.isPrivateOnlyName('betterdesk-server')).toBe(true);
+        expect(agentConnection.isPrivateOnlyName('desk.example.com')).toBe(false);
+        expect(agentConnection.isPrivateOnlyName('192.168.1.20')).toBe(false);
+        expect(agentConnection.isPrivateOnlyName('203.0.113.10')).toBe(false);
+
+        expect(agentConnection.isLoopbackOrInternalHost('desk.internal')).toBe(true);
+        expect(agentConnection.isLoopbackOrInternalHost('192.168.1.20')).toBe(false);
+        expect(agentConnection.isLoopbackOrInternalHost('desk.example.com')).toBe(false);
+    });
 });

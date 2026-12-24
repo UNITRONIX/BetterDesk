@@ -90,4 +90,14 @@ describe('clientConfigHost', () => {
         expect(clientConfigHost.isPhoneUnreachableHost('203.0.113.10')).toBe(false);
         expect(clientConfigHost.isPhoneUnreachableHost('desk.example.com')).toBe(false);
     });
+
+    // Split DNS (#596): an internal-only admin name baked into a client config
+    // is unreachable for every agent outside that network.
+    it('isPhoneUnreachableHost flags private-only admin names (#596)', () => {
+        expect(clientConfigHost.isPhoneUnreachableHost('betterdesk.domain.internal')).toBe(true);
+        expect(clientConfigHost.isPhoneUnreachableHost('desk.lan')).toBe(true);
+        expect(clientConfigHost.isPhoneUnreachableHost('desk.home.arpa')).toBe(true);
+        expect(clientConfigHost.isPhoneUnreachableHost('betterdesk-server')).toBe(true);
+        expect(clientConfigHost.isPhoneUnreachableHost('192.168.1.20')).toBe(false);
+    });
 });

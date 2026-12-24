@@ -1,11 +1,13 @@
 /**
  * Resolve the hostname/IP shown in RustDesk client configuration.
  * Clients must reach the server on a public or LAN-routable address, which may
- * differ from the Host header when operators open the panel on localhost.
+ * differ from the Host header when operators open the panel on localhost or on
+ * an internal-only admin hostname.
  */
 
 'use strict';
 
+const agentConnection = require('../lib/agentConnection');
 const conn = require('./agentBundleConnection');
 const keyService = require('./keyService');
 const publicEndpoints = require('./rustDeskPublicEndpointsService');
@@ -28,8 +30,10 @@ function stripRequestHost(rawHost) {
 }
 
 /**
- * Hosts that phones typically cannot reach when scanning a config QR (#368).
- * Used for operator warnings only — does not change encoding.
+ * Hosts that phones typically cannot reach when scanning a config QR (#368):
+ * loopback plus the private-only naming a split-DNS console is often opened on
+ * (`desk.internal`, `desk.lan`, bare container names). Warning only — the
+ * encoding is left untouched so an offline deployment can still use it.
  * @param {string} host
  * @returns {boolean}
  */
@@ -38,7 +42,7 @@ function isPhoneUnreachableHost(host) {
     if (!h) return false;
     if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
     if (h.endsWith('.local')) return true;
-    return false;
+    return agentConnection.isPrivateOnlyName(h);
 }
 
 /** Same precedence as PUBLIC_*: non-empty process.env → durable → .env */
