@@ -1,6 +1,13 @@
 ## [Unreleased]
 
 ### Changed
+- _(none yet)_
+
+---
+
+## [3.6.101] — 2026-12-24
+
+### Changed
 - Document the internal-admin / public-client hostname layout in the reverse-proxy guide: `PANEL_PUBLIC_HOST` is a client-facing value rather than the address the console listens on, the internal admin name must stay out of the public proxy, and `PUBLIC_API_URL` is what pins a Quick Support profile.
 
 ### Fixed
@@ -7029,3 +7036,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.98]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.97...v3.6.98
 [3.6.99]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.98...v3.6.99
 [3.6.100]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.99...v3.6.100
+[3.6.101]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.100...v3.6.101
