@@ -36,6 +36,7 @@ GET /api/user-groups	client	rustdesk-client	none
 GET /api/user/group	client	rustdesk-client	none
 GET /api/users	client	rustdesk-client	none
 GET /ws/bd-mgmt/{device_id}	internal	betterdesk-agent	ticket-in-query
+GET /ws/betterrdp/agent	internal	betterdesk-agent	device-signature
 POST /api/ab	client	rustdesk-client	none
 POST /api/ab/peers	client	rustdesk-client	none
 POST /api/ab/personal	client	rustdesk-client	none
@@ -48,6 +49,7 @@ POST /api/audit/file	public	rustdesk-client	limit:auditWriteLimiter
 POST /api/auth/login	public	rustdesk-client	none
 POST /api/auth/login/2fa	public	rustdesk-client	none
 POST /api/auth/oidc/exchange	public	rustdesk-client	none
+POST /api/betterrdp/pair	public	betterdesk-client	limit:pairingLimiter
 POST /api/currentUser	client	rustdesk-client	none
 POST /api/device-group	admin	rustdesk-client	panel-admin
 POST /api/devices/register	public	betterdesk-client	limit:enrollmentLimiter

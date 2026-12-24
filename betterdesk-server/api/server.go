@@ -907,6 +907,12 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/pairing/codes", "role:operator", s.requireRole(auth.RoleOperator, s.handleListPairingCodes))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/pairing/codes/{id}", "role:operator", s.requireRole(auth.RoleOperator, s.handleDeletePairingCode))
 
+	// BetterRDP connector: host pairing, outbound channel and browser viewer relay.
+	rs.Add(routereg.ClassPublic, routereg.AudBetterdeskClient, "POST /api/betterrdp/pair", "limit:pairingLimiter", s.rateLimitPublic(s.pairingLimiter, s.handleBetterRdpPair))
+	rs.Add(routereg.ClassInternal, routereg.AudBetterdeskAgent, "GET /ws/betterrdp/agent", "device-signature", s.handleBetterRdpAgent)
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/betterrdp/devices/{id}/info", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBetterRdpInfo))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/betterrdp/devices/{id}/session", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBetterRdpViewer))
+
 	// Browser support agents: public page endpoints are token-gated and rate-limited.
 	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/enroll", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentEnroll))
 	rs.Add(routereg.ClassPublic, routereg.AudOperator, "GET /api/browser-agents/push/key", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentPushKey))

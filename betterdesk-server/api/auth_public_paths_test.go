@@ -46,6 +46,8 @@ func legacyIsPublicPath(path, method string) bool {
 		path == "/api/devices/self/totp" ||
 		(path == "/api/pairing/redeem" && method == http.MethodPost) ||
 		(path == "/api/pairing/config" && method == http.MethodPost) ||
+		(path == "/api/betterrdp/pair" && method == http.MethodPost) ||
+		(path == "/ws/betterrdp/agent" && method == http.MethodGet) ||
 		(path == "/api/browser-agents/enroll" && method == http.MethodPost) ||
 		(path == "/api/browser-agents/push/key" && method == http.MethodGet) ||
 		(path == "/api/browser-agents/push/subscribe" && method == http.MethodPost) ||

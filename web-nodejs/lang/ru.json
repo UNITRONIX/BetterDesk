@@ -1819,7 +1819,19 @@
     "scale_zoom_100": "Увеличение 100%",
     "scale_zoom_125": "Увеличение 125%",
     "scale_zoom_150": "Увеличение 150%",
-    "scale_zoom_200": "Увеличение 200%"
+    "scale_zoom_200": "Увеличение 200%",
+    "betterrdp": {
+      "username_placeholder": "Windows user name",
+      "credentials_required": "Enter your Windows user name and password.",
+      "errors": {
+        "invalid_credentials": "Invalid Windows user name or password.",
+        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
+        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
+        "session_limit": "The host reached its maximum number of remote sessions.",
+        "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "session_failed": "Could not open the RDP session."
+      }
+    }
   },
   "remote_dashboard": {
     "title": "Клиент удалённого рабочего стола",

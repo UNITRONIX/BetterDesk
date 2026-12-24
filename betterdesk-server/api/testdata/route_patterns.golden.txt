@@ -59,6 +59,8 @@ GET /api/auth/oidc/status
 GET /api/auth/sso/status
 GET /api/bd/mgmt/connected
 GET /api/bd/mgmt/{device_id}/status
+GET /api/betterrdp/devices/{id}/info
+GET /api/betterrdp/devices/{id}/session
 GET /api/billing/check
 GET /api/billing/contracts
 GET /api/billing/currencies
@@ -256,6 +258,7 @@ GET /api/users/{id}/organizations
 GET /api/ws/events
 GET /metrics
 GET /ws/bd-mgmt/{device_id}
+GET /ws/betterrdp/agent
 GET /ws/device-status
 GET /ws/panel-events
 PATCH /api/panel/address-book/peers/{id}/alias
@@ -284,6 +287,7 @@ POST /api/auth/login/2fa
 POST /api/auth/oidc/exchange
 POST /api/auth/oidc/test
 POST /api/bd/mgmt/{device_id}/send
+POST /api/betterrdp/pair
 POST /api/billing/contracts
 POST /api/billing/packages
 POST /api/billing/sessions/{id}/report

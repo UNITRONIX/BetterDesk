@@ -32,8 +32,14 @@
         const t = String(caps.transport || 'rd').toLowerCase();
         if (t === 'mesh') return 'mesh';
         if (t === 'cdap') return 'cdap';
+        if (t === 'betterrdp') return 'betterrdp';
         if (t === 'rdp' || t === 'vnc') return t;
         return 'rd';
+    }
+
+    function isWindowsCredentialMode() {
+        const caps = window.__capabilities || {};
+        return String(caps.credential_mode || '').toLowerCase() === 'windows';
     }
 
     function isGuestAccessMode() {
@@ -141,6 +147,9 @@
         }
         if (name === 'cdap' && typeof CDAPSession === 'function') {
             return new CDAPSession(canvas, opts);
+        }
+        if (name === 'betterrdp' && typeof BetterRdpClient === 'function') {
+            return new BetterRdpClient(canvas, opts);
         }
         if ((name === 'rdp' || name === 'vnc') && typeof RemoteTargetSession === 'function') {
             return new RemoteTargetSession(canvas, opts);
@@ -282,6 +291,8 @@
             this.canvas = panel.querySelector('.session-canvas');
             this.connectionOverlay = panel.querySelector('.session-connection-overlay');
             this.passwordOverlay = panel.querySelector('.session-password-overlay');
+            this.usernameGroup = panel.querySelector('.session-username-group');
+            this.usernameInput = panel.querySelector('.session-username-input');
             this.passwordInput = panel.querySelector('.session-password-input');
             this.rememberPeerCheckbox = panel.querySelector('.session-remember-peer-checkbox');
             this.loginError = panel.querySelector('.session-login-error');
@@ -1042,6 +1053,26 @@
             session.passwordOverlay.style.display = 'flex';
             session.loginError.style.display = 'none';
             session.passwordInput.value = '';
+            const windowsMode = isWindowsCredentialMode();
+            if (session.usernameGroup) {
+                session.usernameGroup.style.display = windowsMode ? '' : 'none';
+            }
+            if (session.rememberPeerCheckbox) {
+                const rememberLabel = session.rememberPeerCheckbox.closest('.session-remember-peer');
+                if (rememberLabel) rememberLabel.style.display = windowsMode ? 'none' : '';
+                if (windowsMode) session.rememberPeerCheckbox.checked = false;
+            }
+            if (windowsMode) {
+                if (isActive(session)) {
+                    if (session.usernameInput && !session.usernameInput.value.trim()) {
+                        session.usernameInput.focus();
+                    } else {
+                        session.passwordInput.focus();
+                    }
+                    setToolbarChromeVisible(false);
+                }
+                return;
+            }
             var applySaved = function (saved) {
                 if (saved) {
                     session.passwordInput.value = saved;
@@ -1147,6 +1178,11 @@
             session.passwordOverlay.style.display = 'none';
             session.tfaOverlay.style.display = 'none';
             session.passwordInput.blur();
+            if (isWindowsCredentialMode()) {
+                // Windows credentials are session-only and never stored as a peer password.
+                session.passwordInput.value = '';
+                return;
+            }
             if (session.rememberPeerCheckbox && session.deviceId && window.Utils) {
                 var pw = session.passwordInput.value;
                 var clearLocal = function () {
@@ -1297,6 +1333,19 @@
         session.panel.querySelector('.session-btn-authenticate')
             ?.addEventListener('click', () => {
                 const pw = session.passwordInput.value;
+                const windowsMode = isWindowsCredentialMode();
+                const username = windowsMode && session.usernameInput
+                    ? session.usernameInput.value.trim()
+                    : '';
+                if (windowsMode && session.usernameInput && !username) {
+                    if (session.loginError) {
+                        session.loginError.textContent = t('remote.betterrdp.credentials_required',
+                            'Enter your Windows user name and password.');
+                        session.loginError.style.display = 'block';
+                    }
+                    session.usernameInput.focus();
+                    return;
+                }
                 if (!pw) {
                     // Issue #514: this used to return silently, so clicking
                     // Connect with an empty field looked like a dead button.
@@ -1308,7 +1357,7 @@
                     session.passwordInput.focus();
                     return;
                 }
-                if (session.client) session.client.authenticate(pw);
+                if (session.client) session.client.authenticate(pw, username);
             });
 
         // Clear the hint as soon as the operator starts typing.
@@ -1317,10 +1366,20 @@
                 session.loginError.style.display = 'none';
             }
         });
+        session.usernameInput?.addEventListener('input', () => {
+            if (session.loginError && session.loginError.style.display === 'block') {
+                session.loginError.style.display = 'none';
+            }
+        });
 
         session.passwordInput?.addEventListener('keydown', (e) => {
             if (e.key === 'Enter') {
                 session.panel.querySelector('.session-btn-authenticate')?.click();
+            }
+        });
+        session.usernameInput?.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') {
+                session.passwordInput?.focus();
             }
         });
 

@@ -48,6 +48,7 @@ const scheduledBackupService = require('./services/scheduledBackupService');
 const { DatabaseSessionStore } = require('./services/databaseSessionStore');
 const userSync = require('./services/userSync');
 const { initWsProxy } = require('./services/wsRelay');
+const { initBetterRdpGateway } = require('./services/betterrdpGateway');
 const { initBdRelay } = require('./services/bdRelay');
 const { initChatRelay } = require('./services/chatRelay');
 const { apiClient: goApiClient } = require('./services/betterdeskApi');
@@ -787,6 +788,7 @@ async function startServer() {
         
         // Initialize WebSocket proxy for remote desktop client
         initWsProxy(server, sessionMiddleware);
+        initBetterRdpGateway(server, sessionMiddleware);
 
         // Initialize BetterDesk native relay (WebSocket)
         initBdRelay(server);

@@ -289,6 +289,8 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
     let isCdapConnected = false;
     let isMeshAgent = false;
     let isBrowserAgent = false;
+    let isBetterRdp = false;
+    let betterRdpInfo = null;
     let meshConnected = false;
     let goPeer = null;
     try {
@@ -302,11 +304,22 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
             isCdapConnected = !!goPeer.cdap_connected;
             isMeshAgent = !isRemoteTarget && peerType === 'mesh_agent';
             isBrowserAgent = !isRemoteTarget && peerType === 'browser_agent';
+            isBetterRdp = !isRemoteTarget && peerType === 'betterrdp';
             meshConnected = !!goPeer.mesh_connected;
+            if (isBetterRdp) {
+                try {
+                    betterRdpInfo = (await api.apiClient.get(
+                        `/betterrdp/devices/${encodeURIComponent(deviceId)}/info`
+                    )).data;
+                } catch (_) { /* viewer still renders; adapter reports host state */ }
+            }
         }
     } catch { /* non-fatal: degrade to standard viewer */ }
     if (!isBrowserAgent && device && String(device.device_type || '').toLowerCase() === 'browser_agent') {
         isBrowserAgent = true;
+    }
+    if (!isBetterRdp && device && String(device.device_type || '').toLowerCase() === 'betterrdp') {
+        isBetterRdp = true;
     }
 
     const forced = String(req.query.transport || '').toLowerCase();
@@ -315,6 +328,8 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
         transport = String(device.remote_protocol || device.protocol || '').toLowerCase();
     } else if (forced === 'mesh' || forced === 'cdap' || forced === 'rd') {
         transport = forced;
+    } else if (isBetterRdp) {
+        transport = 'betterrdp';
     } else if (isMeshAgent && meshConnected) {
         transport = 'mesh';
     } else if (isOsAgent || isCdapConnected || isBrowserAgent) {
@@ -335,6 +350,10 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
         cdap_connected: isCdapConnected,
         mesh_connected: meshConnected,
         browser_agent: isBrowserAgent,
+        betterrdp: isBetterRdp,
+        betterrdp_connected: !!(betterRdpInfo && betterRdpInfo.connected),
+        credential_mode: isBetterRdp ? 'windows' : '',
+        host_fingerprint: isBetterRdp && betterRdpInfo ? String(betterRdpInfo.fingerprint || '') : '',
         view_only: effectiveViewOnly,
         device_type: goPeer && goPeer.device_type ? String(goPeer.device_type) : '',
         mesh_share: req.meshShareGrant ? true : false,

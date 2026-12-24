@@ -46,6 +46,11 @@ var publicRoutes = []publicRule{
 	{path: "/api/login-options", why: "client asks which login methods exist, before it has a token"},
 	{path: "/api/logout", why: "ends the session the token in the body already identifies"},
 
+	// BetterRDP connector: pairing carries an operator pairing code, and the
+	// agent socket authenticates every upgrade with its pinned device signature.
+	{path: "/api/betterrdp/pair", methods: []string{"POST"}, why: "BetterRDP host pairing with an operator code"},
+	{path: "/ws/betterrdp/agent", methods: []string{"GET"}, why: "BetterRDP connector outbound channel; authenticates with device signature headers"},
+
 	// Quick Support: an agent pins its instance signing key before it is configured.
 	// The statement carries its own signature, attested by the rendezvous key the
 	// client already trusts.

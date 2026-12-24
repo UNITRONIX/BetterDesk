@@ -492,6 +492,11 @@
                 <h2 class="overlay-title">${_('remote.password_required')}</h2>
                 <p class="overlay-device-id session-password-label"></p>
                 <div class="password-form">
+                    <div class="form-group session-username-group" style="display:none;">
+                        <input type="text" class="form-input session-username-input"
+                               placeholder="${_('remote.betterrdp.username_placeholder') || 'Windows user name'}"
+                               autocomplete="username">
+                    </div>
                     <div class="form-group">
                         <input type="password" class="form-input session-password-input"
                                placeholder="${_('remote.password_placeholder')}" autocomplete="off">
