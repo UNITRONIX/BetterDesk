@@ -5307,7 +5307,8 @@
     "host_unknown": "管理者に確認してください",
     "unavailable": "利用できるコードがありません",
     "actor_console": "コンソール",
-    "actor_api_key": "APIキー: {{name}}"
+    "actor_api_key": "APIキー: {{name}}",
+    "legacy_notice": "ショートコードによるペアリングは旧方式です。Quick Support を使用してください。署名済みプロファイルと証明済みキーを埋め込んだインスタンス別インストーラーを生成します。"
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "クライアントがこのサーバーに接続する際の公開ホスト名を使用してください。ローカルまたはコンテナーのアドレスは使用しないでください。"
     }
   },
   "browser_agent": {

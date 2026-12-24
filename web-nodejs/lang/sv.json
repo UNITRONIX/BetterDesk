@@ -5313,7 +5313,8 @@
     "host_unknown": "Fråga din administratör",
     "unavailable": "Ingen kod tillgänglig",
     "actor_console": "Konsol",
-    "actor_api_key": "API-nyckel: {{name}}"
+    "actor_api_key": "API-nyckel: {{name}}",
+    "legacy_notice": "Parkoppling med kort kod är föråldrad. Föredra Quick Support: det bygger ett installationspaket per instans med den signerade profilen och den attesterade nyckeln redan inbäddade."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Använd det offentliga värdnamn som klienter når denna server på, inte en lokal adress eller containeradress."
     }
   },
   "browser_agent": {

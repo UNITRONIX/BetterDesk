@@ -5314,7 +5314,8 @@
     "host_unknown": "Обратитесь к своему администратору.",
     "unavailable": "Код недоступен",
     "actor_console": "Консоль",
-    "actor_api_key": "Ключ API: {{name}}"
+    "actor_api_key": "Ключ API: {{name}}",
+    "legacy_notice": "Сопряжение по короткому коду устарело. Используйте Quick Support: он создаёт установщик для каждого экземпляра со встроенным подписанным профилем и подтверждённым ключом."
   },
   "ux36": {
     "beta_badge": "БЕТА",
@@ -5440,7 +5441,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Укажите публичное имя хоста, по которому клиенты подключаются к этому серверу, а не локальный адрес или адрес контейнера."
     }
   },
   "browser_agent": {

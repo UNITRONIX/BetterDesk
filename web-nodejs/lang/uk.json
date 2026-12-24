@@ -5313,7 +5313,8 @@
     "host_unknown": "Запитайте адміністратора",
     "unavailable": "Немає доступного коду",
     "actor_console": "Консоль",
-    "actor_api_key": "API-ключ: {{name}}"
+    "actor_api_key": "API-ключ: {{name}}",
+    "legacy_notice": "Сполучення за коротким кодом застаріло. Використовуйте Quick Support: він створює інсталятор для кожного екземпляра з уже вбудованим підписаним профілем і підтвердженим ключем."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Використовуйте публічне ім'я хоста, за яким клієнти підключаються до цього сервера, а не локальну адресу чи адресу контейнера."
     }
   },
   "browser_agent": {

@@ -5313,7 +5313,8 @@
     "host_unknown": "अपने व्यवस्थापक से पूछें",
     "unavailable": "कोई कोड उपलब्ध नहीं",
     "actor_console": "कंसोल",
-    "actor_api_key": "API कुंजी: {{name}}"
+    "actor_api_key": "API कुंजी: {{name}}",
+    "legacy_notice": "शॉर्ट-कोड पेयरिंग अब पुरानी है। Quick Support का उपयोग करें: यह हस्ताक्षरित प्रोफ़ाइल और सत्यापित कुंजी पहले से एम्बेड किए गए प्रति-इंस्टेंस इंस्टॉलर बनाता है।"
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "उस सार्वजनिक होस्टनाम का उपयोग करें जिससे क्लाइंट इस सर्वर तक पहुँचते हैं, स्थानीय या कंटेनर पता नहीं।"
     }
   },
   "browser_agent": {

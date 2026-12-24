@@ -5313,7 +5313,8 @@
     "host_unknown": "สอบถามผู้ดูแลระบบ",
     "unavailable": "ไม่มีรหัสที่ใช้ได้",
     "actor_console": "คอนโซล",
-    "actor_api_key": "คีย์ API: {{name}}"
+    "actor_api_key": "คีย์ API: {{name}}",
+    "legacy_notice": "การจับคู่ด้วยรหัสสั้นเป็นแบบเดิมแล้ว ควรใช้ Quick Support: ระบบจะสร้างตัวติดตั้งเฉพาะอินสแตนซ์โดยฝังโปรไฟล์ที่ลงนามแล้วและคีย์ที่ผ่านการรับรองไว้เรียบร้อย"
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "ใช้ชื่อโฮสต์สาธารณะที่ไคลเอนต์ใช้เข้าถึงเซิร์ฟเวอร์นี้ ไม่ใช่ที่อยู่ภายในเครื่องหรือที่อยู่คอนเทนเนอร์"
     }
   },
   "browser_agent": {

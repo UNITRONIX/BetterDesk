@@ -5313,7 +5313,8 @@
     "host_unknown": "Spør administratoren din",
     "unavailable": "Ingen kode tilgjengelig",
     "actor_console": "Konsoll",
-    "actor_api_key": "API-nøkkel: {{name}}"
+    "actor_api_key": "API-nøkkel: {{name}}",
+    "legacy_notice": "Parkobling med kort kode er utdatert. Foretrekk Quick Support: det bygger en installasjonspakke per instans med den signerte profilen og attesterte nøkkelen allerede innebygd."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Bruk det offentlige vertsnavnet klientene når denne serveren på, ikke en lokal adresse eller containeradresse."
     }
   },
   "browser_agent": {

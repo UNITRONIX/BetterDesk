@@ -5307,7 +5307,8 @@
     "host_unknown": "Consulte a su administrador",
     "unavailable": "No hay código disponible",
     "actor_console": "Consola",
-    "actor_api_key": "Clave API: {{name}}"
+    "actor_api_key": "Clave API: {{name}}",
+    "legacy_notice": "El emparejamiento con código corto está obsoleto. Prefiere Quick Support: crea un instalador por instancia con el perfil firmado y la clave atestada ya integrados."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Usa el nombre de host público con el que los clientes acceden a este servidor, no una dirección local o de contenedor."
     }
   },
   "browser_agent": {

@@ -5307,7 +5307,8 @@
     "host_unknown": "Zeptejte se správce",
     "unavailable": "Kód není k dispozici",
     "actor_console": "Konzole",
-    "actor_api_key": "API klíč: {{name}}"
+    "actor_api_key": "API klíč: {{name}}",
+    "legacy_notice": "Párování krátkým kódem je zastaralé. Použijte Quick Support: vytváří instalátor pro konkrétní instanci s podepsaným profilem a ověřeným klíčem již uloženým uvnitř."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Použijte veřejný název hostitele, na kterém se klienti připojují k tomuto serveru, ne místní nebo kontejnerovou adresu."
     }
   },
   "browser_agent": {

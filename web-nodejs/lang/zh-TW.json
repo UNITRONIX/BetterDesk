@@ -5307,7 +5307,8 @@
     "host_unknown": "請詢問管理員",
     "unavailable": "沒有可用代碼",
     "actor_console": "主控台",
-    "actor_api_key": "API 金鑰：{{name}}"
+    "actor_api_key": "API 金鑰：{{name}}",
+    "legacy_notice": "短代碼配對已過時。請改用 Quick Support：它會建置每個執行個體專用的安裝程式，並已內嵌簽署的設定檔與驗證的金鑰。"
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "請使用用戶端連線到此伺服器時所用的公開主機名稱，不要使用本機或容器位址。"
     }
   },
   "browser_agent": {

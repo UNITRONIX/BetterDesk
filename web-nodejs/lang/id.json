@@ -5313,7 +5313,8 @@
     "host_unknown": "Tanyakan administrator",
     "unavailable": "Tidak ada kode tersedia",
     "actor_console": "Konsol",
-    "actor_api_key": "Kunci API: {{name}}"
+    "actor_api_key": "Kunci API: {{name}}",
+    "legacy_notice": "Pemasangan dengan kode singkat sudah usang. Gunakan Quick Support: ini membuat installer per instans dengan profil bertanda tangan dan kunci teratestasi yang sudah tertanam."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Gunakan nama host publik yang dipakai klien untuk menjangkau server ini, bukan alamat lokal atau alamat kontainer."
     }
   },
   "browser_agent": {

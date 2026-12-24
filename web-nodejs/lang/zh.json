@@ -5307,7 +5307,8 @@
     "host_unknown": "请询问管理员",
     "unavailable": "没有可用代码",
     "actor_console": "控制台",
-    "actor_api_key": "API 密钥：{{name}}"
+    "actor_api_key": "API 密钥：{{name}}",
+    "legacy_notice": "短代码配对已过时。请改用 Quick Support：它会构建每个实例专用的安装程序，并已内嵌签名的配置文件与验证的密钥。"
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "请使用客户端连接此服务器时所用的公共主机名，不要使用本地或容器地址。"
     }
   },
   "browser_agent": {

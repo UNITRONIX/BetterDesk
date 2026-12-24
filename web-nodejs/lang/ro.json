@@ -5313,7 +5313,8 @@
     "host_unknown": "Întrebați administratorul",
     "unavailable": "Niciun cod disponibil",
     "actor_console": "Consolă",
-    "actor_api_key": "Cheie API: {{name}}"
+    "actor_api_key": "Cheie API: {{name}}",
+    "legacy_notice": "Împerecherea cu cod scurt este învechită. Preferă Quick Support: creează un instalator per instanță cu profilul semnat și cheia atestată deja incluse."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Folosește numele de gazdă public prin care clienții ajung la acest server, nu o adresă locală sau de container."
     }
   },
   "browser_agent": {

@@ -5307,7 +5307,8 @@
     "host_unknown": "Vraag uw beheerder",
     "unavailable": "Geen code beschikbaar",
     "actor_console": "Console",
-    "actor_api_key": "API-sleutel: {{name}}"
+    "actor_api_key": "API-sleutel: {{name}}",
+    "legacy_notice": "Koppelen met een korte code is verouderd. Gebruik bij voorkeur Quick Support: dat bouwt een installatiepakket per instantie met het ondertekende profiel en de geattesteerde sleutel al ingesloten."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Gebruik de openbare hostnaam waarop clients deze server bereiken, niet een lokaal adres of containeradres."
     }
   },
   "browser_agent": {

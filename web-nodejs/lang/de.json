@@ -5307,7 +5307,8 @@
     "host_unknown": "Fragen Sie Ihren Administrator",
     "unavailable": "Kein Code verfügbar",
     "actor_console": "Konsole",
-    "actor_api_key": "API-Schlüssel: {{name}}"
+    "actor_api_key": "API-Schlüssel: {{name}}",
+    "legacy_notice": "Die Kopplung per Kurzcode ist veraltet. Bevorzuge Quick Support: Es erstellt ein Installationspaket pro Instanz mit bereits eingebettetem signiertem Profil und attestiertem Schlüssel."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Verwende den öffentlichen Hostnamen, unter dem Clients diesen Server erreichen, keine lokale oder Container-Adresse."
     }
   },
   "browser_agent": {

@@ -5314,7 +5314,8 @@
     "host_unknown": "اسأل المسؤول",
     "unavailable": "لا يوجد رمز متاح",
     "actor_console": "وحدة التحكم",
-    "actor_api_key": "مفتاح API: {{name}}"
+    "actor_api_key": "مفتاح API: {{name}}",
+    "legacy_notice": "الاقتران بالرمز القصير قديم. يُفضَّل استخدام Quick Support: فهو يبني مثبّتاً خاصاً بكل نسخة مع الملف الشخصي الموقّع والمفتاح المُصدَّق مضمَّنين بالفعل."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5440,7 +5441,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "استخدم اسم المضيف العام الذي يتصل به العملاء بهذا الخادم، وليس عنواناً محلياً أو عنوان حاوية."
     }
   },
   "browser_agent": {

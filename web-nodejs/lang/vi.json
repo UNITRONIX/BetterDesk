@@ -5313,7 +5313,8 @@
     "host_unknown": "Hỏi quản trị viên",
     "unavailable": "Không có mã khả dụng",
     "actor_console": "Bảng điều khiển",
-    "actor_api_key": "Khóa API: {{name}}"
+    "actor_api_key": "Khóa API: {{name}}",
+    "legacy_notice": "Ghép cặp bằng mã ngắn đã lỗi thời. Hãy dùng Quick Support: công cụ này tạo trình cài đặt riêng cho từng phiên bản với hồ sơ đã ký và khóa đã xác thực được nhúng sẵn."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Dùng tên máy chủ công khai mà máy khách dùng để kết nối tới máy chủ này, không dùng địa chỉ cục bộ hoặc địa chỉ container."
     }
   },
   "browser_agent": {

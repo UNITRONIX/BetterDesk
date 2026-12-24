@@ -5313,7 +5313,8 @@
     "host_unknown": "Kérdezze a rendszergazdát",
     "unavailable": "Nincs elérhető kód",
     "actor_console": "Konzol",
-    "actor_api_key": "API-kulcs: {{name}}"
+    "actor_api_key": "API-kulcs: {{name}}",
+    "legacy_notice": "A rövid kódos párosítás elavult. Használd a Quick Supportot: példányonkénti telepítőt készít, amelybe a szignált profil és a hitelesített kulcs már be van ágyazva."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5439,7 +5440,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Használd azt a nyilvános hosztnevet, amelyen a kliensek elérik ezt a szervert, ne helyi vagy konténer címet."
     }
   },
   "browser_agent": {

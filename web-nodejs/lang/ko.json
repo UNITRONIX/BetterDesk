@@ -5307,7 +5307,8 @@
     "host_unknown": "관리자에게 문의하세요",
     "unavailable": "사용 가능한 코드 없음",
     "actor_console": "콘솔",
-    "actor_api_key": "API 키: {{name}}"
+    "actor_api_key": "API 키: {{name}}",
+    "legacy_notice": "짧은 코드 페어링은 더 이상 사용되지 않습니다. Quick Support를 사용하세요. 서명된 프로필과 증명된 키가 이미 포함된 인스턴스별 설치 프로그램을 만듭니다."
   },
   "ux36": {
     "beta_badge": "BETA",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "클라이언트가 이 서버에 접속하는 공용 호스트 이름을 사용하세요. 로컬 또는 컨테이너 주소는 사용하지 마세요."
     }
   },
   "browser_agent": {
