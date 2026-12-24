@@ -36,7 +36,7 @@
   "license": "AGPL-3.0",
   "dependencies": {
     "adm-zip": "^0.6.1",
-    "axios": "^1.21.0",
+    "axios": "^1.23.0",
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^13.0.3",
     "compression": "^1.8.2",

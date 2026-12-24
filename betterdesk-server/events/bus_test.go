@@ -125,19 +125,35 @@ func TestMarshalEvent(t *testing.T) {
 // TestReliableSubscriberAbsorbsBurst pins the webhooks-queue contract (review
 // #5): a burst far beyond the buffers is absorbed by the bounded internal
 // queue, and what the overflow drops is counted, not silent. With 300 events,
-// a 64-slot channel and a 100-slot queue the accounting is exact:
-// 300 = 64 (channel) + 100 (queue) + 135 (dropped, oldest first) + 1 (the one
-// event the drainer holds in flight when Unsubscribe stops it).
+// a 64-slot channel and a 100-slot queue the accounting is exact once the
+// channel is full and the drainer holds one event in flight:
+// 300 = 64 (channel) + 100 (queue) + 135 (dropped, oldest first) + 1 (held by
+// the drainer when Unsubscribe stops it).
 func TestReliableSubscriberAbsorbsBurst(t *testing.T) {
 	bus := NewBus()
 	sub := bus.SubscribeReliable("", 100)
 
-	const total = 300
-	for i := 0; i < total; i++ {
+	// Fill the channel first and let the drainer pick up the 65th event so it
+	// blocks offering it to the full channel. Publishing the whole burst without
+	// this warm-up races the drainer: when the goroutine is not scheduled until
+	// after the loop, more events overflow the queue and the exact drop count
+	// below changes. That timing window made the test flaky on loaded CI runners.
+	const warmup = 65
+	for i := 0; i < warmup; i++ {
 		bus.Publish(Event{Type: EventPeerOnline, Data: map[string]string{"i": strconv.Itoa(i)}})
 	}
-	// Let the drainer settle: channel fills to capacity, queue to capacity.
-	time.Sleep(200 * time.Millisecond)
+	deadline := time.Now().Add(2 * time.Second)
+	for !reliableSaturated(sub) {
+		if time.Now().After(deadline) {
+			t.Fatal("reliable drainer did not fill the channel and block on the next event")
+		}
+		time.Sleep(time.Millisecond)
+	}
+
+	const total = 300
+	for i := warmup; i < total; i++ {
+		bus.Publish(Event{Type: EventPeerOnline, Data: map[string]string{"i": strconv.Itoa(i)}})
+	}
 
 	bus.Unsubscribe(sub)
 	received := 0
@@ -152,6 +168,15 @@ func TestReliableSubscriberAbsorbsBurst(t *testing.T) {
 	}
 	// Double unsubscribe is a no-op; the channel closes exactly once.
 	bus.Unsubscribe(sub)
+}
+
+// reliableSaturated reports that the channel is full and the drainer has taken
+// the next queued event out of the queue, so it is blocked offering that event
+// to the full channel rather than still moving queue entries.
+func reliableSaturated(sub *Subscriber) bool {
+	sub.mu.Lock()
+	defer sub.mu.Unlock()
+	return len(sub.Ch) == cap(sub.Ch) && len(sub.queue) == 0
 }
 
 // TestReliableSubscriberNoDropsWhenConsumed proves the common path: a
