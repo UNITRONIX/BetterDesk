@@ -113,6 +113,7 @@
             {{if .Branding.LoginFooter}}<p class="login-footer-text">{{.Branding.LoginFooter}}</p>{{end}}
         </div>
     </div>
+    {{range .Slots "login.after"}}{{.}}{{end}}
 </div>
 
 <script nonce="{{.Nonce}}">

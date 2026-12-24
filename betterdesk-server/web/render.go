@@ -111,11 +111,37 @@ type PageData struct {
 	Content    template.HTML
 	Branding   ConsoleBranding
 
+	// Plugin-contributed page state (see plugins.go). PluginStyles and
+	// PluginScripts hold absolute URLs under /plugins/{id}/assets/.
+	Plugin        *PluginPageData
+	PluginStyles  []string
+	PluginScripts []string
+	PluginSlots   map[string][]template.HTML
+	SettingsTabs  []SettingsTabView
+
 	reg *i18n.Registry
 }
 
 // HasPermission exposes the viewer's effective permission set to templates.
 func (d *PageData) HasPermission(perm string) bool { return d.Viewer.Has(perm) }
+
+// Slots returns the plugin HTML fragments injected at a named mount point.
+func (d *PageData) Slots(name string) []template.HTML {
+	if d.PluginSlots == nil {
+		return nil
+	}
+	return d.PluginSlots[name]
+}
+
+// HasSettingsTab reports whether a plugin-contributed settings tab exists.
+func (d *PageData) HasSettingsTab(id string) bool {
+	for _, tab := range d.SettingsTabs {
+		if tab.ID == id {
+			return true
+		}
+	}
+	return false
+}
 
 // ScriptJSON marshals data for an inline script block. html/template already
 // escapes JS string literals, but maps and slices must be emitted as raw JSON,

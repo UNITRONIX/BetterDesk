@@ -40,6 +40,7 @@ import (
 	"github.com/unitronix/betterdesk-server/metrics"
 	"github.com/unitronix/betterdesk-server/panelauth"
 	"github.com/unitronix/betterdesk-server/peer"
+	"github.com/unitronix/betterdesk-server/plugins"
 	"github.com/unitronix/betterdesk-server/ratelimit"
 	"github.com/unitronix/betterdesk-server/relay"
 	"github.com/unitronix/betterdesk-server/routereg"
@@ -145,6 +146,7 @@ type Server struct {
 	// optional store override used by tests.
 	webhookStore   db.WebhookStore
 	webhookWorker  *webhooks.Worker
+	pluginRegistry *plugins.Registry
 	updaterOwnerAt time.Time
 	// updaterMu guards the cached result of the last panel update check and the
 	// single-flight updater apply state (strangler stage H2).
@@ -335,6 +337,11 @@ func (s *Server) SetAuditLogger(al *audit.Logger) {
 // SetWebhooks attaches the delivery worker (panel endpoints + test pings).
 func (s *Server) SetWebhooks(w *webhooks.Worker) {
 	s.webhookWorker = w
+}
+
+// SetPluginRegistry attaches the plugin inventory served by GET /api/panel/plugins.
+func (s *Server) SetPluginRegistry(r *plugins.Registry) {
+	s.pluginRegistry = r
 }
 
 // SetEventBus sets the event bus for real-time WebSocket push.
@@ -773,6 +780,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Panel tickets — Go owns the panel ticket CRUD and comments (strangler P5).
 	s.registerPanelTicketRoutes(rs)
 	s.registerWebhookRoutes(rs)
+	s.registerPluginRoutes(rs)
 	s.registerPanelAccessRoutes(rs)
 	// Activity, automation rules/history and saved reports (strangler P5).
 	s.registerPanelOpsRoutes(rs)

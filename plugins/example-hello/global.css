@@ -1,0 +1,34 @@
+/* Injected console-wide through inject.styles; shared by the plugin page,
+   the dashboard widget and the settings tab. */
+.example-hello-facts {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 10px 20px;
+    margin: 0;
+    padding: 16px;
+}
+
+.example-hello-facts dt {
+    color: #9aa4b2;
+    font-weight: 500;
+}
+
+.example-hello-facts dd {
+    margin: 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.example-hello-hint,
+.example-hello-widget-body,
+.example-hello-tab-body {
+    margin: 0;
+    padding: 0 16px 16px;
+    color: #9aa4b2;
+    font-size: 0.9rem;
+    line-height: 1.5;
+}
+
+.example-hello-widget-body a,
+.example-hello-tab-body a {
+    color: #38bdf8;
+}

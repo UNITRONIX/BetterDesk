@@ -21,6 +21,8 @@
     <link rel="stylesheet" href="/css/ui.css?v={{.AssetV}}">
     {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
     {{end}}
+    {{range .PluginStyles}}<link rel="stylesheet" href="{{.}}">
+    {{end}}
     {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
 </head>
 <body class="app-page ux35-page {{.BodyClass}}">
@@ -30,7 +32,9 @@
             {{template "sidebar" .}}
             <div class="ux35-main">
                 <main class="ux35-content main-content" id="ux35-content" data-console-page="{{.ActivePage}}">
+                    {{range .Slots "console.shell.before"}}{{.}}{{end}}
                     {{.Content}}
+                    {{range .Slots "console.shell.after"}}{{.}}{{end}}
                 </main>
             </div>
             {{template "help_panel" .}}
@@ -60,6 +64,8 @@
     <script defer src="/js/help_panel.js?v={{.AssetV}}"></script>
     <script defer src="/js/next-accounts.js?v={{.AssetV}}"></script>
     {{range .Scripts}}<script defer src="/js/{{.}}.js?v={{$.AssetV}}"></script>
+    {{end}}
+    {{range .PluginScripts}}<script defer src="{{.}}"></script>
     {{end}}
 </body>
 </html>{{end}}

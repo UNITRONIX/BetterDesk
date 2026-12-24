@@ -41,6 +41,7 @@ import (
 	"github.com/unitronix/betterdesk-server/logging"
 	"github.com/unitronix/betterdesk-server/meshcentral"
 	"github.com/unitronix/betterdesk-server/metrics"
+	"github.com/unitronix/betterdesk-server/plugins"
 	"github.com/unitronix/betterdesk-server/ratelimit"
 	"github.com/unitronix/betterdesk-server/relay"
 	"github.com/unitronix/betterdesk-server/reload"
@@ -613,6 +614,7 @@ func main() {
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
 		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
+		pluginRegistry := startPlugins(ctx, apiSrv, sig.EventBus(), cfg.PluginsDir)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
@@ -692,7 +694,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus())
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus(), pluginRegistry)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -745,6 +747,7 @@ func main() {
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
 		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
+		pluginRegistry := startPlugins(ctx, apiSrv, sig.EventBus(), cfg.PluginsDir)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
@@ -768,7 +771,7 @@ func main() {
 			log.Fatalf("Failed to start API server: %v", err)
 		}
 		defer apiSrv.Stop()
-		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus())
+		stopConsoleUI, err := startConsoleWeb(cfg, apiSrv.PanelViewer, apiSrv.ConsoleBranding, apiSrv.EventBus(), pluginRegistry)
 		if err != nil {
 			log.Fatalf("Failed to start Go console UI: %v", err)
 		}
@@ -849,7 +852,28 @@ func startWebhooks(ctx context.Context, apiSrv *api.Server, bus *events.Bus, dat
 	apiSrv.SetWebhooks(worker)
 }
 
-func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, eventBus *events.Bus) (func(), error) {
+// startPlugins loads console extensions from dir, publishes the read-only
+// inventory on the panel API, starts managed plugin services and event hook
+// delivery. A broken plugin is reported in the inventory, never fatal to boot.
+func startPlugins(ctx context.Context, apiSrv *api.Server, bus *events.Bus, dir string) *plugins.Registry {
+	reg := plugins.Load(dir)
+	apiSrv.SetPluginRegistry(reg)
+	if manager := reg.StartServices(ctx); manager != nil {
+		go func() {
+			<-ctx.Done()
+			manager.Stop()
+		}()
+	}
+	if runner := reg.StartHooks(ctx, bus); runner != nil {
+		go func() {
+			<-ctx.Done()
+			runner.Stop()
+		}()
+	}
+	return reg
+}
+
+func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web.BrandingFunc, eventBus *events.Bus, pluginRegistry *plugins.Registry) (func(), error) {
 	if cfg == nil || cfg.ConsoleUI != "go" {
 		return func() {}, nil
 	}
@@ -909,6 +933,7 @@ func startConsoleWeb(cfg *config.Config, identity web.IdentityFunc, branding web
 			Branding:   branding,
 			ProxyPages: proxyPages,
 			Events:     eventBus,
+			Plugins:    pluginRegistry,
 		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,

@@ -1,4 +1,4 @@
-{{define "settings_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "general") (eq $tab "auth") (eq $tab "email") (eq $tab "time") (eq $tab "backup") (eq $tab "branding") (eq $tab "updates") (eq $tab "webhooks") (eq $tab "advanced"))}}{{$tab = "general"}}{{end}}<div class="console-page settings-page" id="settings-page"
+{{define "settings_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "general") (eq $tab "auth") (eq $tab "email") (eq $tab "time") (eq $tab "backup") (eq $tab "branding") (eq $tab "updates") (eq $tab "webhooks") (eq $tab "advanced") (.HasSettingsTab $tab))}}{{$tab = "general"}}{{end}}<div class="console-page settings-page" id="settings-page"
      data-tab="{{$tab}}" data-can-write="{{.HasPermission "server.config"}}" data-node-url="{{.NodeURL}}">
     <div class="console-page-header">
         <div class="page-title">
@@ -44,6 +44,12 @@
             <span class="material-icons" aria-hidden="true">build</span>
             {{.TOr "settings.advanced" "Advanced"}}
         </a>
+        {{range .SettingsTabs}}
+        <a class="tab-btn{{if eq $tab .ID}} active{{end}}" href="/settings?tab={{.ID}}">
+            <span class="material-icons" aria-hidden="true">{{.Icon}}</span>
+            {{.Title}}
+        </a>
+        {{end}}
     </nav>
 
     {{if eq $tab "general"}}
@@ -711,4 +717,9 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
         </script>
     </section>
     {{end}}
+    {{range .SettingsTabs}}{{if eq $tab .ID}}
+    <div class="settings-plugin-tab" data-plugin-tab="{{.ID}}">
+        {{.Body}}
+    </div>
+    {{end}}{{end}}
 </div>{{end}}

@@ -78,6 +78,10 @@ type Config struct {
 	// Crypto
 	KeyFile string // Ed25519 key file path (without extension)
 
+	// PluginsDir is the directory scanned for plugin manifests at startup.
+	// Empty resolves to <key file dir>/plugins; PLUGINS_DIR overrides it.
+	PluginsDir string
+
 	// Servers
 	RelayServers      string // Comma-separated relay server addresses
 	RendezvousServers string // Comma-separated rendezvous server addresses
@@ -481,6 +485,12 @@ func (c *Config) LoadEnv() {
 	}
 	if v := os.Getenv("KEY_FILE"); v != "" {
 		c.KeyFile = v
+	}
+	if c.PluginsDir == "" {
+		c.PluginsDir = filepath.Join(filepath.Dir(c.KeyFile), "plugins")
+	}
+	if v := strings.TrimSpace(os.Getenv("PLUGINS_DIR")); v != "" {
+		c.PluginsDir = v
 	}
 	c.HelpdeskAttachmentDir = filepath.Join(filepath.Dir(c.KeyFile), "helpdesk-attachments")
 	if v := strings.TrimSpace(os.Getenv("HELPDESK_ATTACHMENT_DIR")); v != "" {

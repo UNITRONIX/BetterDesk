@@ -59,6 +59,8 @@
                 </article>
             </section>
 
+            {{range .Slots "dashboard.widgets"}}{{.}}{{end}}
+
             <section class="client-config-card" aria-labelledby="client-config-title" id="client-config-card">
                 <div class="client-config-body" id="client-config-body">
                     <div class="client-config-header">
@@ -202,6 +204,7 @@
                     <div class="activity-empty"><span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span></div>
                 </div>
             </section>
+            {{range .Slots "dashboard.sidebar"}}{{.}}{{end}}
         </aside>
     </div>
 

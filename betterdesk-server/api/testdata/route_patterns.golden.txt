@@ -31,6 +31,7 @@ DELETE /api/panel/tickets/{id}
 DELETE /api/panel/webhooks/{id}
 DELETE /api/peers/{id}
 DELETE /api/peers/{id}/access-policy
+DELETE /api/plugins/{rest...}
 DELETE /api/remote-targets/{id}
 DELETE /api/remote-targets/{id}/credentials
 DELETE /api/role-permissions/{role}/{permission}
@@ -172,6 +173,7 @@ GET /api/panel/network/stats
 GET /api/panel/network/targets
 GET /api/panel/network/targets/{id}
 GET /api/panel/network/targets/{id}/history
+GET /api/panel/plugins
 GET /api/panel/reports/generate.csv
 GET /api/panel/reports/saved
 GET /api/panel/reports/saved/{id}
@@ -215,6 +217,7 @@ GET /api/peers/{id}/metrics
 GET /api/peers/{id}/policy
 GET /api/peers/{id}/status
 GET /api/peers/{id}/telemetry
+GET /api/plugins/{rest...}
 GET /api/quick-support/instance-keys
 GET /api/remote-targets
 GET /api/remote-targets/{id}
@@ -263,6 +266,7 @@ PATCH /api/panel/reports/saved/{id}
 PATCH /api/panel/strategies/{guid}
 PATCH /api/panel/tickets/{id}
 PATCH /api/peers/{id}
+PATCH /api/plugins/{rest...}
 PATCH /api/remote-targets/{id}
 POST /api/ab
 POST /api/ab/peers
@@ -403,6 +407,7 @@ POST /api/peers/{id}/telemetry/command
 POST /api/peers/{id}/telemetry/refresh
 POST /api/peers/{id}/unban
 POST /api/peers/{id}/wol
+POST /api/plugins/{rest...}
 POST /api/quick-support/sign
 POST /api/remote-targets
 POST /api/remote-targets/test
@@ -463,6 +468,7 @@ PUT /api/panel/users/{id}/grants
 PUT /api/panel/webhooks/{id}
 PUT /api/peers/{id}/access-policy
 PUT /api/peers/{id}/tags
+PUT /api/plugins/{rest...}
 PUT /api/remote-targets/{id}/credentials
 PUT /api/settings/{key}
 PUT /api/strategies/{guid}/status

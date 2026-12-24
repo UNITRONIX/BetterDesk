@@ -1,0 +1,4 @@
+{{define "plugin_page"}}<div class="console-page plugin-page" id="plugin-{{.Plugin.ID}}-{{.Plugin.Slug}}" data-plugin-id="{{.Plugin.ID}}" data-plugin-slug="{{.Plugin.Slug}}" data-plugin-version="{{.Plugin.Version}}">
+{{.Plugin.Body}}
+<script nonce="{{.Nonce}}">window.BetterDeskPlugin = {{.ScriptJSON .Plugin.Info}};</script>
+</div>{{end}}

@@ -9,6 +9,7 @@
             <span class="devices-count" id="devices-count">0</span>
         </div>
     </div>
+    {{range .Slots "devices.toolbar"}}{{.}}{{end}}
 
     <div class="devices-tile-bars">
         <div class="devices-chip-bars">

@@ -1,0 +1,41 @@
+<div class="console-page example-hello-page" id="example-hello-page">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>Hello Plugin</h1>
+            <p class="subtitle">Reference plugin proving pages, sidebar entries, UI injections, settings tabs, hooks and a backend service.</p>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-primary" id="example-hello-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                Refresh
+            </button>
+        </div>
+    </div>
+
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">extension</span>
+            <span class="console-card-title">Plugin status</span>
+        </div>
+        <dl class="example-hello-facts">
+            <dt>Plugin</dt>
+            <dd data-fact="plugin">example-hello</dd>
+            <dt>Version</dt>
+            <dd data-fact="version">1.1.0</dd>
+            <dt>Server</dt>
+            <dd data-fact="server">checking&hellip;</dd>
+            <dt>Service</dt>
+            <dd data-fact="service">checking&hellip;</dd>
+            <dt>Last refresh</dt>
+            <dd data-fact="refreshed">&mdash;</dd>
+        </dl>
+        <p class="example-hello-hint">
+            The page reads <code>/api/health</code> and the plugin backend through
+            <code>/api/plugins/example-hello/ping</code> with the operator session.
+            Events <code>peer_online</code> and <code>peer_offline</code> are forwarded to
+            <code>http://127.0.0.1:8787/hooks/example-hello</code> when a local receiver is running
+            (see <code>hooks/receiver.py</code>). This plugin also injects a dashboard widget,
+            a settings tab and console-wide CSS/JS.
+        </p>
+    </section>
+</div>

@@ -1,0 +1,42 @@
+{
+  "api_version": 1,
+  "id": "example-hello",
+  "name": "Example Hello",
+  "version": "1.1.0",
+  "description": "Reference BetterDesk plugin: console page, sidebar entry, global UI injections, settings tab, signed event hooks and a managed backend service.",
+  "author": "BetterDesk",
+  "homepage": "https://github.com/unitronix/BetterDesk",
+  "pages": [
+    {
+      "slug": "index",
+      "title": "Hello Plugin",
+      "icon": "extension",
+      "nav_section": "tools",
+      "permission": "device.view",
+      "body": "page.html",
+      "scripts": ["page.js"]
+    }
+  ],
+  "inject": {
+    "permission": "device.view",
+    "styles": ["global.css"],
+    "scripts": ["badge.js"],
+    "slots": [
+      {"name": "dashboard.widgets", "body": "widget.html"}
+    ],
+    "settings_tabs": [
+      {"id": "example-hello", "title": "Hello Plugin", "icon": "extension", "body": "settings-tab.html", "permission": "server.config"}
+    ]
+  },
+  "hooks": {
+    "events": ["peer_online", "peer_offline"],
+    "url": "http://127.0.0.1:8787/hooks/example-hello",
+    "secret": "example-hello-hook-secret-change-me-0001"
+  },
+  "service": {
+    "command": ["python", "-u", "service.py"],
+    "health_path": "/health",
+    "startup_timeout_seconds": 10,
+    "permission": "device.view"
+  }
+}

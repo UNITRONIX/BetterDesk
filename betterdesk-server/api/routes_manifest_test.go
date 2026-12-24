@@ -79,12 +79,17 @@ var bareAuthRoutes = map[string]bool{
 	"GET /api/mesh/share/validate":           true,
 	"GET /api/bd/mgmt/{device_id}/status":    true,
 	"GET /api/bd/mgmt/connected":             true,
+	"GET /api/plugins/{rest...}":             true,
+	"POST /api/plugins/{rest...}":            true,
+	"PUT /api/plugins/{rest...}":             true,
+	"PATCH /api/plugins/{rest...}":           true,
+	"DELETE /api/plugins/{rest...}":          true,
 }
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 466 {
-		// 419 registrations on the API listener minus the five the MeshCentral gateway
+	if len(entries) != 472 {
+		// 425 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
 		// + POST /api/panel/session/totp/skip (OIDC optional 2FA, 2026-12-13)
@@ -109,7 +114,9 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		//   (hostd delivery stage H1, 2026-12-22).
 		// + 7 /api/panel/webhooks* routes and GET /api/panel/tickets/activity
 		//   (webhooks stage, 2026-12-23).
-		t.Errorf("the registry recorded %d routes, package api mounts 466 of them", len(entries))
+		// + GET /api/panel/plugins and the five /api/plugins/{rest...} service proxy
+		//   routes (plugin system v1, 2026-12-24).
+		t.Errorf("the registry recorded %d routes, package api mounts 472 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

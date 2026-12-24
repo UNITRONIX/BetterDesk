@@ -16,8 +16,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/unitronix/betterdesk-server/web/i18n"
 	eventsModule "github.com/unitronix/betterdesk-server/events"
+	"github.com/unitronix/betterdesk-server/plugins"
+	"github.com/unitronix/betterdesk-server/web/i18n"
 )
 
 // Handler serves the SSR console pages and embedded assets. API traffic is
@@ -37,6 +38,7 @@ type Handler struct {
 	nodeURL    string
 	rdLimiter  *rdPageLimiter
 	events     *eventsModule.Bus
+	pluginReg  *plugins.Registry
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
@@ -53,6 +55,9 @@ type HandlerOptions struct {
 	// socket falls through to the Node carve-out and the page falls back to
 	// polling.
 	Events *eventsModule.Bus
+	// Plugins supplies the manifests loaded from the plugins directory. When
+	// nil the /plugins/ namespace answers 404 and no sidebar entries are added.
+	Plugins *plugins.Registry
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -73,6 +78,7 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
 		rdLimiter:  newRDClientPageLimiter(),
 		events:     opts.Events,
+		pluginReg:  opts.Plugins,
 	}
 }
 
@@ -273,6 +279,11 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if strings.HasPrefix(requestPath, "/plugins/") {
+		h.handlePluginPath(w, r, nonce, viewer, authenticated)
+		return
+	}
+
 	switch {
 	case isRead && (requestPath == "/favicon.svg" || requestPath == "/branding/favicon.svg"):
 		h.serveAsset(w, r, "favicon.svg")
@@ -313,6 +324,7 @@ func (h *Handler) handleLogin(w http.ResponseWriter, r *http.Request, nonce stri
 	data := h.newPageData(r, nonce)
 	data.Title = data.T("auth.login")
 	data.BodyClass = "login-page"
+	h.applyLoginInjections(data)
 	h.renderer.render(w, http.StatusOK, "login", data)
 }
 
@@ -381,10 +393,14 @@ func (h *Handler) shellData(r *http.Request, nonce string, viewer *Viewer, activ
 	data := h.newPageData(r, nonce)
 	data.Viewer = viewer
 	data.Nav = BuildNav(viewer)
+	if h.pluginReg != nil {
+		data.Nav = appendPluginNav(data.Nav, h.pluginReg.NavPages(), viewer)
+	}
 	data.ActivePage = activePage
 	data.ActiveTab = r.URL.Query().Get("tab")
 	data.ActiveOrg = r.URL.Query().Get("org")
 	data.NodeURL = h.nodeURL
+	h.applyPluginInjections(data, viewer)
 	return data
 }
 
@@ -450,7 +466,8 @@ func (h *Handler) handleSupporters(w http.ResponseWriter, r *http.Request) {
 
 // handleI18nCatalogue serves the merged translation tree for one locale.
 // Route: GET /api/panel/i18n/{lang}
-func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
+func (h *Handler) handleI18nCatalogue(w http.ResponseWriter, r *http.Request) {
+	code := canonicalLocale(strings.TrimPrefix(r.URL.Path, "/api/panel/i18n/"))
 	if code == "" || !i18n.Has(code) {
 		writeJSONError(w, http.StatusNotFound, "unknown language")
 		return
