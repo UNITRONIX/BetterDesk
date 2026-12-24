@@ -251,4 +251,19 @@ describe('quick-support routes', () => {
         await request(app).get('/api/quick-support/agents').expect(401);
         await request(app).post('/api/quick-support/agents').send(validBody).expect(401);
     });
+
+    test('rejects a loopback or Docker-internal server_host for a proxy-hosted console', async () => {
+        const app = buildApp();
+        const res = await request(app)
+            .post('/api/quick-support/agents')
+            .set('Host', 'desk.example.com')
+            .set('X-Forwarded-Proto', 'https')
+            .send({
+                ...validBody,
+                connection: { ...validBody.connection, server_host: 'betterdesk-server' },
+            })
+            .expect(400);
+
+        expect(res.body.code).toBe('internal_server_host');
+    });
 });

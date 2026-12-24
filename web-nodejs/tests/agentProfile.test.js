@@ -232,3 +232,105 @@ describe('agentProfile', () => {
         });
     });
 });
+
+describe('agentConnection public endpoint defaults', () => {
+    const fs = require('fs');
+    const os = require('os');
+    const path = require('path');
+    const config = require('../config/config');
+    const endpoints = require('../services/rustDeskPublicEndpointsService');
+    const agentConnection = require('../lib/agentConnection');
+
+    let tempDir;
+    let previousHbbs;
+    let previousEnv;
+
+    beforeEach(() => {
+        tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'bd-qs-defaults-'));
+        previousHbbs = config.hbbsApiUrl;
+        previousEnv = {
+            PUBLIC_SERVER_ID: process.env.PUBLIC_SERVER_ID,
+            PUBLIC_RELAY_SERVER: process.env.PUBLIC_RELAY_SERVER,
+            PUBLIC_API_URL: process.env.PUBLIC_API_URL,
+            PANEL_PUBLIC_HOST: process.env.PANEL_PUBLIC_HOST,
+        };
+        delete process.env.PUBLIC_SERVER_ID;
+        delete process.env.PUBLIC_RELAY_SERVER;
+        delete process.env.PUBLIC_API_URL;
+        delete process.env.PANEL_PUBLIC_HOST;
+        endpoints._setPathsForTests({
+            envPath: path.join(tempDir, 'console.env'),
+            durablePath: path.join(tempDir, 'public-endpoints.env'),
+            dataDir: tempDir,
+        });
+    });
+
+    afterEach(() => {
+        config.hbbsApiUrl = previousHbbs;
+        for (const [key, value] of Object.entries(previousEnv)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+        }
+        endpoints._setPathsForTests(null);
+        fs.rmSync(tempDir, { recursive: true, force: true });
+    });
+
+    test('PUBLIC_API_URL drives host, scheme and port and omits :443', () => {
+        process.env.PUBLIC_API_URL = 'https://desk.example.com';
+        expect(agentConnection.defaultServerHost()).toBe('desk.example.com');
+        expect(agentConnection.defaultUseHttps()).toBe(true);
+        expect(agentConnection.defaultApiPort()).toBe('443');
+
+        const result = agentConnection.normalizeConnection({ public_key: 'KEY' });
+        expect(result.valid).toBe(true);
+        expect(result.connection.api_server).toBe('https://desk.example.com');
+    });
+
+    test('PUBLIC_API_URL keeps a non-default port', () => {
+        process.env.PUBLIC_API_URL = 'https://api.example.com:21121';
+        expect(agentConnection.defaultApiPort()).toBe('21121');
+        const result = agentConnection.normalizeConnection({ public_key: 'KEY' });
+        expect(result.connection.api_server).toBe('https://api.example.com:21121');
+    });
+
+    test('PUBLIC_SERVER_ID and PUBLIC_RELAY_SERVER supply the public host and relay', () => {
+        process.env.PUBLIC_SERVER_ID = 'desk.example.com';
+        process.env.PUBLIC_RELAY_SERVER = 'relay.example.com:21119';
+        const result = agentConnection.normalizeConnection({ public_key: 'KEY' });
+        expect(result.connection.server_host).toBe('desk.example.com');
+        expect(result.connection.relay_host).toBe('relay.example.com:21119');
+    });
+
+    test('without PUBLIC_* a direct deployment keeps the :21114 API URL', () => {
+        config.hbbsApiUrl = 'http://127.0.0.1:21114/api';
+        expect(agentConnection.defaultServerHost()).toBe('127.0.0.1');
+        expect(agentConnection.defaultApiPort()).toBe('21114');
+        expect(agentConnection.defaultUseHttps()).toBe(false);
+        const result = agentConnection.normalizeConnection({ public_key: 'KEY' });
+        expect(result.connection.api_server).toBe('http://127.0.0.1:21114');
+    });
+
+    test('proxy request supplies https defaults when no PUBLIC_API_URL is set', () => {
+        const defaults = agentConnection.requestConnectionDefaults({
+            headers: {
+                host: 'desk.example.com',
+                'x-forwarded-proto': 'https',
+            },
+            protocol: 'http',
+        });
+        expect(defaults.server_host).toBe('desk.example.com');
+        expect(defaults.use_https).toBe(true);
+        expect(defaults.api_port).toBe('443');
+    });
+
+    test('direct http console request keeps 21114 instead of guessing the console port', () => {
+        config.hbbsApiUrl = 'http://127.0.0.1:21114/api';
+        const defaults = agentConnection.requestConnectionDefaults({
+            headers: { host: '192.168.1.20:5000' },
+            protocol: 'http',
+        });
+        expect(defaults.server_host).toBe('192.168.1.20');
+        expect(defaults.use_https).toBe(false);
+        expect(defaults.api_port).toBe('21114');
+    });
+});

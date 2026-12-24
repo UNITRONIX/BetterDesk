@@ -82,6 +82,12 @@ RUN apk upgrade --no-cache \
     shadow \
     && mkdir -p /var/log/supervisor; }; }
 
+# Quick Support per-instance installer packaging toolchains. Best-effort so a
+# missing package never blocks the image; the console reports toolchain_missing
+# per target when a format cannot be built.
+RUN { apk add --no-cache dpkg cpio tar zstd || { sleep 2 && apk add --no-cache dpkg cpio tar zstd; }; } \
+    && { apk add --no-cache rpm || true; }
+
 # The production image never runs npm; remove its bundled CLI and transitive
 # package tree (including tar) from the runtime attack surface.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx

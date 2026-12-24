@@ -19,8 +19,8 @@ const en = {
     check_detail_close: 'Close',
 
     check_tls_api_name: 'API TLS',
-    check_tls_api_result_ok: 'TLS is enabled on the Go API (health.tls=true).',
-    check_tls_api_result_fail: 'TLS is disabled on the Go API (health.tls=false).',
+    check_tls_api_result_ok: 'TLS is enabled on the API (local certificate, trusted reverse proxy, or PUBLIC_API_URL https).',
+    check_tls_api_result_fail: 'TLS is not detected on the API (no local certificate, trusted proxy HTTPS header, or PUBLIC_API_URL https).',
     check_tls_api_fix: 'Terminate TLS in front of the Go API (reverse proxy) or enable TLS certificates on the Go server, restart services, then re-check this overview.',
 
     check_api_key_age_name: 'API Key Rotation (< 90 days)',
@@ -60,8 +60,8 @@ const translations = {
         check_detail_close: 'Zamknij',
 
         check_tls_api_name: 'API TLS',
-        check_tls_api_result_ok: 'TLS jest włączony na API Go (health.tls=true).',
-        check_tls_api_result_fail: 'TLS jest wyłączony na API Go (health.tls=false).',
+        check_tls_api_result_ok: 'TLS jest włączony na API (lokalny certyfikat, zaufany reverse proxy lub PUBLIC_API_URL https).',
+        check_tls_api_result_fail: 'Nie wykryto TLS na API (brak lokalnego certyfikatu, nagłówka HTTPS zaufanego proxy lub PUBLIC_API_URL https).',
         check_tls_api_fix: 'Włącz TLS przed API Go (reverse proxy) albo certyfikaty TLS na serwerze Go, zrestartuj usługi i ponów kontrolę.',
 
         check_api_key_age_name: 'Rotacja kluczy API (< 90 dni)',

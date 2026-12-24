@@ -1240,7 +1240,14 @@ func (s *Server) handleQuickSupportSign(w http.ResponseWriter, r *http.Request) 
 	combined = append(combined, canonical...)
 
 	publicKey := set.Profile.PublicKeyBase64()
-	host := requestInstanceHost(r)
+	// Bind the attestation to the host the profile actually advertises. Behind
+	// Docker/Traefik the console reaches this endpoint on an internal address,
+	// so the request Host would otherwise bind the attestation to the container
+	// name while the agent expects the public server host.
+	host := payloadInstanceHost(body.Payload)
+	if host == "" {
+		host = requestInstanceHost(r)
+	}
 	attestation, err := s.signInstanceAttestation(instancekeys.KindProfile, host, publicKey)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "attestation failed"})
@@ -1410,12 +1417,49 @@ func (s *Server) signInstanceAttestation(kind instancekeys.Kind, host, publicKey
 // requestInstanceHost resolves the host an attestation is bound to. It prefers the
 // request host the agent dialled, so a statement made for one deployment cannot be
 // replayed against another that shares a key.
-func requestInstanceHost(r *http.Request) string {
-	host := strings.TrimSpace(r.Host)
-	if host == "" {
-		host = strings.TrimSpace(r.Header.Get("X-Forwarded-Host"))
+func payloadInstanceHost(payload map[string]any) string {
+	override, _ := payload["override-settings"].(map[string]any)
+	for _, key := range []string{"custom-rendezvous-server", "api-server"} {
+		value, _ := override[key].(string)
+		value = strings.TrimSpace(value)
+		if value == "" {
+			continue
+		}
+		value = strings.TrimPrefix(strings.TrimPrefix(value, "https://"), "http://")
+		if slash := strings.IndexByte(value, '/'); slash >= 0 {
+			value = value[:slash]
+		}
+		if at := strings.LastIndexByte(value, '@'); at >= 0 {
+			value = value[at+1:]
+		}
+		if strings.HasPrefix(value, "[") {
+			if end := strings.IndexByte(value, ']'); end > 0 {
+				value = value[1:end]
+			}
+		} else if idx := strings.IndexByte(value, ':'); idx > 0 {
+			value = value[:idx]
+		}
+		value = strings.ToLower(strings.TrimSpace(value))
+		if value != "" && value != "unknown" {
+			return value
+		}
 	}
-	if idx := strings.IndexByte(host, ':'); idx > 0 && !strings.Contains(host, "]") {
+	return ""
+}
+
+func requestInstanceHost(r *http.Request) string {
+	host := ""
+	if forwarded := r.Header.Get("X-Forwarded-Host"); forwarded != "" {
+		host = strings.TrimSpace(strings.Split(forwarded, ",")[0])
+	}
+	if host == "" {
+		host = strings.TrimSpace(r.Host)
+	}
+	if strings.HasPrefix(host, "[") {
+		if end := strings.IndexByte(host, ']'); end > 0 {
+			host = host[1:end]
+		}
+	} else if idx := strings.IndexByte(host, ':'); idx > 0 {
 		host = host[:idx]
 	}
 	if host == "" {

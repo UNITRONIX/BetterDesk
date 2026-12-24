@@ -4248,8 +4248,8 @@
     "check_detail_ok_note": "No action required for this check.",
     "check_detail_close": "Close",
     "check_tls_api_name": "API TLS",
-    "check_tls_api_result_ok": "TLS is enabled on the Go API (health.tls=true).",
-    "check_tls_api_result_fail": "TLS is disabled on the Go API (health.tls=false).",
+    "check_tls_api_result_ok": "TLS is enabled on the API (local certificate, trusted reverse proxy, or PUBLIC_API_URL https).",
+    "check_tls_api_result_fail": "TLS is not detected on the API (no local certificate, trusted proxy HTTPS header, or PUBLIC_API_URL https).",
     "check_tls_api_fix": "Terminate TLS in front of the Go API (reverse proxy) or enable TLS certificates on the Go server, restart services, then re-check this overview.",
     "check_api_key_age_name": "API Key Rotation (< 90 days)",
     "check_api_key_age_result_ok": "All {total_keys} API keys are newer than {threshold_days} days.",
@@ -5272,8 +5272,9 @@
     "distribution_warning": "Do not copy a signing seed from a client release into this server. Generic binaries must be paired or rebuilt with your own signing key."
   },
   "pairing": {
+    "legacy_notice": "Short-code pairing is legacy. Prefer Quick Support: it builds a per-instance installer with the signed profile and attested key already embedded.",
     "title": "Pairing code",
-    "subtitle": "Connect a BetterDesk client by typing the server address and a short one-time code instead of a long configuration string.",
+    "subtitle": "Connect a BetterDesk client by typing the server address and a short one-time code (legacy).",
     "generate_title": "Create a code",
     "generate_hint": "Share this code and the server address. It is valid for 10 minutes and works once.",
     "label_field": "Label (optional)",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Use the public hostname clients reach this server on, not a local or container address."
     }
   },
   "browser_agent": {

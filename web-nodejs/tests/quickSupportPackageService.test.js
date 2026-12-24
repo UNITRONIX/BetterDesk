@@ -3,6 +3,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 
 /**
  * The behaviour these tests exist for: assembling an agent package happens once
@@ -11,6 +12,26 @@ const path = require('path');
  * correct and quietly rebuilds on every request, so a burst of support requests
  * turns into a burst of identical builds.
  */
+function readEmbeddedOverlay(file) {
+    const data = fs.readFileSync(file);
+    const magic = Buffer.from('RDPKGOV1', 'ascii');
+    expect(data.subarray(data.length - 8).equals(magic)).toBe(true);
+    const length = Number(data.readBigUInt64LE(data.length - 16));
+    const blob = data.subarray(data.length - 16 - length, data.length - 16);
+    expect(blob.subarray(0, 8).toString('utf8')).toBe('rustdesk');
+    const files = {};
+    let at = 8;
+    while (blob.subarray(at, at + 8).toString('utf8') !== 'rustdesk') {
+        const pathLen = blob.readUInt32BE(at); at += 4;
+        const entryPath = blob.subarray(at, at + pathLen).toString('utf8'); at += pathLen;
+        const dataLen = blob.readUInt32BE(at); at += 4;
+        const compressed = blob.subarray(at, at + dataLen); at += dataLen;
+        at += 32;
+        files[entryPath] = zlib.brotliDecompressSync(compressed);
+    }
+    return { files, blob };
+}
+
 describe('quickSupportPackageService', () => {
     let tempDir;
     let svc;
@@ -42,6 +63,14 @@ describe('quickSupportPackageService', () => {
                 fs.writeFileSync(releaseAsset, `binary:${name}`);
             }
             return releaseAsset;
+        });
+        jest.spyOn(releases, 'resolveManifest').mockResolvedValue({
+            schema_version: 1,
+            sku: 'betterdesk-support',
+            generic: true,
+            external_config: false,
+            quick_support: { config_bootstrap: true },
+            assets: [],
         });
 
         svc = require('../services/quickSupportPackageService');
@@ -158,16 +187,15 @@ describe('quickSupportPackageService', () => {
             expect(result.failed).toEqual([]);
         });
 
-        test('writes the profile and attested key beside the binary', async () => {
-            await svc.ensure(agentRow(), [target]);
-            const dir = svc.bundleDir('acme-1', identity);
+        test('embeds the signed profile and attested key inside the installer', async () => {
+            const result = await svc.ensure(agentRow(), [target]);
+            expect(result.assembled).toBe(1);
+            const artifact = await svc.read('acme-1', target, identity);
+            expect(artifact).not.toBeNull();
 
-            const profile = fs.readFileSync(path.join(dir, 'custom.txt'), 'utf8');
-            expect(profile).toBe('signed-profile-blob');
-
-            const bootstrap = JSON.parse(
-                fs.readFileSync(path.join(dir, 'instance-key.json'), 'utf8')
-            );
+            const { files } = readEmbeddedOverlay(artifact.path);
+            expect(files['./custom.txt'].toString('utf8')).toBe('signed-profile-blob');
+            const bootstrap = JSON.parse(files['./instance-key.json'].toString('utf8'));
             expect(bootstrap).toMatchObject({
                 instance_host: 'desk.example.com',
                 profile_public_key: 'PUB',
@@ -176,17 +204,37 @@ describe('quickSupportPackageService', () => {
             });
         });
 
-        test('does not rewrite an unchanged bootstrap file', async () => {
+        test('records the build row with status, size and checksum', async () => {
             await svc.ensure(agentRow(), [target]);
-            const dir = svc.bundleDir('acme-1', identity);
-            const file = path.join(dir, 'instance-key.json');
-            const before = fs.statSync(file).mtimeMs;
+            const db = require('../services/database');
+            const build = await db.getQuickSupportBuild({
+                agentId: 'acme-1',
+                platform: 'windows',
+                arch: 'x64',
+                format: 'exe',
+            });
+            expect(build).toBeTruthy();
+            expect(build.status).toBe('ready');
+            expect(build.artifact_size).toBeGreaterThan(0);
+            expect(build.artifact_sha256).toMatch(/^[a-f0-9]{64}$/);
+        });
 
-            await new Promise((resolve) => setTimeout(resolve, 20));
-            await svc.ensure(agentRow(), [target]);
-            const after = fs.statSync(file).mtimeMs;
+        test('refuses a release without the Quick Support capability', async () => {
+            const releases = require('../services/genericAgentReleaseService');
+            releases.resolveManifest.mockResolvedValueOnce({ schema_version: 1, assets: [] });
 
-            expect(after).toBe(before);
+            const result = await svc.ensure(agentRow(), [target]);
+            expect(result.assembled).toBe(0);
+            expect(result.failed[0].error).toBe('release_quick_support_unsupported');
+
+            const db = require('../services/database');
+            const build = await db.getQuickSupportBuild({
+                agentId: 'acme-1',
+                platform: 'windows',
+                arch: 'x64',
+                format: 'exe',
+            });
+            expect(build.status).toBe('failed');
         });
     });
 
@@ -238,6 +286,8 @@ describe('quickSupportPackageService', () => {
                 .toBe('betterdesk-support-generic-linux-x86_64.deb');
             expect(svc.assetNameFor({ platform: 'linux', arch: 'arm64', format: 'rpm' }))
                 .toBe('betterdesk-support-generic-linux-aarch64.rpm');
+            expect(svc.assetNameFor({ platform: 'macos', arch: 'arm64', format: 'dmg' }))
+                .toBe('betterdesk-support-generic-macos-aarch64.dmg');
         });
 
         test('returns empty for an unknown format so it cannot reach the filesystem', () => {

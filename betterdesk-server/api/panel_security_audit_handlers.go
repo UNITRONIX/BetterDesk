@@ -59,12 +59,21 @@ func (s *Server) handlePanelSecurityOverview(w http.ResponseWriter, r *http.Requ
 		}
 	}
 
-	tlsEnabled := s.cfg != nil && s.cfg.TLSCertFile != "" && s.cfg.TLSKeyFile != ""
-	wss := r.TLS != nil || strings.EqualFold(strings.TrimSpace(firstHeaderValue(r.Header.Get("X-Forwarded-Proto"))), "https")
+	localTLS := s.cfg != nil && s.cfg.TLSCertFile != "" && s.cfg.TLSKeyFile != ""
+	proxyTLS := r.TLS != nil
+	if !proxyTLS && s.cfg != nil && s.cfg.ShouldHonorForwardedHeaders(r.RemoteAddr) {
+		proto := firstHeaderValue(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")))
+		proxyTLS = strings.EqualFold(proto, "https")
+	}
+	publicTLS := s.cfg != nil && strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.cfg.PublicAPIURL)), "https://")
+	tlsEnabled := localTLS || proxyTLS || publicTLS
+	wss := tlsEnabled
 
 	const loginThreshold = 10
 	checks := []map[string]any{
-		{"id": "tls_api", "pass": tlsEnabled, "measured": map[string]any{"enabled": tlsEnabled}},
+		{"id": "tls_api", "pass": tlsEnabled, "measured": map[string]any{
+			"enabled": tlsEnabled, "local": localTLS, "proxy": proxyTLS, "public": publicTLS,
+		}},
 		{"id": "api_key_age", "pass": oldKeys == 0, "measured": map[string]any{
 			"old_keys": oldKeys, "total_keys": len(keys), "threshold_days": 90,
 		}},

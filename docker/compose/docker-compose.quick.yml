@@ -88,6 +88,13 @@ services:
       # bridge IP (not loopback). Default trusts compose 172.16/12 + loopback.
       # On a shared Docker host, override to the console container /32.
       - PANEL_SIGNAL_PROXY_CIDRS=${PANEL_SIGNAL_PROXY_CIDRS:-172.16.0.0/12,127.0.0.0/8,::1/128}
+      # Reverse-proxy trust for TLS/audit and public client endpoints (issue #596).
+      - TRUST_PROXY=${TRUST_PROXY:-}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,127.0.0.0/8,::1/128}
+      - PUBLIC_SERVER_ID=${PUBLIC_SERVER_ID:-}
+      - PUBLIC_RELAY_SERVER=${PUBLIC_RELAY_SERVER:-}
+      - PUBLIC_API_URL=${PUBLIC_API_URL:-}
+      - PANEL_PUBLIC_HOST=${PANEL_PUBLIC_HOST:-}
       # Enrollment policy. Fresh volumes default to "managed" (operator approves
       # new devices); pre-existing volumes keep their current mode. Override with
       # "open", "managed", or "locked".
@@ -165,10 +172,12 @@ services:
       - DB_PATH=/opt/rustdesk/db_v2.sqlite3
       # Optional public client endpoints (IaC). Non-empty values override the panel
       # file at /app/data/public-endpoints.env. Leave unset to use Settings UI.
-      # Do not set empty PUBLIC_*= keys — empty env must not wipe durable values.
-      # - PUBLIC_SERVER_ID=gateway.example.net
-      # - PUBLIC_RELAY_SERVER=gateway.example.net
-      # - PUBLIC_API_URL=https://api.example.net:21121
+      # Empty env values are ignored by the console and do not wipe durable values.
+      - PUBLIC_SERVER_ID=${PUBLIC_SERVER_ID:-}
+      - PUBLIC_RELAY_SERVER=${PUBLIC_RELAY_SERVER:-}
+      - PUBLIC_API_URL=${PUBLIC_API_URL:-}
+      - PANEL_PUBLIC_HOST=${PANEL_PUBLIC_HOST:-}
+      - TRUSTED_PROXIES=${TRUSTED_PROXIES:-172.16.0.0/12,127.0.0.0/8,::1/128}
       # Admin credentials (first run only; existing users are not overwritten).
       # Do NOT comment these out — host ADMIN_PASSWORD only reaches the container when mapped (issue #385).
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}

@@ -47,7 +47,7 @@ go run ./cmd/bdsupport --probe    # dial a signal server, register, health-check
 
 Environment variables (see `internal/config`):
 
-- `BDS_SUPPORT_SIGNAL_ADDR` — signal server address, default `127.0.0.1:21117`
+- `BDS_SUPPORT_SIGNAL_ADDR` — signal server address, default `127.0.0.1:21116`
 - `BDS_SUPPORT_KEY_FILE` — path to the server's base64-encoded Ed25519
   **private** key file (the same `-key-file` the server runs with, e.g.
   `id_ed25519`); the public fingerprint is derived from it. Optional: when

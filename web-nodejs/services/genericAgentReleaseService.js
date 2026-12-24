@@ -503,12 +503,32 @@ async function resolveAsset(tag, name) {
     }
 }
 
+/**
+ * Read the imported manifest for a cached release.
+ *
+ * The cache is verified on import and re-verified on reuse; this accessor only
+ * exposes the stored description (capabilities, asset list) to callers.
+ */
+async function resolveManifest(tag) {
+    const safeTag = safeName(tag);
+    if (!safeTag) return null;
+    const candidate = path.join(root(), safeTag, 'manifest.json');
+    const relative = path.relative(root(), candidate);
+    if (relative.startsWith('..') || path.isAbsolute(relative)) return null;
+    try {
+        return JSON.parse(await fsp.readFile(candidate, 'utf8'));
+    } catch (_) {
+        return null;
+    }
+}
+
 module.exports = {
     root,
     signingKeyFingerprint,
     importLatest,
     listCached,
     resolveAsset,
+    resolveManifest,
     resolveAllowedGithubHost,
     GITHUB_FETCH_HOSTS,
     releasePageUrl,

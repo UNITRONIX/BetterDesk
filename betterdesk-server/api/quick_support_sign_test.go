@@ -152,3 +152,40 @@ func TestCanonicalJSONSortsKeys(t *testing.T) {
 		t.Fatalf("canonical = %s, want %s", out, want)
 	}
 }
+
+func TestQuickSupportSignBindsAttestationToPayloadHost(t *testing.T) {
+	s, rendezvous := newInstanceKeyFixture(t)
+
+	payload := map[string]any{
+		"conn-type": "incoming",
+		"override-settings": map[string]any{
+			"custom-rendezvous-server": "Desk.Example.com",
+			"api-server":               "https://desk.example.com",
+		},
+	}
+	// The console reaches Go on an internal address in Docker; the attestation
+	// must still be bound to the public host carried by the profile.
+	rec := signRequest(t, s, "betterdesk-server:21114", payload)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		PublicKey   string `json:"public_key"`
+		Attestation string `json:"attestation"`
+		Instance    string `json:"instance_host"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+	if out.Instance != "desk.example.com" {
+		t.Fatalf("instance_host = %q, want public payload host", out.Instance)
+	}
+	attest, err := base64.StdEncoding.DecodeString(out.Attestation)
+	if err != nil {
+		t.Fatalf("decode attestation: %v", err)
+	}
+	if !instancekeys.VerifyAttestation(
+		rendezvous.PublicKey, instancekeys.KindProfile, out.Instance, out.PublicKey, attest) {
+		t.Fatal("attestation for payload host did not verify")
+	}
+}

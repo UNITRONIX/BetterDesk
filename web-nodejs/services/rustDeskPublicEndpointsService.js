@@ -249,8 +249,7 @@ function ensureMigratedPublicEndpoints() {
     }
 }
 
-function readPublicEndpointEnv() {
-    ensureMigratedPublicEndpoints();
+function readPublicEndpointEnvRaw() {
     const durableMap = readEnvFileMap(getDurableEnvPath());
     const legacyMap = readEnvFileMap(getEnvPath());
     return {
@@ -260,14 +259,23 @@ function readPublicEndpointEnv() {
     };
 }
 
+function readPublicEndpointEnv() {
+    ensureMigratedPublicEndpoints();
+    return readPublicEndpointEnvRaw();
+}
+
+function readPanelPublicHostRaw() {
+    const durableMap = readEnvFileMap(getDurableEnvPath());
+    const legacyMap = readEnvFileMap(getEnvPath());
+    return resolveEnvKey(PANEL_PUBLIC_HOST_KEY, durableMap, legacyMap);
+}
+
 /**
  * PANEL_PUBLIC_HOST with same precedence as PUBLIC_*.
  */
 function readPanelPublicHostValue() {
     ensureMigratedPublicEndpoints();
-    const durableMap = readEnvFileMap(getDurableEnvPath());
-    const legacyMap = readEnvFileMap(getEnvPath());
-    return resolveEnvKey(PANEL_PUBLIC_HOST_KEY, durableMap, legacyMap);
+    return readPanelPublicHostRaw();
 }
 
 function syncProcessEnv(settings) {
@@ -330,7 +338,9 @@ module.exports = {
     getEnvPath,
     parseEnvFile,
     readPublicEndpointEnv,
+    readPublicEndpointEnvRaw,
     readPanelPublicHostValue,
+    readPanelPublicHostRaw,
     normalizeHostField,
     normalizeRelayEndpointField,
     normalizeSettings,

@@ -1,3 +1,6 @@
+<%
+const qsDefaults = (typeof locals !== 'undefined' && locals.connectionDefaults) || {};
+%>
 <%- include('layouts/main', {
     title: _('quick_support.title'),
     pageStyles: ['pages', 'quick-support'],
@@ -52,6 +55,7 @@
                             <label class="form-field">
                                 <span>${_('quick_support.server_host')}</span>
                                 <input class="form-input" type="text" id="qs-server-host" required
+                                    value="${escapeHtml(qsDefaults.server_host || '')}"
                                     placeholder="desk.example.com">
                                 <span class="form-hint">${_('quick_support.server_host_hint')}</span>
                             </label>
@@ -62,10 +66,11 @@
                             </label>
                             <label class="form-field">
                                 <span>${_('quick_support.api_port')}</span>
-                                <input class="form-input" type="number" id="qs-api-port" min="1" max="65535">
+                                <input class="form-input" type="number" id="qs-api-port" min="1" max="65535"
+                                    value="${escapeHtml(qsDefaults.api_port || '')}">
                             </label>
                             <label class="form-field qs-checkbox-field">
-                                <input type="checkbox" id="qs-use-https" checked>
+                                <input type="checkbox" id="qs-use-https" ${qsDefaults.use_https ? 'checked' : ''}>
                                 <span>${_('quick_support.use_https')}</span>
                             </label>
                             <label class="form-field qs-full">

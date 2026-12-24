@@ -434,6 +434,14 @@ You can also edit these in **Settings → Public client endpoints** (no console 
 
 See [RustDesk Client Deployment](RUSTDESK_CLIENT_DEPLOYMENT.md).
 
+### Quick Support and Security Audit behind a proxy (issue #596)
+
+`PUBLIC_API_URL`, `PUBLIC_SERVER_ID`, `PUBLIC_RELAY_SERVER` and `PANEL_PUBLIC_HOST` are now also passed to both containers in the Docker split profile (`docker-compose.quick.yml`) and to the single container. Leave them unset to manage them from **Settings → Public client endpoints**.
+
+- **Quick Support** (`/quick-support`) uses `PUBLIC_API_URL` for the profile's `api-server` scheme/port (e.g. `https://desk.example.com` without `:21114`) and `PUBLIC_SERVER_ID`/`PANEL_PUBLIC_HOST` for the host. Without `PUBLIC_API_URL`, a console request arriving through a reverse proxy (`X-Forwarded-Proto: https`, `X-Forwarded-Host`) pre-fills `https` and port `443`; direct deployments keep `http` and `:21114`. The API port `21114` itself is unchanged.
+- **Security Audit → API TLS** passes when at least one is true: local `TLS_CERT`/`TLS_KEY` is set, the request comes from a trusted proxy with `X-Forwarded-Proto: https`, or `PUBLIC_API_URL` starts with `https://`. For the trust check set `TRUST_PROXY=Y` (or `1`) and make sure `TRUSTED_PROXIES` covers Traefik/Node (the quick compose profiles default it to the Docker bridge plus loopback).
+- **Short-code pairing** (`/pairing`, `POST /api/pairing/redeem`) is legacy compatibility. The supported flow is **Quick Support**: the console builds a per-instance installer with the signed profile and attested instance key embedded, so the agent connects without typing an address or code.
+
 ---
 
 ## Firewall and ports

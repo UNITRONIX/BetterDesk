@@ -86,6 +86,13 @@ type Config struct {
 	RelayServers      string // Comma-separated relay server addresses
 	RendezvousServers string // Comma-separated rendezvous server addresses
 
+	// Public endpoints advertised to clients behind a reverse proxy. They take
+	// precedence over the internal request host/port when set.
+	PublicServerID    string // PUBLIC_SERVER_ID
+	PublicRelayServer string // PUBLIC_RELAY_SERVER
+	PublicAPIURL      string // PUBLIC_API_URL
+	PanelPublicHost   string // PANEL_PUBLIC_HOST
+
 	// Network mask
 	Mask string // LAN mask (e.g. "192.168.0.0/24")
 
@@ -514,6 +521,18 @@ func (c *Config) LoadEnv() {
 	if v := os.Getenv("RENDEZVOUS_SERVERS"); v != "" {
 		c.RendezvousServers = v
 	}
+	if v := strings.TrimSpace(os.Getenv("PUBLIC_SERVER_ID")); v != "" {
+		c.PublicServerID = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PUBLIC_RELAY_SERVER")); v != "" {
+		c.PublicRelayServer = v
+	}
+	if v := strings.TrimSpace(os.Getenv("PUBLIC_API_URL")); v != "" {
+		c.PublicAPIURL = strings.TrimRight(v, "/")
+	}
+	if v := strings.TrimSpace(os.Getenv("PANEL_PUBLIC_HOST")); v != "" {
+		c.PanelPublicHost = v
+	}
 	if v := os.Getenv("MASK"); v != "" {
 		c.Mask = v
 	}
@@ -596,7 +615,7 @@ func (c *Config) LoadEnv() {
 	if strings.ToUpper(os.Getenv("FORCE_HTTPS")) == "Y" {
 		c.ForceHTTPS = true
 	}
-	if strings.ToUpper(os.Getenv("TRUST_PROXY")) == "Y" {
+	if v := strings.ToUpper(strings.TrimSpace(os.Getenv("TRUST_PROXY"))); v == "Y" || v == "YES" || v == "1" || v == "TRUE" || v == "ON" {
 		c.TrustProxy = true
 	}
 	if v := os.Getenv("TRUSTED_PROXIES"); v != "" {

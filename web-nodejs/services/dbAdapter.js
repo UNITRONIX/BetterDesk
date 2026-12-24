@@ -4481,6 +4481,7 @@ function createSqliteAdapter(config) {
                 session_json: (v) => String(v || '{}'),
                 branding_json: (v) => String(v || '{}'),
                 platforms_json: (v) => String(v || '[]'),
+                instance_key_json: (v) => String(v || '{}'),
                 revoked: (v) => (v ? 1 : 0),
             };
             const sets = [];
@@ -8588,6 +8589,7 @@ function createPostgresAdapter() {
                 session_json: (v) => String(v || '{}'),
                 branding_json: (v) => String(v || '{}'),
                 platforms_json: (v) => String(v || '[]'),
+                instance_key_json: (v) => String(v || '{}'),
                 revoked: (v) => Boolean(v),
             };
             const sets = [];

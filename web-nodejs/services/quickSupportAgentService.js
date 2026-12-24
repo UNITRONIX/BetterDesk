@@ -36,8 +36,6 @@ const packages = require('./quickSupportPackageService');
 const PLATFORMS = Object.freeze([
     { platform: 'windows', arch: 'x64', format: 'exe', label: 'Windows x64' },
     { platform: 'windows', arch: 'arm64', format: 'exe', label: 'Windows ARM64' },
-    { platform: 'windows', arch: 'x64', format: 'msi', label: 'Windows x64 (MSI)' },
-    { platform: 'windows', arch: 'arm64', format: 'msi', label: 'Windows ARM64 (MSI)' },
     { platform: 'linux', arch: 'x64', format: 'deb', label: 'Debian / Ubuntu x64' },
     { platform: 'linux', arch: 'arm64', format: 'deb', label: 'Debian / Ubuntu ARM64' },
     { platform: 'linux', arch: 'x64', format: 'rpm', label: 'Fedora / RHEL / openSUSE x64' },
@@ -186,6 +184,7 @@ async function signAgentProfile(input) {
         publicKey: signed.publicKey,
         attestation: signed.attestation,
         instanceHost: signed.instanceHost,
+        rendezvousPublicKey: signed.rendezvousPublicKey || '',
     };
 }
 
@@ -311,11 +310,11 @@ async function createAgent(input = {}) {
 
         // Assemble once, here, before returning. Downloads afterwards only read
         // the cache, so a support request never waits for a build and a burst of
-        // downloads does not multiply the work. Assembly is a copy of an already
-        // published binary, so this is seconds rather than a compile.
+        // downloads does not multiply the work.
         const assembly = await assembleNow(agentId);
+        const builds = await db.listQuickSupportBuilds(agentId);
 
-        return { ok: true, agent: serializeAgent(row, []), assembly };
+        return { ok: true, agent: serializeAgent(row, builds), assembly };
     } catch (err) {
         if (/UNIQUE|duplicate/i.test(String(err.message || ''))) {
             return { ok: false, error: 'agent_id_taken' };
@@ -374,6 +373,7 @@ async function updateAgent(agentId, input = {}) {
         fields.profile_json = JSON.stringify(signed.payload);
         fields.profile_signed = signed.signed;
         fields.profile_fingerprint = signed.fingerprint;
+        fields.instance_key_json = JSON.stringify(buildInstanceKeyBootstrap(signed));
         // Revision moves only when the signed payload actually changes.
         if (signed.fingerprint !== previousFingerprint) {
             const revision = Number(existing.profile_revision || 0) + 1;
@@ -461,6 +461,7 @@ async function deleteAgent(agentId) {
     const existing = await db.getQuickSupportAgent(agentId);
     if (!existing) return { ok: false, error: 'not_found' };
     const removed = await db.deleteQuickSupportAgent(agentId);
+    if (removed) await packages.purge(agentId);
     return { ok: removed, error: removed ? undefined : 'not_found' };
 }
 

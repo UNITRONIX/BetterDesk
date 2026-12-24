@@ -29,7 +29,7 @@ func Load() Config {
 		KeyFile:    os.Getenv("BDS_SUPPORT_KEY_FILE"),
 	}
 	if c.SignalAddr == "" {
-		c.SignalAddr = "127.0.0.1:21117"
+		c.SignalAddr = "127.0.0.1:21116"
 	}
 	c.Timeout = 10 * time.Second
 	if v := os.Getenv("BDS_SUPPORT_TIMEOUT"); v != "" {

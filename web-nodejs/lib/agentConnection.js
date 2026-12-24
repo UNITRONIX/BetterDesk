@@ -21,16 +21,67 @@ function consoleApiUrl() {
     return String(config.hbbsApiUrl || config.betterdeskApiUrl || '').trim();
 }
 
+function parseUrl(raw) {
+    if (!raw) return null;
+    try {
+        return new URL(String(raw).includes('://') ? String(raw) : `http://${raw}`);
+    } catch (_) {
+        return null;
+    }
+}
+
+/**
+ * Public endpoints configured by the operator (env, durable file, Settings UI).
+ * Read lazily so loading this module cannot create a require cycle.
+ */
+function publicEndpointEnv() {
+    try {
+        const service = require('../services/rustDeskPublicEndpointsService');
+        return {
+            env: service.readPublicEndpointEnvRaw() || {},
+            panelHost: service.readPanelPublicHostRaw() || '',
+        };
+    } catch (_) {
+        return { env: {}, panelHost: '' };
+    }
+}
+
+function hostnameOnly(raw) {
+    const value = String(raw || '').trim().replace(/^https?:\/\//i, '').split('/')[0];
+    if (!value) return '';
+    if (value.startsWith('[')) {
+        const end = value.indexOf(']');
+        return end > 0 ? value.slice(1, end) : value;
+    }
+    return value.split(':')[0];
+}
+
+function publicDefaults() {
+    const { env, panelHost } = publicEndpointEnv();
+    const apiUrl = parseUrl(env.public_api_url);
+    const host = hostnameOnly(env.public_server_id)
+        || (apiUrl ? apiUrl.hostname : '')
+        || hostnameOnly(panelHost);
+    return {
+        host,
+        apiUrl,
+        relay: String(env.public_relay_server || '').trim(),
+    };
+}
+
 /** API port the console talks to the Go server on. */
 function defaultApiPort() {
-    try {
-        const raw = consoleApiUrl();
-        const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
+    const { apiUrl } = publicDefaults();
+    if (apiUrl) {
+        if (apiUrl.port) return apiUrl.port;
+        return apiUrl.protocol === 'https:' ? '443' : '80';
+    }
+    const url = parseUrl(consoleApiUrl());
+    if (url) {
         if (url.port) return url.port;
         return url.protocol === 'https:' ? '443' : '80';
-    } catch (_) {
-        return '21114';
     }
+    return '21114';
 }
 
 /**
@@ -51,23 +102,87 @@ function defaultRelayPort() {
 
 /** Host the console itself was reached on, suitable as a prefill. */
 function defaultServerHost() {
-    try {
-        const raw = consoleApiUrl();
-        const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
-        return url.hostname || '';
-    } catch (_) {
-        return '';
-    }
+    const { host } = publicDefaults();
+    if (host) return host;
+    const url = parseUrl(consoleApiUrl());
+    return url ? (url.hostname || '') : '';
 }
 
 function defaultUseHttps() {
-    try {
-        const raw = consoleApiUrl();
-        const url = new URL(raw.includes('://') ? raw : `http://${raw}`);
-        return url.protocol === 'https:';
-    } catch (_) {
-        return true;
+    const { apiUrl } = publicDefaults();
+    if (apiUrl) return apiUrl.protocol === 'https:';
+    const url = parseUrl(consoleApiUrl());
+    if (url) return url.protocol === 'https:';
+    return true;
+}
+
+function defaultRelayHost() {
+    return publicDefaults().relay;
+}
+
+function firstHeaderValue(raw) {
+    return String(raw || '').split(',')[0].trim();
+}
+
+function hostnameFromHost(raw) {
+    const value = firstHeaderValue(raw).replace(/^https?:\/\//i, '').split('/')[0];
+    if (!value) return '';
+    if (value.startsWith('[')) {
+        const end = value.indexOf(']');
+        return end > 0 ? value.slice(1, end) : value;
     }
+    return value.split(':')[0];
+}
+
+function hostPortFromHost(raw) {
+    const value = firstHeaderValue(raw);
+    if (!value) return '';
+    const match = value.match(/:(\d{1,5})$/);
+    return match ? match[1] : '';
+}
+
+function isLoopbackOrInternalHost(host) {
+    const lower = String(host || '').trim().toLowerCase().replace(/^\[|\]$/g, '');
+    if (!lower) return true;
+    if (lower === 'localhost' || lower.endsWith('.localhost')) return true;
+    if (lower === 'betterdesk-server' || lower === 'betterdesk' || lower === 'host.docker.internal') return true;
+    if (/^127\./.test(lower) || lower === '::1' || lower === '0.0.0.0') return true;
+    return false;
+}
+
+/**
+ * Defaults for the Quick Support form.
+ *
+ * Configured public endpoints win. Without them, a reverse-proxy request
+ * supplies the externally reachable host and scheme while direct installs keep
+ * the historical :21114 API port.
+ */
+function requestConnectionDefaults(req = {}) {
+    const defaults = {
+        server_host: defaultServerHost(),
+        api_port: defaultApiPort(),
+        use_https: defaultUseHttps(),
+    };
+    const { env } = publicEndpointEnv();
+    if (String(env.public_api_url || '').trim()) return defaults;
+
+    const headers = req.headers || {};
+    const forwardedProto = firstHeaderValue(headers['x-forwarded-proto']).toLowerCase();
+    const forwardedHost = firstHeaderValue(headers['x-forwarded-host']);
+    const hostHeader = forwardedHost || headers.host || '';
+    const requestHost = hostnameFromHost(hostHeader);
+    if (!requestHost || isLoopbackOrInternalHost(requestHost)) return defaults;
+
+    const https = forwardedProto === 'https'
+        || req.secure === true
+        || req.protocol === 'https';
+    defaults.server_host = requestHost;
+    defaults.use_https = https;
+    if (https) {
+        const port = hostPortFromHost(hostHeader);
+        defaults.api_port = port || '443';
+    }
+    return defaults;
 }
 
 /**
@@ -164,7 +279,7 @@ function normalizeConnection(input = {}) {
         errors.push('api_port_invalid');
     }
 
-    const relaySource = input.relay_host || input.relayHost || hostResult.host;
+    const relaySource = input.relay_host || input.relayHost || defaultRelayHost() || hostResult.host;
     const relayEndpoint = relayEndpointForHost(relaySource);
     if (!relayEndpoint) errors.push('relay_host_required');
 
@@ -190,6 +305,9 @@ module.exports = {
     defaultRelayPort,
     defaultServerHost,
     defaultUseHttps,
+    defaultRelayHost,
+    requestConnectionDefaults,
+    isLoopbackOrInternalHost,
     normalizeServerHost,
     relayEndpointForHost,
     buildApiUrl,

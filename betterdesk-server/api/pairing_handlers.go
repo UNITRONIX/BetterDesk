@@ -243,6 +243,9 @@ func hostPort(host string, port int) string {
 func (s *Server) publicHost(r *http.Request) string {
 	var configured []string
 	if s.cfg != nil {
+		if value := stripHostPort(s.cfg.PublicServerID); value != "" {
+			configured = append(configured, value)
+		}
 		for _, candidate := range strings.Split(s.cfg.RendezvousServers, ",") {
 			if value := stripHostPort(candidate); value != "" {
 				configured = append(configured, value)
@@ -254,6 +257,9 @@ func (s *Server) publicHost(r *http.Request) string {
 			if value := stripHostPort(candidate); value != "" {
 				configured = append(configured, value)
 			}
+		}
+		if value := stripHostPort(s.cfg.PanelPublicHost); value != "" {
+			configured = append(configured, value)
 		}
 	}
 	for _, host := range configured {

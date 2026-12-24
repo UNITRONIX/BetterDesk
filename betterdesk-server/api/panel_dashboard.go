@@ -75,7 +75,7 @@ func (s *Server) handlePanelDashboard(w http.ResponseWriter, r *http.Request) {
 			"host":         host,
 			"server_id":    host,
 			"relay_server": joinHostPort(host, s.cfg.RelayPort),
-			"api_url":      apiURL(host, s.cfg.APIPort, requestIsHTTPS(r)),
+			"api_url":      s.publicAPIURL(r),
 		}
 	}
 
@@ -122,7 +122,7 @@ func (s *Server) handlePanelKeys(w http.ResponseWriter, r *http.Request) {
 			"host":         host,
 			"server_id":    host,
 			"relay_server": joinHostPort(host, s.cfg.RelayPort),
-			"api_url":      apiURL(host, s.cfg.APIPort, requestIsHTTPS(r)),
+			"api_url":      s.publicAPIURL(r),
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -158,7 +158,7 @@ func (s *Server) handlePanelKeysQR(w http.ResponseWriter, r *http.Request) {
 	}{
 		Host:  host,
 		Relay: joinHostPort(host, s.cfg.RelayPort),
-		API:   apiURL(host, s.cfg.APIPort, requestIsHTTPS(r)),
+		API:   s.publicAPIURL(r),
 		Key:   s.keyPair.PublicKeyBase64(),
 	}
 	raw, err := json.Marshal(payload)
@@ -198,5 +198,25 @@ func apiURL(host string, port int, https bool) string {
 }
 
 func requestIsHTTPS(r *http.Request) bool {
-	return r.TLS != nil || strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Forwarded-Proto")), "https")
+	if r.TLS != nil {
+		return true
+	}
+	raw := r.Header.Get("X-Forwarded-Proto")
+	if raw == "" {
+		raw = r.Header.Get("X-Forwarded-Protocol")
+	}
+	return strings.EqualFold(strings.TrimSpace(firstHeaderValue(raw)), "https")
+}
+
+// publicAPIURL returns the API base URL advertised to clients. An explicit
+// PUBLIC_API_URL (reverse-proxy deployments) wins; otherwise the previous
+// request-derived URL keeps the historical :21114 behavior for direct installs.
+func (s *Server) publicAPIURL(r *http.Request) string {
+	if s == nil || s.cfg == nil {
+		return ""
+	}
+	if public := strings.TrimRight(strings.TrimSpace(s.cfg.PublicAPIURL), "/"); public != "" {
+		return public
+	}
+	return apiURL(s.publicHost(r), s.cfg.APIPort, requestIsHTTPS(r))
 }

@@ -101,10 +101,12 @@
     }
 
     function fillDefaults() {
+        // The server renders the connection defaults (PUBLIC_* or the request's
+        // public host/scheme), so only fill an empty host from the page origin.
         const host = window.location.hostname || '';
-        if ($('qs-server-host') && !$('qs-server-host').value) $('qs-server-host').value = host;
-        if ($('qs-api-port') && !$('qs-api-port').value) $('qs-api-port').value = '21114';
-        if ($('qs-use-https')) $('qs-use-https').checked = window.location.protocol === 'https:';
+        if ($('qs-server-host') && !$('qs-server-host').value && host) {
+            $('qs-server-host').value = host;
+        }
     }
 
     async function submitForm(event) {
@@ -141,9 +143,10 @@
     function renderBuild(build) {
         const label = `${build.platform}/${build.arch}/${build.format}`;
         const state = build.status || 'queued';
+        const error = build.error ? ` — ${build.error}` : '';
         return `<li class="qs-build qs-build-${state}">
             <span>${escapeHtml(label)}</span>
-            <span class="qs-build-state">${escapeHtml(state)}</span>
+            <span class="qs-build-state">${escapeHtml(state)}${escapeHtml(error)}</span>
         </li>`;
     }
 

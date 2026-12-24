@@ -39,7 +39,9 @@ router.get('/security-audit', requireAuth, requirePermission('audit.view'), (req
 router.get('/api/panel/security-audit/overview', requireAuth, requirePermission('audit.view'), async (req, res) => {
   try {
     const [healthRes, keysRes, auditRes, blocklistRes] = await Promise.allSettled([
-      apiClient ? apiClient.get('/health') : Promise.reject('no api'),
+      apiClient
+        ? apiClient.get('/health/detail').catch(() => apiClient.get('/health'))
+        : Promise.reject('no api'),
       apiClient ? apiClient.get('/keys') : Promise.reject('no api'),
       apiClient ? apiClient.get('/audit/events?limit=500') : Promise.reject('no api'),
       apiClient ? apiClient.get('/blocklist') : Promise.reject('no api')
@@ -74,21 +76,35 @@ router.get('/api/panel/security-audit/overview', requireAuth, requirePermission(
       return age > 90 * 24 * 60 * 60 * 1000;
     });
 
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
+      .split(',')[0].trim().toLowerCase();
+    const localTLS = Boolean(health.tls);
+    const proxyTLS = req.secure === true
+      || req.protocol === 'https'
+      || forwardedProto === 'https';
+    let publicTLS = false;
+    try {
+      const publicEndpoints = require('../services/rustDeskPublicEndpointsService');
+      const env = publicEndpoints.readPublicEndpointEnvRaw() || {};
+      publicTLS = /^https:\/\//i.test(String(env.public_api_url || '').trim());
+    } catch (_) { /* public endpoint config unavailable */ }
+    const tlsEnabled = localTLS || proxyTLS || publicTLS;
+    const secureWebSocket = tlsEnabled;
+
     let score = 100;
     if (failedLogins > 20) score -= 15;
     else if (failedLogins > 5) score -= 5;
     if (bans > 0) score -= 10;
     if (oldKeys.length > 0) score -= 10;
-    if (!health.tls) score -= 10;
+    if (!tlsEnabled) score -= 10;
     score = Math.max(0, Math.min(100, score));
 
-    const tlsEnabled = !!health.tls;
     const loginThreshold = 10;
     const checks = [
       {
         id: 'tls_api',
         pass: tlsEnabled,
-        measured: { enabled: tlsEnabled }
+        measured: { enabled: tlsEnabled, local: localTLS, proxy: proxyTLS, public: publicTLS }
       },
       {
         id: 'api_key_age',
@@ -135,19 +151,21 @@ router.get('/api/panel/security-audit/overview', requireAuth, requirePermission(
       }
     ];
 
-    const forwardedProto = String(req.headers['x-forwarded-proto'] || '')
-      .split(',')[0].trim().toLowerCase();
-    const secureWebSocket = req.secure === true
-      || req.protocol === 'https'
-      || forwardedProto === 'https';
-
     res.json({
       score,
       checks,
       stats: { failed_logins: failedLogins, bans, config_changes: configChanges, api_keys: keyList.length, old_keys: oldKeys.length },
       // Signal/relay TLS is not reported by the Go health endpoint. Keep it
       // unknown instead of displaying a false "Disabled" status.
-      tls: { signal: null, relay: null, api: !!health.tls, wss: secureWebSocket }
+      tls: {
+        signal: null,
+        relay: null,
+        api: tlsEnabled,
+        wss: secureWebSocket,
+        local: localTLS,
+        proxy: proxyTLS,
+        public: publicTLS
+      }
     });
   } catch (err) {
     res.json({ score: 0, checks: [], stats: {}, tls: {} });

@@ -4191,8 +4191,8 @@
     "check_detail_ok_note": "Ta kontrola nie wymaga działań.",
     "check_detail_close": "Zamknij",
     "check_tls_api_name": "API TLS",
-    "check_tls_api_result_ok": "TLS jest włączony na API Go (health.tls=true).",
-    "check_tls_api_result_fail": "TLS jest wyłączony na API Go (health.tls=false).",
+    "check_tls_api_result_ok": "TLS jest włączony na API (lokalny certyfikat, zaufany reverse proxy lub PUBLIC_API_URL https).",
+    "check_tls_api_result_fail": "Nie wykryto TLS na API (brak lokalnego certyfikatu, nagłówka HTTPS zaufanego proxy lub PUBLIC_API_URL https).",
     "check_tls_api_fix": "Włącz TLS przed API Go (reverse proxy) albo certyfikaty TLS na serwerze Go, zrestartuj usługi i ponów kontrolę.",
     "check_api_key_age_name": "Rotacja kluczy API (< 90 dni)",
     "check_api_key_age_result_ok": "Wszystkie klucze API ({total_keys}) są młodsze niż {threshold_days} dni.",
@@ -5272,6 +5272,7 @@
     "distribution_warning": "Nie kopiuj seeda podpisującego z wydania klienta na ten serwer. Ogólne binaria należy parować albo zbudować z własnym kluczem."
   },
   "pairing": {
+    "legacy_notice": "Parowanie kodem jest przestarzałe. Użyj Quick Support: buduje instalator dla instancji z osadzonym podpisanym profilem i poświadczonym kluczem.",
     "title": "Kod parowania",
     "subtitle": "Połącz klienta BetterDesk, wpisując adres serwera i krótki jednorazowy kod zamiast długiego ciągu konfiguracji.",
     "generate_title": "Utwórz kod",
@@ -5433,7 +5434,8 @@
       "server_host_invalid": "The server address is not valid",
       "relay_host_required": "Enter the relay address",
       "api_port_invalid": "The API port must be between 1 and 65535",
-      "public_key_required": "Enter the server public key"
+      "public_key_required": "Enter the server public key",
+      "internal_server_host": "Użyj publicznej nazwy hosta, pod którą klienci łączą się z serwerem, zamiast adresu lokalnego lub kontenera."
     }
   },
   "browser_agent": {

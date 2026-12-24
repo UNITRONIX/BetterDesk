@@ -28,6 +28,7 @@ const agentService = require('../services/quickSupportAgentService');
 const packages = require('../services/quickSupportPackageService');
 const signing = require('../lib/agentSigning');
 const db = require('../services/database');
+const connectionLib = require('../lib/agentConnection');
 
 const largeJson = express.json({ limit: '2mb' });
 const OPERATOR_PERMISSION = 'enrollment.manage';
@@ -54,10 +55,35 @@ function localizedError(req, code) {
 //  Operator surface
 // =========================================================================
 
+function hostnameFromHost(raw) {
+    const value = String(raw || '').split(',')[0].trim().replace(/^https?:\/\//i, '').split('/')[0];
+    if (!value) return '';
+    if (value.startsWith('[')) {
+        const end = value.indexOf(']');
+        return end > 0 ? value.slice(1, end) : value;
+    }
+    return value.split(':')[0];
+}
+
+function connectionDefaults(req) {
+    return connectionLib.requestConnectionDefaults(req);
+}
+
+function validateConnectionHost(req, body) {
+    const raw = body && body.connection && body.connection.server_host;
+    if (raw === undefined) return null;
+    const host = hostnameFromHost(raw);
+    if (!connectionLib.isLoopbackOrInternalHost(host)) return null;
+    const requestHost = hostnameFromHost(req.headers['x-forwarded-host'] || req.headers.host || '');
+    if (!requestHost || connectionLib.isLoopbackOrInternalHost(requestHost)) return null;
+    return 'internal_server_host';
+}
+
 router.get('/quick-support', requireAuth, requirePermission(OPERATOR_PERMISSION), (req, res) => {
     res.render('quick-support', {
         title: req.t('quick_support.title'),
         activePage: 'quick-support',
+        connectionDefaults: connectionDefaults(req),
     });
 });
 
@@ -125,6 +151,15 @@ router.post(
     largeJson,
     async (req, res) => {
         try {
+            const hostError = validateConnectionHost(req, req.body);
+            if (hostError) {
+                return res.status(400).json({
+                    success: false,
+                    error: localizedError(req, hostError),
+                    code: hostError,
+                    details: [],
+                });
+            }
             const result = await agentService.createAgent({
                 ...req.body,
                 createdBy: req.session?.userId || null,
@@ -159,6 +194,15 @@ router.put(
     largeJson,
     async (req, res) => {
         try {
+            const hostError = validateConnectionHost(req, req.body);
+            if (hostError) {
+                return res.status(400).json({
+                    success: false,
+                    error: localizedError(req, hostError),
+                    code: hostError,
+                    details: [],
+                });
+            }
             const result = await agentService.updateAgent(req.params.agentId, req.body || {});
             if (!result.ok) {
                 const status = result.error === 'not_found' ? 404 : 400;

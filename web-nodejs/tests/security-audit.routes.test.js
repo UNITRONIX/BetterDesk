@@ -77,4 +77,87 @@ describe('security audit overview API', () => {
             }),
         ]));
     });
+
+    test('trusted reverse proxy HTTPS passes TLS check without a local certificate', async () => {
+        apiClient.get.mockImplementation((path) => {
+            if (path === '/health/detail' || path === '/health') {
+                return Promise.resolve({ data: { tls: false } });
+            }
+            if (path === '/keys') return Promise.resolve({ data: { keys: [] } });
+            if (path.startsWith('/audit/events')) return Promise.resolve({ data: { events: [] } });
+            if (path === '/blocklist') return Promise.resolve({ data: { count: 0, entries: [] } });
+            return Promise.reject(new Error(`unexpected path: ${path}`));
+        });
+
+        const response = await request(buildApp())
+            .get('/api/panel/security-audit/overview')
+            .set('X-Forwarded-Proto', 'https, http');
+
+        expect(response.status).toBe(200);
+        expect(response.body.tls).toEqual(expect.objectContaining({
+            api: true,
+            proxy: true,
+            local: false,
+        }));
+        expect(response.body.checks).toEqual(expect.arrayContaining([
+            expect.objectContaining({
+                id: 'tls_api',
+                pass: true,
+                measured: expect.objectContaining({ enabled: true, proxy: true }),
+            }),
+        ]));
+    });
+
+    test('plain HTTP without proxy or PUBLIC_API_URL fails TLS check', async () => {
+        apiClient.get.mockImplementation((path) => {
+            if (path === '/health/detail' || path === '/health') {
+                return Promise.resolve({ data: { tls: false } });
+            }
+            if (path === '/keys') return Promise.resolve({ data: { keys: [] } });
+            if (path.startsWith('/audit/events')) return Promise.resolve({ data: { events: [] } });
+            if (path === '/blocklist') return Promise.resolve({ data: { count: 0, entries: [] } });
+            return Promise.reject(new Error(`unexpected path: ${path}`));
+        });
+
+        const response = await request(buildApp()).get('/api/panel/security-audit/overview');
+        expect(response.status).toBe(200);
+        expect(response.body.tls.api).toBe(false);
+        expect(response.body.checks).toEqual(expect.arrayContaining([
+            expect.objectContaining({
+                id: 'tls_api',
+                pass: false,
+                measured: expect.objectContaining({ enabled: false }),
+            }),
+        ]));
+    });
+
+    test('PUBLIC_API_URL https counts as TLS even when health reports none', async () => {
+        const previous = process.env.PUBLIC_API_URL;
+        process.env.PUBLIC_API_URL = 'https://desk.example.com';
+        try {
+            apiClient.get.mockImplementation((path) => {
+                if (path === '/health/detail' || path === '/health') {
+                    return Promise.resolve({ data: { tls: false } });
+                }
+                if (path === '/keys') return Promise.resolve({ data: { keys: [] } });
+                if (path.startsWith('/audit/events')) return Promise.resolve({ data: { events: [] } });
+                if (path === '/blocklist') return Promise.resolve({ data: { count: 0, entries: [] } });
+                return Promise.reject(new Error(`unexpected path: ${path}`));
+            });
+
+            const response = await request(buildApp()).get('/api/panel/security-audit/overview');
+            expect(response.status).toBe(200);
+            expect(response.body.tls).toEqual(expect.objectContaining({ api: true, public: true }));
+            expect(response.body.checks).toEqual(expect.arrayContaining([
+                expect.objectContaining({
+                    id: 'tls_api',
+                    pass: true,
+                    measured: expect.objectContaining({ enabled: true, public: true }),
+                }),
+            ]));
+        } finally {
+            if (previous === undefined) delete process.env.PUBLIC_API_URL;
+            else process.env.PUBLIC_API_URL = previous;
+        }
+    });
 });

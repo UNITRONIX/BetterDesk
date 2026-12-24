@@ -7,16 +7,10 @@
  * once per (agent, profile revision, client version, target), and never on a
  * download. A download only reads a finished artifact.
  *
- * Why that matters here rather than in a comment: the natural way to write a
- * download handler is to build what is missing, which quietly turns every
- * download into a rebuild. Under a burst of support requests that means dozens of
- * concurrent assemblies for byte-identical output. `ensure()` is therefore
- * idempotent and cheap, and the route calls only `read()`.
- *
- * Assembly is not compilation. It copies an already-published binary from the
- * verified release cache, adds the signed profile and the attested instance key,
- * and wraps it in an installer. A rebuild is therefore seconds, not minutes — but
- * it is still work that must not repeat per request.
+ * Assembly builds a self-contained installer from the verified generic Support
+ * installer plus the signed `custom.txt` and attested `instance-key.json`. The
+ * profile and key are embedded in the installer; they are never left as loose
+ * sidecar files next to a download.
  */
 
 const fs = require('fs');
@@ -27,9 +21,10 @@ const crypto = require('crypto');
 const config = require('../config/config');
 const db = require('./database');
 const releases = require('./genericAgentReleaseService');
+const installerBuilder = require('./quickSupportInstallerBuilder');
 
 /** Installer formats only: a user should not have to unpack an archive. */
-const INSTALLER_FORMATS = Object.freeze(['exe', 'msi', 'deb', 'rpm', 'pkg.tar.zst']);
+const INSTALLER_FORMATS = Object.freeze(['exe', 'msi', 'deb', 'rpm', 'pkg.tar.zst', 'dmg']);
 
 /** In-flight assemblies, so concurrent requests share one build. */
 const inFlight = new Map();
@@ -45,10 +40,6 @@ function agentDir(agentId) {
 /**
  * Cache key for one package.
  *
- * Includes the profile fingerprint: a re-signed profile must produce new bytes,
- * but an unchanged one must reuse the existing artifact. Including the client
- * version means a new release invalidates without bumping the profile.
- *
  * @param {{ profileFingerprint: string, clientVersion: string, platform: string,
  *           arch: string, format: string }} parts
  * @returns {string} short, filesystem-safe key
@@ -61,14 +52,82 @@ function cacheKey({ profileFingerprint, clientVersion, platform, arch, format })
         .slice(0, 32);
 }
 
-/**
- * Path an assembled package lives at.
- *
- * Content-addressed, so two different profiles never collide and a stale file is
- * never served for a new profile.
- */
 function artifactPath(agentId, key, format) {
     return path.join(agentDir(agentId), `${key}.${format}`);
+}
+
+function sha256File(file) {
+    return new Promise((resolve, reject) => {
+        const hash = crypto.createHash('sha256');
+        const stream = fs.createReadStream(file);
+        stream.on('error', reject);
+        stream.on('data', (chunk) => hash.update(chunk));
+        stream.on('end', () => resolve(hash.digest('hex')));
+    });
+}
+
+function profileIdentity(agent) {
+    return {
+        profileFingerprint: agent.profile_fingerprint,
+        clientVersion: agent.client_version,
+    };
+}
+
+function instanceKeyComplete(instanceKey) {
+    if (!instanceKey || typeof instanceKey !== 'object') return false;
+    return ['instance_host', 'profile_public_key', 'profile_attestation', 'rendezvous_public_key']
+        .every((field) => typeof instanceKey[field] === 'string' && instanceKey[field].trim() !== '');
+}
+
+async function upsertReadyBuild(agentId, target, file) {
+    const stat = await fsp.stat(file);
+    const existing = await db.getQuickSupportBuild({
+        agentId,
+        platform: target.platform,
+        arch: target.arch,
+        format: target.format,
+    }).catch(() => null);
+    if (existing && existing.status === 'ready' && existing.artifact_path === file) return;
+    const digest = await sha256File(file);
+    await db.upsertQuickSupportBuild({
+        agentId,
+        platform: target.platform,
+        arch: target.arch,
+        format: target.format,
+        status: 'ready',
+        artifactPath: file,
+        artifactSize: stat.size,
+        artifactSha256: digest,
+        errorMessage: '',
+    });
+}
+
+async function upsertFailedBuild(agentId, target, message) {
+    await db.upsertQuickSupportBuild({
+        agentId,
+        platform: target.platform,
+        arch: target.arch,
+        format: target.format,
+        status: 'failed',
+        artifactPath: null,
+        artifactSize: 0,
+        artifactSha256: null,
+        errorMessage: String(message || 'assembly_failed').slice(0, 2000),
+    }).catch(() => {});
+}
+
+async function upsertBuildingBuild(agentId, target) {
+    await db.upsertQuickSupportBuild({
+        agentId,
+        platform: target.platform,
+        arch: target.arch,
+        format: target.format,
+        status: 'building',
+        artifactPath: null,
+        artifactSize: 0,
+        artifactSha256: null,
+        errorMessage: '',
+    }).catch(() => {});
 }
 
 /**
@@ -82,11 +141,8 @@ function artifactPath(agentId, key, format) {
 async function isAssembled(agentId, targets, identity) {
     if (!targets.length) return false;
     for (const target of targets) {
-        const key = cacheKey({
-            profileFingerprint: identity.profileFingerprint,
-            clientVersion: identity.clientVersion,
-            ...target,
-        });
+        if (!INSTALLER_FORMATS.includes(target.format)) continue;
+        const key = cacheKey({ ...identity, ...target });
         const file = artifactPath(agentId, key, target.format);
         const stat = await fsp.stat(file).catch(() => null);
         if (!stat || !stat.isFile() || stat.size === 0) return false;
@@ -104,11 +160,7 @@ async function isAssembled(agentId, targets, identity) {
  */
 async function read(agentId, target, identity) {
     if (!INSTALLER_FORMATS.includes(target.format)) return null;
-    const key = cacheKey({
-        profileFingerprint: identity.profileFingerprint,
-        clientVersion: identity.clientVersion,
-        ...target,
-    });
+    const key = cacheKey({ ...identity, ...target });
     const file = artifactPath(agentId, key, target.format);
     const stat = await fsp.stat(file).catch(() => null);
     if (!stat || !stat.isFile() || stat.size === 0) return null;
@@ -118,32 +170,37 @@ async function read(agentId, target, identity) {
 /**
  * Assemble whatever is missing, once.
  *
- * Concurrent callers for the same agent share a single assembly pass, so a burst
- * of downloads after an update produces one build rather than one per request.
- *
- * @param {object} agent database row
+ * @param {object} agent database row (with parsed `instance_key`)
  * @param {Array<{platform: string, arch: string, format: string}>} targets
  * @returns {Promise<{ assembled: number, skipped: number, failed: Array }>}
  */
 async function ensure(agent, targets) {
     const agentId = agent.agent_id;
-    const identity = {
-        profileFingerprint: agent.profile_fingerprint,
-        clientVersion: agent.client_version,
-    };
+    const identity = profileIdentity(agent);
 
     const pending = [];
+    const skipped = [];
     for (const target of targets) {
         if (!INSTALLER_FORMATS.includes(target.format)) continue;
+        if (!installerBuilder.supportsTarget(target)) {
+            pending.push({ target, unsupported: true });
+            continue;
+        }
         const key = cacheKey({ ...identity, ...target });
         const file = artifactPath(agentId, key, target.format);
         const stat = await fsp.stat(file).catch(() => null);
-        if (stat && stat.isFile() && stat.size > 0) continue;
+        if (stat && stat.isFile() && stat.size > 0) {
+            skipped.push({ target, file });
+            continue;
+        }
         pending.push({ target, file });
     }
 
     if (!pending.length) {
-        return { assembled: 0, skipped: targets.length, failed: [] };
+        for (const item of skipped) {
+            await upsertReadyBuild(agentId, item.target, item.file);
+        }
+        return { assembled: 0, skipped: skipped.length, failed: [] };
     }
 
     // One assembly pass per agent, shared by concurrent callers.
@@ -156,41 +213,84 @@ async function ensure(agent, targets) {
     const task = (async () => {
         await fsp.mkdir(agentDir(agentId), { recursive: true, mode: 0o750 });
 
-        // The profile and its attested key ship beside the binary; the agent
-        // reads them at startup, before any network call. They are keyed by the
-        // profile fingerprint so a new profile writes new files and an unchanged
-        // one is a no-op.
-        const dir = bundleDir(agentId, identity);
-        await fsp.mkdir(dir, { recursive: true, mode: 0o750 });
-        await writeIfChanged(
-            path.join(dir, 'custom.txt'),
-            String(agent.profile_signed || '')
-        );
-        await writeIfChanged(
-            path.join(dir, 'instance-key.json'),
-            JSON.stringify(agent.instance_key || {}, null, 2) + '\n'
-        );
+        let manifestSupported = false;
+        let manifestError = '';
+        try {
+            const manifest = await releases.resolveManifest(agent.client_tag);
+            manifestSupported = Boolean(
+                manifest
+                && manifest.quick_support
+                && manifest.quick_support.config_bootstrap === true
+            );
+            if (!manifest) manifestError = 'release_quick_support_unsupported';
+        } catch (err) {
+            manifestError = 'release_quick_support_unsupported';
+        }
+        const keyComplete = instanceKeyComplete(agent.instance_key);
 
         const results = [];
         for (const item of pending) {
+            const { target } = item;
+            if (item.unsupported) {
+                const message = `format_not_supported:${target.platform}/${target.format}`;
+                await upsertFailedBuild(agentId, target, message);
+                results.push({ target, error: message });
+                continue;
+            }
+            if (!manifestSupported) {
+                const message = manifestError || 'release_quick_support_unsupported';
+                await upsertFailedBuild(agentId, target, message);
+                results.push({ target, error: message });
+                continue;
+            }
+            if (!keyComplete) {
+                const message = 'instance_key_incomplete';
+                await upsertFailedBuild(agentId, target, message);
+                results.push({ target, error: message });
+                continue;
+            }
+            await upsertBuildingBuild(agentId, target);
             try {
                 const released = await releases.resolveAsset(
                     agent.client_tag,
-                    assetNameFor(item.target)
+                    assetNameFor(target)
                 );
                 if (!released) {
-                    results.push({ target: item.target, error: 'release_asset_missing' });
+                    await upsertFailedBuild(agentId, target, 'release_asset_missing');
+                    results.push({ target, error: 'release_asset_missing' });
                     continue;
                 }
-                // Copy through a staging name so a reader never sees a partial
-                // file at the final content-addressed path.
-                const tmp = `${item.file}.tmp-${process.pid}-${Date.now()}`;
-                await fsp.copyFile(released, tmp);
-                await fsp.rename(tmp, item.file);
-                results.push({ target: item.target, ok: true });
+                await installerBuilder.buildPackage({
+                    target,
+                    sourcePath: released,
+                    destPath: item.file,
+                    customTxt: String(agent.profile_signed || ''),
+                    instanceKeyJson: agent.instance_key,
+                    clientVersion: agent.client_version,
+                });
+                await upsertReadyBuild(agentId, target, item.file);
+                results.push({ target, ok: true });
             } catch (err) {
-                results.push({ target: item.target, error: err.message });
+                const message = err.message || String(err);
+                await fsp.rm(item.file, { force: true }).catch(() => {});
+                await upsertFailedBuild(agentId, target, message);
+                results.push({ target, error: message });
             }
+        }
+
+        // Drop artifacts (and legacy sidecar directories) for previous profile
+        // identities so stale packages cannot accumulate in the cache.
+        const keep = new Set();
+        for (const item of pending) keep.add(path.basename(item.file || ''));
+        for (const item of skipped) keep.add(path.basename(item.file));
+        try {
+            for (const entry of await fsp.readdir(agentDir(agentId))) {
+                if (keep.has(entry) || entry.includes('.tmp-')) continue;
+                await fsp.rm(path.join(agentDir(agentId), entry), { recursive: true, force: true });
+            }
+        } catch (_) { /* pruning is best-effort */ }
+        for (const item of skipped) {
+            await upsertReadyBuild(agentId, item.target, item.file);
         }
         return results;
     })();
@@ -201,7 +301,7 @@ async function ensure(agent, targets) {
         const failed = results.filter((item) => item.error);
         return {
             assembled: results.filter((item) => item.ok).length,
-            skipped: targets.length - pending.length,
+            skipped: skipped.length,
             failed,
         };
     } finally {
@@ -228,38 +328,11 @@ function assetNameFor(target) {
             return `betterdesk-support-generic-linux-${arch}.rpm`;
         case 'pkg.tar.zst':
             return `betterdesk-support-generic-linux-${arch}.pkg.tar.zst`;
+        case 'dmg':
+            return `betterdesk-support-generic-macos-${arch}.dmg`;
         default:
             return '';
     }
-}
-
-/**
- * Cache directory name for one profile identity.
- *
- * @param {{ profileFingerprint: string, clientVersion: string }} identity
- * @returns {string}
- */
-function bundleKey(identity) {
-    return crypto
-        .createHash('sha256')
-        .update(`${identity.profileFingerprint}|${identity.clientVersion}`)
-        .digest('hex')
-        .slice(0, 32);
-}
-
-/**
- * Write a small file only when its content differs, so a rebuild does not churn
- * timestamps that a reader might use.
- *
- * @param {string} file
- * @param {string} content
- */
-async function writeIfChanged(file, content) {
-    const existing = await fsp.readFile(file, 'utf8').catch(() => null);
-    if (existing === content) return;
-    const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-    await fsp.writeFile(tmp, content, { mode: 0o640 });
-    await fsp.rename(tmp, file);
 }
 
 /**
@@ -268,25 +341,15 @@ async function writeIfChanged(file, content) {
  * @param {string} agentId
  */
 async function purge(agentId) {
+    const active = inFlight.get(agentId);
+    if (active) await active.catch(() => {});
     await fsp.rm(agentDir(agentId), { recursive: true, force: true }).catch(() => {});
-}
-
-/**
- * Directory holding the profile and attested key for one agent identity.
- *
- * @param {string} agentId
- * @param {{ profileFingerprint: string, clientVersion: string }} identity
- * @returns {string}
- */
-function bundleDir(agentId, identity) {
-    return path.join(agentDir(agentId), bundleKey(identity));
 }
 
 module.exports = {
     INSTALLER_FORMATS,
     root,
     agentDir,
-    bundleDir,
     cacheKey,
     artifactPath,
     isAssembled,

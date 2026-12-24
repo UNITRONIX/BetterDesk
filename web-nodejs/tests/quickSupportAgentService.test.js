@@ -60,6 +60,7 @@ describe('quickSupportAgentService', () => {
                 public_key: SERVER_PUBLIC,
                 attestation: 'attestation-blob',
                 instance_host: 'desk.example.com',
+                rendezvous_public_key: 'rendezvous-key',
             },
         }));
         statusMock = jest.spyOn(api, 'getQuickSupportInstanceKeys').mockResolvedValue({
@@ -133,6 +134,19 @@ describe('quickSupportAgentService', () => {
             // The payload the server signs must be the incoming-only profile.
             expect(payload['conn-type']).toBe('incoming');
             expect(payload['disable-settings']).toBe('Y');
+        });
+
+        test('stores the complete attested instance-key bootstrap', async () => {
+            const created = await service.createAgent(validInput());
+            const db = require('../services/database');
+            const row = await db.getQuickSupportAgent(created.agent.agent_id);
+            const bootstrap = JSON.parse(row.instance_key_json);
+            expect(bootstrap).toMatchObject({
+                instance_host: 'desk.example.com',
+                profile_public_key: SERVER_PUBLIC,
+                profile_attestation: 'attestation-blob',
+                rendezvous_public_key: 'rendezvous-key',
+            });
         });
 
         test('the stored profile verifies against the server public key', async () => {
