@@ -141,6 +141,32 @@ function githubRequest(url, headers = {}, redirects = 0) {
     });
 }
 
+/**
+ * Whether this console should follow the development Support Agent line.
+ *
+ * Every `dev` client build is published as a GitHub prerelease, so a
+ * development console must accept prereleases or it keeps importing the last
+ * stable agent — which can lack capabilities the console now requires. The
+ * explicit variable wins over the update channel, because image-based
+ * deployments pick their channel with a Compose tag rather than a git branch.
+ */
+function followsDevelopmentChannel() {
+    const explicit = String(process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL || '').trim().toLowerCase();
+    if (explicit === 'dev' || explicit === 'development') return true;
+    if (explicit === 'stable') return false;
+    return String(process.env.UPDATE_GITHUB_BRANCH || '').trim() === 'dev';
+}
+
+/** Newest non-draft release on the expected prefix; prereleases only on dev. */
+function selectLatestRelease(releases, allowPrerelease = false) {
+    const prefix = releasePrefix();
+    return (Array.isArray(releases) ? releases : []).find((item) => (
+        !item.draft
+        && (allowPrerelease || !item.prerelease)
+        && String(item.tag_name || '').startsWith(prefix)
+    )) || null;
+}
+
 async function fetchLatestRelease() {
     const response = await githubRequest(
         `https://api.github.com/repos/${repo()}/releases?per_page=30`
@@ -148,12 +174,10 @@ async function fetchLatestRelease() {
     if (response.statusCode !== 200 || response.tooLarge) {
         throw new Error(`generic_agent_release_list_failed:${response.statusCode}`);
     }
-    const releases = JSON.parse(response.body.toString('utf8'));
-    const release = releases.find((item) => (
-        !item.draft
-        && !item.prerelease
-        && String(item.tag_name || '').startsWith(releasePrefix())
-    ));
+    const release = selectLatestRelease(
+        JSON.parse(response.body.toString('utf8')),
+        followsDevelopmentChannel()
+    );
     if (!release) throw new Error('generic_agent_release_not_found');
     return release;
 }
@@ -526,6 +550,8 @@ module.exports = {
     root,
     signingKeyFingerprint,
     importLatest,
+    selectLatestRelease,
+    followsDevelopmentChannel,
     listCached,
     resolveAsset,
     resolveManifest,

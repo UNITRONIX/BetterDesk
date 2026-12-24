@@ -22,6 +22,8 @@
 # Pin a specific release / channel:
 #   BETTERDESK_IMAGE_TAG=3.5.182 docker compose up -d
 #   BETTERDESK_IMAGE_TAG=dev docker compose pull && docker compose up -d
+#   # dev images also need BETTERDESK_SUPPORT_RELEASE_CHANNEL=dev in .env so
+#   # Quick Support can import the prerelease Support Agent from the dev pipeline
 #
 # Port map (split layout):
 #   :5000  — web panel (Node) — do NOT point RustDesk API Server here
@@ -163,6 +165,7 @@ services:
       - DATA_DIR=/app/data
       - BETTERDESK_CLIENT_REPO=${BETTERDESK_CLIENT_REPO:-UNITRONIX/BetterDesk-Client}
       - BETTERDESK_CLIENT_RELEASE_TAG=${BETTERDESK_CLIENT_RELEASE_TAG:-}
+      - BETTERDESK_SUPPORT_RELEASE_CHANNEL=${BETTERDESK_SUPPORT_RELEASE_CHANNEL:-}
       - BETTERDESK_GITHUB_TOKEN=${BETTERDESK_GITHUB_TOKEN:-}
       - BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED=${BETTERDESK_CUSTOM_CLIENT_SIGNING_SEED:-}
       - AGENT_ARTIFACT_DIR=/app/data/agent-builds

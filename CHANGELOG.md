@@ -9,6 +9,7 @@
 
 ### Changed
 - Document the internal-admin / public-client hostname layout in the reverse-proxy guide: `PANEL_PUBLIC_HOST` is a client-facing value rather than the address the console listens on, the internal admin name must stay out of the public proxy, and `PUBLIC_API_URL` is what pins a Quick Support profile.
+- **Import latest release** follows the update channel: a console on the development branch accepts GitHub prereleases, so the Quick Support-capable `support-v*-dev.*` agent can be imported; stable still skips prereleases. Override with `BETTERDESK_SUPPORT_RELEASE_CHANNEL=dev|stable`, passed through every compose profile and `install.sh`.
 
 ### Fixed
 - Quick Support no longer bakes the hostname the console was opened on into the agent profile when `PUBLIC_SERVER_ID` or `PANEL_PUBLIC_HOST` declares the client-facing host, so an internal-only admin domain cannot hand agents an address they cannot resolve.

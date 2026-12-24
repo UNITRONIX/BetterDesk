@@ -155,8 +155,18 @@ BETTERDESK_CLIENT_ALLOWED_REPOS=UNITRONIX/BetterDesk-Client
 BETTERDESK_CLIENT_GENERATOR_MODE=download
 # Optional: base64 Ed25519 public key matching the Actions signing secret
 # BETTERDESK_SUPPORT_RELEASE_PUBLIC_KEY=
+# dev | stable; defaults to UPDATE_GITHUB_BRANCH
+# BETTERDESK_SUPPORT_RELEASE_CHANNEL=
 AGENT_BUILD_WORKER=off
 ```
+
+Import picks the newest non-draft release on the configured tag prefix. Prereleases
+are skipped unless the console follows the development channel, so a dev build needs
+`BETTERDESK_SUPPORT_RELEASE_CHANNEL=dev` (or `UPDATE_GITHUB_BRANCH=dev`) before
+**Import latest release** can see `support-v*-dev.*`. Quick Support assembly is
+additionally gated per release: the manifest must report
+`quick_support.config_bootstrap`, otherwise the console answers
+`release_quick_support_unsupported` and an older release cannot be substituted.
 
 ---
 

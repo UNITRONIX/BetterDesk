@@ -14,6 +14,8 @@ const {
     importLatest,
     listCached,
     resolveAsset,
+    selectLatestRelease,
+    followsDevelopmentChannel,
 } = require('../services/genericAgentReleaseService');
 
 describe('genericAgentReleaseService GitHub redirect allowlist', () => {
@@ -129,5 +131,57 @@ describe('configured Windows Support releases', () => {
         setupRelease([portable]);
         await expect(importLatest()).rejects.toThrow('generic_agent_release_manifest_invalid');
         expect(await listCached()).toEqual([]);
+    });
+});
+
+describe('genericAgentReleaseService development release channel (#596)', () => {
+    // GitHub lists releases newest-first, which is what selectLatestRelease walks.
+    const releases = [
+        { tag_name: 'support-v1.5.1-89-dev.89-73e0b25', draft: false, prerelease: true },
+        { tag_name: 'support-v1.5.2', draft: false, prerelease: false },
+    ];
+
+    it('skips prereleases on the stable channel', () => {
+        expect(selectLatestRelease(releases, false).tag_name).toBe('support-v1.5.2');
+    });
+
+    it('takes the newest dev prerelease on the development channel', () => {
+        expect(selectLatestRelease(releases, true).tag_name)
+            .toBe('support-v1.5.1-89-dev.89-73e0b25');
+    });
+
+    it('follows UPDATE_GITHUB_BRANCH=dev unless the channel variable says otherwise', () => {
+        const previous = {
+            UPDATE_GITHUB_BRANCH: process.env.UPDATE_GITHUB_BRANCH,
+            BETTERDESK_SUPPORT_RELEASE_CHANNEL: process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL,
+        };
+        try {
+            delete process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL;
+            process.env.UPDATE_GITHUB_BRANCH = 'dev';
+            expect(followsDevelopmentChannel()).toBe(true);
+
+            process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL = 'stable';
+            expect(followsDevelopmentChannel()).toBe(false);
+
+            delete process.env.UPDATE_GITHUB_BRANCH;
+            process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL = 'development';
+            expect(followsDevelopmentChannel()).toBe(true);
+
+            delete process.env.UPDATE_GITHUB_BRANCH;
+            delete process.env.BETTERDESK_SUPPORT_RELEASE_CHANNEL;
+            expect(followsDevelopmentChannel()).toBe(false);
+        } finally {
+            for (const [key, value] of Object.entries(previous)) {
+                if (value === undefined) delete process.env[key];
+                else process.env[key] = value;
+            }
+        }
+    });
+
+    it('ignores drafts and foreign tag prefixes on either channel', () => {
+        expect(selectLatestRelease([
+            { tag_name: 'support-v9.9.9', draft: true, prerelease: true },
+            { tag_name: 'v1.5.2', draft: false, prerelease: false },
+        ], true)).toBeNull();
     });
 });
