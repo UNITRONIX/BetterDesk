@@ -42,6 +42,80 @@
         return String(caps.credential_mode || '').toLowerCase() === 'windows';
     }
 
+    function betterRdpCredentialUrl(deviceId) {
+        return '/api/account/betterrdp-credentials/' + encodeURIComponent(deviceId);
+    }
+
+    function setBetterRdpRememberStatus(session, text, kind) {
+        const el = session.rememberStatus;
+        if (!el) return;
+        if (!text) {
+            el.textContent = '';
+            el.hidden = true;
+            el.style.display = 'none';
+            delete el.dataset.kind;
+            return;
+        }
+        el.textContent = text;
+        el.dataset.kind = kind || 'info';
+        el.hidden = false;
+        el.style.display = 'block';
+    }
+
+    function applyWindowsCredentialUi(session, windowsMode) {
+        if (session.usernameGroup) session.usernameGroup.style.display = windowsMode ? '' : 'none';
+        const rememberLabel = session.rememberPeerCheckbox && session.rememberPeerCheckbox.closest('.session-remember-peer');
+        if (rememberLabel) rememberLabel.style.display = '';
+        if (session.rememberGeneric) session.rememberGeneric.style.display = windowsMode ? 'none' : '';
+        if (session.rememberWindows) session.rememberWindows.style.display = windowsMode ? '' : 'none';
+        if (session.rememberHint) {
+            session.rememberHint.hidden = !windowsMode;
+            session.rememberHint.style.display = windowsMode ? '' : 'none';
+        }
+        if (!windowsMode) {
+            setBetterRdpRememberStatus(session, '', '');
+            return;
+        }
+        if (session.usernameInput) {
+            session.usernameInput.placeholder = t('remote.betterrdp.username_placeholder', 'Windows user name');
+        }
+        if (session.passwordInput) {
+            session.passwordInput.placeholder = t('remote.betterrdp.password_placeholder', 'Windows password');
+        }
+    }
+
+    function loadSavedWindowsCredential(session) {
+        if (!isWindowsCredentialMode() || !session.deviceId || !window.Utils) return;
+        const deviceId = session.deviceId;
+        const seq = ++session.windowsCredentialLoadSeq;
+        session.windowsCredentialSaved = false;
+        setBetterRdpRememberStatus(session, t('remote.betterrdp.loading_saved', 'Checking saved credentials…'), 'info');
+        window.Utils.api(betterRdpCredentialUrl(deviceId)).then(function (data) {
+            if (seq !== session.windowsCredentialLoadSeq || session.deviceId !== deviceId) return;
+            if (!data || !data.saved) {
+                if (!session.winRememberDirty && session.rememberPeerCheckbox) session.rememberPeerCheckbox.checked = false;
+                setBetterRdpRememberStatus(session, '', '');
+                return;
+            }
+            session.windowsCredentialSaved = true;
+            if (!session.winUsernameDirty && session.usernameInput && data.username) {
+                session.usernameInput.value = String(data.username);
+            }
+            if (!session.winPasswordDirty && session.passwordInput && data.password) {
+                session.passwordInput.value = String(data.password);
+            }
+            if (!session.winRememberDirty && session.rememberPeerCheckbox) session.rememberPeerCheckbox.checked = true;
+            setBetterRdpRememberStatus(session,
+                t('remote.betterrdp.saved_loaded', 'Saved credentials loaded from your BetterDesk vault.'), 'info');
+        }).catch(function () {
+            if (seq !== session.windowsCredentialLoadSeq || session.deviceId !== deviceId) return;
+            session.windowsCredentialSaved = false;
+            if (!session.winRememberDirty && session.rememberPeerCheckbox) session.rememberPeerCheckbox.checked = false;
+            setBetterRdpRememberStatus(session,
+                t('remote.betterrdp.load_error', 'Could not load saved credentials. You can still sign in.'), 'error');
+        });
+    }
+
     function isGuestAccessMode() {
         const caps = window.__capabilities || {};
         return !!(caps.guest_access || caps.mesh_share);
@@ -295,6 +369,10 @@
             this.usernameInput = panel.querySelector('.session-username-input');
             this.passwordInput = panel.querySelector('.session-password-input');
             this.rememberPeerCheckbox = panel.querySelector('.session-remember-peer-checkbox');
+            this.rememberGeneric = panel.querySelector('.session-remember-generic');
+            this.rememberWindows = panel.querySelector('.session-remember-windows');
+            this.rememberHint = panel.querySelector('.session-remember-hint');
+            this.rememberStatus = panel.querySelector('.session-remember-status');
             this.loginError = panel.querySelector('.session-login-error');
             this.statusText = panel.querySelector('.session-status-text');
             this.overlayActions = panel.querySelector('.session-overlay-actions');
@@ -322,6 +400,12 @@
             this.viewerPrefs = cloneViewerPrefs();
             this.mediaRecorder = null;
             this.recordedChunks = [];
+            this.pendingWindowsCredential = null;
+            this.windowsCredentialSaved = false;
+            this.windowsCredentialLoadSeq = 0;
+            this.winUsernameDirty = false;
+            this.winPasswordDirty = false;
+            this.winRememberDirty = false;
         }
     }
 
@@ -1034,6 +1118,8 @@
         });
 
         c.on('disconnected', (reason) => {
+            session.pendingWindowsCredential = null;
+            session.windowsCredentialLoadSeq = (session.windowsCredentialLoadSeq || 0) + 1;
             setSessionStatus(session, 'info', reason || _('remote.disconnected'));
             showSessionActions(session);
             if (isActive(session)) setToolbarChromeVisible(false);
@@ -1053,16 +1139,17 @@
             session.passwordOverlay.style.display = 'flex';
             session.loginError.style.display = 'none';
             session.passwordInput.value = '';
+            session.pendingWindowsCredential = null;
+            session.windowsCredentialLoadSeq = (session.windowsCredentialLoadSeq || 0) + 1;
             const windowsMode = isWindowsCredentialMode();
-            if (session.usernameGroup) {
-                session.usernameGroup.style.display = windowsMode ? '' : 'none';
-            }
-            if (session.rememberPeerCheckbox) {
-                const rememberLabel = session.rememberPeerCheckbox.closest('.session-remember-peer');
-                if (rememberLabel) rememberLabel.style.display = windowsMode ? 'none' : '';
-                if (windowsMode) session.rememberPeerCheckbox.checked = false;
-            }
+            applyWindowsCredentialUi(session, windowsMode);
             if (windowsMode) {
+                session.winUsernameDirty = false;
+                session.winPasswordDirty = false;
+                session.winRememberDirty = false;
+                session.windowsCredentialSaved = false;
+                if (session.rememberPeerCheckbox) session.rememberPeerCheckbox.checked = false;
+                loadSavedWindowsCredential(session);
                 if (isActive(session)) {
                     if (session.usernameInput && !session.usernameInput.value.trim()) {
                         session.usernameInput.focus();
@@ -1131,6 +1218,7 @@
             }
             session.loginError.textContent = error;
             session.loginError.style.display = 'block';
+            session.pendingWindowsCredential = null;
             session.passwordInput.value = '';
             if (isActive(session)) session.passwordInput.focus();
         });
@@ -1179,8 +1267,43 @@
             session.tfaOverlay.style.display = 'none';
             session.passwordInput.blur();
             if (isWindowsCredentialMode()) {
-                // Windows credentials are session-only and never stored as a peer password.
+                session.windowsCredentialLoadSeq = (session.windowsCredentialLoadSeq || 0) + 1;
+                const pending = session.pendingWindowsCredential;
+                const wasSaved = !!session.windowsCredentialSaved;
+                session.pendingWindowsCredential = null;
                 session.passwordInput.value = '';
+                if (pending && session.deviceId && window.Utils) {
+                    if (pending.remember) {
+                        setBetterRdpRememberStatus(session, t('remote.betterrdp.saving', 'Saving credentials…'), 'info');
+                        window.Utils.api(betterRdpCredentialUrl(session.deviceId), {
+                            method: 'PUT',
+                            body: { username: pending.username, password: pending.password }
+                        }).then(function () {
+                            session.windowsCredentialSaved = true;
+                            const msg = t('remote.betterrdp.saved_ok', 'Credentials saved in your BetterDesk vault.');
+                            setBetterRdpRememberStatus(session, msg, 'success');
+                            showToast(msg, 'success');
+                        }).catch(function () {
+                            session.windowsCredentialSaved = wasSaved;
+                            const msg = t('remote.betterrdp.save_error', 'Could not save credentials in the BetterDesk vault.');
+                            setBetterRdpRememberStatus(session, msg, 'error');
+                            showToast(msg, 'error');
+                        });
+                    } else if (wasSaved) {
+                        window.Utils.api(betterRdpCredentialUrl(session.deviceId), {
+                            method: 'DELETE'
+                        }).then(function () {
+                            session.windowsCredentialSaved = false;
+                            const msg = t('remote.betterrdp.cleared_ok', 'Saved credentials removed.');
+                            setBetterRdpRememberStatus(session, msg, 'success');
+                            showToast(msg, 'success');
+                        }).catch(function () {
+                            const msg = t('remote.betterrdp.clear_error', 'Could not remove saved credentials.');
+                            setBetterRdpRememberStatus(session, msg, 'error');
+                            showToast(msg, 'error');
+                        });
+                    }
+                }
                 return;
             }
             if (session.rememberPeerCheckbox && session.deviceId && window.Utils) {
@@ -1357,7 +1480,16 @@
                     session.passwordInput.focus();
                     return;
                 }
-                if (session.client) session.client.authenticate(pw, username);
+                if (session.client) {
+                    if (windowsMode) {
+                        session.pendingWindowsCredential = {
+                            username: username,
+                            password: pw,
+                            remember: !!(session.rememberPeerCheckbox && session.rememberPeerCheckbox.checked)
+                        };
+                    }
+                    session.client.authenticate(pw, username);
+                }
             });
 
         // Clear the hint as soon as the operator starts typing.
@@ -1365,10 +1497,18 @@
             if (session.loginError && session.loginError.style.display === 'block') {
                 session.loginError.style.display = 'none';
             }
+            if (isWindowsCredentialMode()) session.winPasswordDirty = true;
         });
         session.usernameInput?.addEventListener('input', () => {
             if (session.loginError && session.loginError.style.display === 'block') {
                 session.loginError.style.display = 'none';
+            }
+            if (isWindowsCredentialMode()) session.winUsernameDirty = true;
+        });
+        session.rememberPeerCheckbox?.addEventListener('change', () => {
+            if (isWindowsCredentialMode()) {
+                session.winRememberDirty = true;
+                setBetterRdpRememberStatus(session, '', '');
             }
         });
 

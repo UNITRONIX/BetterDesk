@@ -29,7 +29,7 @@
   "info": {
     "description": "Generated from the route registry, so it describes what the server actually mounts. x-betterdesk-guard is the authoritative gate for an operation; the security field names the credential transports authenticateRequest accepts for that class, not the permission checked afterwards. Deployed RustDesk and BetterDesk clients and MeshAgents are pinned by CI (testdata/client_compat_routes.golden.txt, testdata/mesh_agent_routes.golden.txt): a rename here means a compatibility alias, not an update.",
     "title": "BetterDesk API",
-    "version": "3.6.94"
+    "version": "3.6.105"
   },
   "openapi": "3.1.0",
   "paths": {
@@ -257,6 +257,113 @@
         "x-betterdesk-audience": "rustdesk-client",
         "x-betterdesk-class": "client",
         "x-betterdesk-guard": "none"
+      }
+    },
+    "/api/account/betterrdp-credentials/{deviceId}": {
+      "delete": {
+        "operationId": "delete_api_account_betterrdp_credentials_deviceid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "account"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.connect"
+      },
+      "get": {
+        "operationId": "get_api_account_betterrdp_credentials_deviceid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "account"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.connect"
+      },
+      "put": {
+        "operationId": "put_api_account_betterrdp_credentials_deviceid",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "default": {
+            "description": "The E0 seed documents the surface, its class and its guard; payload shapes are not derived from the manifest."
+          }
+        },
+        "security": [
+          {
+            "operatorCredential": []
+          },
+          {
+            "apiKey": []
+          },
+          {
+            "consoleSession": []
+          }
+        ],
+        "tags": [
+          "account"
+        ],
+        "x-betterdesk-audience": "operator",
+        "x-betterdesk-class": "panel",
+        "x-betterdesk-guard": "perm:device.connect"
       }
     },
     "/api/account/peer-passwords": {
@@ -14090,5 +14197,5 @@
       "pattern": "/"
     }
   ],
-  "x-betterdesk-route-count": 476
+  "x-betterdesk-route-count": 479
 }

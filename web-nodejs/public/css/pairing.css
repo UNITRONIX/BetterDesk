@@ -36,6 +36,59 @@
     margin-top: 16px;
 }
 
+.pairing-betterrdp-info {
+    max-width: 640px;
+    margin: 16px auto 0;
+}
+
+.pairing-betterrdp-heading {
+    margin: 18px 0 4px;
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.pairing-betterrdp-status {
+    margin: 12px 0 0;
+    padding: 10px 12px;
+    border-radius: var(--radius-md, 8px);
+    border: 1px solid var(--border-secondary);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+    font-size: var(--font-size-sm);
+}
+
+.pairing-betterrdp-status--enabled {
+    border-color: var(--success-border, #238636);
+    background: var(--success-bg, rgba(63, 185, 80, 0.12));
+}
+
+.pairing-betterrdp-status--misconfigured {
+    border-color: var(--warning-border, #9e6a03);
+    background: var(--warning-bg, rgba(210, 153, 34, 0.12));
+}
+
+.pairing-betterrdp-status--disabled {
+    border-color: var(--border-secondary);
+    background: var(--bg-tertiary);
+}
+
+.pairing-betterrdp-steps {
+    margin: 8px 0 0;
+    padding-left: 1.25rem;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    line-height: 1.65;
+}
+
+.pairing-betterrdp-steps li + li {
+    margin-top: 4px;
+}
+
+.pairing-betterrdp-docs {
+    margin: 16px 0 0;
+}
+
 .pairing-code {
     display: flex;
     align-items: center;

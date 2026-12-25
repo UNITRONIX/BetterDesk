@@ -2167,6 +2167,58 @@ function accountPeerPasswordClientPath(peerId) {
     return `/account/peer-passwords/${encodeURIComponent(safeId)}`;
 }
 
+function accountBetterRdpCredentialTrustPath(deviceId) {
+    const safeId = assertSafeApiId(deviceId, 'deviceId');
+    return `/api/account/betterrdp-credentials/${encodeURIComponent(safeId)}`;
+}
+
+function accountBetterRdpCredentialClientPath(deviceId) {
+    const safeId = assertSafeApiId(deviceId, 'deviceId');
+    return `/account/betterrdp-credentials/${encodeURIComponent(safeId)}`;
+}
+
+async function getAccountBetterRdpCredential(deviceId, req) {
+    const path = accountBetterRdpCredentialTrustPath(deviceId);
+    const trust = panelTrustConfigOrError('GET', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.get(accountBetterRdpCredentialClientPath(deviceId), trust.config);
+        return { success: true, data };
+    } catch (e) {
+        const status = e.response?.status || 500;
+        if (status === 404) return { success: true, data: { saved: false } };
+        return { success: false, error: e.response?.data?.error || 'failed', status };
+    }
+}
+
+async function setAccountBetterRdpCredential(deviceId, username, password, req) {
+    const path = accountBetterRdpCredentialTrustPath(deviceId);
+    const trust = panelTrustConfigOrError('PUT', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.put(
+            accountBetterRdpCredentialClientPath(deviceId),
+            { username, password },
+            trust.config
+        );
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || 'failed', status: e.response?.status || 500 };
+    }
+}
+
+async function clearAccountBetterRdpCredential(deviceId, req) {
+    const path = accountBetterRdpCredentialTrustPath(deviceId);
+    const trust = panelTrustConfigOrError('DELETE', path, req);
+    if (trust.error) return { success: false, error: trust.error, status: trust.status };
+    try {
+        const { data } = await apiClient.delete(accountBetterRdpCredentialClientPath(deviceId), trust.config);
+        return { success: true, data };
+    } catch (e) {
+        return { success: false, error: e.response?.data?.error || 'failed', status: e.response?.status || 500 };
+    }
+}
+
 async function listAccountPeerPasswords(req) {
     const path = '/api/account/peer-passwords';
     const trust = panelTrustConfigOrError('GET', path, req);
@@ -2747,6 +2799,9 @@ module.exports = {
     getAccountPeerPassword,
     setAccountPeerPassword,
     clearAccountPeerPassword,
+    getAccountBetterRdpCredential,
+    setAccountBetterRdpCredential,
+    clearAccountBetterRdpCredential,
     // RBAC: Roles & Permissions (Phase 52)
     listRoles,
     getRolePermissions,

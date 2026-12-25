@@ -1800,17 +1800,28 @@
     "scale_zoom_200": "Збільшення 200%",
     "betterrdp": {
       "host_fingerprint": "Відбиток хоста — порівняйте його з BetterRDP HostApp перед входом.",
-      "username_placeholder": "Windows user name",
-      "credentials_required": "Enter your Windows user name and password.",
+      "username_placeholder": "Ім’я користувача Windows",
+      "credentials_required": "Введіть ім’я користувача та пароль Windows.",
       "errors": {
-        "invalid_credentials": "Invalid Windows user name or password.",
-        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
-        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
-        "session_limit": "The host reached its maximum number of remote sessions.",
-        "rdp_unavailable": "Remote Desktop is not available on this host.",
-        "rate_limited": "Забагато невдалих спроб входу. Спробуйте ще раз пізніше.",
-        "session_failed": "Could not open the RDP session."
-      }
+        "invalid_credentials": "Неправильне ім’я користувача або пароль Windows.",
+        "account_unavailable": "Цей обліковий запис Windows заблоковано, вимкнено або він не може увійти.",
+        "engine_not_ready": "Рушій сеансів BetterRDP не готовий на цьому хості.",
+        "session_limit": "Хост досяг максимальної кількості віддалених сеансів.",
+        "rdp_unavailable": "Віддалений робочий стіл недоступний на цьому хості.",
+        "rate_limited": "Забагато невдалих спроб входу. Спробуйте пізніше.",
+        "session_failed": "Не вдалося відкрити сеанс RDP."
+      },
+      "password_placeholder": "Пароль Windows",
+      "remember_label": "Зберегти ім’я користувача та пароль Windows у моєму сховищі BetterDesk",
+      "remember_hint": "Збережені облікові дані шифруються у сховищі BetterDesk для вашого облікового запису. Сервер може їх розшифрувати; залиште прапорець знятим, щоб пароль передавався лише наскрізним шифруванням.",
+      "loading_saved": "Перевірка збережених облікових даних…",
+      "saved_loaded": "Збережені облікові дані завантажено зі сховища BetterDesk.",
+      "load_error": "Не вдалося завантажити збережені облікові дані. Ви все одно можете увійти.",
+      "saving": "Збереження облікових даних…",
+      "saved_ok": "Облікові дані збережено у сховищі BetterDesk.",
+      "save_error": "Не вдалося зберегти облікові дані у сховищі BetterDesk.",
+      "cleared_ok": "Збережені облікові дані видалено.",
+      "clear_error": "Не вдалося видалити збережені облікові дані."
     }
   },
   "branding": {
@@ -5325,12 +5336,26 @@
     "new_code": "Новий код",
     "client_address": "Адреса сервера для клієнта",
     "betterrdp_address": "API-адреса хоста BetterRDP",
-    "betterrdp_hint": "У BetterRDP HostApp (сторінка BetterDesk) введіть цю API-адресу та код прив’язки вище, потім натисніть «Прив’язати».",
+    "betterrdp_hint": "У BetterRDP HostApp (сторінка BetterDesk) введіть цю API-адресу та код сполучення вище, потім натисніть «Сполучити».",
     "host_unknown": "Запитайте адміністратора",
     "unavailable": "Немає доступного коду",
     "actor_console": "Консоль",
     "actor_api_key": "API-ключ: {{name}}",
-    "legacy_notice": "Сполучення за коротким кодом застаріло. Використовуйте Quick Support: він створює інсталятор для кожного екземпляра з уже вбудованим підписаним профілем і підтвердженим ключем."
+    "legacy_notice": "Сполучення за коротким кодом застаріло. Використовуйте Quick Support: він створює інсталятор для кожного екземпляра з уже вбудованим підписаним профілем і підтвердженим ключем.",
+    "betterrdp_info_title": "Підключення BetterRDP",
+    "betterrdp_info_intro": "BetterRDP підключає хости Windows до цієї панелі через конектор BetterDesk. Сполучення прив’язує хост до цього сервера за допомогою одноразового коду.",
+    "betterrdp_status_enabled": "Інтеграцію BetterRDP увімкнено на цьому сервері.",
+    "betterrdp_status_disabled": "Інтеграцію BetterRDP вимкнено. Встановіть на сервері BETTERRDP_ENABLED=true, щоб увімкнути сполучення та віддалені сеанси.",
+    "betterrdp_status_misconfigured": "Інтеграцію BetterRDP увімкнено, але не вдалося визначити API-адресу хоста. Налаштуйте PUBLIC_API_URL або відкрийте консоль за публічною адресою.",
+    "betterrdp_requirements_title": "Перед сполученням",
+    "betterrdp_requirements": "Хосту потрібні рушій сеансів BetterRDP у стані «Готово», віддалений робочий стіл Windows (RDP/NLA) на loopback і BETTERRDP_ENABLED=true на сервері.",
+    "betterrdp_steps_title": "Як працює сполучення",
+    "betterrdp_step1": "Створіть одноразовий код на цій сторінці та збережіть адресу сервера, показану вище.",
+    "betterrdp_step2": "Відкрийте BetterRDP HostApp на хості Windows і перейдіть на сторінку BetterDesk.",
+    "betterrdp_step3": "Введіть API-адресу хоста, код і назву пристрою, потім натисніть «Сполучити».",
+    "betterrdp_step4": "Хост з’явиться на сторінці «Пристрої» як пристрій BetterRDP і розпочне вихідне підключення.",
+    "betterrdp_step5": "Відкрийте віддалений сеанс і увійдіть з ім’ям користувача та паролем Windows.",
+    "betterrdp_docs_link": "Документація BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

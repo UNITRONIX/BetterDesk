@@ -1956,7 +1956,32 @@
     "scale_zoom_125": "ズーム 125%",
     "scale_zoom_150": "ズーム 150%",
     "scale_zoom_200": "ズーム 200%",
-    "scale_zoom_100": "ズーム 100%"
+    "scale_zoom_100": "ズーム 100%",
+    "betterrdp": {
+      "host_fingerprint": "ホストのフィンガープリント — サインイン前に BetterRDP HostApp と照合してください。",
+      "username_placeholder": "Windows ユーザー名",
+      "password_placeholder": "Windows パスワード",
+      "credentials_required": "Windows のユーザー名とパスワードを入力してください。",
+      "remember_label": "Windows のユーザー名とパスワードを BetterDesk ボールトに保存する",
+      "remember_hint": "保存された資格情報はアカウントの BetterDesk ボールトで暗号化されます。サーバーは復号できます。パスワードをエンドツーエンドのみに保つには、チェックを外したままにしてください。",
+      "loading_saved": "保存済みの資格情報を確認しています…",
+      "saved_loaded": "BetterDesk ボールトから保存済みの資格情報を読み込みました。",
+      "load_error": "保存済みの資格情報を読み込めませんでした。引き続きサインインできます。",
+      "saving": "資格情報を保存しています…",
+      "saved_ok": "資格情報を BetterDesk ボールトに保存しました。",
+      "save_error": "資格情報を BetterDesk ボールトに保存できませんでした。",
+      "cleared_ok": "保存済みの資格情報を削除しました。",
+      "clear_error": "保存済みの資格情報を削除できませんでした。",
+      "errors": {
+        "invalid_credentials": "Windows のユーザー名またはパスワードが正しくありません。",
+        "account_unavailable": "この Windows アカウントはロック、無効化されているか、サインインできません。",
+        "engine_not_ready": "このホストでは BetterRDP セッション エンジンの準備ができていません。",
+        "session_limit": "ホストはリモート セッションの上限に達しました。",
+        "rdp_unavailable": "このホストではリモート デスクトップを利用できません。",
+        "rate_limited": "サインイン失敗が多すぎます。後でもう一度お試しください。",
+        "session_failed": "RDP セッションを開けませんでした。"
+      }
+    }
   },
   "branding": {
     "identity_title": "ブランドアイデンティティ",
@@ -5514,7 +5539,23 @@
     "unavailable": "利用できるコードがありません",
     "actor_console": "コンソール",
     "actor_api_key": "APIキー: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP ホストの API アドレス",
+    "betterrdp_hint": "BetterRDP HostApp（BetterDesk ページ）でこの API アドレスと上記のペアリング コードを入力し、ペアリングをクリックします。",
+    "betterrdp_info_title": "BetterRDP 接続",
+    "betterrdp_info_intro": "BetterRDP は BetterDesk コネクタを通じて Windows ホストをこのパネルに接続します。ペアリングは使い捨てコードでホストをこのサーバーに紐付けます。",
+    "betterrdp_status_enabled": "このサーバーでは BetterRDP 統合が有効です。",
+    "betterrdp_status_disabled": "BetterRDP 統合は無効です。ペアリングとリモート セッションを有効にするには、サーバーで BETTERRDP_ENABLED=true を設定してください。",
+    "betterrdp_status_misconfigured": "BetterRDP 統合は有効ですが、ホストの API アドレスを特定できませんでした。PUBLIC_API_URL を設定するか、公開アドレスからコンソールを開いてください。",
+    "betterrdp_requirements_title": "ペアリングの前に",
+    "betterrdp_requirements": "ホストには Ready 状態の BetterRDP セッション エンジン、loopback で利用可能な Windows リモート デスクトップ（RDP/NLA）、サーバーでの BETTERRDP_ENABLED=true が必要です。",
+    "betterrdp_steps_title": "ペアリングの仕組み",
+    "betterrdp_step1": "このページで使い捨てコードを作成し、上に表示されたサーバー アドレスを控えてください。",
+    "betterrdp_step2": "Windows ホストで BetterRDP HostApp を開き、BetterDesk ページに移動します。",
+    "betterrdp_step3": "ホストの API アドレス、コード、デバイス名を入力し、ペアリングをクリックします。",
+    "betterrdp_step4": "ホストはデバイス ページに BetterRDP デバイスとして表示され、アウトバウンド接続を開始します。",
+    "betterrdp_step5": "リモート セッションを開き、Windows のユーザー名とパスワードでサインインします。",
+    "betterrdp_docs_link": "BetterRDP ドキュメント"
   },
   "ux36": {
     "beta_badge": "BETA",

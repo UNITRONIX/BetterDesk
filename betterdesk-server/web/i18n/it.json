@@ -1956,7 +1956,32 @@
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
-    "scale_zoom_100": "Zoom 100%"
+    "scale_zoom_100": "Zoom 100%",
+    "betterrdp": {
+      "host_fingerprint": "Impronta dell’host — confrontala con BetterRDP HostApp prima di accedere.",
+      "username_placeholder": "Nome utente Windows",
+      "password_placeholder": "Password Windows",
+      "credentials_required": "Inserisci nome utente e password di Windows.",
+      "remember_label": "Salva nome utente e password Windows nel mio caveau BetterDesk",
+      "remember_hint": "Le credenziali salvate sono cifrate nel caveau BetterDesk per il tuo account. Il server può decifrarle; lascia deselezionato per mantenere la password solo end-to-end.",
+      "loading_saved": "Verifica delle credenziali salvate…",
+      "saved_loaded": "Credenziali salvate caricate dal tuo caveau BetterDesk.",
+      "load_error": "Impossibile caricare le credenziali salvate. Puoi comunque accedere.",
+      "saving": "Salvataggio delle credenziali…",
+      "saved_ok": "Credenziali salvate nel tuo caveau BetterDesk.",
+      "save_error": "Impossibile salvare le credenziali nel caveau BetterDesk.",
+      "cleared_ok": "Credenziali salvate rimosse.",
+      "clear_error": "Impossibile rimuovere le credenziali salvate.",
+      "errors": {
+        "invalid_credentials": "Nome utente o password Windows non validi.",
+        "account_unavailable": "Questo account Windows è bloccato, disabilitato o non può accedere.",
+        "engine_not_ready": "Il motore di sessione BetterRDP non è pronto su questo host.",
+        "session_limit": "L’host ha raggiunto il numero massimo di sessioni remote.",
+        "rdp_unavailable": "Desktop remoto non è disponibile su questo host.",
+        "rate_limited": "Troppi tentativi di accesso non riusciti. Riprova più tardi.",
+        "session_failed": "Impossibile aprire la sessione RDP."
+      }
+    }
   },
   "branding": {
     "identity_title": "Identità del marchio",
@@ -5514,7 +5539,23 @@
     "unavailable": "Nessun codice disponibile",
     "actor_console": "Console",
     "actor_api_key": "Chiave API: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "Indirizzo API dell’host BetterRDP",
+    "betterrdp_hint": "In BetterRDP HostApp (pagina BetterDesk), inserisci questo indirizzo API e il codice di abbinamento sopra, poi fai clic su Abbina.",
+    "betterrdp_info_title": "Connessione BetterRDP",
+    "betterrdp_info_intro": "BetterRDP collega gli host Windows a questo pannello tramite il connettore BetterDesk. L’abbinamento collega l’host a questo server con un codice monouso.",
+    "betterrdp_status_enabled": "L’integrazione BetterRDP è abilitata su questo server.",
+    "betterrdp_status_disabled": "L’integrazione BetterRDP è disabilitata. Imposta BETTERRDP_ENABLED=true sul server per abilitare abbinamento e sessioni remote.",
+    "betterrdp_status_misconfigured": "L’integrazione BetterRDP è abilitata, ma non è stato possibile determinare l’indirizzo API dell’host. Configura PUBLIC_API_URL o apri la console da un indirizzo pubblico.",
+    "betterrdp_requirements_title": "Prima di abbinare",
+    "betterrdp_requirements": "L’host richiede il motore di sessione BetterRDP in stato Pronto, Desktop remoto di Windows (RDP/NLA) disponibile su loopback e BETTERRDP_ENABLED=true sul server.",
+    "betterrdp_steps_title": "Come funziona l’abbinamento",
+    "betterrdp_step1": "Crea un codice monouso in questa pagina e conserva l’indirizzo del server mostrato sopra.",
+    "betterrdp_step2": "Apri BetterRDP HostApp sull’host Windows e vai alla pagina BetterDesk.",
+    "betterrdp_step3": "Inserisci l’indirizzo API dell’host, il codice e un nome dispositivo, poi fai clic su Abbina.",
+    "betterrdp_step4": "L’host compare nella pagina Dispositivi come dispositivo BetterRDP e avvia la connessione in uscita.",
+    "betterrdp_step5": "Apri la sessione remota e accedi con nome utente e password di Windows.",
+    "betterrdp_docs_link": "Documentazione BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

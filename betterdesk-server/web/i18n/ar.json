@@ -1963,7 +1963,32 @@
     "scale_zoom_125": "تكبير 125%",
     "scale_zoom_150": "تكبير 150%",
     "scale_zoom_200": "تكبير 200%",
-    "scale_zoom_100": "تكبير 100%"
+    "scale_zoom_100": "تكبير 100%",
+    "betterrdp": {
+      "host_fingerprint": "بصمة المضيف — قارنها مع BetterRDP HostApp قبل تسجيل الدخول.",
+      "username_placeholder": "اسم مستخدم Windows",
+      "password_placeholder": "كلمة مرور Windows",
+      "credentials_required": "أدخل اسم مستخدم وكلمة مرور Windows.",
+      "remember_label": "احفظ اسم مستخدم وكلمة مرور Windows في خزنة BetterDesk",
+      "remember_hint": "تُشفَّر بيانات الاعتماد المحفوظة في خزنة BetterDesk لحسابك. يمكن للخادم فك تشفيرها؛ اترك الخيار غير محدد لإبقاء كلمة المرور من طرف إلى طرف فقط.",
+      "loading_saved": "جارٍ التحقق من بيانات الاعتماد المحفوظة…",
+      "saved_loaded": "تم تحميل بيانات الاعتماد المحفوظة من خزنة BetterDesk.",
+      "load_error": "تعذّر تحميل بيانات الاعتماد المحفوظة. ما زال بإمكانك تسجيل الدخول.",
+      "saving": "جارٍ حفظ بيانات الاعتماد…",
+      "saved_ok": "تم حفظ بيانات الاعتماد في خزنة BetterDesk.",
+      "save_error": "تعذّر حفظ بيانات الاعتماد في خزنة BetterDesk.",
+      "cleared_ok": "تمت إزالة بيانات الاعتماد المحفوظة.",
+      "clear_error": "تعذّر إزالة بيانات الاعتماد المحفوظة.",
+      "errors": {
+        "invalid_credentials": "اسم مستخدم أو كلمة مرور Windows غير صحيحة.",
+        "account_unavailable": "هذا الحساب على Windows مقفل أو معطّل أو لا يمكنه تسجيل الدخول.",
+        "engine_not_ready": "محرك جلسة BetterRDP غير جاهز على هذا المضيف.",
+        "session_limit": "بلغ المضيف الحد الأقصى لعدد الجلسات البعيدة.",
+        "rdp_unavailable": "سطح المكتب البعيد غير متاح على هذا المضيف.",
+        "rate_limited": "محاولات تسجيل دخول فاشلة كثيرة جدًا. حاول لاحقًا.",
+        "session_failed": "تعذّر فتح جلسة RDP."
+      }
+    }
   },
   "branding": {
     "identity_title": "هوية العلامة التجارية",
@@ -5521,7 +5546,23 @@
     "unavailable": "لا يوجد رمز متاح",
     "actor_console": "وحدة التحكم",
     "actor_api_key": "مفتاح API: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "عنوان API لمضيف BetterRDP",
+    "betterrdp_hint": "في BetterRDP HostApp (صفحة BetterDesk)، أدخل عنوان API هذا ورمز الاقتران أعلاه ثم انقر على اقتران.",
+    "betterrdp_info_title": "اتصال BetterRDP",
+    "betterrdp_info_intro": "يربط BetterRDP مضيفات Windows بهذه اللوحة عبر موصل BetterDesk. يربط الاقتران المضيف بهذا الخادم باستخدام رمز لمرة واحدة.",
+    "betterrdp_status_enabled": "تكامل BetterRDP مفعّل على هذا الخادم.",
+    "betterrdp_status_disabled": "تكامل BetterRDP معطّل. اضبط BETTERRDP_ENABLED=true على الخادم لتفعيل الاقتران والجلسات البعيدة.",
+    "betterrdp_status_misconfigured": "تكامل BetterRDP مفعّل، لكن تعذّر تحديد عنوان API للمضيف. اضبط PUBLIC_API_URL أو افتح وحدة التحكم عبر عنوان عام.",
+    "betterrdp_requirements_title": "قبل الاقتران",
+    "betterrdp_requirements": "يحتاج المضيف إلى محرك جلسة BetterRDP بحالة جاهز، وسطح المكتب البعيد Windows (RDP/NLA) متاحًا على loopback، وBETTERRDP_ENABLED=true على الخادم.",
+    "betterrdp_steps_title": "كيف يعمل الاقتران",
+    "betterrdp_step1": "أنشئ رمزًا لمرة واحدة في هذه الصفحة واحتفظ بعنوان الخادم الظاهر أعلاه.",
+    "betterrdp_step2": "افتح BetterRDP HostApp على مضيف Windows وانتقل إلى صفحة BetterDesk.",
+    "betterrdp_step3": "أدخل عنوان API للمضيف والرمز واسم الجهاز ثم انقر على اقتران.",
+    "betterrdp_step4": "يظهر المضيف في صفحة الأجهزة كجهاز BetterRDP ويبدأ اتصاله الصادر.",
+    "betterrdp_step5": "افتح الجلسة البعيدة وسجّل الدخول باسم مستخدم وكلمة مرور Windows.",
+    "betterrdp_docs_link": "توثيق BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

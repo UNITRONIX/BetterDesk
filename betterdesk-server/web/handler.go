@@ -39,6 +39,10 @@ type Handler struct {
 	rdLimiter  *rdPageLimiter
 	events     *eventsModule.Bus
 	pluginReg  *plugins.Registry
+
+	betterRdpEnabled bool
+	publicAPIURL     string
+	apiPort          int
 }
 
 // HandlerOptions carries the console-shell dependencies that live outside the
@@ -58,6 +62,12 @@ type HandlerOptions struct {
 	// Plugins supplies the manifests loaded from the plugins directory. When
 	// nil the /plugins/ namespace answers 404 and no sidebar entries are added.
 	Plugins *plugins.Registry
+	// BetterRdpEnabled mirrors BETTERRDP_ENABLED for the pairing page guidance.
+	BetterRdpEnabled bool
+	// PublicAPIURL and APIPort build the advertised BetterRDP host API address
+	// when BetterRdpEnabled is true and the integration is reachable.
+	PublicAPIURL string
+	APIPort      int
 }
 
 // NewHandler builds the console web handler. api, renderer and identity are
@@ -79,6 +89,10 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		rdLimiter:  newRDClientPageLimiter(),
 		events:     opts.Events,
 		pluginReg:  opts.Plugins,
+
+		betterRdpEnabled: opts.BetterRdpEnabled,
+		publicAPIURL:     strings.TrimRight(strings.TrimSpace(opts.PublicAPIURL), "/"),
+		apiPort:          opts.APIPort,
 	}
 }
 
@@ -367,7 +381,68 @@ func (h *Handler) handlePage(w http.ResponseWriter, r *http.Request, nonce strin
 	data.BodyClass = page.BodyClass
 	data.Styles = page.Styles
 	data.Scripts = page.Scripts
+	if page.Page == "pairing" {
+		data.BetterRdpState, data.BetterRdpAPIURL = h.betterRdpPairingInfo(r)
+	}
 	h.renderer.renderPage(w, http.StatusOK, page.Template, data)
+}
+
+func clientFacingRequestHost(r *http.Request) string {
+	if r == nil {
+		return ""
+	}
+	raw := r.Header.Get("X-Forwarded-Host")
+	if raw == "" {
+		raw = r.Host
+	}
+	first := strings.TrimSpace(strings.Split(raw, ",")[0])
+	if first == "" {
+		return ""
+	}
+	if strings.HasPrefix(first, "[") {
+		if end := strings.Index(first, "]"); end > 0 {
+			return first[1:end]
+		}
+	}
+	if strings.Count(first, ":") == 1 {
+		return strings.SplitN(first, ":", 2)[0]
+	}
+	return first
+}
+
+// betterRdpPairingInfo derives the pairing guidance state: disabled when the
+// integration is off, misconfigured when enabled without a usable host API
+// address, otherwise enabled with the address the host should enter.
+func (h *Handler) betterRdpPairingInfo(r *http.Request) (string, string) {
+	if !h.betterRdpEnabled {
+		return "disabled", ""
+	}
+	apiURL := h.publicAPIURL
+	if apiURL == "" {
+		host := clientFacingRequestHost(r)
+		if host != "" {
+			scheme := "http"
+			if isHTTPS(r) {
+				scheme = "https"
+			}
+			port := h.apiPort
+			if port <= 0 {
+				port = 21114
+			}
+			if (scheme == "https" && port == 443) || (scheme == "http" && port == 80) {
+				apiURL = scheme + "://" + host
+			} else {
+				if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+					host = "[" + host + "]"
+				}
+				apiURL = fmt.Sprintf("%s://%s:%d", scheme, host, port)
+			}
+		}
+	}
+	if apiURL == "" {
+		return "misconfigured", ""
+	}
+	return "enabled", apiURL
 }
 
 // handleMigrationPage renders a section that still lives elsewhere. The shell,

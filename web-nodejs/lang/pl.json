@@ -1807,17 +1807,28 @@
     "scale_zoom_200": "Powiększenie 200%",
     "betterrdp": {
       "host_fingerprint": "Odcisk hosta — porównaj go z BetterRDP HostApp przed zalogowaniem.",
-      "username_placeholder": "Windows user name",
-      "credentials_required": "Enter your Windows user name and password.",
+      "username_placeholder": "Nazwa użytkownika Windows",
+      "credentials_required": "Podaj nazwę użytkownika i hasło Windows.",
       "errors": {
-        "invalid_credentials": "Invalid Windows user name or password.",
-        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
-        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
-        "session_limit": "The host reached its maximum number of remote sessions.",
-        "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "invalid_credentials": "Nieprawidłowa nazwa użytkownika lub hasło Windows.",
+        "account_unavailable": "To konto Windows jest zablokowane, wyłączone lub nie może się zalogować.",
+        "engine_not_ready": "Silnik sesji BetterRDP nie jest gotowy na tym hoście.",
+        "session_limit": "Host osiągnął maksymalną liczbę sesji zdalnych.",
+        "rdp_unavailable": "Pulpit zdalny nie jest dostępny na tym hoście.",
         "rate_limited": "Zbyt wiele nieudanych prób logowania. Spróbuj ponownie później.",
-        "session_failed": "Could not open the RDP session."
-      }
+        "session_failed": "Nie udało się otworzyć sesji RDP."
+      },
+      "password_placeholder": "Hasło Windows",
+      "remember_label": "Zapisz nazwę użytkownika i hasło Windows w moim sejfie BetterDesk",
+      "remember_hint": "Zapisane poświadczenia są szyfrowane w sejfie BetterDesk dla Twojego konta. Serwer może je odszyfrować; pozostaw niezaznaczone, aby hasło było przekazywane wyłącznie end-to-end.",
+      "loading_saved": "Sprawdzanie zapisanych poświadczeń…",
+      "saved_loaded": "Wczytano zapisane poświadczenia z sejfu BetterDesk.",
+      "load_error": "Nie udało się wczytać zapisanych poświadczeń. Nadal możesz się zalogować.",
+      "saving": "Zapisywanie poświadczeń…",
+      "saved_ok": "Poświadczenia zapisane w sejfie BetterDesk.",
+      "save_error": "Nie udało się zapisać poświadczeń w sejfie BetterDesk.",
+      "cleared_ok": "Usunięto zapisane poświadczenia.",
+      "clear_error": "Nie udało się usunąć zapisanych poświadczeń."
     }
   },
   "branding": {
@@ -5320,11 +5331,25 @@
     "new_code": "Nowy kod",
     "client_address": "Adres serwera do wpisania w kliencie",
     "betterrdp_address": "Adres API hosta BetterRDP",
-    "betterrdp_hint": "W aplikacji BetterRDP HostApp (strona BetterDesk) wpisz ten adres API i kod parowania powyżej, a następnie kliknij Połącz.",
+    "betterrdp_hint": "W BetterRDP HostApp (strona BetterDesk) wpisz ten adres API oraz kod parowania powyżej, a następnie kliknij Połącz.",
     "host_unknown": "Zapytaj administratora",
     "unavailable": "Brak dostępnego kodu",
     "actor_console": "Konsola",
-    "actor_api_key": "Klucz API: {{name}}"
+    "actor_api_key": "Klucz API: {{name}}",
+    "betterrdp_info_title": "Połączenie BetterRDP",
+    "betterrdp_info_intro": "BetterRDP łączy hosty Windows z tym panelem przez konektor BetterDesk. Parowanie wiąże host z tym serwerem za pomocą jednorazowego kodu.",
+    "betterrdp_status_enabled": "Integracja BetterRDP jest włączona na tym serwerze.",
+    "betterrdp_status_disabled": "Integracja BetterRDP jest wyłączona. Ustaw BETTERRDP_ENABLED=true na serwerze, aby włączyć parowanie i sesje zdalne.",
+    "betterrdp_status_misconfigured": "Integracja BetterRDP jest włączona, ale nie można ustalić adresu API hosta. Skonfiguruj PUBLIC_API_URL lub otwórz konsolę przez publiczny adres.",
+    "betterrdp_requirements_title": "Przed parowaniem",
+    "betterrdp_requirements": "Host wymaga silnika sesji BetterRDP w stanie Gotowy, pulpitu zdalnego Windows (RDP/NLA) na interfejsie loopback oraz BETTERRDP_ENABLED=true na serwerze.",
+    "betterrdp_steps_title": "Jak przebiega parowanie",
+    "betterrdp_step1": "Utwórz jednorazowy kod na tej stronie i zapisz adres serwera widoczny powyżej.",
+    "betterrdp_step2": "Uruchom BetterRDP HostApp na hoście Windows i przejdź do strony BetterDesk.",
+    "betterrdp_step3": "Wpisz adres API hosta, kod oraz nazwę urządzenia, a następnie kliknij Połącz.",
+    "betterrdp_step4": "Host pojawi się na stronie Urządzenia jako urządzenie BetterRDP i nawiąże połączenie wychodzące.",
+    "betterrdp_step5": "Otwórz sesję zdalną i zaloguj się nazwą użytkownika oraz hasłem Windows.",
+    "betterrdp_docs_link": "Dokumentacja BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

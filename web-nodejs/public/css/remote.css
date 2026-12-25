@@ -420,6 +420,28 @@
     flex: 1;
 }
 
+.session-remember-hint {
+    margin: -8px 0 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-secondary, #8b949e);
+}
+
+.session-remember-status {
+    margin: -8px 0 0;
+    font-size: 0.75rem;
+    line-height: 1.4;
+    color: var(--text-secondary, #8b949e);
+}
+
+.session-remember-status[data-kind="error"] {
+    color: var(--danger, #f85149);
+}
+
+.session-remember-status[data-kind="success"] {
+    color: var(--success, #3fb950);
+}
+
 .password-form-footer .session-btn-authenticate {
     margin-top: 0;
 }

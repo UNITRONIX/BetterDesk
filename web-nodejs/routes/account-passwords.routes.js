@@ -54,4 +54,30 @@ router.delete('/api/account/peer-passwords/:peerId', requireAuth, requirePermiss
     }
 });
 
+router.get('/api/account/betterrdp-credentials/:deviceId', requireAuth, requirePermission('device.connect'), async (req, res) => {
+    try {
+        sendVaultResult(res, await goApi.getAccountBetterRdpCredential(req.params.deviceId, req));
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message || 'invalid request' });
+    }
+});
+
+router.put('/api/account/betterrdp-credentials/:deviceId', requireAuth, requirePermission('device.connect'), async (req, res) => {
+    try {
+        const username = req.body && typeof req.body.username === 'string' ? req.body.username : '';
+        const password = req.body && typeof req.body.password === 'string' ? req.body.password : '';
+        sendVaultResult(res, await goApi.setAccountBetterRdpCredential(req.params.deviceId, username, password, req));
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message || 'invalid request' });
+    }
+});
+
+router.delete('/api/account/betterrdp-credentials/:deviceId', requireAuth, requirePermission('device.connect'), async (req, res) => {
+    try {
+        sendVaultResult(res, await goApi.clearAccountBetterRdpCredential(req.params.deviceId, req));
+    } catch (err) {
+        res.status(400).json({ success: false, error: err.message || 'invalid request' });
+    }
+});
+
 module.exports = router;

@@ -1807,17 +1807,28 @@
     "scale_zoom_100": "Zoom 100%",
     "betterrdp": {
       "host_fingerprint": "Empreinte de l’hôte — comparez-la avec BetterRDP HostApp avant de vous connecter.",
-      "username_placeholder": "Windows user name",
-      "credentials_required": "Enter your Windows user name and password.",
+      "username_placeholder": "Nom d’utilisateur Windows",
+      "credentials_required": "Saisissez votre nom d’utilisateur et votre mot de passe Windows.",
       "errors": {
-        "invalid_credentials": "Invalid Windows user name or password.",
-        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
-        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
-        "session_limit": "The host reached its maximum number of remote sessions.",
-        "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "invalid_credentials": "Nom d’utilisateur ou mot de passe Windows incorrect.",
+        "account_unavailable": "Ce compte Windows est verrouillé, désactivé ou ne peut pas se connecter.",
+        "engine_not_ready": "Le moteur de session BetterRDP n’est pas prêt sur cet hôte.",
+        "session_limit": "L’hôte a atteint le nombre maximal de sessions distantes.",
+        "rdp_unavailable": "Le Bureau à distance n’est pas disponible sur cet hôte.",
         "rate_limited": "Trop de tentatives de connexion échouées. Réessayez plus tard.",
-        "session_failed": "Could not open the RDP session."
-      }
+        "session_failed": "Impossible d’ouvrir la session RDP."
+      },
+      "password_placeholder": "Mot de passe Windows",
+      "remember_label": "Enregistrer le nom d’utilisateur et le mot de passe Windows dans mon coffre BetterDesk",
+      "remember_hint": "Les identifiants enregistrés sont chiffrés dans le coffre BetterDesk pour votre compte. Le serveur peut les déchiffrer ; laissez cette case décochée pour que le mot de passe reste de bout en bout.",
+      "loading_saved": "Vérification des identifiants enregistrés…",
+      "saved_loaded": "Identifiants enregistrés chargés depuis votre coffre BetterDesk.",
+      "load_error": "Impossible de charger les identifiants enregistrés. Vous pouvez toujours vous connecter.",
+      "saving": "Enregistrement des identifiants…",
+      "saved_ok": "Identifiants enregistrés dans votre coffre BetterDesk.",
+      "save_error": "Impossible d’enregistrer les identifiants dans le coffre BetterDesk.",
+      "cleared_ok": "Identifiants enregistrés supprimés.",
+      "clear_error": "Impossible de supprimer les identifiants enregistrés."
     }
   },
   "branding": {
@@ -5324,7 +5335,21 @@
     "unavailable": "Aucun code disponible",
     "actor_console": "Console",
     "actor_api_key": "Clé API : {{name}}",
-    "legacy_notice": "L’appairage par code court est obsolète. Préférez Quick Support : il génère un installateur propre à chaque instance avec le profil signé et la clé attestée déjà intégrés."
+    "legacy_notice": "L’appairage par code court est obsolète. Préférez Quick Support : il génère un installateur propre à chaque instance avec le profil signé et la clé attestée déjà intégrés.",
+    "betterrdp_info_title": "Connexion BetterRDP",
+    "betterrdp_info_intro": "BetterRDP connecte les hôtes Windows à ce panneau via le connecteur BetterDesk. L’appairage associe l’hôte à ce serveur avec un code à usage unique.",
+    "betterrdp_status_enabled": "L’intégration BetterRDP est activée sur ce serveur.",
+    "betterrdp_status_disabled": "L’intégration BetterRDP est désactivée. Définissez BETTERRDP_ENABLED=true sur le serveur pour activer l’appairage et les sessions distantes.",
+    "betterrdp_status_misconfigured": "L’intégration BetterRDP est activée, mais l’adresse API de l’hôte n’a pas pu être déterminée. Configurez PUBLIC_API_URL ou ouvrez la console via une adresse publique.",
+    "betterrdp_requirements_title": "Avant l’appairage",
+    "betterrdp_requirements": "L’hôte a besoin du moteur de session BetterRDP à l’état Prêt, du Bureau à distance Windows (RDP/NLA) disponible en loopback et de BETTERRDP_ENABLED=true sur le serveur.",
+    "betterrdp_steps_title": "Fonctionnement de l’appairage",
+    "betterrdp_step1": "Créez un code à usage unique sur cette page et notez l’adresse du serveur affichée ci-dessus.",
+    "betterrdp_step2": "Ouvrez BetterRDP HostApp sur l’hôte Windows puis accédez à la page BetterDesk.",
+    "betterrdp_step3": "Saisissez l’adresse API de l’hôte, le code et un nom d’appareil, puis cliquez sur Appairer.",
+    "betterrdp_step4": "L’hôte apparaît dans la page Appareils comme appareil BetterRDP et démarre sa connexion sortante.",
+    "betterrdp_step5": "Ouvrez la session distante et connectez-vous avec le nom d’utilisateur et le mot de passe Windows.",
+    "betterrdp_docs_link": "Documentation BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

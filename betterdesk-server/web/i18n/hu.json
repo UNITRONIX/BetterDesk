@@ -1962,7 +1962,32 @@
     "scale_zoom_125": "Nagyítás 125%",
     "scale_zoom_150": "Nagyítás 150%",
     "scale_zoom_200": "Nagyítás 200%",
-    "scale_zoom_100": "Nagyítás 100%"
+    "scale_zoom_100": "Nagyítás 100%",
+    "betterrdp": {
+      "host_fingerprint": "Gazda ujjlenyomat — a bejelentkezés előtt hasonlítsa össze a BetterRDP HostApp alkalmazással.",
+      "username_placeholder": "Windows felhasználónév",
+      "password_placeholder": "Windows jelszó",
+      "credentials_required": "Adja meg a Windows felhasználónevet és jelszót.",
+      "remember_label": "A Windows felhasználónév és jelszó mentése a BetterDesk széfbe",
+      "remember_hint": "A mentett hitelesítő adatok a fiókja BetterDesk széfében titkosítva vannak. A szerver visszafejtheti őket; hagyja jelöletlenül, ha a jelszó csak végponttól végpontig maradjon.",
+      "loading_saved": "Mentett hitelesítő adatok ellenőrzése…",
+      "saved_loaded": "Mentett hitelesítő adatok betöltve a BetterDesk széfből.",
+      "load_error": "Nem sikerült betölteni a mentett hitelesítő adatokat. Bejelentkezhet ettől függetlenül.",
+      "saving": "Hitelesítő adatok mentése…",
+      "saved_ok": "Hitelesítő adatok mentve a BetterDesk széfbe.",
+      "save_error": "Nem sikerült menteni a hitelesítő adatokat a BetterDesk széfbe.",
+      "cleared_ok": "Mentett hitelesítő adatok törölve.",
+      "clear_error": "Nem sikerült törölni a mentett hitelesítő adatokat.",
+      "errors": {
+        "invalid_credentials": "Érvénytelen Windows felhasználónév vagy jelszó.",
+        "account_unavailable": "Ez a Windows fiók zárolt, le van tiltva, vagy nem tud bejelentkezni.",
+        "engine_not_ready": "A BetterRDP munkamenet-motor nem kész ezen a gazdán.",
+        "session_limit": "A gazda elérte a távoli munkamenetek maximális számát.",
+        "rdp_unavailable": "A távoli asztal nem érhető el ezen a gazdán.",
+        "rate_limited": "Túl sok sikertelen bejelentkezési kísérlet. Próbálja újra később.",
+        "session_failed": "Nem sikerült megnyitni az RDP munkamenetet."
+      }
+    }
   },
   "branding": {
     "identity_title": "Márkaidentitás",
@@ -5520,7 +5545,23 @@
     "unavailable": "Nincs elérhető kód",
     "actor_console": "Konzol",
     "actor_api_key": "API-kulcs: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP gazda API-címe",
+    "betterrdp_hint": "A BetterRDP HostApp alkalmazásban (BetterDesk oldal) adja meg ezt az API-címet és a fenti párosító kódot, majd kattintson a Párosítás gombra.",
+    "betterrdp_info_title": "BetterRDP kapcsolat",
+    "betterrdp_info_intro": "A BetterRDP a BetterDesk connectoron keresztül csatlakoztatja a Windows gazdákat ehhez a panelhez. A párosítás egyszeri kóddal kapcsolja a gazdát ehhez a szerverhez.",
+    "betterrdp_status_enabled": "A BetterRDP integráció engedélyezve van ezen a szerveren.",
+    "betterrdp_status_disabled": "A BetterRDP integráció le van tiltva. Állítsa be a szerveren a BETTERRDP_ENABLED=true értéket a párosítás és a távoli munkamenetek engedélyezéséhez.",
+    "betterrdp_status_misconfigured": "A BetterRDP integráció engedélyezve van, de a gazda API-címe nem határozható meg. Konfigurálja a PUBLIC_API_URL értéket, vagy nyissa meg a konzolt nyilvános címen.",
+    "betterrdp_requirements_title": "Párosítás előtt",
+    "betterrdp_requirements": "A gazdának Kész állapotú BetterRDP munkamenet-motorra, loopbacken elérhető Windows távoli asztalra (RDP/NLA), a szerveren pedig BETTERRDP_ENABLED=true értékre van szüksége.",
+    "betterrdp_steps_title": "Hogyan működik a párosítás",
+    "betterrdp_step1": "Hozzon létre egyszeri kódot ezen az oldalon, és jegyezze fel a fent látható szervercímet.",
+    "betterrdp_step2": "Nyissa meg a BetterRDP HostApp alkalmazást a Windows gazdán, és lépjen a BetterDesk oldalra.",
+    "betterrdp_step3": "Adja meg a gazda API-címét, a kódot és az eszköz nevét, majd kattintson a Párosítás gombra.",
+    "betterrdp_step4": "A gazda BetterRDP eszközként jelenik meg az Eszközök oldalon, és elindítja kimenő kapcsolatát.",
+    "betterrdp_step5": "Nyissa meg a távoli munkamenetet, és jelentkezzen be a Windows felhasználónévvel és jelszóval.",
+    "betterrdp_docs_link": "BetterRDP dokumentáció"
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -80,6 +80,53 @@
     </section>
     {{end}}
 
+    <section class="console-card pairing-betterrdp-info" id="pairing-betterrdp-info"
+             data-testid="pairing-betterrdp-info" data-betterrdp-state="{{if .BetterRdpState}}{{.BetterRdpState}}{{else}}disabled{{end}}">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">desktop_windows</span>
+            <span class="console-card-title">{{.TOr "pairing.betterrdp_info_title" "BetterRDP connection"}}</span>
+        </div>
+        <div class="pairing-body">
+            <p class="settings-row-hint">{{.TOr "pairing.betterrdp_info_intro" "BetterRDP connects Windows hosts to this panel through the BetterDesk connector. Pairing links the host to this server with a one-time code."}}</p>
+            {{if eq .BetterRdpState "enabled"}}
+            <p class="pairing-betterrdp-status pairing-betterrdp-status--enabled" role="status">
+                {{.TOr "pairing.betterrdp_status_enabled" "BetterRDP integration is enabled on this server."}}
+            </p>
+            <p class="pairing-address">
+                <span class="material-icons" aria-hidden="true">dns</span>
+                <span>{{.TOr "pairing.betterrdp_address" "BetterRDP host API address"}}</span>
+                <strong id="pairing-betterrdp-url">{{.BetterRdpAPIURL}}</strong>
+            </p>
+            <p class="settings-row-hint">{{.TOr "pairing.betterrdp_hint" "In the BetterRDP HostApp (BetterDesk page), enter this API address and the pairing code above, then click Pair."}}</p>
+            {{else if eq .BetterRdpState "misconfigured"}}
+            <p class="pairing-betterrdp-status pairing-betterrdp-status--misconfigured" role="status">
+                {{.TOr "pairing.betterrdp_status_misconfigured" "BetterRDP integration is enabled, but the host API address could not be determined. Configure PUBLIC_API_URL or open the console through a public address."}}
+            </p>
+            {{else}}
+            <p class="pairing-betterrdp-status pairing-betterrdp-status--disabled" role="status">
+                {{.TOr "pairing.betterrdp_status_disabled" "BetterRDP integration is disabled. Set BETTERRDP_ENABLED=true on the server to enable pairing and remote sessions."}}
+            </p>
+            {{end}}
+            <h3 class="pairing-betterrdp-heading">{{.TOr "pairing.betterrdp_requirements_title" "Before you pair"}}</h3>
+            <p class="settings-row-hint">{{.TOr "pairing.betterrdp_requirements" "The host needs the BetterRDP session engine in Ready state, Windows Remote Desktop (RDP/NLA) available on loopback, and BETTERRDP_ENABLED=true on the server."}}</p>
+            <h3 class="pairing-betterrdp-heading">{{.TOr "pairing.betterrdp_steps_title" "How pairing works"}}</h3>
+            <ol class="pairing-betterrdp-steps">
+                <li>{{.TOr "pairing.betterrdp_step1" "Create a one-time code on this page and keep the server address shown above."}}</li>
+                <li>{{.TOr "pairing.betterrdp_step2" "Open BetterRDP HostApp on the Windows host and go to the BetterDesk page."}}</li>
+                <li>{{.TOr "pairing.betterrdp_step3" "Enter the host API address, the code and a device name, then click Pair."}}</li>
+                <li>{{.TOr "pairing.betterrdp_step4" "The host appears on the Devices page as a BetterRDP device and starts its outbound connection."}}</li>
+                <li>{{.TOr "pairing.betterrdp_step5" "Open the remote session and sign in with the Windows user name and password."}}</li>
+            </ol>
+            <p class="pairing-betterrdp-docs">
+                <a class="btn btn-secondary btn-sm" href="https://github.com/UNITRONIX/BetterRDP"
+                   target="_blank" rel="noopener noreferrer">
+                    <span class="material-icons" aria-hidden="true">menu_book</span>
+                    {{.TOr "pairing.betterrdp_docs_link" "BetterRDP documentation"}}
+                </a>
+            </p>
+        </div>
+    </section>
+
     <script type="application/json" id="pairing-i18n">
 {"unavailable":{{.TOr "pairing.unavailable" "No code available"}},"expired":{{.TOr "pairing.expired" "Expired"}},"hostUnknown":{{.TOr "pairing.host_unknown" "Ask your administrator"}},"created":{{.TOr "pairing.created" "Pairing code created"}},"createFailed":{{.TOr "pairing.create_failed" "Could not create a pairing code"}},"revoked":{{.TOr "pairing.revoked" "Pairing code revoked"}},"revokeFailed":{{.TOr "pairing.revoke_failed" "Could not revoke the code"}},"copied":{{.TOr "pairing.copied" "Code copied"}},"copyFailed":{{.TOr "pairing.copy_failed" "Select the code and copy it manually"}},"empty":{{.TOr "pairing.empty" "No active codes"}},"revoke":{{.TOr "pairing.revoke" "Revoke"}},"actorConsole":{{.TOr "pairing.actor_console" "Console"}},"actorApiKey":{{.TOr "pairing.actor_api_key" "API key: {{name}}"}}}
     </script>

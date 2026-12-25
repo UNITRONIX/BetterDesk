@@ -1956,7 +1956,32 @@
     "scale_zoom_100": "放大 100%",
     "scale_zoom_125": "放大 125%",
     "scale_zoom_150": "放大 150%",
-    "scale_zoom_200": "放大 200%"
+    "scale_zoom_200": "放大 200%",
+    "betterrdp": {
+      "host_fingerprint": "主机指纹 — 登录前请与 BetterRDP HostApp 核对。",
+      "username_placeholder": "Windows 用户名",
+      "password_placeholder": "Windows 密码",
+      "credentials_required": "请输入 Windows 用户名和密码。",
+      "remember_label": "将 Windows 用户名和密码保存到我的 BetterDesk 保险库",
+      "remember_hint": "保存的凭据会在您账户的 BetterDesk 保险库中加密。服务器可以解密；若希望密码仅保留端到端加密，请保持未勾选。",
+      "loading_saved": "正在检查已保存的凭据…",
+      "saved_loaded": "已从 BetterDesk 保险库加载保存的凭据。",
+      "load_error": "无法加载保存的凭据。您仍然可以登录。",
+      "saving": "正在保存凭据…",
+      "saved_ok": "凭据已保存到 BetterDesk 保险库。",
+      "save_error": "无法将凭据保存到 BetterDesk 保险库。",
+      "cleared_ok": "已删除保存的凭据。",
+      "clear_error": "无法删除保存的凭据。",
+      "errors": {
+        "invalid_credentials": "Windows 用户名或密码无效。",
+        "account_unavailable": "此 Windows 账户已锁定、已禁用或无法登录。",
+        "engine_not_ready": "此主机上的 BetterRDP 会话引擎尚未就绪。",
+        "session_limit": "主机已达到最大远程会话数。",
+        "rdp_unavailable": "此主机上无法使用远程桌面。",
+        "rate_limited": "登录失败次数过多。请稍后再试。",
+        "session_failed": "无法打开 RDP 会话。"
+      }
+    }
   },
   "branding": {
     "identity_title": "品牌标识",
@@ -5514,7 +5539,23 @@
     "unavailable": "没有可用代码",
     "actor_console": "控制台",
     "actor_api_key": "API 密钥：{{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP 主机 API 地址",
+    "betterrdp_hint": "在 BetterRDP HostApp（BetterDesk 页面）中输入此 API 地址和上方配对码，然后单击配对。",
+    "betterrdp_info_title": "BetterRDP 连接",
+    "betterrdp_info_intro": "BetterRDP 通过 BetterDesk 连接器将 Windows 主机连接到此面板。配对使用一次性代码将主机绑定到此服务器。",
+    "betterrdp_status_enabled": "此服务器已启用 BetterRDP 集成。",
+    "betterrdp_status_disabled": "BetterRDP 集成已禁用。请在服务器上设置 BETTERRDP_ENABLED=true 以启用配对和远程会话。",
+    "betterrdp_status_misconfigured": "BetterRDP 集成已启用，但无法确定主机 API 地址。请配置 PUBLIC_API_URL 或通过公共地址打开控制台。",
+    "betterrdp_requirements_title": "配对前",
+    "betterrdp_requirements": "主机需要处于就绪状态的 BetterRDP 会话引擎、loopback 上可用的 Windows 远程桌面（RDP/NLA），以及服务器上的 BETTERRDP_ENABLED=true。",
+    "betterrdp_steps_title": "配对工作原理",
+    "betterrdp_step1": "在此页面创建一次性代码，并记下上方显示的服务器地址。",
+    "betterrdp_step2": "在 Windows 主机上打开 BetterRDP HostApp，然后进入 BetterDesk 页面。",
+    "betterrdp_step3": "输入主机 API 地址、代码和设备名称，然后单击配对。",
+    "betterrdp_step4": "主机将在设备页面显示为 BetterRDP 设备，并开始其出站连接。",
+    "betterrdp_step5": "打开远程会话并使用 Windows 用户名和密码登录。",
+    "betterrdp_docs_link": "BetterRDP 文档"
   },
   "ux36": {
     "beta_badge": "BETA",

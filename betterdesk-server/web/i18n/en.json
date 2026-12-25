@@ -1977,7 +1977,32 @@
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
-    "scale_zoom_100": "Zoom 100%"
+    "scale_zoom_100": "Zoom 100%",
+    "betterrdp": {
+      "host_fingerprint": "Host fingerprint — compare it with the BetterRDP HostApp before signing in.",
+      "username_placeholder": "Windows user name",
+      "password_placeholder": "Windows password",
+      "credentials_required": "Enter your Windows user name and password.",
+      "remember_label": "Save Windows user name and password in my BetterDesk vault",
+      "remember_hint": "Saved credentials are encrypted in the BetterDesk vault for your account. The server can decrypt them; leave this unchecked to keep the password end-to-end only.",
+      "loading_saved": "Checking saved credentials…",
+      "saved_loaded": "Saved credentials loaded from your BetterDesk vault.",
+      "load_error": "Could not load saved credentials. You can still sign in.",
+      "saving": "Saving credentials…",
+      "saved_ok": "Credentials saved in your BetterDesk vault.",
+      "save_error": "Could not save credentials in the BetterDesk vault.",
+      "cleared_ok": "Saved credentials removed.",
+      "clear_error": "Could not remove saved credentials.",
+      "errors": {
+        "invalid_credentials": "Invalid Windows user name or password.",
+        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
+        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
+        "session_limit": "The host reached its maximum number of remote sessions.",
+        "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Too many failed sign-in attempts. Try again later.",
+        "session_failed": "Could not open the RDP session."
+      }
+    }
   },
   "remote_dashboard": {
     "title": "Remote Desktop Client",
@@ -5514,7 +5539,23 @@
     "unavailable": "No code available",
     "actor_console": "Console",
     "actor_api_key": "API key: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP host API address",
+    "betterrdp_hint": "In the BetterRDP HostApp (BetterDesk page), enter this API address and the pairing code above, then click Pair.",
+    "betterrdp_info_title": "BetterRDP connection",
+    "betterrdp_info_intro": "BetterRDP connects Windows hosts to this panel through the BetterDesk connector. Pairing links the host to this server with a one-time code.",
+    "betterrdp_status_enabled": "BetterRDP integration is enabled on this server.",
+    "betterrdp_status_disabled": "BetterRDP integration is disabled. Set BETTERRDP_ENABLED=true on the server to enable pairing and remote sessions.",
+    "betterrdp_status_misconfigured": "BetterRDP integration is enabled, but the host API address could not be determined. Configure PUBLIC_API_URL or open the console through a public address.",
+    "betterrdp_requirements_title": "Before you pair",
+    "betterrdp_requirements": "The host needs the BetterRDP session engine in Ready state, Windows Remote Desktop (RDP/NLA) available on loopback, and BETTERRDP_ENABLED=true on the server.",
+    "betterrdp_steps_title": "How pairing works",
+    "betterrdp_step1": "Create a one-time code on this page and keep the server address shown above.",
+    "betterrdp_step2": "Open BetterRDP HostApp on the Windows host and go to the BetterDesk page.",
+    "betterrdp_step3": "Enter the host API address, the code and a device name, then click Pair.",
+    "betterrdp_step4": "The host appears on the Devices page as a BetterRDP device and starts its outbound connection.",
+    "betterrdp_step5": "Open the remote session and sign in with the Windows user name and password.",
+    "betterrdp_docs_link": "BetterRDP documentation"
   },
   "ux36": {
     "beta_badge": "BETA",

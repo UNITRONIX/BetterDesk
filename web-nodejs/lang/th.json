@@ -1800,17 +1800,28 @@
     "scale_zoom_200": "ซูม 200%",
     "betterrdp": {
       "host_fingerprint": "ลายนิ้วมือโฮสต์ — เปรียบเทียบกับ BetterRDP HostApp ก่อนลงชื่อเข้าใช้",
-      "username_placeholder": "Windows user name",
-      "credentials_required": "Enter your Windows user name and password.",
+      "username_placeholder": "ชื่อผู้ใช้ Windows",
+      "credentials_required": "ป้อนชื่อผู้ใช้และรหัสผ่าน Windows",
       "errors": {
-        "invalid_credentials": "Invalid Windows user name or password.",
-        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
-        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
-        "session_limit": "The host reached its maximum number of remote sessions.",
-        "rdp_unavailable": "Remote Desktop is not available on this host.",
-        "rate_limited": "การพยายามลงชื่อเข้าใช้ล้มเหลวมากเกินไป โปรดลองอีกครั้งในภายหลัง",
-        "session_failed": "Could not open the RDP session."
-      }
+        "invalid_credentials": "ชื่อผู้ใช้หรือรหัสผ่าน Windows ไม่ถูกต้อง",
+        "account_unavailable": "บัญชี Windows นี้ถูกล็อก ปิดใช้งาน หรือไม่สามารถลงชื่อเข้าใช้ได้",
+        "engine_not_ready": "โปรแกรมควบคุมเซสชัน BetterRDP ยังไม่พร้อมบนโฮสต์นี้",
+        "session_limit": "โฮสต์มีเซสชันระยะไกลถึงจำนวนสูงสุดแล้ว",
+        "rdp_unavailable": "เดสก์ท็อประยะไกลไม่พร้อมใช้งานบนโฮสต์นี้",
+        "rate_limited": "พยายามลงชื่อเข้าใช้ไม่สำเร็จมากเกินไป โปรดลองอีกครั้งภายหลัง",
+        "session_failed": "ไม่สามารถเปิดเซสชัน RDP ได้"
+      },
+      "password_placeholder": "รหัสผ่าน Windows",
+      "remember_label": "บันทึกชื่อผู้ใช้และรหัสผ่าน Windows ในคลัง BetterDesk ของฉัน",
+      "remember_hint": "ข้อมูลรับรองที่บันทึกจะถูกเข้ารหัสในคลัง BetterDesk สำหรับบัญชีของคุณ เซิร์ฟเวอร์สามารถถอดรหัสได้ เว้นไม่ติ๊กหากต้องการให้รหัสผ่านเป็นแบบ end-to-end เท่านั้น",
+      "loading_saved": "กำลังตรวจสอบข้อมูลรับรองที่บันทึกไว้…",
+      "saved_loaded": "โหลดข้อมูลรับรองที่บันทึกไว้จากคลัง BetterDesk แล้ว",
+      "load_error": "ไม่สามารถโหลดข้อมูลรับรองที่บันทึกไว้ได้ คุณยังลงชื่อเข้าใช้ได้",
+      "saving": "กำลังบันทึกข้อมูลรับรอง…",
+      "saved_ok": "บันทึกข้อมูลรับรองในคลัง BetterDesk แล้ว",
+      "save_error": "ไม่สามารถบันทึกข้อมูลรับรองในคลัง BetterDesk ได้",
+      "cleared_ok": "ลบข้อมูลรับรองที่บันทึกไว้แล้ว",
+      "clear_error": "ไม่สามารถลบข้อมูลรับรองที่บันทึกไว้ได้"
     }
   },
   "branding": {
@@ -5330,7 +5341,21 @@
     "unavailable": "ไม่มีรหัสที่ใช้ได้",
     "actor_console": "คอนโซล",
     "actor_api_key": "คีย์ API: {{name}}",
-    "legacy_notice": "การจับคู่ด้วยรหัสสั้นเป็นแบบเดิมแล้ว ควรใช้ Quick Support: ระบบจะสร้างตัวติดตั้งเฉพาะอินสแตนซ์โดยฝังโปรไฟล์ที่ลงนามแล้วและคีย์ที่ผ่านการรับรองไว้เรียบร้อย"
+    "legacy_notice": "การจับคู่ด้วยรหัสสั้นเป็นแบบเดิมแล้ว ควรใช้ Quick Support: ระบบจะสร้างตัวติดตั้งเฉพาะอินสแตนซ์โดยฝังโปรไฟล์ที่ลงนามแล้วและคีย์ที่ผ่านการรับรองไว้เรียบร้อย",
+    "betterrdp_info_title": "การเชื่อมต่อ BetterRDP",
+    "betterrdp_info_intro": "BetterRDP เชื่อมต่อโฮสต์ Windows กับแผงนี้ผ่านตัวเชื่อมต่อ BetterDesk การจับคู่จะผูกโฮสต์กับเซิร์ฟเวอร์นี้ด้วยรหัสใช้ครั้งเดียว",
+    "betterrdp_status_enabled": "เปิดใช้งานการรวม BetterRDP บนเซิร์ฟเวอร์นี้แล้ว",
+    "betterrdp_status_disabled": "ปิดใช้งานการรวม BetterRDP อยู่ ตั้งค่า BETTERRDP_ENABLED=true บนเซิร์ฟเวอร์เพื่อเปิดใช้การจับคู่และเซสชันระยะไกล",
+    "betterrdp_status_misconfigured": "เปิดใช้งานการรวม BetterRDP แล้ว แต่ไม่สามารถระบุที่อยู่ API ของโฮสต์ได้ ตั้งค่า PUBLIC_API_URL หรือเปิดคอนโซลผ่านที่อยู่สาธารณะ",
+    "betterrdp_requirements_title": "ก่อนจับคู่",
+    "betterrdp_requirements": "โฮสต์ต้องมีโปรแกรมควบคุมเซสชัน BetterRDP ในสถานะพร้อม, เดสก์ท็อประยะไกล Windows (RDP/NLA) บน loopback และ BETTERRDP_ENABLED=true บนเซิร์ฟเวอร์",
+    "betterrdp_steps_title": "การจับคู่ทำงานอย่างไร",
+    "betterrdp_step1": "สร้างรหัสใช้ครั้งเดียวในหน้านี้และเก็บที่อยู่เซิร์ฟเวอร์ที่แสดงด้านบนไว้",
+    "betterrdp_step2": "เปิด BetterRDP HostApp บนโฮสต์ Windows และไปที่หน้า BetterDesk",
+    "betterrdp_step3": "ป้อนที่อยู่ API ของโฮสต์ รหัส และชื่ออุปกรณ์ แล้วคลิกจับคู่",
+    "betterrdp_step4": "โฮสต์จะปรากฏในหน้าอุปกรณ์เป็นอุปกรณ์ BetterRDP และเริ่มการเชื่อมต่อขาออก",
+    "betterrdp_step5": "เปิดเซสชันระยะไกลและลงชื่อเข้าใช้ด้วยชื่อผู้ใช้และรหัสผ่าน Windows",
+    "betterrdp_docs_link": "เอกสาร BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

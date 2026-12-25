@@ -1962,7 +1962,32 @@
     "scale_zoom_125": "Zoomaus 125%",
     "scale_zoom_150": "Zoomaus 150%",
     "scale_zoom_200": "Zoomaus 200%",
-    "scale_zoom_100": "Zoomaus 100%"
+    "scale_zoom_100": "Zoomaus 100%",
+    "betterrdp": {
+      "host_fingerprint": "Isäntälaitteen sormenjälki — vertaa sitä BetterRDP HostAppiin ennen kirjautumista.",
+      "username_placeholder": "Windows-käyttäjätunnus",
+      "password_placeholder": "Windows-salasana",
+      "credentials_required": "Anna Windows-käyttäjätunnus ja salasana.",
+      "remember_label": "Tallenna Windows-käyttäjätunnus ja salasana BetterDesk-holviini",
+      "remember_hint": "Tallennetut tunnukset salataan tilisi BetterDesk-holviin. Palvelin voi purkaa salauksen; jätä valitsematta, niin salasana kulkee vain päästä päähän.",
+      "loading_saved": "Tarkistetaan tallennettuja tunnuksia…",
+      "saved_loaded": "Tallennetut tunnukset ladattu BetterDesk-holvistasi.",
+      "load_error": "Tallennettuja tunnuksia ei voitu ladata. Voit silti kirjautua.",
+      "saving": "Tallennetaan tunnuksia…",
+      "saved_ok": "Tunnukset tallennettiin BetterDesk-holviisi.",
+      "save_error": "Tunnuksia ei voitu tallentaa BetterDesk-holviin.",
+      "cleared_ok": "Tallennetut tunnukset poistettu.",
+      "clear_error": "Tallennettuja tunnuksia ei voitu poistaa.",
+      "errors": {
+        "invalid_credentials": "Virheellinen Windows-käyttäjätunnus tai salasana.",
+        "account_unavailable": "Tämä Windows-tili on lukittu, poistettu käytöstä tai se ei voi kirjautua.",
+        "engine_not_ready": "BetterRDP-istuntojen moottori ei ole valmis tällä isännällä.",
+        "session_limit": "Isäntä saavutti etäistuntojen enimmäismäärän.",
+        "rdp_unavailable": "Etätyöpöytä ei ole käytettävissä tällä isännällä.",
+        "rate_limited": "Liian monta epäonnistunutta kirjautumisyritystä. Yritä myöhemmin uudelleen.",
+        "session_failed": "RDP-istuntoa ei voitu avata."
+      }
+    }
   },
   "branding": {
     "identity_title": "Brändin identiteetti",
@@ -5520,7 +5545,23 @@
     "unavailable": "Koodia ei saatavilla",
     "actor_console": "Konsoli",
     "actor_api_key": "API-avain: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP-isännän API-osoite",
+    "betterrdp_hint": "Anna BetterRDP HostAppissa (BetterDesk-sivu) tämä API-osoite ja yllä oleva pariutumiskoodi ja napsauta Pari.",
+    "betterrdp_info_title": "BetterRDP-yhteys",
+    "betterrdp_info_intro": "BetterRDP yhdistää Windows-isännät tähän paneeliin BetterDesk-liittimen kautta. Pariutus liittää isännän tähän palvelimeen kertakäyttökoodilla.",
+    "betterrdp_status_enabled": "BetterRDP-integraatio on käytössä tällä palvelimella.",
+    "betterrdp_status_disabled": "BetterRDP-integraatio on pois käytöstä. Aseta palvelimelle BETTERRDP_ENABLED=true ottaaksesi pariutuksen ja etäistunnot käyttöön.",
+    "betterrdp_status_misconfigured": "BetterRDP-integraatio on käytössä, mutta isännän API-osoitetta ei voitu määrittää. Aseta PUBLIC_API_URL tai avaa konsoli julkisen osoitteen kautta.",
+    "betterrdp_requirements_title": "Ennen pariutusta",
+    "betterrdp_requirements": "Isäntä tarvitsee BetterRDP-istuntojen moottorin tilaan Valmis, Windows Etätyöpöydän (RDP/NLA) loopbackissa ja palvelimelle BETTERRDP_ENABLED=true.",
+    "betterrdp_steps_title": "Näin pariutus toimii",
+    "betterrdp_step1": "Luo tällä sivulla kertakäyttökoodi ja pidä yllä näkyvä palvelin osoite tallessa.",
+    "betterrdp_step2": "Avaa BetterRDP HostApp Windows-isännässä ja siirry BetterDesk-sivulle.",
+    "betterrdp_step3": "Anna isännän API-osoite, koodi ja laitenimi ja napsauta Pari.",
+    "betterrdp_step4": "Isäntä näkyy Laitteet-sivulla BetterRDP-laitteena ja aloittaa lähtevän yhteyden.",
+    "betterrdp_step5": "Avaa etäistunto ja kirjaudu Windows-käyttäjätunnuksella ja salasanalla.",
+    "betterrdp_docs_link": "BetterRDP-dokumentaatio"
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -1969,7 +1969,32 @@
     "scale_zoom_100": "放大 100%",
     "scale_zoom_125": "放大 125%",
     "scale_zoom_150": "放大 150%",
-    "scale_zoom_200": "放大 200%"
+    "scale_zoom_200": "放大 200%",
+    "betterrdp": {
+      "host_fingerprint": "主機指紋 — 登入前請與 BetterRDP HostApp 核對。",
+      "username_placeholder": "Windows 使用者名稱",
+      "password_placeholder": "Windows 密碼",
+      "credentials_required": "請輸入 Windows 使用者名稱和密碼。",
+      "remember_label": "將 Windows 使用者名稱和密碼儲存到我的 BetterDesk 保管庫",
+      "remember_hint": "儲存的認證資訊會加密在您帳戶的 BetterDesk 保管庫中。伺服器可以解密；若希望密碼僅維持端對端加密，請保持未勾選。",
+      "loading_saved": "正在檢查已儲存的認證資訊…",
+      "saved_loaded": "已從 BetterDesk 保管庫載入儲存的認證資訊。",
+      "load_error": "無法載入儲存的認證資訊。您仍可登入。",
+      "saving": "正在儲存認證資訊…",
+      "saved_ok": "認證資訊已儲存到 BetterDesk 保管庫。",
+      "save_error": "無法將認證資訊儲存到 BetterDesk 保管庫。",
+      "cleared_ok": "已移除儲存的認證資訊。",
+      "clear_error": "無法移除儲存的認證資訊。",
+      "errors": {
+        "invalid_credentials": "Windows 使用者名稱或密碼無效。",
+        "account_unavailable": "此 Windows 帳戶已鎖定、已停用或無法登入。",
+        "engine_not_ready": "此主機上的 BetterRDP 工作階段引擎尚未就緒。",
+        "session_limit": "主機已達到遠端工作階段數量上限。",
+        "rdp_unavailable": "此主機無法使用遠端桌面。",
+        "rate_limited": "登入失敗次數太多。請稍後再試。",
+        "session_failed": "無法開啟 RDP 工作階段。"
+      }
+    }
   },
   "branding": {
     "identity_title": "品牌標識",
@@ -5514,7 +5539,23 @@
     "unavailable": "沒有可用代碼",
     "actor_console": "主控台",
     "actor_api_key": "API 金鑰：{{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP 主機 API 位址",
+    "betterrdp_hint": "在 BetterRDP HostApp（BetterDesk 頁面）中輸入此 API 位址和上方配對碼，然後按下配對。",
+    "betterrdp_info_title": "BetterRDP 連線",
+    "betterrdp_info_intro": "BetterRDP 透過 BetterDesk 連接器將 Windows 主機連線到此面板。配對會使用一次性代碼將主機繫結到此伺服器。",
+    "betterrdp_status_enabled": "此伺服器已啟用 BetterRDP 整合。",
+    "betterrdp_status_disabled": "BetterRDP 整合已停用。請在伺服器設定 BETTERRDP_ENABLED=true 以啟用配對和遠端工作階段。",
+    "betterrdp_status_misconfigured": "BetterRDP 整合已啟用，但無法判斷主機 API 位址。請設定 PUBLIC_API_URL 或透過公開位址開啟主控台。",
+    "betterrdp_requirements_title": "配對前",
+    "betterrdp_requirements": "主機需要處於就緒狀態的 BetterRDP 工作階段引擎、loopback 上可用的 Windows 遠端桌面（RDP/NLA），以及伺服器上的 BETTERRDP_ENABLED=true。",
+    "betterrdp_steps_title": "配對運作方式",
+    "betterrdp_step1": "在此頁面建立一次性代碼，並記下上方顯示的伺服器位址。",
+    "betterrdp_step2": "在 Windows 主機上開啟 BetterRDP HostApp，然後前往 BetterDesk 頁面。",
+    "betterrdp_step3": "輸入主機 API 位址、代碼和裝置名稱，然後按下配對。",
+    "betterrdp_step4": "主機會在裝置頁面顯示為 BetterRDP 裝置，並開始其對外連線。",
+    "betterrdp_step5": "開啟遠端工作階段，並使用 Windows 使用者名稱和密碼登入。",
+    "betterrdp_docs_link": "BetterRDP 文件"
   },
   "ux36": {
     "beta_badge": "BETA",

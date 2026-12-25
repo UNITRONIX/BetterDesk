@@ -476,6 +476,17 @@ func (s *SQLiteDB) Migrate() error {
 			updated_at TEXT DEFAULT (datetime('now')),
 			PRIMARY KEY(user_id, peer_id)
 		)`,
+		// Private per-account Windows credentials for paired BetterRDP devices.
+		`CREATE TABLE IF NOT EXISTS user_betterrdp_credentials (
+			user_id INTEGER NOT NULL,
+			device_id TEXT NOT NULL,
+			ciphertext TEXT NOT NULL,
+			nonce TEXT NOT NULL,
+			key_id TEXT NOT NULL DEFAULT 'v1-user',
+			updated_at TEXT DEFAULT (datetime('now')),
+			PRIMARY KEY(user_id, device_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_user_betterrdp_credentials_device ON user_betterrdp_credentials(device_id)`,
 		`CREATE TABLE IF NOT EXISTS access_policies (
 			peer_id TEXT PRIMARY KEY,
 			unattended_enabled INTEGER DEFAULT 0,
@@ -2520,6 +2531,11 @@ func (s *SQLiteDB) DeleteUser(id int64) error {
 		// org_users may be absent on very old DBs before org migrations.
 		if !strings.Contains(err.Error(), "no such table") {
 			return fmt.Errorf("db: DeleteUser org cleanup: %w", err)
+		}
+	}
+	if _, err := s.db.Exec(`DELETE FROM user_betterrdp_credentials WHERE user_id = ?`, id); err != nil {
+		if !strings.Contains(err.Error(), "no such table") {
+			return fmt.Errorf("db: DeleteUser betterrdp credential cleanup: %w", err)
 		}
 	}
 	_, err := s.db.Exec(`DELETE FROM users WHERE id=?`, id)

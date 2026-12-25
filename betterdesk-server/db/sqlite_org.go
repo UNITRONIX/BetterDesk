@@ -844,3 +844,58 @@ func (s *SQLiteDB) DeleteUserPeerCredential(userID int64, peerID string) error {
 	_, err := s.db.Exec(`DELETE FROM user_peer_credentials WHERE user_id = ? AND peer_id = ?`, userID, peerID)
 	return err
 }
+
+func (s *SQLiteDB) GetUserBetterRdpCredential(userID int64, deviceID string) (*UserBetterRdpCredential, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	var c UserBetterRdpCredential
+	err := s.db.QueryRow(
+		`SELECT user_id, device_id, ciphertext, nonce, key_id, COALESCE(updated_at,'')
+		 FROM user_betterrdp_credentials WHERE user_id = ? AND device_id = ?`,
+		userID, deviceID,
+	).Scan(&c.UserID, &c.DeviceID, &c.Ciphertext, &c.Nonce, &c.KeyID, &c.UpdatedAt)
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (s *SQLiteDB) SaveUserBetterRdpCredential(c *UserBetterRdpCredential) error {
+	if c == nil {
+		return errors.New("nil user betterrdp credential")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(
+		`INSERT INTO user_betterrdp_credentials (user_id, device_id, ciphertext, nonce, key_id, updated_at)
+		 VALUES (?, ?, ?, ?, ?, datetime('now'))
+		 ON CONFLICT(user_id, device_id) DO UPDATE SET
+		   ciphertext = excluded.ciphertext,
+		   nonce = excluded.nonce,
+		   key_id = excluded.key_id,
+		   updated_at = excluded.updated_at`,
+		c.UserID, c.DeviceID, c.Ciphertext, c.Nonce, c.KeyID,
+	)
+	return err
+}
+
+func (s *SQLiteDB) DeleteUserBetterRdpCredential(userID int64, deviceID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(`DELETE FROM user_betterrdp_credentials WHERE user_id = ? AND device_id = ?`, userID, deviceID)
+	return err
+}
+
+func (s *SQLiteDB) DeleteUserBetterRdpCredentialsByDevice(deviceID string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	_, err := s.db.Exec(`DELETE FROM user_betterrdp_credentials WHERE device_id = ?`, deviceID)
+	return err
+}

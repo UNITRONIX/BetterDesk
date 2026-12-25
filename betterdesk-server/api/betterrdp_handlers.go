@@ -18,6 +18,7 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"log"
 	"net/http"
 	"regexp"
 	"strings"
@@ -209,6 +210,32 @@ func (h *betterRdpHub) removeViewer(deviceID string, handle uint32) {
 		}
 	}
 	h.mu.Unlock()
+}
+
+// revokeDevice drops the host channel and closes every active browser viewer
+// for a device that has been deleted or banned.
+func (h *betterRdpHub) revokeDevice(deviceID string) {
+	h.mu.Lock()
+	agent := h.agents[deviceID]
+	delete(h.agents, deviceID)
+	viewers := h.viewers[deviceID]
+	delete(h.viewers, deviceID)
+	h.mu.Unlock()
+	if agent != nil {
+		agent.cancel()
+	}
+	for _, viewer := range viewers {
+		viewer.cancel()
+	}
+}
+
+func (s *Server) revokeBetterRdpAccess(deviceID string) {
+	betterRdpHubState.revokeDevice(deviceID)
+	if s.db != nil {
+		if err := s.db.DeleteUserBetterRdpCredentialsByDevice(deviceID); err != nil {
+			log.Printf("[betterrdp] delete saved credentials for %s: %v", deviceID, err)
+		}
+	}
 }
 
 func (s *Server) betterRdpEnabled() bool {

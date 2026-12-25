@@ -37,18 +37,23 @@ router.get('/pairing', requireAuth, requirePermission('enrollment.approve'), (re
         // Display-only hint: a missing host must not stop the page from minting codes.
     }
     let betterRdpApiUrl = '';
-    if (config.betterrdpEnabled && publicHost) {
-        try {
-            const useHttps = /^https:/i.test(String(process.env.PUBLIC_API_URL || '').trim());
-            betterRdpApiUrl = keyService.apiUrlForHost(publicHost, useHttps);
-        } catch (_) {
-            // Hint only; pairing codes still work when the address cannot be derived.
+    let betterRdpState = 'disabled';
+    if (config.betterrdpEnabled) {
+        if (publicHost) {
+            try {
+                const useHttps = /^https:/i.test(String(process.env.PUBLIC_API_URL || '').trim());
+                betterRdpApiUrl = keyService.apiUrlForHost(publicHost, useHttps);
+            } catch (_) {
+                // Hint only; pairing codes still work when the address cannot be derived.
+            }
         }
+        betterRdpState = betterRdpApiUrl ? 'enabled' : 'misconfigured';
     }
     res.render('pairing', {
         title: req.t('nav.pairing'),
         suggested_host: publicHost,
-        betterrdp_enabled: !!config.betterrdpEnabled,
+        betterrdp_enabled: betterRdpState === 'enabled',
+        betterrdp_state: betterRdpState,
         betterrdp_api_url: betterRdpApiUrl,
     });
 });

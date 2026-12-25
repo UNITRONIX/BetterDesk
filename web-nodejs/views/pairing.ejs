@@ -6,6 +6,12 @@
         .replace(/&/g, '&amp;').replace(/</g, '&lt;')
         .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }; %>
+<% var bdState = (typeof betterrdp_state !== 'undefined' && betterrdp_state)
+    ? betterrdp_state
+    : ((typeof betterrdp_enabled !== 'undefined' && betterrdp_enabled) ? 'enabled' : 'disabled');
+   var bdStatusKey = bdState === 'enabled'
+    ? 'pairing.betterrdp_status_enabled'
+    : (bdState === 'misconfigured' ? 'pairing.betterrdp_status_misconfigured' : 'pairing.betterrdp_status_disabled'); %>
 <%- include('layouts/main', {
     title: _('pairing.title'),
     pageStyles: ['pages', 'pairing'],
@@ -63,6 +69,39 @@
                     '<strong id="pairing-betterrdp-url">' + bdEsc(betterrdp_api_url) + '</strong></p>' +
                     '<p class="settings-row-hint">' + _('pairing.betterrdp_hint') + '</p></div>'
                 ) : ''}
+            </div>
+        </section>
+
+        <section class="card pairing-betterrdp-info" id="pairing-betterrdp-info"
+                 data-testid="pairing-betterrdp-info" data-betterrdp-state="${bdEsc(bdState)}">
+            <div class="card-header">
+                <h2 class="card-title">
+                    <span class="material-icons" aria-hidden="true">desktop_windows</span>
+                    ${_('pairing.betterrdp_info_title')}
+                </h2>
+            </div>
+            <div class="card-body">
+                <p class="settings-row-hint">${_('pairing.betterrdp_info_intro')}</p>
+                <p class="pairing-betterrdp-status pairing-betterrdp-status--${bdEsc(bdState)}" role="status">
+                    ${_(bdStatusKey)}
+                </p>
+                <h3 class="pairing-betterrdp-heading">${_('pairing.betterrdp_requirements_title')}</h3>
+                <p class="settings-row-hint">${_('pairing.betterrdp_requirements')}</p>
+                <h3 class="pairing-betterrdp-heading">${_('pairing.betterrdp_steps_title')}</h3>
+                <ol class="pairing-betterrdp-steps">
+                    <li>${_('pairing.betterrdp_step1')}</li>
+                    <li>${_('pairing.betterrdp_step2')}</li>
+                    <li>${_('pairing.betterrdp_step3')}</li>
+                    <li>${_('pairing.betterrdp_step4')}</li>
+                    <li>${_('pairing.betterrdp_step5')}</li>
+                </ol>
+                <p class="pairing-betterrdp-docs">
+                    <a class="btn btn-secondary btn-sm" href="https://github.com/UNITRONIX/BetterRDP"
+                       target="_blank" rel="noopener noreferrer">
+                        <span class="material-icons" aria-hidden="true">menu_book</span>
+                        ${_('pairing.betterrdp_docs_link')}
+                    </a>
+                </p>
             </div>
         </section>
 

@@ -480,6 +480,17 @@ func (pg *PostgresDB) Migrate() error {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			PRIMARY KEY(user_id, peer_id)
 		)`,
+		// Private per-account Windows credentials for paired BetterRDP devices.
+		`CREATE TABLE IF NOT EXISTS user_betterrdp_credentials (
+			user_id    BIGINT NOT NULL,
+			device_id  TEXT NOT NULL,
+			ciphertext TEXT NOT NULL,
+			nonce      TEXT NOT NULL,
+			key_id     TEXT NOT NULL DEFAULT 'v1-user',
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY(user_id, device_id)
+		)`,
+		`CREATE INDEX IF NOT EXISTS idx_user_betterrdp_credentials_device ON user_betterrdp_credentials(device_id)`,
 		// Role permission overrides (RBAC Phase 52)
 		`CREATE TABLE IF NOT EXISTS role_permissions (
 			id          BIGSERIAL PRIMARY KEY,
@@ -2083,6 +2094,10 @@ func (pg *PostgresDB) DeleteUser(id int64) error {
 	if _, err := pg.pool.Exec(pg.ctx,
 		`DELETE FROM org_users WHERE server_user_id = $1 AND server_user_id > 0`, id); err != nil {
 		return fmt.Errorf("db: DeleteUser org cleanup: %w", err)
+	}
+	if _, err := pg.pool.Exec(pg.ctx,
+		`DELETE FROM user_betterrdp_credentials WHERE user_id = $1`, id); err != nil {
+		return fmt.Errorf("db: DeleteUser betterrdp credential cleanup: %w", err)
 	}
 	_, err := pg.pool.Exec(pg.ctx, `DELETE FROM users WHERE id = $1`, id)
 	return err

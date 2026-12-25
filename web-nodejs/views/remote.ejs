@@ -499,14 +499,19 @@
                     </div>
                     <div class="form-group">
                         <input type="password" class="form-input session-password-input"
-                               placeholder="${_('remote.password_placeholder')}" autocomplete="off">
+                               placeholder="${_('remote.betterrdp.password_placeholder') || _('remote.password_placeholder')}" autocomplete="off">
                     </div>
                     <p class="login-error session-login-error" style="display:none;"></p>
                     <div class="password-form-footer">
                         <label class="session-remember-peer">
                             <input type="checkbox" class="session-remember-peer-checkbox">
-                            <span>${_('remote.remember_peer_password') || 'Remember device password on this device'}</span>
+                            <span class="session-remember-text">
+                                <span class="session-remember-generic">${_('remote.remember_peer_password') || 'Remember device password on this device'}</span>
+                                <span class="session-remember-windows" style="display:none;">${_('remote.betterrdp.remember_label') || 'Save Windows user name and password in my BetterDesk vault'}</span>
+                            </span>
                         </label>
+                        <p class="session-remember-hint" style="display:none;">${_('remote.betterrdp.remember_hint') || 'Saved credentials are encrypted in the BetterDesk vault for your account. The server can decrypt them; leave this unchecked to keep the password end-to-end only.'}</p>
+                        <p class="session-remember-status" role="status" hidden></p>
                         <button class="btn btn-primary btn-full session-btn-authenticate">
                             <span class="material-icons">login</span>
                             ${_('remote.connect')}

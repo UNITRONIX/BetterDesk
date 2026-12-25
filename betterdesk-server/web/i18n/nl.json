@@ -1956,7 +1956,32 @@
     "scale_zoom_100": "Zoom 100%",
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
-    "scale_zoom_200": "Zoom 200%"
+    "scale_zoom_200": "Zoom 200%",
+    "betterrdp": {
+      "host_fingerprint": "Hostvingerafdruk — vergelijk deze met BetterRDP HostApp voordat u inlogt.",
+      "username_placeholder": "Windows-gebruikersnaam",
+      "password_placeholder": "Windows-wachtwoord",
+      "credentials_required": "Voer uw Windows-gebruikersnaam en wachtwoord in.",
+      "remember_label": "Windows-gebruikersnaam en wachtwoord opslaan in mijn BetterDesk-kluis",
+      "remember_hint": "Opgeslagen inloggegevens worden versleuteld in de BetterDesk-kluis voor uw account. De server kan ze ontsleutelen; laat dit uitgeschakeld om het wachtwoord alleen end-to-end te houden.",
+      "loading_saved": "Opgeslagen inloggegevens controleren…",
+      "saved_loaded": "Opgeslagen inloggegevens geladen uit uw BetterDesk-kluis.",
+      "load_error": "Kan opgeslagen inloggegevens niet laden. U kunt nog steeds inloggen.",
+      "saving": "Inloggegevens opslaan…",
+      "saved_ok": "Inloggegevens opgeslagen in uw BetterDesk-kluis.",
+      "save_error": "Kan inloggegevens niet opslaan in de BetterDesk-kluis.",
+      "cleared_ok": "Opgeslagen inloggegevens verwijderd.",
+      "clear_error": "Kan opgeslagen inloggegevens niet verwijderen.",
+      "errors": {
+        "invalid_credentials": "Ongeldige Windows-gebruikersnaam of wachtwoord.",
+        "account_unavailable": "Dit Windows-account is vergrendeld, uitgeschakeld of kan niet inloggen.",
+        "engine_not_ready": "De BetterRDP-sessie-engine is niet gereed op deze host.",
+        "session_limit": "De host heeft het maximale aantal externe sessies bereikt.",
+        "rdp_unavailable": "Extern bureaublad is niet beschikbaar op deze host.",
+        "rate_limited": "Te veel mislukte inlogpogingen. Probeer het later opnieuw.",
+        "session_failed": "Kan de RDP-sessie niet openen."
+      }
+    }
   },
   "branding": {
     "identity_title": "Merkidentiteit",
@@ -5514,7 +5539,23 @@
     "unavailable": "Geen code beschikbaar",
     "actor_console": "Console",
     "actor_api_key": "API-sleutel: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "API-adres van de BetterRDP-host",
+    "betterrdp_hint": "Voer in BetterRDP HostApp (pagina BetterDesk) dit API-adres en de koppelingscode hierboven in en klik op Koppelen.",
+    "betterrdp_info_title": "BetterRDP-verbinding",
+    "betterrdp_info_intro": "BetterRDP verbindt Windows-hosts met dit paneel via de BetterDesk-connector. Koppeling verbindt de host met deze server via een eenmalige code.",
+    "betterrdp_status_enabled": "De BetterRDP-integratie is ingeschakeld op deze server.",
+    "betterrdp_status_disabled": "De BetterRDP-integratie is uitgeschakeld. Stel BETTERRDP_ENABLED=true in op de server om koppeling en externe sessies in te schakelen.",
+    "betterrdp_status_misconfigured": "De BetterRDP-integratie is ingeschakeld, maar het API-adres van de host kon niet worden bepaald. Configureer PUBLIC_API_URL of open de console via een openbaar adres.",
+    "betterrdp_requirements_title": "Voordat u koppelt",
+    "betterrdp_requirements": "De host heeft de BetterRDP-sessie-engine in de status Gereed nodig, Windows Extern bureaublad (RDP/NLA) op loopback en BETTERRDP_ENABLED=true op de server.",
+    "betterrdp_steps_title": "Hoe koppelen werkt",
+    "betterrdp_step1": "Maak op deze pagina een eenmalige code en noteer het hierboven getoonde serveradres.",
+    "betterrdp_step2": "Open BetterRDP HostApp op de Windows-host en ga naar de pagina BetterDesk.",
+    "betterrdp_step3": "Voer het API-adres van de host, de code en een apparaatnaam in en klik op Koppelen.",
+    "betterrdp_step4": "De host verschijnt op de pagina Apparaten als BetterRDP-apparaat en start zijn uitgaande verbinding.",
+    "betterrdp_step5": "Open de externe sessie en meld u aan met de Windows-gebruikersnaam en het wachtwoord.",
+    "betterrdp_docs_link": "BetterRDP-documentatie"
   },
   "ux36": {
     "beta_badge": "BETA",

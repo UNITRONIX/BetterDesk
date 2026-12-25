@@ -676,3 +676,52 @@ func (pg *PostgresDB) DeleteUserPeerCredential(userID int64, peerID string) erro
 	)
 	return err
 }
+
+func (pg *PostgresDB) GetUserBetterRdpCredential(userID int64, deviceID string) (*UserBetterRdpCredential, error) {
+	var c UserBetterRdpCredential
+	err := pg.pool.QueryRow(pg.ctx,
+		`SELECT user_id, device_id, ciphertext, nonce, key_id, COALESCE(updated_at::text,'')
+		 FROM user_betterrdp_credentials WHERE user_id = $1 AND device_id = $2`,
+		userID, deviceID,
+	).Scan(&c.UserID, &c.DeviceID, &c.Ciphertext, &c.Nonce, &c.KeyID, &c.UpdatedAt)
+	if err == pgx.ErrNoRows {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &c, nil
+}
+
+func (pg *PostgresDB) SaveUserBetterRdpCredential(c *UserBetterRdpCredential) error {
+	if c == nil {
+		return fmt.Errorf("nil user betterrdp credential")
+	}
+	_, err := pg.pool.Exec(pg.ctx,
+		`INSERT INTO user_betterrdp_credentials (user_id, device_id, ciphertext, nonce, key_id, updated_at)
+		 VALUES ($1, $2, $3, $4, $5, NOW())
+		 ON CONFLICT (user_id, device_id) DO UPDATE SET
+		   ciphertext = EXCLUDED.ciphertext,
+		   nonce = EXCLUDED.nonce,
+		   key_id = EXCLUDED.key_id,
+		   updated_at = EXCLUDED.updated_at`,
+		c.UserID, c.DeviceID, c.Ciphertext, c.Nonce, c.KeyID,
+	)
+	return err
+}
+
+func (pg *PostgresDB) DeleteUserBetterRdpCredential(userID int64, deviceID string) error {
+	_, err := pg.pool.Exec(pg.ctx,
+		`DELETE FROM user_betterrdp_credentials WHERE user_id = $1 AND device_id = $2`,
+		userID, deviceID,
+	)
+	return err
+}
+
+func (pg *PostgresDB) DeleteUserBetterRdpCredentialsByDevice(deviceID string) error {
+	_, err := pg.pool.Exec(pg.ctx,
+		`DELETE FROM user_betterrdp_credentials WHERE device_id = $1`,
+		deviceID,
+	)
+	return err
+}

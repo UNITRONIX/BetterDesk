@@ -45,6 +45,7 @@ const ROUTE_RULES = [
     { prefix: '/api/organizations', section: 'organizations' },
     { prefix: '/account/passwords', section: 'devices' },
     { prefix: '/api/account/peer-passwords', section: 'devices' },
+    { prefix: '/api/account/betterrdp-credentials', section: 'devices' },
     { prefix: '/devices', section: 'devices' },
     { prefix: '/api/devices', section: 'devices' },
     { prefix: '/api/device-groups', section: 'devices' },

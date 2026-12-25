@@ -4,6 +4,7 @@
 /control.ashx
 /meshcore.js
 /meshrelay.ashx
+DELETE /api/account/betterrdp-credentials/{deviceId}
 DELETE /api/account/peer-passwords/{peerId}
 DELETE /api/billing/contracts/{id}
 DELETE /api/billing/packages/{id}
@@ -42,6 +43,7 @@ DELETE /api/users/{id}/totp
 GET /api/ab
 GET /api/ab/personal
 GET /api/ab/tags
+GET /api/account/betterrdp-credentials/{deviceId}
 GET /api/account/peer-passwords
 GET /api/account/peer-passwords/{peerId}
 GET /api/audit
@@ -442,6 +444,7 @@ POST /api/users/{id}/reset-password
 POST /api/users/{id}/totp/confirm
 POST /api/users/{id}/totp/setup
 PUT /api/ab/peer/update/{guid}
+PUT /api/account/betterrdp-credentials/{deviceId}
 PUT /api/account/peer-passwords/{peerId}
 PUT /api/auth/ldap/config
 PUT /api/auth/oidc/config

@@ -1956,7 +1956,32 @@
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
-    "scale_zoom_100": "Zoom 100%"
+    "scale_zoom_100": "Zoom 100%",
+    "betterrdp": {
+      "host_fingerprint": "Host-Fingerabdruck — vergleichen Sie ihn vor der Anmeldung mit der BetterRDP HostApp.",
+      "username_placeholder": "Windows-Benutzername",
+      "password_placeholder": "Windows-Kennwort",
+      "credentials_required": "Geben Sie Windows-Benutzername und Kennwort ein.",
+      "remember_label": "Windows-Benutzername und Kennwort in meinem BetterDesk-Tresor speichern",
+      "remember_hint": "Gespeicherte Zugangsdaten werden im BetterDesk-Tresor für Ihr Konto verschlüsselt. Der Server kann sie entschlüsseln; nicht anhaken, damit das Kennwort nur Ende-zu-Ende bleibt.",
+      "loading_saved": "Gespeicherte Zugangsdaten werden geprüft…",
+      "saved_loaded": "Gespeicherte Zugangsdaten aus dem BetterDesk-Tresor geladen.",
+      "load_error": "Gespeicherte Zugangsdaten konnten nicht geladen werden. Sie können sich trotzdem anmelden.",
+      "saving": "Zugangsdaten werden gespeichert…",
+      "saved_ok": "Zugangsdaten im BetterDesk-Tresor gespeichert.",
+      "save_error": "Zugangsdaten konnten nicht im BetterDesk-Tresor gespeichert werden.",
+      "cleared_ok": "Gespeicherte Zugangsdaten entfernt.",
+      "clear_error": "Gespeicherte Zugangsdaten konnten nicht entfernt werden.",
+      "errors": {
+        "invalid_credentials": "Ungültiger Windows-Benutzername oder ungültiges Kennwort.",
+        "account_unavailable": "Dieses Windows-Konto ist gesperrt, deaktiviert oder kann sich nicht anmelden.",
+        "engine_not_ready": "Die BetterRDP-Sitzungsengine ist auf diesem Host nicht bereit.",
+        "session_limit": "Der Host hat die maximale Anzahl entfernter Sitzungen erreicht.",
+        "rdp_unavailable": "Remotedesktop ist auf diesem Host nicht verfügbar.",
+        "rate_limited": "Zu viele fehlgeschlagene Anmeldeversuche. Versuchen Sie es später erneut.",
+        "session_failed": "Die RDP-Sitzung konnte nicht geöffnet werden."
+      }
+    }
   },
   "branding": {
     "identity_title": "Markenidentität",
@@ -5514,7 +5539,23 @@
     "unavailable": "Kein Code verfügbar",
     "actor_console": "Konsole",
     "actor_api_key": "API-Schlüssel: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "API-Adresse des BetterRDP-Hosts",
+    "betterrdp_hint": "Geben Sie in der BetterRDP HostApp (Seite BetterDesk) diese API-Adresse und den Pairing-Code oben ein und klicken Sie auf Pair.",
+    "betterrdp_info_title": "BetterRDP-Verbindung",
+    "betterrdp_info_intro": "BetterRDP verbindet Windows-Hosts über den BetterDesk-Connector mit diesem Panel. Die Kopplung verbindet den Host mit diesem Server über einen Einmalcode.",
+    "betterrdp_status_enabled": "Die BetterRDP-Integration ist auf diesem Server aktiviert.",
+    "betterrdp_status_disabled": "Die BetterRDP-Integration ist deaktiviert. Setzen Sie BETTERRDP_ENABLED=true auf dem Server, um Kopplung und Remotesitzungen zu aktivieren.",
+    "betterrdp_status_misconfigured": "Die BetterRDP-Integration ist aktiviert, aber die Host-API-Adresse konnte nicht ermittelt werden. Konfigurieren Sie PUBLIC_API_URL oder öffnen Sie die Konsole über eine öffentliche Adresse.",
+    "betterrdp_requirements_title": "Vor der Kopplung",
+    "betterrdp_requirements": "Der Host benötigt die BetterRDP-Sitzungsengine im Status Bereit, Windows Remotedesktop (RDP/NLA) auf Loopback und BETTERRDP_ENABLED=true auf dem Server.",
+    "betterrdp_steps_title": "So funktioniert die Kopplung",
+    "betterrdp_step1": "Erstellen Sie auf dieser Seite einen Einmalcode und notieren Sie sich die oben angezeigte Serveradresse.",
+    "betterrdp_step2": "Öffnen Sie die BetterRDP HostApp auf dem Windows-Host und wechseln Sie zur Seite BetterDesk.",
+    "betterrdp_step3": "Geben Sie Host-API-Adresse, Code und Gerätenamen ein und klicken Sie auf Pair.",
+    "betterrdp_step4": "Der Host erscheint auf der Seite Geräte als BetterRDP-Gerät und baut seine ausgehende Verbindung auf.",
+    "betterrdp_step5": "Öffnen Sie die Remotesitzung und melden Sie sich mit Windows-Benutzername und Kennwort an.",
+    "betterrdp_docs_link": "BetterRDP-Dokumentation"
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -99,6 +99,10 @@ type PageData struct {
 	// Guest Access Link dashboard state (/remote/guest).
 	GuestAccess map[string]any
 
+	// BetterRDP pairing guidance on the pairing page.
+	BetterRdpState  string
+	BetterRdpAPIURL string
+
 	// Console shell state (authenticated pages only).
 	Viewer     *Viewer
 	Nav        []NavSection

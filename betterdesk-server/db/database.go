@@ -399,6 +399,17 @@ type UserPeerCredential struct {
 	UpdatedAt   string `json:"updated_at,omitempty"`
 }
 
+// UserBetterRdpCredential is one account's encrypted Windows credential for a
+// paired BetterRDP device. Username and password live together in Ciphertext.
+type UserBetterRdpCredential struct {
+	UserID     int64  `json:"-"`
+	DeviceID   string `json:"device_id"`
+	Ciphertext string `json:"-"`
+	Nonce      string `json:"-"`
+	KeyID      string `json:"-"`
+	UpdatedAt  string `json:"updated_at,omitempty"`
+}
+
 // AccessPolicy controls unattended access for a peer device.
 type AccessPolicy struct {
 	PeerID            string `json:"peer_id"`
@@ -810,6 +821,12 @@ type Database interface {
 	ListUserPeerCredentialFlags(userID int64) ([]*UserPeerCredential, error)
 	SaveUserPeerCredential(c *UserPeerCredential) error
 	DeleteUserPeerCredential(userID int64, peerID string) error
+
+	// Per-account Windows credentials for paired BetterRDP devices.
+	GetUserBetterRdpCredential(userID int64, deviceID string) (*UserBetterRdpCredential, error)
+	SaveUserBetterRdpCredential(c *UserBetterRdpCredential) error
+	DeleteUserBetterRdpCredential(userID int64, deviceID string) error
+	DeleteUserBetterRdpCredentialsByDevice(deviceID string) error
 
 	// Access Policies (unattended access management)
 	GetAccessPolicy(peerID string) (*AccessPolicy, error)

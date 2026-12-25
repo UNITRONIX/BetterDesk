@@ -1962,7 +1962,32 @@
     "scale_zoom_100": "Yakınlaştır 100%",
     "scale_zoom_125": "Yakınlaştır 125%",
     "scale_zoom_150": "Yakınlaştır 150%",
-    "scale_zoom_200": "Yakınlaştır 200%"
+    "scale_zoom_200": "Yakınlaştır 200%",
+    "betterrdp": {
+      "host_fingerprint": "Ana makine parmak izi — oturum açmadan önce BetterRDP HostApp ile karşılaştırın.",
+      "username_placeholder": "Windows kullanıcı adı",
+      "password_placeholder": "Windows parolası",
+      "credentials_required": "Windows kullanıcı adınızı ve parolanızı girin.",
+      "remember_label": "Windows kullanıcı adını ve parolasını BetterDesk kasama kaydet",
+      "remember_hint": "Kaydedilen kimlik bilgileri hesabınız için BetterDesk kasasında şifrelenir. Sunucu bunları çözebilir; parolanın yalnızca uçtan uca kalması için bunu işaretsiz bırakın.",
+      "loading_saved": "Kaydedilen kimlik bilgileri denetleniyor…",
+      "saved_loaded": "Kaydedilen kimlik bilgileri BetterDesk kasanızdan yüklendi.",
+      "load_error": "Kaydedilen kimlik bilgileri yüklenemedi. Yine de oturum açabilirsiniz.",
+      "saving": "Kimlik bilgileri kaydediliyor…",
+      "saved_ok": "Kimlik bilgileri BetterDesk kasanıza kaydedildi.",
+      "save_error": "Kimlik bilgileri BetterDesk kasasına kaydedilemedi.",
+      "cleared_ok": "Kaydedilen kimlik bilgileri kaldırıldı.",
+      "clear_error": "Kaydedilen kimlik bilgileri kaldırılamadı.",
+      "errors": {
+        "invalid_credentials": "Windows kullanıcı adı veya parolası geçersiz.",
+        "account_unavailable": "Bu Windows hesabı kilitli, devre dışı veya oturum açamıyor.",
+        "engine_not_ready": "BetterRDP oturum motoru bu ana makinede hazır değil.",
+        "session_limit": "Ana makine en fazla uzak oturum sayısına ulaştı.",
+        "rdp_unavailable": "Uzak Masaüstü bu ana makinede kullanılamıyor.",
+        "rate_limited": "Çok fazla başarısız oturum açma denemesi. Daha sonra yeniden deneyin.",
+        "session_failed": "RDP oturumu açılamadı."
+      }
+    }
   },
   "branding": {
     "identity_title": "Marka Kimliği",
@@ -5520,7 +5545,23 @@
     "unavailable": "Kullanılabilir kod yok",
     "actor_console": "Konsol",
     "actor_api_key": "API anahtarı: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "BetterRDP ana makine API adresi",
+    "betterrdp_hint": "BetterRDP HostApp (BetterDesk sayfası) içinde bu API adresini ve yukarıdaki eşleştirme kodunu girip Eşleştir düğmesine tıklayın.",
+    "betterrdp_info_title": "BetterRDP bağlantısı",
+    "betterrdp_info_intro": "BetterRDP, Windows ana makinelerini BetterDesk bağlayıcısı üzerinden bu panele bağlar. Eşleştirme, tek kullanımlık kodla ana makineyi bu sunucuya bağlar.",
+    "betterrdp_status_enabled": "BetterRDP tümleştirmesi bu sunucuda etkin.",
+    "betterrdp_status_disabled": "BetterRDP tümleştirmesi devre dışı. Eşleştirme ve uzak oturumları etkinleştirmek için sunucuda BETTERRDP_ENABLED=true ayarlayın.",
+    "betterrdp_status_misconfigured": "BetterRDP tümleştirmesi etkin, ancak ana makine API adresi belirlenemedi. PUBLIC_API_URL yapılandırın veya konsolu genel bir adres üzerinden açın.",
+    "betterrdp_requirements_title": "Eşleştirmeden önce",
+    "betterrdp_requirements": "Ana makine için Hazır durumunda BetterRDP oturum motoru, loopback üzerinde Windows Uzak Masaüstü (RDP/NLA) ve sunucuda BETTERRDP_ENABLED=true gerekir.",
+    "betterrdp_steps_title": "Eşleştirme nasıl çalışır",
+    "betterrdp_step1": "Bu sayfada tek kullanımlık bir kod oluşturun ve yukarıda gösterilen sunucu adresini saklayın.",
+    "betterrdp_step2": "Windows ana makinesinde BetterRDP HostApp uygulamasını açın ve BetterDesk sayfasına gidin.",
+    "betterrdp_step3": "Ana makine API adresini, kodu ve cihaz adını girin, ardından Eşleştir düğmesine tıklayın.",
+    "betterrdp_step4": "Ana makine Cihazlar sayfasında BetterRDP cihazı olarak görünür ve giden bağlantısını başlatır.",
+    "betterrdp_step5": "Uzak oturumu açın ve Windows kullanıcı adı ile parolasıyla oturum açın.",
+    "betterrdp_docs_link": "BetterRDP belgeleri"
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -912,6 +912,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassInternal, routereg.AudBetterdeskAgent, "GET /ws/betterrdp/agent", "device-signature", s.handleBetterRdpAgent)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/betterrdp/devices/{id}/info", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleBetterRdpInfo))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/betterrdp/devices/{id}/session", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleBetterRdpViewer))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/account/betterrdp-credentials/{deviceId}", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleGetBetterRdpCredential))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "PUT /api/account/betterrdp-credentials/{deviceId}", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handlePutBetterRdpCredential))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "DELETE /api/account/betterrdp-credentials/{deviceId}", "perm:device.connect", s.requirePermission(auth.PermDeviceConnect, s.handleDeleteBetterRdpCredential))
 
 	// Browser support agents: public page endpoints are token-gated and rate-limited.
 	rs.Add(routereg.ClassPublic, routereg.AudOperator, "POST /api/browser-agents/enroll", "limit:browserAgentLimiter", s.rateLimitPublic(s.browserAgentLimiter, s.handleBrowserAgentEnroll))
@@ -1944,6 +1947,7 @@ func (s *Server) handleDeletePeer(w http.ResponseWriter, r *http.Request) {
 
 	// Remove from memory (closes TCP/WS connections — Phase 3.9).
 	s.peers.Remove(id)
+	s.revokeBetterRdpAccess(id)
 
 	// Revocation: add device ID to blocklist to prevent re-registration.
 	if revoke && s.blocklist != nil {
@@ -1973,6 +1977,7 @@ func (s *Server) handleDeletePeer(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			s.peers.Remove(lid)
+			s.revokeBetterRdpAccess(lid)
 			if revoke && s.blocklist != nil {
 				s.blocklist.BlockID(lid, "revoked via cascade")
 			}
@@ -2047,6 +2052,7 @@ func (s *Server) handleBanPeer(w http.ResponseWriter, r *http.Request) {
 	// Remove peer from in-memory map to force immediate disconnect.
 	// The peer will be rejected on next RegisterPeer/RegisterPk attempt.
 	s.peers.Remove(id)
+	betterRdpHubState.revokeDevice(id)
 
 	// Also update database status to OFFLINE since the peer is now banned
 	s.db.UpdatePeerStatus(id, "OFFLINE", "", "admin")

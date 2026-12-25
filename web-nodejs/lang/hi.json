@@ -1800,17 +1800,28 @@
     "scale_zoom_100": "ज़ूम 100%",
     "betterrdp": {
       "host_fingerprint": "होस्ट फ़िंगरप्रिंट — साइन इन करने से पहले इसे BetterRDP HostApp से मिलाएँ।",
-      "username_placeholder": "Windows user name",
-      "credentials_required": "Enter your Windows user name and password.",
+      "username_placeholder": "Windows उपयोगकर्ता नाम",
+      "credentials_required": "अपना Windows उपयोगकर्ता नाम और पासवर्ड दर्ज करें।",
       "errors": {
-        "invalid_credentials": "Invalid Windows user name or password.",
-        "account_unavailable": "This Windows account is locked, disabled, or cannot sign in.",
-        "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
-        "session_limit": "The host reached its maximum number of remote sessions.",
-        "rdp_unavailable": "Remote Desktop is not available on this host.",
-        "rate_limited": "बहुत अधिक विफल साइन-इन प्रयास। बाद में पुनः प्रयास करें।",
-        "session_failed": "Could not open the RDP session."
-      }
+        "invalid_credentials": "Windows उपयोगकर्ता नाम या पासवर्ड अमान्य है।",
+        "account_unavailable": "यह Windows खाता लॉक, अक्षम है या साइन इन नहीं कर सकता।",
+        "engine_not_ready": "इस होस्ट पर BetterRDP सत्र इंजन तैयार नहीं है।",
+        "session_limit": "होस्ट ने रिमोट सत्रों की अधिकतम संख्या पूरी कर ली है।",
+        "rdp_unavailable": "इस होस्ट पर रिमोट डेस्कटॉप उपलब्ध नहीं है।",
+        "rate_limited": "बहुत अधिक असफल साइन-इन प्रयास। बाद में पुनः प्रयास करें।",
+        "session_failed": "RDP सत्र नहीं खोला जा सका।"
+      },
+      "password_placeholder": "Windows पासवर्ड",
+      "remember_label": "Windows उपयोगकर्ता नाम और पासवर्ड मेरे BetterDesk वॉल्ट में सहेजें",
+      "remember_hint": "सहेजे गए क्रेडेंशियल आपके खाते के BetterDesk वॉल्ट में एन्क्रिप्ट होते हैं। सर्वर उन्हें डिक्रिप्ट कर सकता है; पासवर्ड को केवल एंड-टू-एंड रखने के लिए इसे अनचेक छोड़ दें।",
+      "loading_saved": "सहेजे गए क्रेडेंशियल जाँचे जा रहे हैं…",
+      "saved_loaded": "सहेजे गए क्रेडेंशियल BetterDesk वॉल्ट से लोड हुए।",
+      "load_error": "सहेजे गए क्रेडेंशियल लोड नहीं हो सके। आप फिर भी साइन इन कर सकते हैं।",
+      "saving": "क्रेडेंशियल सहेजे जा रहे हैं…",
+      "saved_ok": "क्रेडेंशियल BetterDesk वॉल्ट में सहेजे गए।",
+      "save_error": "क्रेडेंशियल BetterDesk वॉल्ट में सहेजे नहीं जा सके।",
+      "cleared_ok": "सहेजे गए क्रेडेंशियल हटा दिए गए।",
+      "clear_error": "सहेजे गए क्रेडेंशियल हटाए नहीं जा सके।"
     }
   },
   "branding": {
@@ -5325,12 +5336,26 @@
     "new_code": "नया कोड",
     "client_address": "क्लाइंट के लिए सर्वर पता",
     "betterrdp_address": "BetterRDP होस्ट API पता",
-    "betterrdp_hint": "BetterRDP HostApp (BetterDesk पृष्ठ) में यह API पता और ऊपर दिया गया पेयरिंग कोड दर्ज करें, फिर पेयर पर क्लिक करें।",
+    "betterrdp_hint": "BetterRDP HostApp (BetterDesk पृष्ठ) में यह API पता और ऊपर दिया गया पेयरिंग कोड दर्ज करें, फिर Pair पर क्लिक करें।",
     "host_unknown": "अपने व्यवस्थापक से पूछें",
     "unavailable": "कोई कोड उपलब्ध नहीं",
     "actor_console": "कंसोल",
     "actor_api_key": "API कुंजी: {{name}}",
-    "legacy_notice": "शॉर्ट-कोड पेयरिंग अब पुरानी है। Quick Support का उपयोग करें: यह हस्ताक्षरित प्रोफ़ाइल और सत्यापित कुंजी पहले से एम्बेड किए गए प्रति-इंस्टेंस इंस्टॉलर बनाता है।"
+    "legacy_notice": "शॉर्ट-कोड पेयरिंग अब पुरानी है। Quick Support का उपयोग करें: यह हस्ताक्षरित प्रोफ़ाइल और सत्यापित कुंजी पहले से एम्बेड किए गए प्रति-इंस्टेंस इंस्टॉलर बनाता है।",
+    "betterrdp_info_title": "BetterRDP कनेक्शन",
+    "betterrdp_info_intro": "BetterRDP BetterDesk कनेक्टर के माध्यम से Windows होस्ट को इस पैनल से जोड़ता है। पेयरिंग एक बार के कोड से होस्ट को इस सर्वर से जोड़ती है।",
+    "betterrdp_status_enabled": "इस सर्वर पर BetterRDP एकीकरण सक्षम है।",
+    "betterrdp_status_disabled": "BetterRDP एकीकरण अक्षम है। पेयरिंग और रिमोट सत्र सक्षम करने के लिए सर्वर पर BETTERRDP_ENABLED=true सेट करें।",
+    "betterrdp_status_misconfigured": "BetterRDP एकीकरण सक्षम है, लेकिन होस्ट API पता निर्धारित नहीं हो सका। PUBLIC_API_URL कॉन्फ़िगर करें या सार्वजनिक पते से कंसोल खोलें।",
+    "betterrdp_requirements_title": "पेयरिंग से पहले",
+    "betterrdp_requirements": "होस्ट को Ready स्थिति में BetterRDP सत्र इंजन, loopback पर उपलब्ध Windows Remote Desktop (RDP/NLA), और सर्वर पर BETTERRDP_ENABLED=true चाहिए।",
+    "betterrdp_steps_title": "पेयरिंग कैसे काम करती है",
+    "betterrdp_step1": "इस पृष्ठ पर एक बार का कोड बनाएँ और ऊपर दिखाया सर्वर पता संभाल कर रखें।",
+    "betterrdp_step2": "Windows होस्ट पर BetterRDP HostApp खोलें और BetterDesk पृष्ठ पर जाएँ।",
+    "betterrdp_step3": "होस्ट API पता, कोड और डिवाइस नाम दर्ज करें, फिर Pair पर क्लिक करें।",
+    "betterrdp_step4": "होस्ट Devices पृष्ठ पर BetterRDP डिवाइस के रूप में दिखता है और अपना आउटबाउंड कनेक्शन शुरू करता है।",
+    "betterrdp_step5": "रिमोट सत्र खोलें और Windows उपयोगकर्ता नाम व पासवर्ड से साइन इन करें।",
+    "betterrdp_docs_link": "BetterRDP दस्तावेज़ीकरण"
   },
   "ux36": {
     "beta_badge": "BETA",

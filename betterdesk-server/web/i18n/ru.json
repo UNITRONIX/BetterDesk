@@ -1984,7 +1984,32 @@
     "scale_zoom_100": "Увеличение 100%",
     "scale_zoom_125": "Увеличение 125%",
     "scale_zoom_150": "Увеличение 150%",
-    "scale_zoom_200": "Увеличение 200%"
+    "scale_zoom_200": "Увеличение 200%",
+    "betterrdp": {
+      "host_fingerprint": "Отпечаток хоста — сверьте его с BetterRDP HostApp перед входом.",
+      "username_placeholder": "Имя пользователя Windows",
+      "password_placeholder": "Пароль Windows",
+      "credentials_required": "Введите имя пользователя и пароль Windows.",
+      "remember_label": "Сохранить имя пользователя и пароль Windows в моём хранилище BetterDesk",
+      "remember_hint": "Сохранённые учётные данные шифруются в хранилище BetterDesk для вашей учётной записи. Сервер может их расшифровать; оставьте флажок снятым, чтобы пароль передавался только сквозным шифрованием.",
+      "loading_saved": "Проверка сохранённых учётных данных…",
+      "saved_loaded": "Сохранённые учётные данные загружены из хранилища BetterDesk.",
+      "load_error": "Не удалось загрузить сохранённые учётные данные. Вы всё равно можете войти.",
+      "saving": "Сохранение учётных данных…",
+      "saved_ok": "Учётные данные сохранены в хранилище BetterDesk.",
+      "save_error": "Не удалось сохранить учётные данные в хранилище BetterDesk.",
+      "cleared_ok": "Сохранённые учётные данные удалены.",
+      "clear_error": "Не удалось удалить сохранённые учётные данные.",
+      "errors": {
+        "invalid_credentials": "Неверное имя пользователя или пароль Windows.",
+        "account_unavailable": "Эта учётная запись Windows заблокирована, отключена или не может войти.",
+        "engine_not_ready": "Механизм сеансов BetterRDP не готов на этом хосте.",
+        "session_limit": "Хост достиг максимального числа удалённых сеансов.",
+        "rdp_unavailable": "Удалённый рабочий стол недоступен на этом хосте.",
+        "rate_limited": "Слишком много неудачных попыток входа. Повторите позже.",
+        "session_failed": "Не удалось открыть сеанс RDP."
+      }
+    }
   },
   "remote_dashboard": {
     "title": "Клиент удалённого рабочего стола",
@@ -5521,7 +5546,23 @@
     "unavailable": "Код недоступен",
     "actor_console": "Консоль",
     "actor_api_key": "Ключ API: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "API-адрес хоста BetterRDP",
+    "betterrdp_hint": "В BetterRDP HostApp (страница BetterDesk) введите этот API-адрес и указанный выше код сопряжения, затем нажмите «Сопрячь».",
+    "betterrdp_info_title": "Подключение BetterRDP",
+    "betterrdp_info_intro": "BetterRDP подключает хосты Windows к этой панели через коннектор BetterDesk. Сопряжение связывает хост с этим сервером с помощью одноразового кода.",
+    "betterrdp_status_enabled": "Интеграция BetterRDP включена на этом сервере.",
+    "betterrdp_status_disabled": "Интеграция BetterRDP отключена. Установите на сервере BETTERRDP_ENABLED=true, чтобы включить сопряжение и удалённые сеансы.",
+    "betterrdp_status_misconfigured": "Интеграция BetterRDP включена, но не удалось определить API-адрес хоста. Настройте PUBLIC_API_URL или откройте консоль по публичному адресу.",
+    "betterrdp_requirements_title": "Перед сопряжением",
+    "betterrdp_requirements": "Хосту нужны механизм сеансов BetterRDP в состоянии «Готов», удалённый рабочий стол Windows (RDP/NLA) на loopback и BETTERRDP_ENABLED=true на сервере.",
+    "betterrdp_steps_title": "Как работает сопряжение",
+    "betterrdp_step1": "Создайте одноразовый код на этой странице и сохраните адрес сервера, показанный выше.",
+    "betterrdp_step2": "Откройте BetterRDP HostApp на хосте Windows и перейдите на страницу BetterDesk.",
+    "betterrdp_step3": "Введите API-адрес хоста, код и имя устройства, затем нажмите «Сопрячь».",
+    "betterrdp_step4": "Хост появится на странице «Устройства» как устройство BetterRDP и начнёт исходящее подключение.",
+    "betterrdp_step5": "Откройте удалённый сеанс и войдите с именем пользователя и паролем Windows.",
+    "betterrdp_docs_link": "Документация BetterRDP"
   },
   "ux36": {
     "beta_badge": "БЕТА",

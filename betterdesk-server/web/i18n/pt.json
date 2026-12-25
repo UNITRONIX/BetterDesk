@@ -1956,7 +1956,32 @@
     "scale_zoom_100": "Zoom 100%",
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
-    "scale_zoom_200": "Zoom 200%"
+    "scale_zoom_200": "Zoom 200%",
+    "betterrdp": {
+      "host_fingerprint": "Impressão digital do host — compare-a com o BetterRDP HostApp antes de iniciar sessão.",
+      "username_placeholder": "Nome de utilizador Windows",
+      "password_placeholder": "Palavra-passe Windows",
+      "credentials_required": "Introduza o nome de utilizador e a palavra-passe Windows.",
+      "remember_label": "Guardar o nome de utilizador e a palavra-passe Windows no meu cofre BetterDesk",
+      "remember_hint": "As credenciais guardadas são encriptadas no cofre BetterDesk para a sua conta. O servidor pode desencriptá-las; deixe desmarcado para manter a palavra-passe apenas ponto a ponto.",
+      "loading_saved": "A verificar credenciais guardadas…",
+      "saved_loaded": "Credenciais guardadas carregadas do seu cofre BetterDesk.",
+      "load_error": "Não foi possível carregar as credenciais guardadas. Ainda pode iniciar sessão.",
+      "saving": "A guardar credenciais…",
+      "saved_ok": "Credenciais guardadas no seu cofre BetterDesk.",
+      "save_error": "Não foi possível guardar as credenciais no cofre BetterDesk.",
+      "cleared_ok": "Credenciais guardadas removidas.",
+      "clear_error": "Não foi possível remover as credenciais guardadas.",
+      "errors": {
+        "invalid_credentials": "Nome de utilizador ou palavra-passe Windows inválidos.",
+        "account_unavailable": "Esta conta Windows está bloqueada, desativada ou não consegue iniciar sessão.",
+        "engine_not_ready": "O motor de sessão BetterRDP não está pronto neste host.",
+        "session_limit": "O host atingiu o número máximo de sessões remotas.",
+        "rdp_unavailable": "O Ambiente de Trabalho Remoto não está disponível neste host.",
+        "rate_limited": "Demasiadas tentativas de início de sessão falhadas. Tente novamente mais tarde.",
+        "session_failed": "Não foi possível abrir a sessão RDP."
+      }
+    }
   },
   "branding": {
     "identity_title": "Identidade da marca",
@@ -5514,7 +5539,23 @@
     "unavailable": "Nenhum código disponível",
     "actor_console": "Consola",
     "actor_api_key": "Chave de API: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "Endereço API do host BetterRDP",
+    "betterrdp_hint": "No BetterRDP HostApp (página BetterDesk), introduza este endereço API e o código de emparelhamento acima e clique em Emparelhar.",
+    "betterrdp_info_title": "Ligação BetterRDP",
+    "betterrdp_info_intro": "O BetterRDP liga hosts Windows a este painel através do conector BetterDesk. O emparelhamento liga o host a este servidor com um código de utilização única.",
+    "betterrdp_status_enabled": "A integração BetterRDP está ativada neste servidor.",
+    "betterrdp_status_disabled": "A integração BetterRDP está desativada. Defina BETTERRDP_ENABLED=true no servidor para ativar o emparelhamento e as sessões remotas.",
+    "betterrdp_status_misconfigured": "A integração BetterRDP está ativada, mas não foi possível determinar o endereço API do host. Configure PUBLIC_API_URL ou abra a consola através de um endereço público.",
+    "betterrdp_requirements_title": "Antes de emparelhar",
+    "betterrdp_requirements": "O host precisa do motor de sessão BetterRDP no estado Pronto, Ambiente de Trabalho Remoto Windows (RDP/NLA) disponível em loopback e BETTERRDP_ENABLED=true no servidor.",
+    "betterrdp_steps_title": "Como funciona o emparelhamento",
+    "betterrdp_step1": "Crie um código de utilização única nesta página e guarde o endereço do servidor mostrado acima.",
+    "betterrdp_step2": "Abra o BetterRDP HostApp no host Windows e aceda à página BetterDesk.",
+    "betterrdp_step3": "Introduza o endereço API do host, o código e um nome de dispositivo e clique em Emparelhar.",
+    "betterrdp_step4": "O host aparece na página Dispositivos como um dispositivo BetterRDP e inicia a ligação de saída.",
+    "betterrdp_step5": "Abra a sessão remota e inicie sessão com o nome de utilizador e a palavra-passe Windows.",
+    "betterrdp_docs_link": "Documentação BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",

@@ -1962,7 +1962,32 @@
     "scale_zoom_125": "Zoom 125%",
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
-    "scale_zoom_100": "Zoom 100%"
+    "scale_zoom_100": "Zoom 100%",
+    "betterrdp": {
+      "host_fingerprint": "Sidik jari host — bandingkan dengan BetterRDP HostApp sebelum masuk.",
+      "username_placeholder": "Nama pengguna Windows",
+      "password_placeholder": "Kata sandi Windows",
+      "credentials_required": "Masukkan nama pengguna dan kata sandi Windows.",
+      "remember_label": "Simpan nama pengguna dan kata sandi Windows di brankas BetterDesk saya",
+      "remember_hint": "Kredensial yang disimpan dienkripsi di brankas BetterDesk untuk akun Anda. Server dapat mendekripsinya; biarkan tidak dicentang agar kata sandi tetap hanya end-to-end.",
+      "loading_saved": "Memeriksa kredensial yang disimpan…",
+      "saved_loaded": "Kredensial tersimpan dimuat dari brankas BetterDesk Anda.",
+      "load_error": "Tidak dapat memuat kredensial tersimpan. Anda tetap dapat masuk.",
+      "saving": "Menyimpan kredensial…",
+      "saved_ok": "Kredensial disimpan di brankas BetterDesk Anda.",
+      "save_error": "Tidak dapat menyimpan kredensial di brankas BetterDesk.",
+      "cleared_ok": "Kredensial tersimpan dihapus.",
+      "clear_error": "Tidak dapat menghapus kredensial tersimpan.",
+      "errors": {
+        "invalid_credentials": "Nama pengguna atau kata sandi Windows tidak valid.",
+        "account_unavailable": "Akun Windows ini terkunci, dinonaktifkan, atau tidak dapat masuk.",
+        "engine_not_ready": "Mesin sesi BetterRDP belum siap di host ini.",
+        "session_limit": "Host telah mencapai jumlah maksimum sesi jarak jauh.",
+        "rdp_unavailable": "Desktop Jarak Jauh tidak tersedia di host ini.",
+        "rate_limited": "Terlalu banyak percobaan masuk yang gagal. Coba lagi nanti.",
+        "session_failed": "Tidak dapat membuka sesi RDP."
+      }
+    }
   },
   "branding": {
     "identity_title": "Identitas Merek",
@@ -5520,7 +5545,23 @@
     "unavailable": "Tidak ada kode tersedia",
     "actor_console": "Konsol",
     "actor_api_key": "Kunci API: {{name}}",
-    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes."
+    "no_permission": "You need the enrollment.approve permission to create or revoke pairing codes.",
+    "betterrdp_address": "Alamat API host BetterRDP",
+    "betterrdp_hint": "Di BetterRDP HostApp (halaman BetterDesk), masukkan alamat API ini dan kode pemasangan di atas, lalu klik Pasangkan.",
+    "betterrdp_info_title": "Koneksi BetterRDP",
+    "betterrdp_info_intro": "BetterRDP menghubungkan host Windows ke panel ini melalui konektor BetterDesk. Pemasangan menautkan host ke server ini dengan kode sekali pakai.",
+    "betterrdp_status_enabled": "Integrasi BetterRDP diaktifkan di server ini.",
+    "betterrdp_status_disabled": "Integrasi BetterRDP dinonaktifkan. Atur BETTERRDP_ENABLED=true di server untuk mengaktifkan pemasangan dan sesi jarak jauh.",
+    "betterrdp_status_misconfigured": "Integrasi BetterRDP diaktifkan, tetapi alamat API host tidak dapat ditentukan. Konfigurasikan PUBLIC_API_URL atau buka konsol melalui alamat publik.",
+    "betterrdp_requirements_title": "Sebelum memasangkan",
+    "betterrdp_requirements": "Host memerlukan mesin sesi BetterRDP dalam status Siap, Desktop Jarak Jauh Windows (RDP/NLA) tersedia di loopback, dan BETTERRDP_ENABLED=true di server.",
+    "betterrdp_steps_title": "Cara kerja pemasangan",
+    "betterrdp_step1": "Buat kode sekali pakai di halaman ini dan simpan alamat server yang ditampilkan di atas.",
+    "betterrdp_step2": "Buka BetterRDP HostApp di host Windows dan buka halaman BetterDesk.",
+    "betterrdp_step3": "Masukkan alamat API host, kode, dan nama perangkat, lalu klik Pasangkan.",
+    "betterrdp_step4": "Host muncul di halaman Perangkat sebagai perangkat BetterRDP dan memulai koneksi keluar.",
+    "betterrdp_step5": "Buka sesi jarak jauh dan masuk dengan nama pengguna dan kata sandi Windows.",
+    "betterrdp_docs_link": "Dokumentasi BetterRDP"
   },
   "ux36": {
     "beta_badge": "BETA",
