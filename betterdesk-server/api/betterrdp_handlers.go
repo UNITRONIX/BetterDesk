@@ -114,7 +114,8 @@ func (h *betterRdpHub) registerAgent(deviceID string, conn *websocket.Conn, ctx 
 	return agent, previous
 }
 
-func (h *betterRdpHub) unregisterAgent(agent *betterRdpAgent) {
+func (h *betterRdpHub) unregisterAgent(agent *betterRdpAgent) bool {
+	removed := false
 	h.mu.Lock()
 	if current, ok := h.agents[agent.deviceID]; ok && current == agent {
 		delete(h.agents, agent.deviceID)
@@ -123,9 +124,11 @@ func (h *betterRdpHub) unregisterAgent(agent *betterRdpAgent) {
 			delete(h.viewers[agent.deviceID], handle)
 		}
 		delete(h.viewers, agent.deviceID)
+		removed = true
 	}
 	h.mu.Unlock()
 	agent.cancel()
+	return removed
 }
 
 func (h *betterRdpHub) registerViewer(deviceID string, conn *websocket.Conn, ctx context.Context, cancel context.CancelFunc) (*betterRdpViewer, *betterRdpAgent, bool) {
@@ -287,6 +290,7 @@ func (s *Server) handleBetterRdpPair(w http.ResponseWriter, r *http.Request) {
 		Version:     strings.TrimSpace(body.Version),
 		DeviceType:  "betterrdp",
 		Status:      "ONLINE",
+		LastOnline:  time.Now().UTC(),
 	}); err != nil {
 		http.Error(w, "failed to enroll BetterRDP host", http.StatusInternalServerError)
 		return
@@ -481,8 +485,12 @@ func (s *Server) handleBetterRdpAgent(w http.ResponseWriter, r *http.Request) {
 
 	ctx, cancel := context.WithCancel(r.Context())
 	agent, _ := betterRdpHubState.registerAgent(deviceID, conn, ctx, cancel)
+	agentIP := s.remoteIP(r)
+	_ = s.db.UpdatePeerStatus(deviceID, "ONLINE", agentIP, "betterrdp")
 	defer func() {
-		betterRdpHubState.unregisterAgent(agent)
+		if betterRdpHubState.unregisterAgent(agent) {
+			_ = s.db.UpdatePeerStatus(deviceID, "OFFLINE", agentIP, "betterrdp")
+		}
 		conn.CloseNow()
 	}()
 
@@ -536,10 +544,10 @@ func (s *Server) handleBetterRdpAgent(w http.ResponseWriter, r *http.Request) {
 		}
 
 		var ctrl struct {
-			Type  string `json:"type"`
+			Type   string `json:"type"`
 			Handle uint32 `json:"handle"`
-			OK    *bool  `json:"ok"`
-			Error string `json:"error"`
+			OK     *bool  `json:"ok"`
+			Error  string `json:"error"`
 		}
 		if json.Unmarshal(data, &ctrl) != nil {
 			continue

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -13,6 +14,9 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/coder/websocket"
+	"github.com/unitronix/betterdesk-server/db"
 )
 
 func newBetterRdpTestIdentity(t *testing.T) (*ecdsa.PrivateKey, string) {
@@ -131,6 +135,60 @@ func TestBetterRdpPairRejectsInvalidIdentityKey(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status %d, want 400: %s", rec.Code, rec.Body.String())
 	}
+}
+
+func TestBetterRdpAgentTracksPeerPresence(t *testing.T) {
+	srv := newPairingTestServer(t)
+	srv.cfg.BetterRdpEnabled = true
+	code := mintCode(t, srv, "presence-host")
+	key, pubB64 := newBetterRdpTestIdentity(t)
+	deviceID := "BRDP-PRESENCE"
+	rec := pairingPost(t, srv, srv.handleBetterRdpPair, map[string]any{
+		"code":         code,
+		"device_id":    deviceID,
+		"hostname":     "presence-win",
+		"identity_key": pubB64,
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("pair status %d: %s", rec.Code, rec.Body.String())
+	}
+	if err := srv.db.UpsertPeer(&db.Peer{ID: deviceID, DeviceType: "betterrdp", Status: "OFFLINE"}); err != nil {
+		t.Fatal(err)
+	}
+
+	httpSrv := httptest.NewServer(http.HandlerFunc(srv.handleBetterRdpAgent))
+	defer httpSrv.Close()
+	wsURL := "ws" + strings.TrimPrefix(httpSrv.URL, "http")
+
+	signed := betterRdpSignedRequest(t, key, deviceID, "nonce-presence")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	conn, _, err := websocket.Dial(ctx, wsURL, &websocket.DialOptions{HTTPHeader: signed.Header})
+	if err != nil {
+		t.Fatalf("agent dial failed: %v", err)
+	}
+
+	waitPeerStatus := func(want string) *db.Peer {
+		t.Helper()
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			peer, err := srv.db.GetPeer(deviceID)
+			if err == nil && peer != nil && peer.Status == want {
+				return peer
+			}
+			time.Sleep(25 * time.Millisecond)
+		}
+		peer, _ := srv.db.GetPeer(deviceID)
+		t.Fatalf("peer status = %q, want %q", peer.Status, want)
+		return nil
+	}
+	online := waitPeerStatus("ONLINE")
+	if online.LastOnline.IsZero() || time.Since(online.LastOnline) > time.Minute {
+		t.Fatalf("last_online = %v, want recent", online.LastOnline)
+	}
+
+	_ = conn.Close(websocket.StatusNormalClosure, "done")
+	waitPeerStatus("OFFLINE")
 }
 
 func TestBetterRdpDisabledByDefault(t *testing.T) {

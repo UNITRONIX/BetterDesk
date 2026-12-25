@@ -1645,17 +1645,20 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 		// BetterDesk clients may be reachable through the HTTP heartbeat API
 		// without a UDP/WebSocket signal entry. Use the recent DB heartbeat as
 		// the liveness source in that case.
-		if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+		if !liveOnline && p.DeviceType != "browser_agent" && p.DeviceType != "betterrdp" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 			liveOnline = true
 			liveStatus = peer.StatusOnline
 		}
 
 		// BetterRDP hosts connect outbound through a signed agent WebSocket; the
 		// BetterRDP hub owns that presence, not the UDP signal map.
-		if !liveOnline && betterRdpHubState.connected(p.ID) {
-			liveOnline = true
-			signalReady = true
-			liveStatus = peer.StatusOnline
+		if betterRdpHubState.connected(p.ID) {
+			if !liveOnline {
+				liveOnline = true
+				signalReady = true
+				liveStatus = peer.StatusOnline
+			}
+			p.LastOnline = time.Now().UTC()
 		}
 
 		// CDAP overlay: device connected via CDAP gateway is online
@@ -1768,9 +1771,20 @@ func (s *Server) handleGetPeer(w http.ResponseWriter, r *http.Request) {
 	if snap, ok := s.peers.GetSnapshot(p.ID, config.DegradedThreshold, config.CriticalThreshold); ok {
 		liveStatus = snap.Status
 	}
-	if !liveOnline && p.DeviceType != "browser_agent" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
+	if !liveOnline && p.DeviceType != "browser_agent" && p.DeviceType != "betterrdp" && !p.LastOnline.IsZero() && time.Since(p.LastOnline) <= config.RegTimeout {
 		liveOnline = true
 		liveStatus = peer.StatusOnline
+	}
+
+	// BetterRDP hosts connect outbound through a signed agent WebSocket; the
+	// BetterRDP hub owns that presence, not the UDP signal map.
+	betterRdpConnected := betterRdpHubState.connected(p.ID)
+	if betterRdpConnected {
+		if !liveOnline {
+			liveOnline = true
+			liveStatus = peer.StatusOnline
+		}
+		p.LastOnline = time.Now().UTC()
 	}
 
 	// CDAP overlay
@@ -1806,7 +1820,7 @@ func (s *Server) handleGetPeer(w http.ResponseWriter, r *http.Request) {
 	if p.Disabled {
 		statusInt = 0
 	}
-	signalReady := s.peers.IsOnline(p.ID, config.RegTimeout)
+	signalReady := s.peers.IsOnline(p.ID, config.RegTimeout) || betterRdpConnected
 
 	writeJSON(w, http.StatusOK, singlePeerResponse{
 		Peer:          p,

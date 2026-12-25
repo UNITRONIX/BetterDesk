@@ -219,7 +219,15 @@
     function filtered () {
         var query = (searchInput && searchInput.value || '').trim().toLowerCase();
         var status = statusFilter ? statusFilter.value : 'all';
-        return state.devices.filter(function (device) { return matches(device, query, status); });
+        var list = state.devices.filter(function (device) { return matches(device, query, status); });
+        list.sort(function (a, b) {
+            if (!!b.live_online !== !!a.live_online) return b.live_online ? 1 : -1;
+            var at = new Date(a.last_online || 0).getTime();
+            var bt = new Date(b.last_online || 0).getTime();
+            if (at !== bt) return bt - at;
+            return String(a.id).localeCompare(String(b.id));
+        });
+        return list;
     }
 
     // ── Chip rails ─────────────────────────────────────────────────────
