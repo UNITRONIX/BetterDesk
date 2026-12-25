@@ -1217,6 +1217,19 @@ td.column-hidden {
     background: rgba(100, 116, 139, 0.15);
 }
 
+.device-type-badge {
+    display: inline-flex;
+    align-items: center;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    color: var(--accent, #3b82f6);
+    background: rgba(59, 130, 246, 0.14);
+}
+
 .show-deleted-toggle {
     display: inline-flex;
     align-items: center;

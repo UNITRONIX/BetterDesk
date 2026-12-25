@@ -1078,6 +1078,9 @@
 
         var hostCell = el('td', null, device.display_name || device.hostname || device.note || '-');
         hostCell.dataset.column = 'hostname';
+        if (String(device.device_type || '').toLowerCase() === 'betterrdp') {
+            hostCell.appendChild(el('span', 'device-type-badge', 'BetterRDP'));
+        }
 
         var platformCell = el('td');
         platformCell.dataset.column = 'platform';

@@ -1650,6 +1650,14 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 			liveStatus = peer.StatusOnline
 		}
 
+		// BetterRDP hosts connect outbound through a signed agent WebSocket; the
+		// BetterRDP hub owns that presence, not the UDP signal map.
+		if !liveOnline && betterRdpHubState.connected(p.ID) {
+			liveOnline = true
+			signalReady = true
+			liveStatus = peer.StatusOnline
+		}
+
 		// CDAP overlay: device connected via CDAP gateway is online
 		cdapConnected := s.cdapGw != nil && s.cdapGw.IsConnected(p.ID)
 		if cdapConnected && !liveOnline {

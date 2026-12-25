@@ -61,6 +61,9 @@
         if (t === 'vnc') {
             return { kind: 'vnc', label: 'VNC', icon: 'computer' };
         }
+        if (t === 'betterrdp') {
+            return { kind: 'betterrdp', label: 'BetterRDP', icon: 'desktop_windows' };
+        }
         return { kind: 'rustdesk', label: 'RustDesk', icon: 'connected_tv' };
     }
 

@@ -275,14 +275,18 @@ func (s *Server) handleBetterRdpPair(w http.ResponseWriter, r *http.Request) {
 		hostname = hostname[:128]
 	}
 	fingerprint := betterRdpFingerprint(keyDER)
+	if displayName == "" {
+		displayName = hostname
+	}
 	if err := s.db.UpsertPeer(&db.Peer{
-		ID:         deviceID,
-		IP:         clientIP,
-		Hostname:   hostname,
-		OS:         strings.TrimSpace(body.Platform),
-		Version:    strings.TrimSpace(body.Version),
-		DeviceType: "betterrdp",
-		Status:     "ONLINE",
+		ID:          deviceID,
+		IP:          clientIP,
+		Hostname:    hostname,
+		DisplayName: displayName,
+		OS:          strings.TrimSpace(body.Platform),
+		Version:     strings.TrimSpace(body.Version),
+		DeviceType:  "betterrdp",
+		Status:      "ONLINE",
 	}); err != nil {
 		http.Error(w, "failed to enroll BetterRDP host", http.StatusInternalServerError)
 		return

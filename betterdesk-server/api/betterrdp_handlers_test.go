@@ -81,6 +81,9 @@ func TestBetterRdpPairAndAgentSignature(t *testing.T) {
 	if peer.DeviceType != "betterrdp" {
 		t.Fatalf("device_type=%q, want betterrdp", peer.DeviceType)
 	}
+	if peer.DisplayName != "Lab Host" {
+		t.Fatalf("display_name=%q, want Lab Host", peer.DisplayName)
+	}
 	storedFP, _ := srv.db.GetConfig(betterRdpFingerprintPrefix + deviceID)
 	if storedFP == "" || storedFP != resp.Fingerprint {
 		t.Fatalf("stored fingerprint %q does not match response %q", storedFP, resp.Fingerprint)
