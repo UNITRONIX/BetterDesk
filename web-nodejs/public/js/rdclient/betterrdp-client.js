@@ -198,6 +198,11 @@
             };
         }
 
+        _sendRaw(data) {
+            if (!this._ws || this._ws.readyState !== WebSocket.OPEN) return;
+            this._ws.send(data);
+        }
+
         async _sendHello() {
             const spki = await window.crypto.subtle.exportKey('spki', this._browserEphemeral.publicKey);
             this._browserEpkBytes = new Uint8Array(spki);
