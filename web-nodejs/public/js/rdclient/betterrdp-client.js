@@ -398,7 +398,14 @@
                 rate_limited: 'Too many failed sign-in attempts. Try again later.',
                 session_failed: 'Could not open the RDP session.'
             };
-            const text = i18n(key, fallbacks[code] || fallbacks.session_failed);
+            const fallback = fallbacks[code] || fallbacks.session_failed;
+            const base = i18n(key, fallback);
+            const detail = String(message && message.message || '').trim();
+            const normalize = (value) => value.replace(/[.\s]+$/, '');
+            const detailCore = normalize(detail);
+            const text = detailCore && detailCore !== normalize(base) && detailCore !== normalize(fallback)
+                ? `${base} — ${detail}`
+                : base;
             if (this._state === 'authenticating' || this._state === 'waiting_password') {
                 this._emit('login_error', text);
                 if (this._state !== 'waiting_password') this._setState('waiting_password');
