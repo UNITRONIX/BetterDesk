@@ -94,13 +94,19 @@
             this._sendSeq = 0;
             this._recvSeq = 0;
             this._handshakeDone = false;
+            this._sendChain = Promise.resolve();
 
             this._remoteWidth = 0;
             this._remoteHeight = 0;
             this._decoder = null;
             this._decoderCodec = '';
+            this._decoderWidth = 0;
+            this._decoderHeight = 0;
             this._inputAttached = false;
             this._pointerDown = false;
+            this._lastPointer = { x: 0, y: 0 };
+            this._pressedKeys = new Set();
+            this._pressedButtons = new Set();
             this._modifiers = { shift: false, ctrl: false, alt: false, meta: false };
 
             this._onKeyDown = (e) => this._handleKey(e, 'down');
@@ -109,6 +115,7 @@
             this._onPointerMove = (e) => this._handlePointer(e, 'move');
             this._onPointerUp = (e) => this._handlePointer(e, 'up');
             this._onWheel = (e) => this._handleWheel(e);
+            this._onBlur = () => this._handleBlur();
         }
 
         get state() { return this._state; }
@@ -263,6 +270,7 @@
             this._recvKey = await window.crypto.subtle.importKey('raw', h2c, { name: 'AES-GCM' }, false, ['decrypt']);
             this._sendSeq = 0;
             this._recvSeq = 0;
+            this._sendChain = Promise.resolve();
             this._handshakeDone = true;
 
             this._setState('waiting_password');
@@ -297,10 +305,16 @@
             payload.fill(0);
         }
 
-        async _sendEncrypted(type, plaintextBytes) {
+        _sendEncrypted(type, plaintextBytes) {
+            if (!this._sendKey || !this._ws || this._ws.readyState !== WebSocket.OPEN) return Promise.resolve();
+            const task = this._sendChain.then(() => this._encryptAndSend(type, plaintextBytes));
+            this._sendChain = task.catch(() => {});
+            return task;
+        }
+
+        async _encryptAndSend(type, plaintextBytes) {
             if (!this._sendKey || !this._ws || this._ws.readyState !== WebSocket.OPEN) return;
             const seq = this._sendSeq;
-            this._sendSeq += 1;
             const header = new Uint8Array(10);
             header[0] = PROTOCOL_VERSION;
             header[1] = type;
@@ -310,8 +324,9 @@
                 { name: 'AES-GCM', iv, additionalData: header },
                 this._sendKey,
                 plaintextBytes));
+            this._sendSeq += 1;
             const frame = concatBytes(header, ciphertext);
-            if (this._ws.readyState === WebSocket.OPEN) {
+            if (this._ws && this._ws.readyState === WebSocket.OPEN) {
                 this._ws.send(frame.buffer);
             }
         }
@@ -375,6 +390,7 @@
                 engine_not_ready: 'The BetterRDP session engine is not ready on this host.',
                 session_limit: 'The host reached its maximum number of remote sessions.',
                 rdp_unavailable: 'Remote Desktop is not available on this host.',
+                rate_limited: 'Too many failed sign-in attempts. Try again later.',
                 session_failed: 'Could not open the RDP session.'
             };
             const text = i18n(key, fallbacks[code] || fallbacks.session_failed);
@@ -411,7 +427,8 @@
         }
 
         async _ensureDecoder(codec, width, height) {
-            if (this._decoder && this._decoderCodec === codec) return;
+            if (this._decoder && this._decoderCodec === codec
+                && this._decoderWidth === width && this._decoderHeight === height) return;
             if (this._decoder) {
                 try { this._decoder.close(); } catch (_) { /* ignore */ }
                 this._decoder = null;
@@ -424,6 +441,12 @@
                 output: (frame) => this._drawVideoFrame(frame),
                 error: (err) => {
                     console.warn('[BetterRdpClient] VideoDecoder error:', err);
+                    if (this._decoder === decoder) {
+                        this._decoder = null;
+                        this._decoderCodec = '';
+                        this._decoderWidth = 0;
+                        this._decoderHeight = 0;
+                    }
                     this._emit('log', 'Video decoder error');
                 }
             });
@@ -432,6 +455,8 @@
                 if (!codec || !decoder.state || decoder.state === 'closed') return;
                 this._decoder = decoder;
                 this._decoderCodec = codec;
+                this._decoderWidth = width || 0;
+                this._decoderHeight = height || 0;
                 this._remoteWidth = width || this._remoteWidth;
                 this._remoteHeight = height || this._remoteHeight;
             } catch (err) {
@@ -464,6 +489,7 @@
             this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
             window.addEventListener('keydown', this._onKeyDown);
             window.addEventListener('keyup', this._onKeyUp);
+            window.addEventListener('blur', this._onBlur);
         }
 
         _detachInput() {
@@ -475,6 +501,7 @@
             this.canvas.removeEventListener('wheel', this._onWheel);
             window.removeEventListener('keydown', this._onKeyDown);
             window.removeEventListener('keyup', this._onKeyUp);
+            window.removeEventListener('blur', this._onBlur);
         }
 
         _remotePoint(event) {
@@ -496,16 +523,25 @@
         _handlePointer(event, action) {
             if (this.viewOnly || this._state !== 'streaming') return;
             const point = this._remotePoint(event);
+            this._lastPointer = point;
             if (action === 'down') {
                 this._pointerDown = true;
                 try { this.canvas.focus(); } catch (_) { /* ignore */ }
                 this.canvas.setPointerCapture?.(event.pointerId);
+                this._pressedButtons.add(event.button || 0);
             }
             if (action === 'move' && !this._pointerDown) {
-                this._sendInput({ type: 'mouse', action: 'move', x: point.x, y: point.y });
+                this._sendInput({
+                    type: 'mouse', action: 'move',
+                    x: point.x, y: point.y,
+                    buttons: event.buttons || 0
+                });
                 return;
             }
-            if (action === 'up') this._pointerDown = false;
+            if (action === 'up') {
+                this._pointerDown = false;
+                this._pressedButtons.delete(event.button || 0);
+            }
             this._sendInput({
                 type: 'mouse', action,
                 x: point.x, y: point.y,
@@ -532,7 +568,11 @@
             };
             const target = event.target;
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-            if (event.code === 'Tab' || event.code === 'F11') return;
+            if (event.code === 'Tab' || event.code === 'F11') {
+                event.preventDefault();
+            }
+            if (action === 'down') this._pressedKeys.add(event.code);
+            else this._pressedKeys.delete(event.code);
             this._sendInput({
                 type: 'key', action,
                 code: event.code,
@@ -541,12 +581,47 @@
             });
         }
 
+        _releaseAllInput() {
+            if (this._state !== 'streaming') {
+                this._pressedKeys.clear();
+                this._pressedButtons.clear();
+                return;
+            }
+            for (const code of Array.from(this._pressedKeys)) {
+                this._sendInput({
+                    type: 'key', action: 'up', code, key: '', modifiers: this._modifiers
+                });
+            }
+            for (const button of Array.from(this._pressedButtons)) {
+                this._sendInput({
+                    type: 'mouse', action: 'up',
+                    x: this._lastPointer.x, y: this._lastPointer.y,
+                    button, buttons: 0
+                });
+            }
+            this._pressedKeys.clear();
+            this._pressedButtons.clear();
+        }
+
+        _handleBlur() {
+            if (this._state !== 'streaming') return;
+            this._pointerDown = false;
+            this._releaseAllInput();
+        }
+
         disconnect() {
+            if (this._state === 'streaming') this._releaseAllInput();
             this._closing = true;
             this._detachInput();
+            this._pressedKeys.clear();
+            this._pressedButtons.clear();
+            this._sendChain = Promise.resolve();
             if (this._decoder) {
                 try { this._decoder.close(); } catch (_) { /* ignore */ }
                 this._decoder = null;
+                this._decoderCodec = '';
+                this._decoderWidth = 0;
+                this._decoderHeight = 0;
             }
             if (this._ws) {
                 try { this._ws.close(1000, 'client disconnect'); } catch (_) { /* ignore */ }

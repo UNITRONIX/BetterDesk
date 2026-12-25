@@ -1799,6 +1799,7 @@
     "scale_zoom_150": "Phóng to 150%",
     "scale_zoom_200": "Phóng to 200%",
     "betterrdp": {
+      "host_fingerprint": "Dấu vân tay máy chủ — hãy so sánh với BetterRDP HostApp trước khi đăng nhập.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Quá nhiều lần đăng nhập thất bại. Vui lòng thử lại sau.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Không thể tạo mã ghép nối",
     "new_code": "Mã mới",
     "client_address": "Địa chỉ máy chủ cho ứng dụng",
+    "betterrdp_address": "Địa chỉ API của máy chủ BetterRDP",
+    "betterrdp_hint": "Trong BetterRDP HostApp (trang BetterDesk), nhập địa chỉ API này và mã ghép nối ở trên, rồi nhấp vào Ghép nối.",
     "host_unknown": "Hỏi quản trị viên",
     "unavailable": "Không có mã khả dụng",
     "actor_console": "Bảng điều khiển",

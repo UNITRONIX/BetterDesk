@@ -5,6 +5,7 @@
 
 const express = require('express');
 const router = express.Router();
+const config = require('../config/config');
 const db = require('../services/database');
 const logger = require('../lib/logger').child('REMOTE');
 const {
@@ -274,6 +275,7 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
     }
 
     const isRemoteTarget = deviceId.startsWith('rt_');
+    const betterRdpEnabled = !!config.betterrdpEnabled;
     let device = scope.device || null;
     if (!device) {
         try {
@@ -304,7 +306,7 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
             isCdapConnected = !!goPeer.cdap_connected;
             isMeshAgent = !isRemoteTarget && peerType === 'mesh_agent';
             isBrowserAgent = !isRemoteTarget && peerType === 'browser_agent';
-            isBetterRdp = !isRemoteTarget && peerType === 'betterrdp';
+            isBetterRdp = betterRdpEnabled && !isRemoteTarget && peerType === 'betterrdp';
             meshConnected = !!goPeer.mesh_connected;
             if (isBetterRdp) {
                 try {
@@ -318,7 +320,7 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
     if (!isBrowserAgent && device && String(device.device_type || '').toLowerCase() === 'browser_agent') {
         isBrowserAgent = true;
     }
-    if (!isBetterRdp && device && String(device.device_type || '').toLowerCase() === 'betterrdp') {
+    if (!isBetterRdp && betterRdpEnabled && device && String(device.device_type || '').toLowerCase() === 'betterrdp') {
         isBetterRdp = true;
     }
 

@@ -1799,6 +1799,7 @@
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
     "betterrdp": {
+      "host_fingerprint": "Amprenta gazdei — comparați-o cu BetterRDP HostApp înainte de autentificare.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Prea multe încercări eșuate de autentificare. Reîncercați mai târziu.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Codul de asociere nu a putut fi creat",
     "new_code": "Cod nou",
     "client_address": "Adresa serverului pentru client",
+    "betterrdp_address": "Adresa API a gazdei BetterRDP",
+    "betterrdp_hint": "În BetterRDP HostApp (pagina BetterDesk), introduceți această adresă API și codul de împerechere de mai sus, apoi faceți clic pe Împerechere.",
     "host_unknown": "Întrebați administratorul",
     "unavailable": "Niciun cod disponibil",
     "actor_console": "Consolă",

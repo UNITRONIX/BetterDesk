@@ -56,6 +56,13 @@
                     <span>${_('pairing.client_address')}</span>
                     <strong id="pairing-code-host">${bdEsc(suggested_host || '')}</strong>
                 </p>
+                ${(typeof betterrdp_enabled !== 'undefined' && betterrdp_enabled && betterrdp_api_url) ? (
+                    '<div class="pairing-betterrdp" data-testid="pairing-betterrdp">' +
+                    '<p class="pairing-address"><span class="material-icons" aria-hidden="true">desktop_windows</span>' +
+                    '<span>' + _('pairing.betterrdp_address') + '</span> ' +
+                    '<strong id="pairing-betterrdp-url">' + bdEsc(betterrdp_api_url) + '</strong></p>' +
+                    '<p class="settings-row-hint">' + _('pairing.betterrdp_hint') + '</p></div>'
+                ) : ''}
             </div>
         </section>
 

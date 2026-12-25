@@ -208,9 +208,17 @@ func (h *betterRdpHub) removeViewer(deviceID string, handle uint32) {
 	h.mu.Unlock()
 }
 
+func (s *Server) betterRdpEnabled() bool {
+	return s != nil && s.cfg != nil && s.cfg.BetterRdpEnabled
+}
+
 // handleBetterRdpPair enrolls a BetterRDP host with an operator pairing code.
 // POST /api/betterrdp/pair
 func (s *Server) handleBetterRdpPair(w http.ResponseWriter, r *http.Request) {
+	if !s.betterRdpEnabled() {
+		http.Error(w, "betterrdp_disabled", http.StatusServiceUnavailable)
+		return
+	}
 	var body struct {
 		Code        string `json:"code"`
 		DeviceID    string `json:"device_id"`
@@ -308,6 +316,10 @@ func (s *Server) handleBetterRdpPair(w http.ResponseWriter, r *http.Request) {
 // handleBetterRdpInfo returns public connector metadata for the console.
 // GET /api/betterrdp/devices/{id}/info
 func (s *Server) handleBetterRdpInfo(w http.ResponseWriter, r *http.Request) {
+	if !s.betterRdpEnabled() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "betterrdp_disabled"})
+		return
+	}
 	deviceID := r.PathValue("id")
 	if !betterRdpDeviceIDPattern.MatchString(deviceID) {
 		http.Error(w, "invalid device id", http.StatusBadRequest)
@@ -327,6 +339,10 @@ func (s *Server) handleBetterRdpInfo(w http.ResponseWriter, r *http.Request) {
 // handleBetterRdpViewer bridges one browser WebSocket to the paired host.
 // GET /api/betterrdp/devices/{id}/session
 func (s *Server) handleBetterRdpViewer(w http.ResponseWriter, r *http.Request) {
+	if !s.betterRdpEnabled() {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "betterrdp_disabled"})
+		return
+	}
 	deviceID := r.PathValue("id")
 	if !betterRdpDeviceIDPattern.MatchString(deviceID) {
 		http.Error(w, "invalid device id", http.StatusBadRequest)
@@ -440,6 +456,10 @@ func sendBetterRdpOut(ctx context.Context, agent *betterRdpAgent, out betterRdpO
 // handleBetterRdpAgent accepts the host's outbound WebSocket connection.
 // GET /ws/betterrdp/agent
 func (s *Server) handleBetterRdpAgent(w http.ResponseWriter, r *http.Request) {
+	if !s.betterRdpEnabled() {
+		http.Error(w, "betterrdp_disabled", http.StatusServiceUnavailable)
+		return
+	}
 	deviceID := strings.TrimSpace(r.Header.Get("X-BDRDP-Device"))
 	if !betterRdpDeviceIDPattern.MatchString(deviceID) {
 		http.Error(w, "invalid device", http.StatusUnauthorized)

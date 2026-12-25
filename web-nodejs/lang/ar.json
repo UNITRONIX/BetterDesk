@@ -1800,6 +1800,7 @@
     "scale_zoom_200": "تكبير 200%",
     "scale_zoom_100": "تكبير 100%",
     "betterrdp": {
+      "host_fingerprint": "بصمة المضيف — قارنها مع BetterRDP HostApp قبل تسجيل الدخول.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1808,6 +1809,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "محاولات تسجيل دخول فاشلة كثيرة جدًا. حاول مرة أخرى لاحقًا.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5323,6 +5325,8 @@
     "create_failed": "تعذر إنشاء رمز اقتران",
     "new_code": "رمز جديد",
     "client_address": "عنوان الخادم للعميل",
+    "betterrdp_address": "عنوان API لمضيف BetterRDP",
+    "betterrdp_hint": "في BetterRDP HostApp (صفحة BetterDesk)، أدخل عنوان API هذا ورمز الاقتران أعلاه ثم انقر على اقتران.",
     "host_unknown": "اسأل المسؤول",
     "unavailable": "لا يوجد رمز متاح",
     "actor_console": "وحدة التحكم",

@@ -27,7 +27,7 @@ const translate = (key) => key.split('.').reduce((cur, part) => (
     cur && typeof cur === 'object' && part in cur ? cur[part] : undefined
 ), en) || key;
 
-function renderPage() {
+function renderPage(extra = {}) {
     const nav = buildNav({ t: translate, allows: () => true, can: () => true, role: 'admin', currentPage: 'pairing' });
     const file = path.join(root, 'views', 'pairing.ejs');
     return ejs.render(fs.readFileSync(file, 'utf8'), {
@@ -56,6 +56,9 @@ function renderPage() {
         consoleTab: '',
         breadcrumb: [],
         suggested_host: 'desk.example.com',
+        betterrdp_enabled: false,
+        betterrdp_api_url: '',
+        ...extra,
     }, { filename: file, root: path.join(root, 'views'), _with: true });
 }
 
@@ -115,15 +118,29 @@ describe('pairing page hands out a code', () => {
         assert.match(html, new RegExp(en.common.refresh), 'the refresh label must resolve, not show a key');
     });
 
+    it('shows the BetterRDP API address only when the integration is enabled', () => {
+        assert.doesNotMatch(html, /pairing-betterrdp/, 'disabled BetterRDP must not add the host block');
+        const enabled = renderPage({
+            betterrdp_enabled: true,
+            betterrdp_api_url: 'http://78.31.94.73:21114',
+        });
+        assert.match(enabled, /id="pairing-betterrdp-url">http:\/\/78\.31\.94\.73:21114</);
+        assert.match(enabled, new RegExp(en.pairing.betterrdp_address.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+        assert.match(enabled, new RegExp(en.pairing.betterrdp_hint.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')));
+    });
+
     it('has every string it renders in all locales', () => {
         const locales = fs.readdirSync(path.join(root, 'lang')).filter((f) => f.endsWith('.json'));
         const required = ['title', 'subtitle', 'code_hint', 'expires_in', 'copy', 'new_code',
-            'client_address', 'active_title', 'active_hint', 'col_label', 'revoke'];
+            'client_address', 'betterrdp_address', 'betterrdp_hint', 'active_title', 'active_hint', 'col_label', 'revoke'];
         const missing = [];
         for (const file of locales) {
             const json = JSON.parse(read('lang', file));
             for (const key of required) {
                 if (!json.pairing || !json.pairing[key]) missing.push(`${file}:pairing.${key}`);
+            }
+            if (!json.remote || !json.remote.betterrdp || !json.remote.betterrdp.host_fingerprint) {
+                missing.push(`${file}:remote.betterrdp.host_fingerprint`);
             }
             if (!json.common || !json.common.refresh) missing.push(`${file}:common.refresh`);
         }

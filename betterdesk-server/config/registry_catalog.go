@@ -349,6 +349,7 @@ var catalogDefinitions = []Definition{
 	envSetting("MESH_WEB_CERT_FILE", KindString, "", "Public TLS certificate mesh agents see (overrides TLS_CERT for webHash)."),
 	envSetting("MESH_ASSETS_DIR", KindString, "", "Override for meshcore assets."),
 	envSetting("MESH_RATE_LIMIT", KindInt, "30", "Mesh WebSocket upgrades per IP per minute."),
+	envSetting("BETTERRDP_ENABLED", KindBool, "false", "Enable BetterRDP host pairing and remote session relay."),
 	envSetting("NTP_SERVERS", KindString, "", "Comma-separated NTP servers."),
 	envSetting("BILLING_MAX_CLOCK_SKEW_MS", KindInt, "2000", "Maximum allowed clock offset versus NTP, in milliseconds."),
 	envSetting("BILLING_REQUIRE_SYNCED_CLOCK", KindBool, "true", "Block billable sessions when the clock is unsynced."),

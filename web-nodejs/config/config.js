@@ -265,6 +265,12 @@ module.exports = {
     // CDAP gateway WebSocket endpoint used by the browser-agent WS relay.
     cdapUrl: _cdapUrl,
 
+    // BetterRDP connector integration (host pairing, outbound agent and web
+    // viewer relay). Disabled by default; set BETTERRDP_ENABLED=true to opt in.
+    betterrdpEnabled: ['true', '1', 'yes', 'y', 'on'].includes(
+        String(process.env.BETTERRDP_ENABLED || '').trim().toLowerCase()
+    ),
+
     // BetterDesk Go Server API (preferred names)
     betterdeskApiUrl: _betterdeskApiUrlRaw,
     betterdeskApiKey: process.env.BETTERDESK_API_KEY || apiKey,

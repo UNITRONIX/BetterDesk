@@ -160,6 +160,7 @@ these keys.
 | `API_WS_ALLOWED_ORIGINS` | string | no | — | WebSocket origin allowlist for the API listener. |
 | `AUDIT_LOG_FILE` | string | no | — | Path to the audit log (JSON lines). |
 | `AUTH_DB_PATH` | string | no | — | Legacy console auth.db path (empty = beside the main DB). |
+| `BETTERRDP_ENABLED` | bool | no | `false` | Enable BetterRDP host pairing and remote session relay. |
 | `BILLING_MAX_CLOCK_SKEW_MS` | int | no | `2000` | Maximum allowed clock offset versus NTP, in milliseconds. |
 | `BILLING_REQUIRE_SYNCED_CLOCK` | bool | no | `true` | Block billable sessions when the clock is unsynced. |
 | `BILLING_REQUIRE_WORK_REPORT` | bool | no | `false` | Require a technician report before closing a billable session. |

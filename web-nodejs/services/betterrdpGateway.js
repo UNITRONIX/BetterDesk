@@ -27,6 +27,11 @@ function initBetterRdpGateway(server, sessionMiddleware) {
         server,
         (pathname) => pattern.test(pathname),
         (request, socket, head) => {
+            if (!config.betterrdpEnabled) {
+                socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');
+                socket.destroy();
+                return;
+            }
             if (!enforceOrigin(request, socket, 'betterrdp-ws')) return;
             if (typeof sessionMiddleware !== 'function') {
                 socket.write('HTTP/1.1 503 Service Unavailable\r\n\r\n');

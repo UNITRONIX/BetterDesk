@@ -1821,6 +1821,7 @@
     "scale_zoom_150": "Увеличение 150%",
     "scale_zoom_200": "Увеличение 200%",
     "betterrdp": {
+      "host_fingerprint": "Отпечаток хоста — сравните его с BetterRDP HostApp перед входом.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1829,6 +1830,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Слишком много неудачных попыток входа. Повторите попытку позже.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5323,6 +5325,8 @@
     "create_failed": "Не удалось создать код сопряжения.",
     "new_code": "Новый код",
     "client_address": "Адрес сервера для ввода в клиенте",
+    "betterrdp_address": "API-адрес хоста BetterRDP",
+    "betterrdp_hint": "В BetterRDP HostApp (страница BetterDesk) введите этот API-адрес и код привязки выше, затем нажмите «Привязать».",
     "host_unknown": "Обратитесь к своему администратору.",
     "unavailable": "Код недоступен",
     "actor_console": "Консоль",

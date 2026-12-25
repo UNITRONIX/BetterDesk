@@ -46,6 +46,7 @@ func betterRdpSignedRequest(t *testing.T, key *ecdsa.PrivateKey, deviceID, nonce
 
 func TestBetterRdpPairAndAgentSignature(t *testing.T) {
 	srv := newPairingTestServer(t)
+	srv.cfg.BetterRdpEnabled = true
 	code := mintCode(t, srv, "lab-host")
 	key, pubB64 := newBetterRdpTestIdentity(t)
 	deviceID := "BRDP-TEST01"
@@ -117,6 +118,7 @@ func TestBetterRdpPairAndAgentSignature(t *testing.T) {
 
 func TestBetterRdpPairRejectsInvalidIdentityKey(t *testing.T) {
 	srv := newPairingTestServer(t)
+	srv.cfg.BetterRdpEnabled = true
 	code := mintCode(t, srv, "bad-key")
 	rec := pairingPost(t, srv, srv.handleBetterRdpPair, map[string]any{
 		"code":         code,
@@ -125,5 +127,43 @@ func TestBetterRdpPairRejectsInvalidIdentityKey(t *testing.T) {
 	})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("status %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestBetterRdpDisabledByDefault(t *testing.T) {
+	srv := newPairingTestServer(t)
+	if srv.cfg.BetterRdpEnabled {
+		t.Fatal("BetterRdpEnabled must default to false")
+	}
+
+	pair := pairingPost(t, srv, srv.handleBetterRdpPair, map[string]any{
+		"code": "ABC234", "device_id": "BRDP-OFF", "identity_key": "x",
+	})
+	if pair.Code != http.StatusServiceUnavailable {
+		t.Fatalf("pair status %d, want 503", pair.Code)
+	}
+
+	infoReq := httptest.NewRequest(http.MethodGet, "/api/betterrdp/devices/BRDP-OFF/info", nil)
+	infoReq.SetPathValue("id", "BRDP-OFF")
+	infoRec := httptest.NewRecorder()
+	srv.handleBetterRdpInfo(infoRec, infoReq)
+	if infoRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("info status %d, want 503", infoRec.Code)
+	}
+
+	viewerReq := httptest.NewRequest(http.MethodGet, "/api/betterrdp/devices/BRDP-OFF/session", nil)
+	viewerReq.SetPathValue("id", "BRDP-OFF")
+	viewerRec := httptest.NewRecorder()
+	srv.handleBetterRdpViewer(viewerRec, viewerReq)
+	if viewerRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("viewer status %d, want 503", viewerRec.Code)
+	}
+
+	agentKey, _ := newBetterRdpTestIdentity(t)
+	agentReq := betterRdpSignedRequest(t, agentKey, "BRDP-OFF", "nonce-off")
+	agentRec := httptest.NewRecorder()
+	srv.handleBetterRdpAgent(agentRec, agentReq)
+	if agentRec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("agent status %d, want 503", agentRec.Code)
 	}
 }

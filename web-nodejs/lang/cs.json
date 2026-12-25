@@ -1793,6 +1793,7 @@
     "scale_zoom_200": "Přiblížení 200%",
     "scale_zoom_100": "Přiblížení 100%",
     "betterrdp": {
+      "host_fingerprint": "Otisk hostitele – před přihlášením jej porovnejte s BetterRDP HostApp.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1801,6 +1802,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Příliš mnoho neúspěšných pokusů o přihlášení. Zkuste to znovu později.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5316,6 +5318,8 @@
     "create_failed": "Párovací kód se nepodařilo vytvořit",
     "new_code": "Nový kód",
     "client_address": "Adresa serveru pro klienta",
+    "betterrdp_address": "API adresa hostitele BetterRDP",
+    "betterrdp_hint": "V BetterRDP HostApp (stránka BetterDesk) zadejte tuto API adresu a párovací kód výše a klikněte na Spárovat.",
     "host_unknown": "Zeptejte se správce",
     "unavailable": "Kód není k dispozici",
     "actor_console": "Konzole",

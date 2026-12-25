@@ -1793,6 +1793,7 @@
     "scale_zoom_150": "放大 150%",
     "scale_zoom_200": "放大 200%",
     "betterrdp": {
+      "host_fingerprint": "主机指纹 — 登录前请与 BetterRDP HostApp 比对。",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1801,6 +1802,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "登录失败次数过多。请稍后再试。",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5316,6 +5318,8 @@
     "create_failed": "无法创建配对码",
     "new_code": "新代码",
     "client_address": "在客户端输入的服务器地址",
+    "betterrdp_address": "BetterRDP 主机 API 地址",
+    "betterrdp_hint": "在 BetterRDP HostApp（BetterDesk 页面）中输入此 API 地址和上方配对码，然后点击配对。",
     "host_unknown": "请询问管理员",
     "unavailable": "没有可用代码",
     "actor_console": "控制台",

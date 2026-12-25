@@ -1799,6 +1799,7 @@
     "scale_zoom_200": "ज़ूम 200%",
     "scale_zoom_100": "ज़ूम 100%",
     "betterrdp": {
+      "host_fingerprint": "होस्ट फ़िंगरप्रिंट — साइन इन करने से पहले इसे BetterRDP HostApp से मिलाएँ।",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "बहुत अधिक विफल साइन-इन प्रयास। बाद में पुनः प्रयास करें।",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "पेयरिंग कोड नहीं बन सका",
     "new_code": "नया कोड",
     "client_address": "क्लाइंट के लिए सर्वर पता",
+    "betterrdp_address": "BetterRDP होस्ट API पता",
+    "betterrdp_hint": "BetterRDP HostApp (BetterDesk पृष्ठ) में यह API पता और ऊपर दिया गया पेयरिंग कोड दर्ज करें, फिर पेयर पर क्लिक करें।",
     "host_unknown": "अपने व्यवस्थापक से पूछें",
     "unavailable": "कोई कोड उपलब्ध नहीं",
     "actor_console": "कंसोल",

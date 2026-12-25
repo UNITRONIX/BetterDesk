@@ -1799,6 +1799,7 @@
     "scale_zoom_200": "Nagyítás 200%",
     "scale_zoom_100": "Nagyítás 100%",
     "betterrdp": {
+      "host_fingerprint": "Gazdagép-ujjlenyomat – bejelentkezés előtt hasonlítsa össze a BetterRDP HostApp alkalmazással.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Túl sok sikertelen bejelentkezési kísérlet. Próbálja újra később.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Nem sikerült párosítási kódot létrehozni",
     "new_code": "Új kód",
     "client_address": "Szervercím az ügyfélhez",
+    "betterrdp_address": "BetterRDP-gazdagép API-címe",
+    "betterrdp_hint": "A BetterRDP HostApp (BetterDesk oldal) alkalmazásban adja meg ezt az API-címet és a fenti párosítási kódot, majd kattintson a Párosítás gombra.",
     "host_unknown": "Kérdezze a rendszergazdát",
     "unavailable": "Nincs elérhető kód",
     "actor_console": "Konzol",

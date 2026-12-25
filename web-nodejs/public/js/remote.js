@@ -293,6 +293,8 @@
             this.passwordOverlay = panel.querySelector('.session-password-overlay');
             this.usernameGroup = panel.querySelector('.session-username-group');
             this.usernameInput = panel.querySelector('.session-username-input');
+            this.hostFingerprintGroup = panel.querySelector('.session-host-fingerprint-group');
+            this.hostFingerprintValue = panel.querySelector('.session-host-fingerprint-value');
             this.passwordInput = panel.querySelector('.session-password-input');
             this.rememberPeerCheckbox = panel.querySelector('.session-remember-peer-checkbox');
             this.loginError = panel.querySelector('.session-login-error');
@@ -1056,6 +1058,13 @@
             const windowsMode = isWindowsCredentialMode();
             if (session.usernameGroup) {
                 session.usernameGroup.style.display = windowsMode ? '' : 'none';
+            }
+            if (session.hostFingerprintGroup) {
+                const hostFingerprint = String((window.__capabilities || {}).host_fingerprint || '').trim();
+                session.hostFingerprintGroup.style.display = windowsMode && hostFingerprint ? '' : 'none';
+                if (hostFingerprint && session.hostFingerprintValue) {
+                    session.hostFingerprintValue.textContent = hostFingerprint;
+                }
             }
             if (session.rememberPeerCheckbox) {
                 const rememberLabel = session.rememberPeerCheckbox.closest('.session-remember-peer');

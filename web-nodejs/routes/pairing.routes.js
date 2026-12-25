@@ -13,8 +13,11 @@
 const express = require('express');
 const router = express.Router();
 const { requireAuth, requirePermission } = require('../middleware/auth');
+const config = require('../config/config');
 const betterdeskApi = require('../services/betterdeskApi');
 const db = require('../services/database');
+const clientConfigHost = require('../services/clientConfigHost');
+const keyService = require('../services/keyService');
 
 const jsonBody = express.json({ limit: '4kb' });
 
@@ -29,13 +32,24 @@ const jsonBody = express.json({ limit: '4kb' });
 router.get('/pairing', requireAuth, requirePermission('enrollment.approve'), (req, res) => {
     let publicHost = '';
     try {
-        publicHost = require('../services/clientConfigHost').resolveClientFacingHost(req);
+        publicHost = clientConfigHost.resolveClientFacingHost(req);
     } catch (_) {
         // Display-only hint: a missing host must not stop the page from minting codes.
+    }
+    let betterRdpApiUrl = '';
+    if (config.betterrdpEnabled && publicHost) {
+        try {
+            const useHttps = /^https:/i.test(String(process.env.PUBLIC_API_URL || '').trim());
+            betterRdpApiUrl = keyService.apiUrlForHost(publicHost, useHttps);
+        } catch (_) {
+            // Hint only; pairing codes still work when the address cannot be derived.
+        }
     }
     res.render('pairing', {
         title: req.t('nav.pairing'),
         suggested_host: publicHost,
+        betterrdp_enabled: !!config.betterrdpEnabled,
+        betterrdp_api_url: betterRdpApiUrl,
     });
 });
 

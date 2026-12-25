@@ -1799,6 +1799,7 @@
     "scale_zoom_150": "ซูม 150%",
     "scale_zoom_200": "ซูม 200%",
     "betterrdp": {
+      "host_fingerprint": "ลายนิ้วมือโฮสต์ — เปรียบเทียบกับ BetterRDP HostApp ก่อนลงชื่อเข้าใช้",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "การพยายามลงชื่อเข้าใช้ล้มเหลวมากเกินไป โปรดลองอีกครั้งในภายหลัง",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "ไม่สามารถสร้างรหัสจับคู่ได้",
     "new_code": "รหัสใหม่",
     "client_address": "ที่อยู่เซิร์ฟเวอร์สำหรับไคลเอนต์",
+    "betterrdp_address": "ที่อยู่ API ของโฮสต์ BetterRDP",
+    "betterrdp_hint": "ใน BetterRDP HostApp (หน้า BetterDesk) ให้ป้อนที่อยู่ API นี้และรหัสจับคู่ด้านบน แล้วคลิกจับคู่",
     "host_unknown": "สอบถามผู้ดูแลระบบ",
     "unavailable": "ไม่มีรหัสที่ใช้ได้",
     "actor_console": "คอนโซล",

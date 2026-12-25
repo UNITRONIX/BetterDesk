@@ -497,6 +497,10 @@
                                placeholder="${_('remote.betterrdp.username_placeholder') || 'Windows user name'}"
                                autocomplete="username">
                     </div>
+                    <div class="form-group session-host-fingerprint-group" style="display:none;">
+                        <span class="session-host-fingerprint-label">${_('remote.betterrdp.host_fingerprint') || 'Host fingerprint to compare with BetterRDP'}</span>
+                        <code class="session-host-fingerprint-value" style="display:block;word-break:break-all;"></code>
+                    </div>
                     <div class="form-group">
                         <input type="password" class="form-input session-password-input"
                                placeholder="${_('remote.password_placeholder')}" autocomplete="off">

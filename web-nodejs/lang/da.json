@@ -1799,6 +1799,7 @@
     "scale_zoom_200": "Zoom 200%",
     "scale_zoom_100": "Zoom 100%",
     "betterrdp": {
+      "host_fingerprint": "Værtsfingeraftryk — sammenlign det med BetterRDP HostApp før login.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "For mange mislykkede loginforsøg. Prøv igen senere.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Kunne ikke oprette en parringskode",
     "new_code": "Ny kode",
     "client_address": "Serveradresse til klienten",
+    "betterrdp_address": "API-adresse til BetterRDP-vært",
+    "betterrdp_hint": "I BetterRDP HostApp (siden BetterDesk) indtaster du denne API-adresse og parringskoden ovenfor og klikker på Par.",
     "host_unknown": "Spørg din administrator",
     "unavailable": "Ingen kode tilgængelig",
     "actor_console": "Konsol",

@@ -1793,6 +1793,7 @@
     "scale_zoom_200": "ズーム 200%",
     "scale_zoom_100": "ズーム 100%",
     "betterrdp": {
+      "host_fingerprint": "ホストのフィンガープリント — サインインする前に BetterRDP HostApp と照合してください。",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1801,6 +1802,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "サインインの失敗が多すぎます。後でもう一度お試しください。",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5316,6 +5318,8 @@
     "create_failed": "ペアリングコードを作成できませんでした",
     "new_code": "新しいコード",
     "client_address": "クライアントに入力するサーバーアドレス",
+    "betterrdp_address": "BetterRDP ホストの API アドレス",
+    "betterrdp_hint": "BetterRDP HostApp（BetterDesk ページ）で、この API アドレスと上記のペアリング コードを入力し、[ペアリング] をクリックします。",
     "host_unknown": "管理者に確認してください",
     "unavailable": "利用できるコードがありません",
     "actor_console": "コンソール",

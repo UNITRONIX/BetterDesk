@@ -243,6 +243,10 @@ type Config struct {
 	MeshAssetsDir      string // optional override for meshcore assets
 	MeshRateLimit      int    // WS upgrade rate limit per IP per minute
 
+	// BetterRDP connector integration: outbound host channel, pairing and web
+	// viewer relay. Off by default (BETTERRDP_ENABLED=Y enables).
+	BetterRdpEnabled bool
+
 	// Time sync / billing (commercialization module)
 	NTPServers                string // Comma-separated NTP servers
 	BillingMaxClockSkewMS     int    // Max allowed clock offset vs NTP (default 2000)
@@ -375,6 +379,7 @@ func DefaultConfig() *Config {
 		CDAPPort:                        21122,
 		CDAPEnabled:                     true, // Enabled by default; set CDAP_ENABLED=N for minimal installs
 		CDAPRateLimit:                   30,
+		BetterRdpEnabled:                false,
 		MeshCentralEnabled:              true, // default on; set MESH_ENABLED=N to disable
 		MeshCoreVersion:                 "1.2.0",
 		MeshAgentCertFile:               "mesh_agent_server.pem",
@@ -799,6 +804,11 @@ func (c *Config) LoadEnv() {
 		c.MeshCentralEnabled = false
 	} else if v == "Y" || v == "YES" || v == "TRUE" || v == "1" {
 		c.MeshCentralEnabled = true
+	}
+	if v := strings.ToUpper(strings.TrimSpace(os.Getenv("BETTERRDP_ENABLED"))); v == "Y" || v == "YES" || v == "TRUE" || v == "1" || v == "ON" {
+		c.BetterRdpEnabled = true
+	} else if v == "N" || v == "NO" || v == "FALSE" || v == "0" || v == "OFF" {
+		c.BetterRdpEnabled = false
 	}
 	if v := os.Getenv("MESH_CORE_VERSION"); v != "" {
 		c.MeshCoreVersion = v

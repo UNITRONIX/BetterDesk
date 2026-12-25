@@ -1799,6 +1799,7 @@
     "scale_zoom_150": "Yakınlaştır 150%",
     "scale_zoom_200": "Yakınlaştır 200%",
     "betterrdp": {
+      "host_fingerprint": "Ana bilgisayar parmak izi — oturum açmadan önce BetterRDP HostApp ile karşılaştırın.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Çok fazla başarısız oturum açma denemesi. Daha sonra tekrar deneyin.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Eşleştirme kodu oluşturulamadı",
     "new_code": "Yeni kod",
     "client_address": "İstemciye girilecek sunucu adresi",
+    "betterrdp_address": "BetterRDP ana bilgisayar API adresi",
+    "betterrdp_hint": "BetterRDP HostApp (BetterDesk sayfası) içinde bu API adresini ve yukarıdaki eşleştirme kodunu girin, ardından Eşleştir'e tıklayın.",
     "host_unknown": "Yöneticinize sorun",
     "unavailable": "Kullanılabilir kod yok",
     "actor_console": "Konsol",

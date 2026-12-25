@@ -1799,6 +1799,7 @@
     "scale_zoom_200": "Zoomaus 200%",
     "scale_zoom_100": "Zoomaus 100%",
     "betterrdp": {
+      "host_fingerprint": "Isännän sormenjälki – vertaa sitä BetterRDP HostAppiin ennen kirjautumista.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Liian monta epäonnistunutta kirjautumisyritystä. Yritä myöhemmin uudelleen.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Pariliitoskoodin luominen epäonnistui",
     "new_code": "Uusi koodi",
     "client_address": "Palvelimen osoite asiakkaalle",
+    "betterrdp_address": "BetterRDP-isännän API-osoite",
+    "betterrdp_hint": "Syötä BetterRDP HostAppissa (BetterDesk-sivu) tämä API-osoite ja yllä oleva pariliitoskoodi ja napsauta Yhdistä.",
     "host_unknown": "Kysy järjestelmänvalvojalta",
     "unavailable": "Koodia ei saatavilla",
     "actor_console": "Konsoli",

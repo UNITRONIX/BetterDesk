@@ -1793,6 +1793,7 @@
     "scale_zoom_200": "확대 200%",
     "scale_zoom_100": "확대 100%",
     "betterrdp": {
+      "host_fingerprint": "호스트 지문 — 로그인하기 전에 BetterRDP HostApp과 비교하세요.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1801,6 +1802,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "로그인 시도가 너무 많이 실패했습니다. 나중에 다시 시도하세요.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5316,6 +5318,8 @@
     "create_failed": "페어링 코드를 만들 수 없습니다",
     "new_code": "새 코드",
     "client_address": "클라이언트에 입력할 서버 주소",
+    "betterrdp_address": "BetterRDP 호스트 API 주소",
+    "betterrdp_hint": "BetterRDP HostApp(BetterDesk 페이지)에서 이 API 주소와 위의 페어링 코드를 입력한 다음 페어링을 클릭하세요.",
     "host_unknown": "관리자에게 문의하세요",
     "unavailable": "사용 가능한 코드 없음",
     "actor_console": "콘솔",

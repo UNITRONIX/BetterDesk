@@ -1799,6 +1799,7 @@
     "scale_zoom_150": "Zoom 150%",
     "scale_zoom_200": "Zoom 200%",
     "betterrdp": {
+      "host_fingerprint": "Värdens fingeravtryck – jämför med BetterRDP HostApp innan du loggar in.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1807,6 +1808,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "För många misslyckade inloggningsförsök. Försök igen senare.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5322,6 +5324,8 @@
     "create_failed": "Kunde inte skapa en parkopplingskod",
     "new_code": "Ny kod",
     "client_address": "Serveradress för klienten",
+    "betterrdp_address": "API-adress för BetterRDP-värd",
+    "betterrdp_hint": "I BetterRDP HostApp (sidan BetterDesk) anger du denna API-adress och parkoden ovan och klickar på Parkoppla.",
     "host_unknown": "Fråga din administratör",
     "unavailable": "Ingen kod tillgänglig",
     "actor_console": "Konsol",

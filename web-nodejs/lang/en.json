@@ -1814,6 +1814,7 @@
     "scale_zoom_200": "Zoom 200%",
     "scale_zoom_100": "Zoom 100%",
     "betterrdp": {
+      "host_fingerprint": "Host fingerprint — compare it with the BetterRDP HostApp before signing in.",
       "username_placeholder": "Windows user name",
       "credentials_required": "Enter your Windows user name and password.",
       "errors": {
@@ -1822,6 +1823,7 @@
         "engine_not_ready": "The BetterRDP session engine is not ready on this host.",
         "session_limit": "The host reached its maximum number of remote sessions.",
         "rdp_unavailable": "Remote Desktop is not available on this host.",
+        "rate_limited": "Too many failed sign-in attempts. Try again later.",
         "session_failed": "Could not open the RDP session."
       }
     }
@@ -5317,6 +5319,8 @@
     "create_failed": "Could not create a pairing code",
     "new_code": "New code",
     "client_address": "Server address to enter in the client",
+    "betterrdp_address": "BetterRDP host API address",
+    "betterrdp_hint": "In the BetterRDP HostApp (BetterDesk page), enter this API address and the pairing code above, then click Pair.",
     "host_unknown": "Ask your administrator",
     "unavailable": "No code available",
     "actor_console": "Console",
