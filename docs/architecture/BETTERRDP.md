@@ -50,8 +50,9 @@ those checks happen on the host, not on the server.
 3. In the BetterRDP HostApp open the **BetterDesk** page, enter that API address,
    the one-time code and a device name, then press **Pair**. The host stores the
    P-256 identity key (DPAPI-protected) and connects its outbound agent socket.
-4. Compare the host fingerprint shown in the remote-view sign-in prompt with the
-   one in the HostApp before entering Windows credentials.
+4. Enter the Windows user name and password in the remote-view prompt. The
+   browser verifies the host signature against the pinned fingerprint during
+   the handshake; no manual fingerprint comparison is required.
 
 ## Session semantics
 
