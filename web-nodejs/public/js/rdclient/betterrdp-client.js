@@ -115,6 +115,7 @@
             this._onPointerMove = (e) => this._handlePointer(e, 'move');
             this._onPointerUp = (e) => this._handlePointer(e, 'up');
             this._onWheel = (e) => this._handleWheel(e);
+            this._onContextMenu = (e) => e.preventDefault();
             this._onBlur = () => this._handleBlur();
         }
 
@@ -497,6 +498,7 @@
             this.canvas.tabIndex = 0;
             this.canvas.addEventListener('pointerdown', this._onPointerDown);
             this.canvas.addEventListener('pointermove', this._onPointerMove);
+            this.canvas.addEventListener('contextmenu', this._onContextMenu);
             window.addEventListener('pointerup', this._onPointerUp);
             this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
             window.addEventListener('keydown', this._onKeyDown);
@@ -509,6 +511,7 @@
             this._inputAttached = false;
             this.canvas.removeEventListener('pointerdown', this._onPointerDown);
             this.canvas.removeEventListener('pointermove', this._onPointerMove);
+            this.canvas.removeEventListener('contextmenu', this._onContextMenu);
             window.removeEventListener('pointerup', this._onPointerUp);
             this.canvas.removeEventListener('wheel', this._onWheel);
             window.removeEventListener('keydown', this._onKeyDown);
@@ -537,6 +540,7 @@
             const point = this._remotePoint(event);
             this._lastPointer = point;
             if (action === 'down') {
+                event.preventDefault();
                 this._pointerDown = true;
                 try { this.canvas.focus(); } catch (_) { /* ignore */ }
                 this.canvas.setPointerCapture?.(event.pointerId);
@@ -580,9 +584,7 @@
             };
             const target = event.target;
             if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
-            if (event.code === 'Tab' || event.code === 'F11') {
-                event.preventDefault();
-            }
+            if (action === 'down') event.preventDefault();
             if (action === 'down') this._pressedKeys.add(event.code);
             else this._pressedKeys.delete(event.code);
             this._sendInput({
