@@ -67,7 +67,7 @@ Windows: see [[Installation]].
 | Panel | [[Web Console\|Web-Console]], [[Panel Updates\|Panel-Updates]] |
 | Config & TLS | [[Configuration]], [[TLS / SSL Certificates\|TLS-SSL]] |
 | Users / SSO | [[User Management\|User-Management]], [[OIDC SSO\|OIDC-SSO]], [[LDAP / Active Directory\|LDAP-AD]] |
-| Ops | [[Monitoring]], [[Unattended Access and WoL\|Unattended-and-WoL]], [[Migration]] |
+| Ops | [[Monitoring]], [[Scaling & HA\|Scaling-and-HA]], [[Unattended Access and WoL\|Unattended-and-WoL]], [[Migration]] |
 | Privacy | [[Privacy]] |
 | Help | [[Troubleshooting]], [[FAQ]] |
 | Developers | [[API Reference\|API-Reference]], [[CDAP]], [[SDK]] |

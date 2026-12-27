@@ -218,8 +218,14 @@ The relay proxies peer-to-peer traffic via `io.Copy`. Each active remote desktop
 
 ### SQLite vs PostgreSQL — which should I use?
 
-- **SQLite** — Good for up to ~1,000 devices. Zero configuration, single file.
-- **PostgreSQL** — Recommended for 1,000+ devices. Better concurrent access, `LISTEN/NOTIFY` for multi-instance, connection pooling.
+- **SQLite** — Good for up to ~1,000 devices. Zero configuration, single file. Enrolls at most 50 active devices unless `SQLITE_MAX_ACTIVE_DEVICES` is raised.
+- **PostgreSQL** — Recommended for 1,000+ devices. Better concurrent access and connection pooling. It increases the capacity of one server; it does not let two servers share a database.
+
+### Can I run multiple BetterDesk instances behind a load balancer?
+
+Not yet. One server instance per database is the supported topology: device presence, relay authorization, live console updates, rate limits and background jobs all live in the process, so a second instance on the same database produces intermittent connection failures, duplicated webhooks and alerts, and conflicting instance keys.
+
+Scale a single server with PostgreSQL instead, or run independent installations per site/tenant — each with its own database. Multi-instance / HA is planned; see [[Scaling & HA|Scaling-and-HA]].
 
 ---
 
@@ -321,6 +327,7 @@ Fixed in v3.3.129+: client sessions are DB-backed (7-day sliding, 30-day max). U
 
 - [[Troubleshooting]] — common fixes
 - [[Monitoring]] — metrics and health
+- [[Scaling & HA|Scaling-and-HA]] — sizing, databases, multi-instance status
 - [[Privacy]] — what leaves your network
 - [[Unattended Access and WoL|Unattended-and-WoL]]
 - [[Licensing]] — AGPL and Commercial Grant

@@ -253,12 +253,15 @@ services/deploymentService.js
 ### 4.3 Multi-Instance / HA
 
 **Description**: Support multiple console instances behind load balancer  
+**Status**: Planned — not implemented. One server instance per database is the supported topology; see `docs/wiki/Scaling-and-HA.md` for the operator-facing statement.  
 **Components**:
-- Session store in PostgreSQL/Redis (not file)
-- Shared file storage (S3-compatible)
-- PostgreSQL LISTEN/NOTIFY for cross-instance events (already in Go server)
-- Health check endpoint for load balancer
-- Sticky sessions or stateless auth
+- Session store in PostgreSQL/Redis (not file) — console sessions are already database-backed (`services/databaseSessionStore.js`, `panel_sessions`)
+- Shared file storage (S3-compatible) — uploads, attachments, chat files and backups are still on local disk
+- PostgreSQL LISTEN/NOTIFY for cross-instance events — helper exists in `betterdesk-server/db/postgres.go` (`OnNotify` / `Notify`) but has **no callers**; the event bus is still in-process only
+- Health check endpoint for load balancer — `/api/health` exists
+- Sticky sessions or stateless auth — OIDC/2FA handoff state and one-time WebSocket tickets are in memory
+
+**Blocker not covered by the list above**: device presence and relay authorization are per process, so signal/relay cannot be duplicated or split until a shared presence layer exists.
 
 ### 4.4 Mobile App / PWA
 

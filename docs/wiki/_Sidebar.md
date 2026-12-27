@@ -21,6 +21,7 @@
 ### Ops
 - [[Configuration]]
 - [[Monitoring]]
+- [[Scaling & HA|Scaling-and-HA]]
 - [[Security]]
 - [[Privacy]]
 - [[Migration]]

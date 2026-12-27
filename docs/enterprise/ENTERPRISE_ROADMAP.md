@@ -375,8 +375,8 @@ web-nodejs/services/fileTransferService.js
 - Organization / branch model
 - Per-branch views and filtering
 - Tenant isolation in PostgreSQL
-- Load balancing relay servers
-- Clustered console nodes
+- Load balancing relay servers — not implemented; see `docs/wiki/Scaling-and-HA.md`
+- Clustered console nodes — not implemented; one server instance per database today
 
 ---
 
