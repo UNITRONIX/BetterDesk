@@ -357,6 +357,9 @@ func (s *Server) handleCDAPListDevices(w http.ResponseWriter, r *http.Request) {
 // state until the server restarts, which is what the response says.
 // POST /api/cdap/toggle  {"enabled": true|false}
 func (s *Server) handleCDAPToggle(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	var body struct {
 		Enabled *bool `json:"enabled"`
 	}

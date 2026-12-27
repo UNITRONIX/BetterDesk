@@ -296,3 +296,13 @@ If migrating to a database that already has data, the migration tool uses `INSER
 - [[Installation]] — PostgreSQL setup
 - [[Troubleshooting]] — migration failures
 - [Server migration guide](https://github.com/UNITRONIX/BetterDesk/blob/main/docs/troubleshooting/SERVER_MIGRATION.md)
+
+
+## After migrating to PostgreSQL: cluster mode
+
+Once one instance runs on PostgreSQL you can initialize a cluster without
+moving data: `betterdesk.sh --cluster-init` seals the cluster identity and
+registers the first instance as primary. Additional nodes join with a one-time
+token and approval (`--cluster-join postgres://... --join-token ...`, then
+`--cluster-approve <id>`). Every node must share the same `BETTERDESK_MASTER_KEY`
+(or `master.key`). See [[Scaling & HA|Scaling-and-HA]].

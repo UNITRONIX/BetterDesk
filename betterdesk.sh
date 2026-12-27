@@ -85,6 +85,25 @@ INSTALLER_LOG_FILE=""
 RETIRE_AUTH_DB=false
 CONFIG_ENCRYPT=false
 CONFIG_DECRYPT=false
+# Cluster management (wrapper around betterdesk-server -cluster-* commands).
+CLUSTER_ACTION=""
+CLUSTER_TARGET=""
+CLUSTER_KIND=""
+CLUSTER_ARG=""
+CLUSTER_ROLE=""
+CLUSTER_CAPABILITY=""
+CLUSTER_CAPABILITY_STATE=""
+CLUSTER_REASON=""
+CLUSTER_JOIN_TOKEN=""
+CLUSTER_PG_URI=""
+CLUSTER_INSTANCE_ID=""
+CLUSTER_INSTANCE_NAME=""
+CLUSTER_ADVERTISE_URL=""
+CLUSTER_TOKEN_TTL=""
+CLUSTER_ACTOR="cli"
+CLUSTER_FORCE=false
+CLUSTER_ROTATE_CREDENTIALS=false
+CLUSTER_LAST_JSON=""
 # install.sh passes the cloned channel so the console .env records the same one.
 if [ -n "${BETTERDESK_UPDATE_BRANCH:-}" ]; then
     UPDATE_GITHUB_BRANCH="$BETTERDESK_UPDATE_BRANCH"
@@ -322,6 +341,139 @@ while [[ $# -gt 0 ]]; do
             CONFIG_DECRYPT=true
             shift
             ;;
+        --cluster-init)
+            CLUSTER_ACTION="init"
+            shift
+            ;;
+        --cluster-join)
+            CLUSTER_ACTION="join"
+            if [ $# -ge 2 ] && [[ "$2" != -* ]]; then
+                CLUSTER_PG_URI="$2"
+                shift
+            fi
+            shift
+            ;;
+        --cluster-join-token)
+            CLUSTER_ACTION="join-token"
+            shift
+            ;;
+        --cluster-status)
+            CLUSTER_ACTION="status"
+            shift
+            ;;
+        --cluster-verify)
+            CLUSTER_ACTION="verify"
+            shift
+            ;;
+        --cluster-repair)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "ERROR: --cluster-repair requires a kind (identity, keys, config, pending, leases, peers, permissions)"
+                exit 1
+            fi
+            CLUSTER_ACTION="repair"
+            CLUSTER_KIND="$2"
+            shift 2
+            ;;
+        --cluster-set-name)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "ERROR: --cluster-set-name requires a name"
+                exit 1
+            fi
+            CLUSTER_ACTION="set-name"
+            CLUSTER_INSTANCE_NAME="$2"
+            shift 2
+            ;;
+        --cluster-forget)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "ERROR: --cluster-forget requires an instance id"
+                exit 1
+            fi
+            CLUSTER_ACTION="forget"
+            CLUSTER_TARGET="$2"
+            shift 2
+            ;;
+        --cluster-pending)
+            CLUSTER_ACTION="pending"
+            shift
+            ;;
+        --cluster-approve|--cluster-reject|--cluster-promote|--cluster-revoke)
+            if [ $# -lt 2 ] || [ -z "$2" ]; then
+                echo "ERROR: $1 requires an instance id"
+                exit 1
+            fi
+            CLUSTER_ACTION="${1#--cluster-}"
+            CLUSTER_TARGET="$2"
+            shift 2
+            ;;
+        --cluster-set-role)
+            if [ $# -lt 3 ]; then
+                echo "ERROR: --cluster-set-role requires <id> <primary|member>"
+                exit 1
+            fi
+            CLUSTER_ACTION="set-role"
+            CLUSTER_TARGET="$2"
+            CLUSTER_ROLE="$3"
+            shift 3
+            ;;
+        --cluster-set-capability)
+            if [ $# -lt 4 ]; then
+                echo "ERROR: --cluster-set-capability requires <id> <capability> <on|off>"
+                exit 1
+            fi
+            CLUSTER_ACTION="set-capability"
+            CLUSTER_TARGET="$2"
+            CLUSTER_CAPABILITY="$3"
+            CLUSTER_CAPABILITY_STATE="$4"
+            shift 4
+            ;;
+        --cluster-audit)
+            CLUSTER_ACTION="audit"
+            shift
+            ;;
+        --cluster-add-instance)
+            CLUSTER_ACTION="add-instance"
+            shift
+            ;;
+        --cluster-advertise-url)
+            CLUSTER_ADVERTISE_URL="$2"
+            shift 2
+            ;;
+        --instance-name)
+            CLUSTER_INSTANCE_NAME="$2"
+            shift 2
+            ;;
+        --instance-id)
+            CLUSTER_INSTANCE_ID="$2"
+            shift 2
+            ;;
+        --join-token)
+            CLUSTER_JOIN_TOKEN="$2"
+            shift 2
+            ;;
+        --reason|--cluster-reason)
+            CLUSTER_REASON="$2"
+            shift 2
+            ;;
+        --cluster-token-ttl)
+            CLUSTER_TOKEN_TTL="$2"
+            shift 2
+            ;;
+        --cluster-actor)
+            CLUSTER_ACTOR="$2"
+            shift 2
+            ;;
+        --cluster-propagate-name)
+            CLUSTER_INSTANCE_NAME="$2"
+            shift 2
+            ;;
+        --rotate-credentials)
+            CLUSTER_ROTATE_CREDENTIALS=true
+            shift
+            ;;
+        --cluster-force)
+            CLUSTER_FORCE=true
+            shift
+            ;;
         --set-config)
             if [ $# -lt 2 ] || [[ "$2" != *=* ]]; then
                 echo "ERROR: --set-config requires KEY=VALUE"
@@ -392,6 +544,22 @@ while [[ $# -gt 0 ]]; do
             echo "  --encrypt-config Seal database configuration and secrets (AES-256-GCM, backup first)"
             echo "  --decrypt-config Rewrite sealed configuration back to plaintext (rollback)"
             echo "  --set-config K=V Apply an allowlisted .env setting (repeatable)"
+            echo "  --cluster-init   Initialize a PostgreSQL cluster on this instance and register it as primary"
+            echo "  --cluster-join [PG_URI]  Register this instance as a pending cluster member (approve on primary)"
+            echo "  --cluster-join-token  Issue a one-time join token (shown once)"
+            echo "  --cluster-status | --cluster-verify | --cluster-pending | --cluster-audit  Inspect cluster state"
+            echo "  --cluster-approve|--cluster-reject <id>  Approve or reject a pending instance"
+            echo "  --cluster-promote <id> | --cluster-set-role <id> primary|member  Change instance role"
+            echo "  --cluster-set-capability <id> <cap> on|off  Grant or remove a capability"
+            echo "  --cluster-set-name <name> [--instance-id <id>]  Rename an instance"
+            echo "  --cluster-revoke <id> --reason <reason> [--rotate-credentials]  Revoke and disconnect an instance"
+            echo "  --cluster-forget <id> [--cluster-force]  Remove an inactive instance from the registry"
+            echo "  --cluster-repair <kind>  Repair: identity, keys, config, pending, leases, peers, permissions"
+            echo "  --cluster-add-instance  Add another local instance on this host with unique ports"
+            echo "  --cluster-advertise-url URL / --instance-name NAME / --instance-id ID  Cluster join metadata"
+            echo "  --join-token TOKEN    One-time join token (or CLUSTER_JOIN_TOKEN env)"
+            echo "  --reason REASON       Reason for --cluster-revoke"
+            echo "  --rotate-credentials  Request credential rotation together with revoke"
             echo "  --skip-verify    Skip SHA256 verification of binaries"
             echo "  --minimal        Install Go server only (no web console)"
             echo "  --nodejs         Install Node.js web console (default)"
@@ -7313,6 +7481,7 @@ status_report() {
     db_type=$(status_db_type)
     update_sha=$(status_update_sha)
     master_key=$(status_master_key_state)
+    cluster_status_collect || true
 
     local -a args=(
         "manager=betterdesk.sh"
@@ -7330,6 +7499,16 @@ status_report() {
         "console_path=$CONSOLE_PATH"
         "master_key=$master_key"
         "update_sha=$update_sha"
+        "cluster_enabled=${CLUSTER_INFO_ENABLED:-false}"
+        "instance_id=${CLUSTER_INFO_INSTANCE_ID:-}"
+        "instance_name=${CLUSTER_INFO_INSTANCE_NAME:-}"
+        "instance_role=${CLUSTER_INFO_INSTANCE_ROLE:-}"
+        "instance_status=${CLUSTER_INFO_INSTANCE_STATUS:-}"
+        "leader=${CLUSTER_INFO_LEADER:-}"
+        "instances_online=${CLUSTER_INFO_INSTANCES_ONLINE:-0}"
+        "instances_total=${CLUSTER_INFO_INSTANCES_TOTAL:-0}"
+        "pending_instances=${CLUSTER_INFO_PENDING:-0}"
+        "revoked_instances=${CLUSTER_INFO_REVOKED:-0}"
     )
     local -a problems=()
     [ "${INSTALL_STATUS:-none}" = "complete" ] || problems+=("installation is ${INSTALL_STATUS:-none}")
@@ -7367,6 +7546,10 @@ status_report() {
     echo -e "  Channel:      ${CYAN}${UPDATE_GITHUB_BRANCH:-main}${NC}"
     echo -e "  Master key:   ${CYAN}$master_key${NC}"
     [ -n "$update_sha" ] && echo -e "  Update SHA:   ${CYAN}$update_sha${NC}"
+    if [ "${CLUSTER_INFO_ENABLED:-false}" = true ]; then
+        echo -e "  Cluster:      ${CYAN}instance ${CLUSTER_INFO_INSTANCE_ID:-?} (${CLUSTER_INFO_INSTANCE_NAME:-?}) role=${CLUSTER_INFO_INSTANCE_ROLE:-?} status=${CLUSTER_INFO_INSTANCE_STATUS:-?}${NC}"
+        echo -e "  Instances:    ${CYAN}${CLUSTER_INFO_INSTANCES_ONLINE:-0}/${CLUSTER_INFO_INSTANCES_TOTAL:-0} online, pending ${CLUSTER_INFO_PENDING:-0}, revoked ${CLUSTER_INFO_REVOKED:-0}, leader ${CLUSTER_INFO_LEADER:--}${NC}"
+    fi
     if [ "${#problems[@]}" -gt 0 ]; then
         echo ""
         echo -e "${YELLOW}Problems:${NC}"
@@ -7457,6 +7640,7 @@ create_diagnostics_bundle() {
     if [ -f "$CONSOLE_PATH/.env" ]; then
         redact_stream "$CONSOLE_PATH/.env" > "$work/env.txt" 2>/dev/null || true
     fi
+    diag_collect "$work" cluster.txt cluster_collect_diagnostics
     if compgen -G "/etc/systemd/system/betterdesk-*.service" >/dev/null 2>&1; then
         cat /etc/systemd/system/betterdesk-*.service 2>/dev/null \
             | cat -s 2>/dev/null > "$work/units.raw" || true
@@ -8060,11 +8244,12 @@ do_repair() {
         $'Full repair\tRun all repair steps above'
         $'Encrypted configuration\tSeal or decrypt database configuration (AES-256-GCM)'
         $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
+        $'Cluster verify / repair\tIdentity, split keys, leases, pending requests and secrets'
         $'Back\tReturn to the main menu'
     )
     # Returns: 1..6 unchanged; 7 = legacy auth.db; 8 = full; 9 = encrypted config;
-    # 10 = repair + update; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 8 9 10 0 )
+    # 10 = repair + update; 11 = cluster verify/repair; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 9 10 11 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -8083,6 +8268,7 @@ do_repair() {
             ;;
         9) repair_config_encryption ;;
         10) repair_and_update ;;
+        11) repair_cluster ;;
         0) return ;;
     esac
     
@@ -11196,6 +11382,730 @@ do_migrate_database() {
 }
 
 #===============================================================================
+# Cluster management (shared PostgreSQL multi-instance)
+#===============================================================================
+
+cluster_env_get() {
+    local key="$1" file="${CONSOLE_PATH:-}/.env"
+    [ -f "$file" ] || return 0
+    grep -m1 "^${key}=" "$file" 2>/dev/null | cut -d= -f2- | tr -d '\r' \
+        | sed -e 's/^"//' -e 's/"$//' -e "s/^'//" -e "s/'$//"
+}
+
+cluster_env_file_ensure() {
+    local file="${CONSOLE_PATH:-}/.env"
+    [ -n "${CONSOLE_PATH:-}" ] || return 1
+    mkdir -p "$CONSOLE_PATH" 2>/dev/null || true
+    if [ ! -f "$file" ]; then
+        : > "$file"
+        chmod 640 "$file" 2>/dev/null || true
+    fi
+    printf '%s' "$file"
+}
+
+cluster_env_set() {
+    local key="$1" value="$2"
+    [ -n "${CONSOLE_PATH:-}" ] || return 1
+    cluster_env_file_ensure >/dev/null || return 1
+    if type set_console_env_key >/dev/null 2>&1; then
+        set_console_env_key "$key" "$value"
+        return $?
+    fi
+    local env_file="$CONSOLE_PATH/.env" tmp="${CONSOLE_PATH}/.env.tmp.$$"
+    grep -v "^${key}=" "$env_file" > "$tmp" 2>/dev/null || true
+    printf '%s=%s\n' "$key" "$value" >> "$tmp"
+    chmod 600 "$tmp" 2>/dev/null || true
+    mv "$tmp" "$env_file"
+}
+
+cluster_export_install_env() {
+    local key value
+    for key in DB_URL DATABASE_URL DB_TYPE BETTERDESK_MASTER_KEY BETTERDESK_MASTER_KEY_PREVIOUS \
+        BETTERDESK_MASTER_KEY_NEXT API_KEY JWT_SECRET CLUSTER_ENABLED INSTANCE_ID INSTANCE_NAME \
+        CLUSTER_ADVERTISE_URL CLUSTER_HEARTBEAT_INTERVAL CLUSTER_LEASE_TTL CONFIG_ENCRYPTION; do
+        value=$(cluster_env_get "$key")
+        if [ -n "$value" ]; then
+            export "$key=$value"
+        fi
+    done
+}
+
+cluster_key_file() {
+    if [ -n "${CLUSTER_KEY_FILE:-}" ]; then
+        printf '%s' "$CLUSTER_KEY_FILE"
+    else
+        printf '%s/id_ed25519' "${RUSTDESK_PATH:-/opt/rustdesk}"
+    fi
+}
+
+cluster_db_url() {
+    if [ -n "$CLUSTER_PG_URI" ]; then
+        printf '%s' "$CLUSTER_PG_URI"
+        return 0
+    fi
+    if [ -n "${POSTGRESQL_URI:-}" ] && [ "${USE_POSTGRESQL:-false}" = "true" ]; then
+        printf '%s' "$POSTGRESQL_URI"
+        return 0
+    fi
+    resolve_go_db_url
+}
+
+cluster_ensure_master_key() {
+    local keydir master_key
+    keydir=$(dirname "$(cluster_key_file)")
+    master_key="$keydir/master.key"
+    if [ -s "$master_key" ]; then
+        chmod 600 "$master_key" 2>/dev/null || true
+        return 0
+    fi
+    if [ -n "$(cluster_env_get BETTERDESK_MASTER_KEY)" ] || [ -n "${BETTERDESK_MASTER_KEY:-}" ]; then
+        return 0
+    fi
+    mkdir -p "$keydir" 2>/dev/null || return 1
+    chmod 700 "$keydir" 2>/dev/null || true
+    local key
+    key=$(openssl rand -base64 32 2>/dev/null | tr -d '\n' || true)
+    if [ -z "$key" ]; then
+        key=$(head -c 32 /dev/urandom | base64 | tr -d '\n')
+    fi
+    (umask 077; printf '%s\n' "$key" > "$master_key")
+    chmod 600 "$master_key" 2>/dev/null || true
+    print_info "Generated cluster master key at $master_key (keep it backed up; every instance needs it)"
+}
+
+cluster_json_get() {
+    local json="$1" path="$2"
+    if command -v node >/dev/null 2>&1; then
+        printf '%s' "$json" | node -e '
+const raw = require("fs").readFileSync(0, "utf8");
+try {
+  const data = JSON.parse(raw);
+  let cur = data;
+  for (const part of String(process.argv[1]).split(".")) {
+    if (cur === null || cur === undefined) { cur = undefined; break; }
+    cur = cur[part];
+  }
+  if (Array.isArray(cur)) console.log(cur.join(","));
+  else if (cur !== null && typeof cur === "object") console.log(JSON.stringify(cur));
+  else console.log(cur === null || cur === undefined ? "" : String(cur));
+} catch (_) { process.exit(1); }
+' "$path" 2>/dev/null && return 0
+    fi
+    local field="${path##*.}"
+    printf '%s' "$json" | sed -n "s/.*\"${field}\":\"\([^\"]*\)\".*/\1/p" | head -n 1
+}
+
+cluster_print_result() {
+    local raw="$1"
+    if [ "$STATUS_JSON" = true ]; then
+        printf '%s\n' "$raw"
+        return 0
+    fi
+    if command -v node >/dev/null 2>&1; then
+        printf '%s' "$raw" | node -e '
+const raw = require("fs").readFileSync(0, "utf8");
+let r;
+try { r = JSON.parse(raw); } catch (_) { console.log(raw); process.exit(0); }
+if (r.error) { console.error("cluster: " + r.error); process.exit(0); }
+if (Array.isArray(r.instances)) {
+  console.log(`Instances: ${r.total ?? r.count ?? r.instances.length} total, ${r.online ?? "?"} online, ${r.offline ?? "?"} offline, ${r.pending ?? r.expired ?? 0} pending, ${r.revoked ?? 0} revoked`);
+  if (r.local_instance_id) console.log(`This instance: ${r.local_instance_id}`);
+  if (r.primary_instance_id) console.log(`Primary: ${r.primary_instance_id}  Leader: ${r.leader_instance_id || "-"}`);
+  for (const i of r.instances) {
+    console.log(`- ${i.id} (${i.name || "-"})${i.is_self ? " *" : ""} role=${i.role} status=${i.status} effective=${i.effective_status || ""} op=${i.key_fingerprint || "-"}`);
+  }
+  return;
+}
+if (Array.isArray(r.entries)) {
+  if (!r.entries.length) { console.log("No cluster audit entries."); return; }
+  for (const e of r.entries) console.log(`${e.occurred_at} ${e.action} by ${e.actor} target=${e.target_instance_id || "-"} outcome=${e.outcome}`);
+  return;
+}
+if (r.token) {
+  console.log("Join token (shown once):");
+  console.log(r.token);
+  console.log("Expires: " + (r.expires_at || ""));
+  return;
+}
+if (Array.isArray(r.issues)) {
+  console.log(`Cluster verify: ${r.ok ? "OK" : "FAILED"} (${r.issues.length} issue(s))`);
+  for (const i of r.issues) console.log(`- [${i.severity}] ${i.code}: ${i.message}`);
+  return;
+}
+if (r.summary) { console.log(r.summary); return; }
+if (r.action) {
+  const bits = [r.action, r.instance_id, r.name, r.status, r.message].filter(Boolean);
+  console.log(bits.join(" | "));
+  return;
+}
+console.log(raw);
+' 2>/dev/null || printf '%s\n' "$raw"
+    else
+        printf '%s\n' "$raw"
+    fi
+}
+
+# Invoke the server binary's cluster CLI with the installation environment.
+# The master key and DB URL are passed through the environment, never argv.
+cluster_cli() {
+    local json_mode="$1"
+    shift
+    local bin db_url key_file
+    bin=$(resolve_go_server_binary 2>/dev/null || true)
+    if [ -z "$bin" ]; then
+        print_error "Go server binary not found; install or build BetterDesk server first"
+        return 1
+    fi
+    db_url=$(cluster_db_url)
+    key_file=$(cluster_key_file)
+    cluster_export_install_env
+    if [ -n "$CLUSTER_INSTANCE_ID" ]; then export INSTANCE_ID="$CLUSTER_INSTANCE_ID"; fi
+    if [ -n "$CLUSTER_INSTANCE_NAME" ]; then export INSTANCE_NAME="$CLUSTER_INSTANCE_NAME"; fi
+    if [ -n "$CLUSTER_ADVERTISE_URL" ]; then export CLUSTER_ADVERTISE_URL="$CLUSTER_ADVERTISE_URL"; fi
+    if [ -n "$CLUSTER_JOIN_TOKEN" ]; then export CLUSTER_JOIN_TOKEN="$CLUSTER_JOIN_TOKEN"; fi
+    export DB_URL="$db_url"
+    local -a cmd=("$bin" -db "$db_url" -key-file "$key_file" -cluster-actor "${CLUSTER_ACTOR:-cli}")
+    [ "$json_mode" = true ] && cmd+=(-json)
+    [ -n "$CLUSTER_INSTANCE_ID" ] && cmd+=(-instance-id "$CLUSTER_INSTANCE_ID")
+    [ -n "$CLUSTER_INSTANCE_NAME" ] && cmd+=(-instance-name "$CLUSTER_INSTANCE_NAME")
+    if [ -n "$CLUSTER_ADVERTISE_URL" ]; then cmd+=(-cluster-advertise-url "$CLUSTER_ADVERTISE_URL"); fi
+    cmd+=("$@")
+    "${cmd[@]}"
+}
+
+cluster_cli_display() {
+    if [ "$STATUS_JSON" = true ]; then
+        cluster_cli true "$@"
+    else
+        cluster_cli false "$@"
+    fi
+}
+
+cluster_cli_capture() {
+    local out rc=0
+    out=$(cluster_cli true "$@") || rc=$?
+    CLUSTER_LAST_JSON="$out"
+    return "$rc"
+}
+
+cluster_backup_before_join() {
+    local backup_dir="${BACKUP_DIR:-/opt/rustdesk-backups}"
+    mkdir -p "$backup_dir" 2>/dev/null || return 1
+    chmod 700 "$backup_dir" 2>/dev/null || true
+    local archive="$backup_dir/cluster-prejoin-$(date +%Y%m%d-%H%M%S).tar.gz"
+    local -a items=()
+    [ -f "${CONSOLE_PATH:-}/.env" ] && items+=("$CONSOLE_PATH/.env")
+    [ -f "${RUSTDESK_PATH:-}/server.env" ] && items+=("$RUSTDESK_PATH/server.env")
+    [ -d "${RUSTDESK_PATH:-}" ] && items+=("$RUSTDESK_PATH")
+    if [ "${#items[@]}" -eq 0 ]; then
+        return 0
+    fi
+    if ! tar -czf "$archive" "${items[@]}" >/dev/null 2>&1; then
+        print_error "Could not create pre-join backup at $archive"
+        return 1
+    fi
+    chmod 600 "$archive" 2>/dev/null || true
+    print_info "Pre-join backup: $archive"
+}
+
+cluster_status_collect() {
+    CLUSTER_INFO_ENABLED=false
+    CLUSTER_INFO_INSTANCE_ID=""
+    CLUSTER_INFO_INSTANCE_NAME=""
+    CLUSTER_INFO_INSTANCE_ROLE=""
+    CLUSTER_INFO_INSTANCE_STATUS=""
+    CLUSTER_INFO_LEADER=""
+    CLUSTER_INFO_INSTANCES_ONLINE=0
+    CLUSTER_INFO_INSTANCES_TOTAL=0
+    CLUSTER_INFO_PENDING=0
+    CLUSTER_INFO_REVOKED=0
+    local enabled
+    enabled=$(cluster_env_get CLUSTER_ENABLED)
+    case "$(printf '%s' "$enabled" | tr '[:upper:]' '[:lower:]')" in
+        y|yes|1|true|on) CLUSTER_INFO_ENABLED=true ;;
+        *) return 0 ;;
+    esac
+    CLUSTER_INFO_INSTANCE_ID=$(cluster_env_get INSTANCE_ID)
+    CLUSTER_INFO_INSTANCE_NAME=$(cluster_env_get INSTANCE_NAME)
+    local db_url bin out
+    db_url=$(resolve_go_db_url)
+    case "$db_url" in
+        postgres://*|postgresql://*) ;;
+        *) return 0 ;;
+    esac
+    bin=$(resolve_go_server_binary 2>/dev/null || true)
+    [ -n "$bin" ] || return 0
+    out=$(cluster_cli true -cluster-status 2>/dev/null) || return 0
+    [ -n "$out" ] || return 0
+    CLUSTER_INFO_INSTANCES_TOTAL=$(cluster_json_get "$out" total)
+    CLUSTER_INFO_INSTANCES_ONLINE=$(cluster_json_get "$out" online)
+    CLUSTER_INFO_PENDING=$(cluster_json_get "$out" pending)
+    CLUSTER_INFO_REVOKED=$(cluster_json_get "$out" revoked)
+    CLUSTER_INFO_LEADER=$(cluster_json_get "$out" leader_instance_id)
+    CLUSTER_INFO_INSTANCE_ROLE=$(cluster_json_get "$out" this_instance.role)
+    CLUSTER_INFO_INSTANCE_STATUS=$(cluster_json_get "$out" this_instance.effective_status)
+    [ -n "$CLUSTER_INFO_INSTANCE_ID" ] || CLUSTER_INFO_INSTANCE_ID=$(cluster_json_get "$out" this_instance.id)
+    [ -n "$CLUSTER_INFO_INSTANCE_NAME" ] || CLUSTER_INFO_INSTANCE_NAME=$(cluster_json_get "$out" this_instance.name)
+}
+
+cluster_collect_diagnostics() {
+    echo "=== cluster status ==="
+    CLUSTER_FORCE_DIAG=true
+    cluster_cli true -cluster-status 2>&1 || true
+    echo ""
+    echo "=== cluster verify ==="
+    cluster_cli true -cluster-verify 2>&1 || true
+    echo ""
+    echo "=== cluster audit (last 50) ==="
+    cluster_cli true -cluster-audit -cluster-audit-limit 50 2>&1 || true
+}
+
+do_cluster_init() {
+    print_step "Initializing BetterDesk cluster (PostgreSQL)"
+    local db_url
+    db_url=$(cluster_db_url)
+    case "$db_url" in
+        postgres://*|postgresql://*) ;;
+        *)
+            print_error "Cluster mode requires PostgreSQL; pass --pg-uri postgres://... or configure DB_URL as PostgreSQL first"
+            return 1
+            ;;
+    esac
+    cluster_ensure_master_key || { print_error "Could not prepare master key"; return 1; }
+    local out rc=0
+    out=$(cluster_cli_capture -cluster-init) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+        return "$rc"
+    fi
+    local id name advertise
+    id=$(cluster_json_get "$out" instance_id)
+    name=$(cluster_json_get "$out" name)
+    advertise="${CLUSTER_ADVERTISE_URL:-$(cluster_env_get CLUSTER_ADVERTISE_URL)}"
+    [ -n "$id" ] && cluster_env_set INSTANCE_ID "$id" >/dev/null || true
+    [ -n "$name" ] && cluster_env_set INSTANCE_NAME "$name" >/dev/null || true
+    cluster_env_set CLUSTER_ENABLED "Y" >/dev/null || true
+    cluster_env_set DB_URL "$db_url" >/dev/null || true
+    cluster_env_set DB_TYPE "postgres" >/dev/null || true
+    [ -n "$advertise" ] && cluster_env_set CLUSTER_ADVERTISE_URL "$advertise" >/dev/null || true
+    cluster_print_result "$out"
+    print_success "Cluster initialized; this instance is the primary configuration authority"
+    print_info "Start or restart betterdesk-server so the instance registers its heartbeat"
+}
+
+do_cluster_join() {
+    print_step "Joining BetterDesk cluster"
+    local uri="$CLUSTER_PG_URI"
+    if [ -z "$uri" ]; then
+        uri=$(cluster_env_get DB_URL)
+    fi
+    if [ -z "$uri" ] && [ -n "${POSTGRESQL_URI:-}" ]; then
+        uri="$POSTGRESQL_URI"
+    fi
+    if [ -z "$uri" ] && [ "${AUTO_MODE:-false}" != true ]; then
+        read -r -p "PostgreSQL URI shared with the primary (postgres://...): " uri
+    fi
+    case "$uri" in
+        postgres://*|postgresql://*) ;;
+        *)
+            print_error "Cluster join requires the shared PostgreSQL URI (--cluster-join postgres://...)"
+            return 1
+            ;;
+    esac
+    CLUSTER_PG_URI="$uri"
+    if [ ! -s "$(dirname "$(cluster_key_file)")/master.key" ] \
+        && [ -z "$(cluster_env_get BETTERDESK_MASTER_KEY)" ] \
+        && [ -z "${BETTERDESK_MASTER_KEY:-}" ]; then
+        print_error "Master key is required on every cluster instance; copy master.key from the primary or set BETTERDESK_MASTER_KEY"
+        return 1
+    fi
+    local token="$CLUSTER_JOIN_TOKEN"
+    if [ -z "$token" ]; then
+        token=$(cluster_env_get CLUSTER_JOIN_TOKEN)
+    fi
+    if [ -z "$token" ] && [ -n "${CLUSTER_JOIN_TOKEN_ENV:-}" ]; then
+        token="$CLUSTER_JOIN_TOKEN_ENV"
+    fi
+    if [ -z "$token" ] && [ "${AUTO_MODE:-false}" != true ]; then
+        read -r -p "One-time join token (issued on the primary): " token
+    fi
+    if [ -z "$token" ]; then
+        print_error "A one-time join token is required (--join-token or CLUSTER_JOIN_TOKEN)"
+        return 1
+    fi
+    CLUSTER_JOIN_TOKEN="$token"
+    if [ "${AUTO_MODE:-false}" != true ] || [ "${SKIP_VERIFY:-false}" != true ]; then
+        cluster_backup_before_join || return 1
+    fi
+    local out rc=0
+    out=$(cluster_cli_capture -cluster-join) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+        return "$rc"
+    fi
+    local id name status
+    id=$(cluster_json_get "$out" instance_id)
+    name=$(cluster_json_get "$out" name)
+    status=$(cluster_json_get "$out" status)
+    [ -n "$id" ] && cluster_env_set INSTANCE_ID "$id" >/dev/null || true
+    [ -n "$name" ] && cluster_env_set INSTANCE_NAME "$name" >/dev/null || true
+    cluster_env_set CLUSTER_ENABLED "Y" >/dev/null || true
+    cluster_env_set DB_URL "$uri" >/dev/null || true
+    cluster_env_set DB_TYPE "postgres" >/dev/null || true
+    if [ -n "$CLUSTER_ADVERTISE_URL" ]; then
+        cluster_env_set CLUSTER_ADVERTISE_URL "$CLUSTER_ADVERTISE_URL" >/dev/null || true
+    fi
+    cluster_print_result "$out"
+    if [ "$status" = "active" ]; then
+        print_success "Instance is approved and active; restart betterdesk-server to materialize cluster identity"
+    else
+        print_info "Approve the pending instance on the primary: betterdesk.sh --cluster-approve $id"
+        print_info "Then restart betterdesk-server to materialize the sealed cluster identity"
+    fi
+}
+
+do_cluster_join_token() {
+    local ttl="${CLUSTER_TOKEN_TTL:-1800}"
+    local out rc=0
+    out=$(cluster_cli_capture -cluster-join-token -cluster-token-ttl "$ttl") || rc=$?
+    [ "$rc" -eq 0 ] || { cluster_print_result "${out:-$CLUSTER_LAST_JSON}"; return "$rc"; }
+    cluster_print_result "$out"
+    if [ "$STATUS_JSON" != true ]; then
+        print_warning "Treat the join token as a secret; it is stored only as a hash and can be used once"
+    fi
+}
+
+cluster_mutation() {
+    local desc="$1"
+    shift
+    local out rc=0
+    out=$(cluster_cli_capture "$@") || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+        return "$rc"
+    fi
+    if [ "$STATUS_JSON" = true ]; then
+        printf '%s\n' "$out"
+    else
+        cluster_print_result "$out"
+        print_success "$desc"
+    fi
+}
+
+do_cluster_add_instance() {
+    print_step "Add another BetterDesk instance on this host"
+    local slug name offset instance_dir env_file signal_port relay_port api_port go_api_port console_port
+    local base_signal base_relay base_api base_go_api base_console
+    base_signal=$(cluster_env_get SIGNAL_PORT); base_signal=${base_signal:-21116}
+    base_relay=$(cluster_env_get RELAY_PORT); base_relay=${base_relay:-21117}
+    base_api=$(cluster_env_get API_PORT); base_api=${base_api:-21114}
+    base_go_api=$(cluster_env_get GO_API_PORT); base_go_api=${base_go_api:-$base_api}
+    base_console=$(cluster_env_get PORT); base_console=${base_console:-5000}
+    if [ -n "${CLUSTER_INSTANCE_ID:-}" ] && [ -z "$CLUSTER_INSTANCE_NAME" ]; then
+        CLUSTER_INSTANCE_NAME="$CLUSTER_INSTANCE_ID"
+    fi
+    if [ "${AUTO_MODE:-false}" != true ]; then
+        read -r -p "New instance name/id (letters, digits, . _ -): " slug
+        read -r -p "Display name [${slug}]: " name
+        name=${name:-$slug}
+        read -r -p "Port offset (default 100): " offset
+    fi
+    offset=${offset:-100}
+    slug=$(printf '%s' "${slug:-${CLUSTER_INSTANCE_NAME:-instance2}}" | tr -c 'A-Za-z0-9._-' '_')
+    [ -n "$slug" ] || slug="instance2"
+    name=${name:-$CLUSTER_INSTANCE_NAME}
+    [ -n "$name" ] || name="$slug"
+    case "$offset" in (*[!0-9]*|'') print_error "Port offset must be numeric"; return 1;; esac
+    if [ "$offset" -lt 10 ] || [ "$offset" -gt 5000 ]; then
+        print_error "Port offset must be between 10 and 5000"
+        return 1
+    fi
+    if [ -z "$CLUSTER_PG_URI" ]; then
+        CLUSTER_PG_URI=$(cluster_db_url)
+    fi
+    case "$CLUSTER_PG_URI" in
+        postgres://*|postgresql://*) ;;
+        *) print_error "Shared PostgreSQL DB_URL is required for a cluster instance"; return 1 ;;
+    esac
+    instance_dir="/opt/betterdesk-instances/$slug"
+    env_file="/etc/betterdesk/instances/$slug.env"
+    mkdir -p "$instance_dir" "$(dirname "$env_file")" 2>/dev/null || return 1
+    chmod 700 "$instance_dir" 2>/dev/null || true
+    chmod 700 "$(dirname "$env_file")" 2>/dev/null || true
+    signal_port=$((base_signal + offset))
+    relay_port=$((base_relay + offset))
+    api_port=$((base_go_api + offset))
+    console_port=$((base_console + offset + 1000))
+    (
+        umask 077
+        cat > "$env_file" <<ENVEOF
+DB_URL=$CLUSTER_PG_URI
+DB_TYPE=postgres
+CLUSTER_ENABLED=Y
+INSTANCE_ID=$slug
+INSTANCE_NAME=$name
+SIGNAL_PORT=$signal_port
+RELAY_PORT=$relay_port
+API_PORT=$api_port
+GO_API_PORT=$api_port
+CONSOLE_UI_PORT=$console_port
+CLUSTER_ADVERTISE_URL=${CLUSTER_ADVERTISE_URL:-http://127.0.0.1:$api_port}
+CDAP_ENABLED=N
+HELPDESK_CLIENT_ENABLED=false
+ENVEOF
+    )
+    chmod 600 "$env_file" 2>/dev/null || true
+    local master_src master_dst
+    master_src="$(dirname "$(cluster_key_file)")/master.key"
+    master_dst="$instance_dir/master.key"
+    if [ -s "$master_src" ] && [ ! -e "$master_dst" ]; then
+        install -m 600 "$master_src" "$master_dst" || return 1
+    fi
+    # Issue a join token from the primary and register the instance as pending.
+    local token_json token rc=0 id
+    token_json=$(cluster_cli true -cluster-join-token -cluster-token-ttl 1800 2>/dev/null) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cluster_print_result "${token_json:-$CLUSTER_LAST_JSON}"
+        return "$rc"
+    fi
+    token=$(cluster_json_get "$token_json" token)
+    if [ -z "$token" ]; then
+        print_error "Could not issue a join token from the primary database"
+        return 1
+    fi
+    local out
+    rc=0
+    out=$(CLUSTER_KEY_FILE="$instance_dir/id_ed25519" CLUSTER_INSTANCE_ID="$slug" CLUSTER_INSTANCE_NAME="$name" \
+        CLUSTER_PG_URI="$CLUSTER_PG_URI" CLUSTER_JOIN_TOKEN="$token" \
+        CLUSTER_ADVERTISE_URL="${CLUSTER_ADVERTISE_URL:-http://127.0.0.1:$api_port}" \
+        cluster_cli true -cluster-join) || rc=$?
+    if [ "$rc" -ne 0 ]; then
+        cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+        return "$rc"
+    fi
+    id=$(cluster_json_get "$out" instance_id)
+    if [ -n "$id" ]; then
+        (umask 077; printf 'INSTANCE_ID=%s\n' "$id" >> "$env_file")
+    fi
+    local unit="/etc/systemd/system/betterdesk-server@.service"
+    if [ ! -f "$unit" ] && [ -f "$SERVER_UNIT_PATH" ]; then
+        sed -e "s#^EnvironmentFile=-.*#EnvironmentFile=-/etc/betterdesk/instances/%i.env#" \
+            -e "s#^ExecStart=.*#ExecStart=$SERVER_BINARY_INSTALL_PATH -mode all -key-file /opt/betterdesk-instances/%i/id_ed25519#" \
+            -e "s#^WorkingDirectory=.*#WorkingDirectory=/opt/betterdesk-instances/%i#" \
+            "$SERVER_UNIT_PATH" > "$unit" 2>/dev/null || true
+        chmod 644 "$unit" 2>/dev/null || true
+    fi
+    [ -n "$id" ] && print_success "Instance $id ($name) registered as pending"
+    print_info "Environment: $env_file"
+    print_info "Approve it: betterdesk.sh --cluster-approve ${id:-$slug}"
+    print_info "Then start: systemctl enable --now betterdesk-server@${slug}"
+}
+
+do_cluster_action() {
+    case "$CLUSTER_ACTION" in
+        init) do_cluster_init ;;
+        join) do_cluster_join ;;
+        join-token) do_cluster_join_token ;;
+        status) cluster_cli_display -cluster-status ;;
+        verify)
+            local out rc=0
+            out=$(cluster_cli_capture -cluster-verify) || rc=$?
+            cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+            return "$rc"
+            ;;
+        pending)
+            local out rc=0
+            out=$(cluster_cli_capture -cluster-pending) || rc=$?
+            [ "$rc" -eq 0 ] || { cluster_print_result "${out:-$CLUSTER_LAST_JSON}"; return "$rc"; }
+            cluster_print_result "$out"
+            ;;
+        audit)
+            local limit="${CLUSTER_AUDIT_LIMIT:-100}"
+            cluster_cli_display -cluster-audit -cluster-audit-limit "$limit"
+            ;;
+        repair)
+            cluster_mutation "Cluster repair ($CLUSTER_KIND) applied" -cluster-repair "$CLUSTER_KIND"
+            ;;
+        set-name)
+            local target="$CLUSTER_INSTANCE_ID"
+            if [ -z "$target" ]; then target=$(cluster_env_get INSTANCE_ID); fi
+            if [ -z "$target" ] && [ -f "$(dirname "$(cluster_key_file)")/instance-id" ]; then
+                target=$(tr -d '\r\n' < "$(dirname "$(cluster_key_file)")/instance-id")
+            fi
+            if [ -z "$target" ] || [ -z "$CLUSTER_INSTANCE_NAME" ]; then
+                print_error "--cluster-set-name requires <name> and a known local instance id (or --instance-id)"
+                return 1
+            fi
+            cluster_mutation "Instance renamed" -cluster-set-name "$target" "$CLUSTER_INSTANCE_NAME"
+            ;;
+        approve)
+            cluster_mutation "Instance $CLUSTER_TARGET approved" -cluster-approve "$CLUSTER_TARGET"
+            ;;
+        reject)
+            cluster_mutation "Instance $CLUSTER_TARGET rejected" -cluster-reject "$CLUSTER_TARGET"
+            ;;
+        revoke)
+            if [ -z "$CLUSTER_REASON" ] && [ "${AUTO_MODE:-false}" != true ]; then
+                read -r -p "Revocation reason: " CLUSTER_REASON
+            fi
+            if [ -z "$CLUSTER_REASON" ]; then
+                print_error "Revocation requires --reason"
+                return 1
+            fi
+            if [ "${AUTO_MODE:-false}" != true ] && ! confirm "Revoke instance $CLUSTER_TARGET and destroy its cluster credentials?"; then
+                return 0
+            fi
+            local -a revoke_args=(-cluster-revoke "$CLUSTER_TARGET" -cluster-reason "$CLUSTER_REASON")
+            [ "$CLUSTER_ROTATE_CREDENTIALS" = true ] && revoke_args+=(-rotate-credentials)
+            cluster_mutation "Instance $CLUSTER_TARGET revoked" "${revoke_args[@]}"
+            ;;
+        promote)
+            cluster_mutation "Instance $CLUSTER_TARGET promoted to primary" -cluster-promote "$CLUSTER_TARGET"
+            ;;
+        set-role)
+            cluster_mutation "Instance role updated" -cluster-set-role "$CLUSTER_TARGET" "$CLUSTER_ROLE"
+            ;;
+        set-capability)
+            cluster_mutation "Instance capability updated" -cluster-set-capability "$CLUSTER_TARGET" "$CLUSTER_CAPABILITY" "$CLUSTER_CAPABILITY_STATE"
+            ;;
+        forget)
+            local -a forget_args=(-cluster-forget "$CLUSTER_TARGET")
+            [ "$CLUSTER_FORCE" = true ] && forget_args+=(-force)
+            cluster_mutation "Instance $CLUSTER_TARGET forgotten" "${forget_args[@]}"
+            ;;
+        add-instance)
+            do_cluster_add_instance
+            ;;
+        *)
+            print_error "Unknown cluster action: $CLUSTER_ACTION"
+            return 1
+            ;;
+    esac
+}
+
+cluster_is_readonly_action() {
+    case "${CLUSTER_ACTION:-}" in
+        status|verify|pending|audit) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+repair_cluster() {
+    print_step "Cluster verify / repair"
+    local _items=(
+        $'Verify cluster\tCheck identity, keys, registry invariant and leases'
+        $'Repair identity\tResync sealed identity, keys and shared secrets'
+        $'Repair permissions\tHarden key file permissions'
+        $'Clean expired pending requests\tRemove stale pending joins'
+        $'Clean stale leases\tRelease leases of dead or revoked instances'
+        $'Reset dead owner peers\tMark peers of dead/revoked instances offline'
+        $'Repair config secrets\tResync api_key/jwt_secret from sealed identity'
+        $'Back\tReturn to repair menu'
+    )
+    local _returns=( verify identity permissions pending leases peers config 0 )
+    menu_choose "Cluster Repair" "Choose cluster verification or repair"
+    local selected="$MENU_CHOICE"
+    [ -n "$selected" ] || return 0
+    case "$selected" in
+        verify)
+            local out rc=0
+            out=$(cluster_cli_capture -cluster-verify) || rc=$?
+            cluster_print_result "${out:-$CLUSTER_LAST_JSON}"
+            return "$rc"
+            ;;
+        identity|permissions|pending|leases|peers|config)
+            cluster_mutation "Cluster repair ($selected) applied" -cluster-repair "$selected"
+            ;;
+        0|"") return 0 ;;
+    esac
+}
+
+do_cluster_menu() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ CLUSTER MANAGEMENT ══════════${NC}"
+    echo ""
+    local _items=(
+        $'Cluster status\tInstances, roles, status, primary and leader'
+        $'Initialize cluster\tSeal identity and register this instance as primary'
+        $'Join existing cluster\tRegister this instance as pending member'
+        $'Issue join token\tOne-time token shown once for a new instance'
+        $'Pending requests\tList instances awaiting approval'
+        $'Approve pending instance\tActivate a verified pending instance'
+        $'Reject pending instance\tRemove a pending join request'
+        $'Rename instance\tChange an instance display name'
+        $'Promote / set role\tChoose the single primary or demote to member'
+        $'Capabilities\tGrant or remove per-instance capabilities'
+        $'Revoke instance\tDisconnect and destroy credentials (confirmation + reason)'
+        $'Forget instance\tRemove an inactive or revoked registry row'
+        $'Verify cluster\tCheck keys, identity, split-brain risks and leases'
+        $'Repair cluster\tIdentity, keys, permissions, pending, leases, peers, secrets'
+        $'Audit trail\tRecent instance-management actions'
+        $'Add local instance\tCreate a second instance on this host'
+        $'Back\tReturn to main menu'
+    )
+    local _returns=( status init join join-token pending approve reject rename role capability revoke forget verify repair audit add-instance 0 )
+    menu_choose "Cluster Management" "Choose a cluster action"
+    local action="$MENU_CHOICE"
+    [ -n "$action" ] || return 0
+    case "$action" in
+        status) local out; out=$(cluster_cli_capture -cluster-status) || true; cluster_print_result "${out:-$CLUSTER_LAST_JSON}" ;;
+        init) do_cluster_init ;;
+        join) do_cluster_join ;;
+        join-token) do_cluster_join_token ;;
+        pending) local out; out=$(cluster_cli_capture -cluster-pending) || true; cluster_print_result "${out:-$CLUSTER_LAST_JSON}" ;;
+        approve)
+            read -r -p "Pending instance id to approve: " CLUSTER_TARGET
+            [ -n "$CLUSTER_TARGET" ] && cluster_mutation "Instance $CLUSTER_TARGET approved" -cluster-approve "$CLUSTER_TARGET"
+            ;;
+        reject)
+            read -r -p "Pending instance id to reject: " CLUSTER_TARGET
+            [ -n "$CLUSTER_TARGET" ] && cluster_mutation "Instance $CLUSTER_TARGET rejected" -cluster-reject "$CLUSTER_TARGET"
+            ;;
+        rename)
+            local target
+            target=$(cluster_env_get INSTANCE_ID)
+            read -r -p "Instance id [${target:-local}]: " CLUSTER_TARGET
+            CLUSTER_INSTANCE_ID="${CLUSTER_TARGET:-$target}"
+            read -r -p "New name: " CLUSTER_INSTANCE_NAME
+            [ -n "$CLUSTER_INSTANCE_ID" ] && [ -n "$CLUSTER_INSTANCE_NAME" ] && \
+                cluster_mutation "Instance renamed" -cluster-set-name "$CLUSTER_INSTANCE_ID" "$CLUSTER_INSTANCE_NAME"
+            ;;
+        role)
+            read -r -p "Instance id: " CLUSTER_TARGET
+            read -r -p "Role (primary/member): " CLUSTER_ROLE
+            if [ "$CLUSTER_ROLE" = "primary" ]; then
+                cluster_mutation "Instance $CLUSTER_TARGET promoted to primary" -cluster-promote "$CLUSTER_TARGET"
+            else
+                cluster_mutation "Instance role updated" -cluster-set-role "$CLUSTER_TARGET" "$CLUSTER_ROLE"
+            fi
+            ;;
+        capability)
+            read -r -p "Instance id: " CLUSTER_TARGET
+            read -r -p "Capability (write_global_config, manage_instances, serve_signal, serve_relay, serve_api, serve_console, run_jobs): " CLUSTER_CAPABILITY
+            read -r -p "State (on/off): " CLUSTER_CAPABILITY_STATE
+            cluster_mutation "Instance capability updated" -cluster-set-capability "$CLUSTER_TARGET" "$CLUSTER_CAPABILITY" "$CLUSTER_CAPABILITY_STATE"
+            ;;
+        revoke)
+            read -r -p "Instance id to revoke: " CLUSTER_TARGET
+            read -r -p "Reason: " CLUSTER_REASON
+            if [ -n "$CLUSTER_TARGET" ] && [ -n "$CLUSTER_REASON" ] && confirm "Revoke $CLUSTER_TARGET and destroy its cluster credentials?"; then
+                cluster_mutation "Instance $CLUSTER_TARGET revoked" -cluster-revoke "$CLUSTER_TARGET" -cluster-reason "$CLUSTER_REASON"
+            fi
+            ;;
+        forget)
+            read -r -p "Instance id to forget: " CLUSTER_TARGET
+            [ -n "$CLUSTER_TARGET" ] && cluster_mutation "Instance $CLUSTER_TARGET forgotten" -cluster-forget "$CLUSTER_TARGET"
+            ;;
+        verify) do_cluster_action verify ;;
+        repair) repair_cluster ;;
+        audit) local out; out=$(cluster_cli_capture -cluster-audit -cluster-audit-limit 100) || true; cluster_print_result "${out:-$CLUSTER_LAST_JSON}" ;;
+        add-instance) do_cluster_add_instance ;;
+        0|"") return 0 ;;
+    esac
+    press_enter
+}
+
+#===============================================================================
 # Main Menu
 #===============================================================================
 
@@ -11218,6 +12128,7 @@ show_menu() {
     echo "  L. 📦 MINIMAL INSTALLATION (server only)"
     echo "  C. 🔒 Configure SSL certificates"
     echo "  H. 🎫 Helpdesk panels (customer domain + TLS)"
+    echo "  K. 🧩 Cluster instances (PostgreSQL multi-instance)"
     echo "  T. 🔄 Toggle HTTP/HTTPS mode"
     echo "  M. 🔄 Database migration"
     echo "  B. 🧰 Build toolchain (optional/dev — not needed for production)"
@@ -11235,7 +12146,7 @@ main() {
     # Read-only status and diagnostics work without root; everything that
     # changes services or files runs as root after escalating through the
     # passwordless betterdesk-config grant (betterdesk is the instance owner).
-    if [ "$EUID" -ne 0 ] && [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ]; then
+    if [ "$EUID" -ne 0 ] && [ "$STATUS_MODE" != true ] && [ "$DIAG_BUNDLE" != true ] && ! cluster_is_readonly_action; then
         local candidate
         for candidate in "$0" /usr/local/bin/betterdesk-config; do
             [ -x "$candidate" ] || continue
@@ -11278,6 +12189,13 @@ main() {
     auto_detect_paths
     echo ""
     sleep 1
+
+    if [ -n "$CLUSTER_ACTION" ]; then
+        AUTO_MODE=true
+        detect_installation 2>/dev/null || true
+        do_cluster_action
+        exit $?
+    fi
 
     # --check-permissions reports script modes and does not change them (#575).
     # Run after path detection so a copy of a root script inside the console
@@ -11386,6 +12304,7 @@ main() {
         $'Minimal installation\tServer only'
         $'Configure SSL certificates\tLet'"'"'s Encrypt / custom / self-signed'
         $'Helpdesk panels\tCustomer panel port + separate public domain/TLS'
+        $'Cluster instances\tStatus, join, roles, capabilities, revoke, verify and repair'
         $'Toggle HTTP/HTTPS\tSwitch protocol + run tests'
         $'Database migration\tMigrate between backends'
         $'Build toolchain (optional/dev)\tLocal Flutter/Cargo — not needed for production'
@@ -11395,7 +12314,7 @@ main() {
         $'Self-update installer\tDownload the latest betterdesk.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C H T M B S P G U 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 L C H K T M B S P G U 0 )
 
     while true; do
         local choice=""
@@ -11427,6 +12346,7 @@ main() {
             [Ll]) do_install_minimal ;;
             [Cc]) do_configure_ssl ;;
             [Hh]) do_configure_helpdesk_panels ;;
+            [Kk]) do_cluster_menu ;;
             [Tt]) do_toggle_protocol ;;
             [Mm]) do_migrate_database ;;
             [Bb]) do_install_build_toolchain ;;

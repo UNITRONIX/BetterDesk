@@ -100,6 +100,9 @@ func (s *Server) handleGetTimeSyncConfig(w http.ResponseWriter, r *http.Request)
 // persisted in the shared server database and applied without restarting the
 // Go process.
 func (s *Server) handleSetTimeSyncConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	if s.timeSync == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "timesync not configured"})
 		return

@@ -222,19 +222,24 @@ async function periodicCheck() {
 /**
  * Start background evaluation loop (safe to call once from server boot).
  * @param {number} [intervalMs=60000]
+ * @param {{ gate?: (name: string) => Promise<boolean>, leaseName?: string }} [options]
  */
-function startAlertEngine(intervalMs = 60000) {
+function startAlertEngine(intervalMs = 60000, options = {}) {
     if (periodicTimer) return;
     const ms = Math.max(15000, Number(intervalMs) || 60000);
+    const gate = typeof options.gate === 'function' ? options.gate : null;
+    const leaseName = options.leaseName || 'node-alerts';
+    const run = async () => {
+        try {
+            if (gate && !(await gate(leaseName))) return;
+            await periodicCheck();
+        } catch (_) { /* background sweep must not crash */ }
+    };
     // Delay first sweep so peer sync can settle.
-    setTimeout(() => {
-        periodicCheck().catch(() => {});
-    }, 15000);
-    periodicTimer = setInterval(() => {
-        periodicCheck().catch(() => {});
-    }, ms);
+    setTimeout(() => { run(); }, 15000);
+    periodicTimer = setInterval(() => { run(); }, ms);
     if (typeof periodicTimer.unref === 'function') periodicTimer.unref();
-    console.log(`[AlertEngine] Periodic check every ${Math.round(ms / 1000)}s`);
+    console.log(`[AlertEngine] Periodic check every ${Math.round(ms / 1000)}s${gate ? ' (cluster lease gated)' : ''}`);
 }
 
 function stopAlertEngine() {

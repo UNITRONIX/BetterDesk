@@ -144,6 +144,61 @@ func (m *Manager) Load() (*Set, error) {
 	return m.set, nil
 }
 
+// Peek loads the key pairs only if both private key files already exist. It
+// never generates or writes files, so read-only checks (cluster verify) do not
+// materialize keys on an unapproved node.
+func (m *Manager) Peek() (*Set, error) {
+	if m == nil {
+		return nil, errors.New("instancekeys: manager is nil")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.set != nil {
+		return m.set, nil
+	}
+	if m.load != nil {
+		return nil, m.load
+	}
+	var pairs []*Pair
+	for _, kind := range []Kind{KindProfile, KindUpdate} {
+		pair, err := readExisting(m.dir, kind)
+		if err != nil {
+			return nil, err
+		}
+		pairs = append(pairs, pair)
+	}
+	m.set = &Set{Profile: pairs[0], Update: pairs[1]}
+	return m.set, nil
+}
+
+func readExisting(dir string, kind Kind) (*Pair, error) {
+	if dir == "" {
+		return nil, errors.New("instancekeys: data directory is not configured")
+	}
+	stem, err := fileStem(kind)
+	if err != nil {
+		return nil, err
+	}
+	privPath := filepath.Join(dir, stem+".key")
+	data, err := os.ReadFile(privPath)
+	if err != nil {
+		return nil, err
+	}
+	pair, err := pairFromPrivateBase64(kind, strings.TrimSpace(string(data)))
+	if err != nil {
+		return nil, fmt.Errorf("instancekeys: %s: %w", privPath, err)
+	}
+	pubPath := filepath.Join(dir, stem+".pub")
+	if pubData, err := os.ReadFile(pubPath); err == nil {
+		expected, err := base64.StdEncoding.DecodeString(strings.TrimSpace(string(pubData)))
+		if err == nil && !ed25519.PublicKey(expected).Equal(pair.PublicKey) {
+			return nil, fmt.Errorf("instancekeys: %s does not match %s; restore the matching pair or remove both to regenerate",
+				pubPath, privPath)
+		}
+	}
+	return pair, nil
+}
+
 // loadOrCreate reads a pair from disk or generates one with 0600 permissions.
 func loadOrCreate(dir string, kind Kind) (*Pair, error) {
 	stem, err := fileStem(kind)
@@ -253,4 +308,64 @@ func VerifyAttestation(
 		AttestationContext(kind, instanceHost, instanceKeyBase64),
 		signature,
 	)
+}
+
+// PrivateKeyBase64 returns the base64 form used for cluster-identity sealing.
+func (p *Pair) PrivateKeyBase64() string {
+	if p == nil || len(p.privateKey) != ed25519.PrivateKeySize {
+		return ""
+	}
+	return base64.StdEncoding.EncodeToString(p.privateKey)
+}
+
+// Install materializes the given private keys into the instance directory.
+// Existing files must match the supplied keys; a mismatch is an error so a
+// node can never silently keep a different identity from the cluster.
+func (m *Manager) Install(profilePrivB64, updatePrivB64 string) (*Set, error) {
+	if m == nil {
+		return nil, errors.New("instancekeys: manager is nil")
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	profile, err := pairFromPrivateBase64(KindProfile, strings.TrimSpace(profilePrivB64))
+	if err != nil {
+		return nil, fmt.Errorf("instancekeys: cluster profile key: %w", err)
+	}
+	update, err := pairFromPrivateBase64(KindUpdate, strings.TrimSpace(updatePrivB64))
+	if err != nil {
+		return nil, fmt.Errorf("instancekeys: cluster update key: %w", err)
+	}
+	for _, pair := range []*Pair{profile, update} {
+		stem, err := fileStem(pair.Kind)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.MkdirAll(m.dir, 0o700); err != nil {
+			return nil, fmt.Errorf("instancekeys: cannot create %q: %w", m.dir, err)
+		}
+		privPath := filepath.Join(m.dir, stem+".key")
+		pubPath := filepath.Join(m.dir, stem+".pub")
+		if data, err := os.ReadFile(privPath); err == nil {
+			existing, err := pairFromPrivateBase64(pair.Kind, strings.TrimSpace(string(data)))
+			if err != nil {
+				return nil, fmt.Errorf("instancekeys: %s: %w", privPath, err)
+			}
+			if !ed25519.PublicKey(existing.PublicKey).Equal(pair.PublicKey) {
+				return nil, fmt.Errorf("cluster identity mismatch: local %s key %s does not match cluster key %s",
+					pair.Kind, existing.PublicKeyBase64(), pair.PublicKeyBase64())
+			}
+		} else if os.IsNotExist(err) {
+			if err := writeFile0600(privPath, base64.StdEncoding.EncodeToString(pair.privateKey)); err != nil {
+				return nil, err
+			}
+		} else {
+			return nil, fmt.Errorf("instancekeys: cannot read %q: %w", privPath, err)
+		}
+		if err := writeFile0600(pubPath, base64.StdEncoding.EncodeToString(pair.PublicKey)); err != nil {
+			return nil, err
+		}
+	}
+	m.set = &Set{Profile: profile, Update: update}
+	m.load = nil
+	return m.set, nil
 }

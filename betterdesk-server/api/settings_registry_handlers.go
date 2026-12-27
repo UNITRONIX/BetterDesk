@@ -144,6 +144,9 @@ func (s *Server) handleSettingGet(w http.ResponseWriter, r *http.Request) {
 
 // PUT /api/settings/{key}
 func (s *Server) handleSettingPut(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	key := r.PathValue("key")
 	if config.IsProtectedSecret(key) {
 		writeJSON(w, http.StatusForbidden, map[string]string{

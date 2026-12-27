@@ -12,6 +12,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/db"
 	"golang.org/x/crypto/curve25519"
 	"golang.org/x/crypto/nacl/box"
 	"golang.org/x/crypto/nacl/secretbox"
@@ -100,10 +101,23 @@ func (s *Server) initializeTelemetryKeys() {
 	if _, err := cryptoRand.Read(s.telemetryPrivate[:]); err != nil {
 		return
 	}
-	if err := s.db.SetConfig(
-		telemetryPrivateKeyConfig,
-		base64.StdEncoding.EncodeToString(s.telemetryPrivate[:]),
-	); err != nil {
+	candidate := base64.StdEncoding.EncodeToString(s.telemetryPrivate[:])
+	// First writer wins across instances: generate locally, claim the DB key and
+	// adopt the stored winner if another instance persisted first.
+	if store, ok := s.db.(db.ClusterStore); ok {
+		stored, created, err := store.GetOrCreateConfig(telemetryPrivateKeyConfig, candidate)
+		if err != nil {
+			return
+		}
+		if !created {
+			if decoded, err := base64.StdEncoding.DecodeString(stored); err == nil && len(decoded) == 32 {
+				copy(s.telemetryPrivate[:], decoded)
+				s.initializeTelemetryPublicKey()
+				return
+			}
+		}
+	}
+	if err := s.db.SetConfig(telemetryPrivateKeyConfig, candidate); err != nil {
 		return
 	}
 	s.initializeTelemetryPublicKey()

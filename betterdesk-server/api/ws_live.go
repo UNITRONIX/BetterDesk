@@ -15,6 +15,7 @@ package api
 import (
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"log"
@@ -25,6 +26,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/unitronix/betterdesk-server/db"
 	eventsModule "github.com/unitronix/betterdesk-server/events"
 )
 
@@ -103,6 +105,12 @@ func (s *wsTicketStore) consume(ticket, channel string) (string, bool) {
 	return item.Username, true
 }
 
+func (s *wsTicketStore) discard(ticket string) {
+	s.mu.Lock()
+	delete(s.items, ticket)
+	s.mu.Unlock()
+}
+
 func (s *wsTicketStore) prune() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -151,6 +159,17 @@ func (s *Server) handleWSTicket(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "IssueWSTicket")
 		return
 	}
+	// Share tickets through the database so a browser can redeem a ticket on
+	// another instance behind the load balancer. The raw ticket never lands in
+	// the database; only its SHA-256 hash does.
+	if store, ok := s.db.(db.ClusterStore); ok && s.db != nil {
+		sum := sha256.Sum256([]byte(ticket))
+		if storeErr := store.StoreWSTicket(hex.EncodeToString(sum[:]), username, channel, expiresAt); storeErr != nil {
+			log.Printf("[api] shared ws ticket storage failed, using process-local ticket: %v", storeErr)
+		} else {
+			s.wsTickets.discard(ticket)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ticket":     ticket,
 		"channel":    channel,
@@ -181,7 +200,7 @@ func (s *Server) serveLiveChannel(w http.ResponseWriter, r *http.Request, channe
 		return
 	}
 	s.wsTickets.prune()
-	if _, ok := s.wsTickets.consume(r.URL.Query().Get("ticket"), channel); !ok {
+	if _, ok := s.consumeWSTicket(r.URL.Query().Get("ticket"), channel); !ok {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "invalid or expired ticket"})
 		return
 	}
@@ -221,6 +240,25 @@ func (s *Server) serveLiveChannel(w http.ResponseWriter, r *http.Request, channe
 			}
 		}
 	}
+}
+
+func (s *Server) consumeWSTicket(ticket, channel string) (string, bool) {
+	if ticket == "" {
+		return "", false
+	}
+	if store, ok := s.db.(db.ClusterStore); ok && s.db != nil {
+		sum := sha256.Sum256([]byte(ticket))
+		username, consumed, err := store.ConsumeWSTicket(hex.EncodeToString(sum[:]), channel, time.Now().UTC())
+		if err != nil {
+			log.Printf("[api] shared ws ticket consume failed, falling back to process-local store: %v", err)
+		} else {
+			if consumed {
+				return username, true
+			}
+			// A ticket that failed to persist may still sit in the local fallback.
+		}
+	}
+	return s.wsTickets.consume(ticket, channel)
 }
 
 // liveChannelFrame maps a bus event to the browser payload for a channel.
@@ -402,6 +440,11 @@ func (s *Server) runWSTicketJanitor(ctx context.Context) {
 			return
 		case <-ticker.C:
 			s.wsTickets.prune()
+			if store, ok := s.db.(db.ClusterStore); ok && s.db != nil {
+				now := time.Now().UTC()
+				_ = store.PruneWSTickets(now)
+				_ = store.PruneAuthHandoffs(now)
+			}
 		}
 	}
 }

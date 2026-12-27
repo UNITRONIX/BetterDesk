@@ -225,6 +225,9 @@ func (s *Server) handleGetLDAPConfig(w http.ResponseWriter, r *http.Request) {
 // handleSaveLDAPConfig saves the LDAP configuration.
 // PUT /api/auth/ldap/config
 func (s *Server) handleSaveLDAPConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	var cfg auth.LDAPConfig
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})

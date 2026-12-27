@@ -59,6 +59,9 @@ func (s *Server) handleGetConnectionConfig(w http.ResponseWriter, r *http.Reques
 // console cannot write the host's systemd unit or compose file, so the Go
 // server persists and applies the allowlisted policy in the shared database.
 func (s *Server) handleSetConnectionConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	if s.cfg == nil || s.db == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "connection configuration unavailable"})
 		return

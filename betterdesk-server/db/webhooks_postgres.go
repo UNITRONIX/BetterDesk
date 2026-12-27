@@ -128,8 +128,14 @@ func (pg *PostgresDB) DueWebhookDeliveries(limit int) ([]*WebhookDelivery, error
 	ctx, cancel := pg.opCtx()
 	defer cancel()
 	now := time.Now().UTC().Format(time.RFC3339)
-	rows, err := pg.pool.Query(ctx, `SELECT id, endpoint_id, event_id, event, payload, status, attempts, next_attempt_at, last_error, response_code, created_at, delivered_at
-		FROM webhook_deliveries WHERE status='pending' AND next_attempt_at <= $1 ORDER BY next_attempt_at ASC LIMIT $2`, now, limit)
+	rows, err := pg.pool.Query(ctx, `UPDATE webhook_deliveries SET claimed_at = NOW()
+		WHERE id IN (
+			SELECT id FROM webhook_deliveries
+			WHERE status='pending' AND next_attempt_at <= $1
+			  AND (claimed_at IS NULL OR claimed_at < NOW() - INTERVAL '5 minutes')
+			ORDER BY next_attempt_at ASC LIMIT $2 FOR UPDATE SKIP LOCKED
+		)
+		RETURNING id, endpoint_id, event_id, event, payload, status, attempts, next_attempt_at, last_error, response_code, created_at, delivered_at`, now, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -149,7 +155,7 @@ func (pg *PostgresDB) DueWebhookDeliveries(limit int) ([]*WebhookDelivery, error
 func (pg *PostgresDB) CompleteWebhookDelivery(d *WebhookDelivery) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
-	_, err := pg.pool.Exec(ctx, `UPDATE webhook_deliveries SET status=$1, attempts=$2, next_attempt_at=$3, last_error=$4, response_code=$5, delivered_at=$6 WHERE id=$7`,
+	_, err := pg.pool.Exec(ctx, `UPDATE webhook_deliveries SET status=$1, attempts=$2, next_attempt_at=$3, last_error=$4, response_code=$5, delivered_at=$6, claimed_at=NULL WHERE id=$7`,
 		d.Status, d.Attempts, d.NextAt, d.LastError, d.ResponseCode, d.DeliveredAt, d.ID)
 	return err
 }

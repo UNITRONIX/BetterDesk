@@ -233,10 +233,15 @@ async function runIfDue() {
     return createScheduledBackup();
 }
 
-function start() {
+function start(gate) {
     if (timer) return;
-    timer = setInterval(() => {
-        runIfDue().catch((err) => console.warn('[backup] Scheduled backup failed:', err.message));
+    timer = setInterval(async () => {
+        try {
+            if (typeof gate === 'function' && !(await gate('node-scheduled-backup'))) return;
+            await runIfDue();
+        } catch (err) {
+            console.warn('[backup] Scheduled backup failed:', err.message);
+        }
     }, 60 * 1000);
     timer.unref?.();
 }

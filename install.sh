@@ -33,6 +33,12 @@
 #   --repair-permissions           Only repair Docker data/volume permissions
 #   --check-permissions            Check update/config/restart capabilities
 #   --set-config KEY=VALUE         Apply an allowlisted runtime setting
+#   --cluster-init                 Initialize a PostgreSQL cluster (manager CLI)
+#   --cluster-join [PG_URI]        Join an initialized cluster as pending
+#   --cluster-status|--cluster-verify|--cluster-pending|--cluster-audit
+#   --cluster-approve|--cluster-reject|--cluster-promote|--cluster-revoke ID
+#   --cluster-repair KIND          identity, keys, config, pending, leases, peers, permissions
+#   --cluster-set-name NAME | --cluster-set-role ID ROLE | --cluster-set-capability ID CAP on|off
 #   --purge                        With --uninstall: also remove Docker volumes
 #   --uninstall                    Remove BetterDesk Docker installation
 #   --help                         Show usage
@@ -78,6 +84,7 @@ DO_RESCUE=false
 RESCUE_ACTION="rescue"
 CHECK_CAPABILITIES=false
 MANAGED_CONFIG_CHANGES=()
+CLUSTER_ARGS=()
 
 # Docker quick-start ports (single: 21121 API; split adds 21114)
 DOCKER_PORTS_SINGLE="21116 21117 21121"
@@ -110,7 +117,12 @@ usage() {
         'Options: --split --install-dir PATH --version TAG --relay-mode auto|local|public' \
         '         --relay-servers HOST[:PORT] --admin-password PASS --domain HOST --acme-email EMAIL' \
         '         --skip-docker-install --skip-firewall --rescue --diagnose --repair-permissions' \
-        '         --check-permissions --set-config KEY=VALUE --uninstall [--purge] --help'
+        '         --check-permissions --set-config KEY=VALUE --uninstall [--purge] --help' \
+        'Cluster: --cluster-init --cluster-join [PG_URI] --cluster-join-token --cluster-status' \
+        '         --cluster-verify --cluster-repair KIND --cluster-pending --cluster-audit' \
+        '         --cluster-approve ID --cluster-reject ID --cluster-promote ID --cluster-revoke ID' \
+        '         --cluster-set-role ID ROLE --cluster-set-capability ID CAP on|off --cluster-set-name NAME' \
+        '         --cluster-forget ID --cluster-add-instance --join-token TOKEN --reason TEXT'
     exit 0
 }
 
@@ -149,6 +161,37 @@ while [ $# -gt 0 ]; do
             MANAGED_CONFIG_CHANGES+=("$2")
             shift 2
             ;;
+        --cluster-init|--cluster-join-token|--cluster-status|--cluster-verify|--cluster-pending|--cluster-audit|--cluster-add-instance)
+            CLUSTER_ARGS+=("$1")
+            shift
+            ;;
+        --cluster-join)
+            CLUSTER_ARGS+=("--cluster-join")
+            if [ $# -ge 2 ] && [ -n "$2" ] && [[ "$2" != -* ]]; then
+                CLUSTER_ARGS+=("$2")
+                shift
+            fi
+            shift
+            ;;
+        --cluster-repair|--cluster-set-name|--cluster-forget|--cluster-approve|--cluster-reject|--cluster-promote|--cluster-revoke|--instance-name|--instance-id|--cluster-advertise-url|--join-token|--reason|--cluster-reason|--cluster-token-ttl|--cluster-actor)
+            [ $# -ge 2 ] && [ -n "$2" ] && [[ "$2" != --* ]] || die "$1 requires a value"
+            CLUSTER_ARGS+=("$1" "$2")
+            shift 2
+            ;;
+        --cluster-set-role)
+            [ $# -ge 3 ] && [ -n "$2" ] && [ -n "$3" ] || die "--cluster-set-role requires <id> <primary|member>"
+            CLUSTER_ARGS+=("$1" "$2" "$3")
+            shift 3
+            ;;
+        --cluster-set-capability)
+            [ $# -ge 4 ] && [ -n "$2" ] && [ -n "$3" ] && [ -n "$4" ] || die "--cluster-set-capability requires <id> <capability> <on|off>"
+            CLUSTER_ARGS+=("$1" "$2" "$3" "$4")
+            shift 4
+            ;;
+        --rotate-credentials|--cluster-force)
+            CLUSTER_ARGS+=("$1")
+            shift
+            ;;
         --purge) DO_PURGE=true; shift ;;
         --uninstall) DO_UNINSTALL=true; shift ;;
         -h|--help) usage ;;
@@ -176,6 +219,9 @@ validate_options() {
     [[ "$INSTALL_DIR" == /* && "$INSTALL_DIR" != / && "$INSTALL_DIR" != /opt && "$INSTALL_DIR" != /usr && "$INSTALL_DIR" != /etc ]] || die "Use a dedicated absolute installation directory"
     local value
     for value in "$RELAY_SERVERS" "$ADMIN_PASSWORD" "$BETTERDESK_DOMAIN" "$BETTERDESK_ACME_EMAIL"; do
+        [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] || die "Configuration values cannot contain line breaks"
+    done
+    for value in "${CLUSTER_ARGS[@]}"; do
         [[ "$value" != *$'\n'* && "$value" != *$'\r'* ]] || die "Configuration values cannot contain line breaks"
     done
 }
@@ -815,6 +861,10 @@ rescue_native_mode() {
         "$repo_dir/betterdesk.sh" --repair-permissions
         return $?
     fi
+    if [ -x "$repo_dir/betterdesk.sh" ] && [ "${#CLUSTER_ARGS[@]}" -gt 0 ]; then
+        "$repo_dir/betterdesk.sh" "${CLUSTER_ARGS[@]}"
+        return $?
+    fi
     warn "Native rescue is handled by betterdesk.sh on the installed host."
     if [ -x "$repo_dir/betterdesk.sh" ]; then
         echo "Run the interactive native repair toolkit with:"
@@ -837,6 +887,9 @@ run_native_management_action() {
     for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
         args+=(--set-config "$change")
     done
+    if [ "${#CLUSTER_ARGS[@]}" -gt 0 ]; then
+        args+=("${CLUSTER_ARGS[@]}")
+    fi
     "$native_installer" "${args[@]}"
 }
 
@@ -854,6 +907,9 @@ run_docker_management_action() {
     for change in "${MANAGED_CONFIG_CHANGES[@]}"; do
         args+=(--set-config "$change")
     done
+    if [ "${#CLUSTER_ARGS[@]}" -gt 0 ]; then
+        args+=("${CLUSTER_ARGS[@]}")
+    fi
     "$manager" "${args[@]}"
 }
 
@@ -876,7 +932,7 @@ main() {
     require_root
     validate_options
 
-    if [ "$CHECK_CAPABILITIES" = true ] || [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ]; then
+    if [ "$CHECK_CAPABILITIES" = true ] || [ "${#MANAGED_CONFIG_CHANGES[@]}" -gt 0 ] || [ "${#CLUSTER_ARGS[@]}" -gt 0 ]; then
         case "$INSTALL_MODE" in
             docker) run_docker_management_action ;;
             native) run_native_management_action ;;

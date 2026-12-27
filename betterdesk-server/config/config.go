@@ -33,6 +33,14 @@ type Config struct {
 	// Mode
 	Mode string // "all", "signal", "relay"
 
+	// Cluster / multi-instance sharing one PostgreSQL database.
+	ClusterEnabled           bool          // CLUSTER_ENABLED=Y — requires PostgreSQL
+	InstanceID               string        // INSTANCE_ID (auto-persisted beside the key file when empty)
+	InstanceName             string        // INSTANCE_NAME — initial operator-facing name
+	ClusterAdvertiseURL      string        // CLUSTER_ADVERTISE_URL — internal URL other instances reach
+	ClusterHeartbeatInterval time.Duration // CLUSTER_HEARTBEAT_INTERVAL (seconds, default 10)
+	ClusterLeaseTTL          time.Duration // CLUSTER_LEASE_TTL (seconds, default 15)
+
 	// Console UI rollout: CONSOLE_UI=node (default) leaves the Node panel in
 	// charge; CONSOLE_UI=go serves the Go console on CONSOLE_UI_PORT (5001).
 	// The Node console keeps port 5000 permanently: it owns the browser client
@@ -358,6 +366,9 @@ func DefaultConfig() *Config {
 		ConsoleUIPort: 5001,
 		PanelUI:       "node",
 
+		ClusterHeartbeatInterval: 10 * time.Second,
+		ClusterLeaseTTL:          15 * time.Second,
+
 		// The client panel stays on loopback by default and is published under
 		// its own domain by a reverse proxy. Only helpdesk accounts can use it.
 		HelpdeskAttachmentMaxBytes:      10 << 20,
@@ -449,6 +460,29 @@ func (c *Config) LoadEnv() {
 	}
 	if v := strings.ToLower(strings.TrimSpace(os.Getenv("PANEL_UI"))); v == "go" || v == "node" {
 		c.PanelUI = v
+	}
+	if v := strings.ToLower(strings.TrimSpace(os.Getenv("CLUSTER_ENABLED"))); v != "" {
+		switch v {
+		case "y", "yes", "1", "true", "on":
+			c.ClusterEnabled = true
+		case "n", "no", "0", "false", "off":
+			c.ClusterEnabled = false
+		}
+	}
+	if v := strings.TrimSpace(os.Getenv("INSTANCE_ID")); v != "" {
+		c.InstanceID = v
+	}
+	if v := strings.TrimSpace(os.Getenv("INSTANCE_NAME")); v != "" {
+		c.InstanceName = v
+	}
+	if v := strings.TrimSpace(os.Getenv("CLUSTER_ADVERTISE_URL")); v != "" {
+		c.ClusterAdvertiseURL = strings.TrimRight(v, "/")
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CLUSTER_HEARTBEAT_INTERVAL"))); err == nil && n >= 1 && n <= 3600 {
+		c.ClusterHeartbeatInterval = time.Duration(n) * time.Second
+	}
+	if n, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CLUSTER_LEASE_TTL"))); err == nil && n >= 3 && n <= 3600 {
+		c.ClusterLeaseTTL = time.Duration(n) * time.Second
 	}
 	if v := strings.TrimSpace(os.Getenv("PANEL_NODE_URL")); v != "" {
 		c.PanelNodeURL = v

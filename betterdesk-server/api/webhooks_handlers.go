@@ -181,6 +181,9 @@ func webhookEventsOrError(w http.ResponseWriter, events []string) ([]string, boo
 }
 
 func (s *Server) handleWebhooksCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	store, ok := s.requireWebhookStore(w)
 	if !ok {
 		return
@@ -260,6 +263,9 @@ func (s *Server) loadScopedWebhook(w http.ResponseWriter, r *http.Request, store
 }
 
 func (s *Server) handleWebhooksUpdate(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	store, ok := s.requireWebhookStore(w)
 	if !ok {
 		return
@@ -307,6 +313,9 @@ func (s *Server) handleWebhooksUpdate(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWebhooksDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	store, ok := s.requireWebhookStore(w)
 	if !ok {
 		return
@@ -324,6 +333,9 @@ func (s *Server) handleWebhooksDelete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWebhooksRotate(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	store, ok := s.requireWebhookStore(w)
 	if !ok {
 		return

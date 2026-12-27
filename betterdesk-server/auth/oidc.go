@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -158,6 +159,48 @@ func setOIDCDiscoveryRetryIntervalForTest(d time.Duration) (restore func()) {
 	return func() { oidcDiscoveryRetryIntervalNs.Store(prev) }
 }
 
+// HandoffStore shares short-lived OIDC/2FA state between server instances.
+// db.ClusterStore satisfies this interface structurally.
+type HandoffStore interface {
+	PutAuthHandoff(kind, tokenHash, payload string, expiresAt time.Time) error
+	TakeAuthHandoff(kind, tokenHash string, now time.Time) (string, bool, error)
+	PeekAuthHandoff(kind, tokenHash string, now time.Time) (string, bool, error)
+	DeleteAuthHandoff(kind, tokenHash string) error
+}
+
+const (
+	oidcHandoffState         = "oidc_state"
+	oidcHandoffAuthCode      = "oidc_code"
+	oidcHandoffClientPending = "oidc_client_pending"
+)
+
+type oidcStateHandoff struct {
+	Nonce        string    `json:"nonce"`
+	CodeVerifier string    `json:"code_verifier"`
+	CreatedAt    time.Time `json:"created_at"`
+	ReturnURL    string    `json:"return_url"`
+	Flow         string    `json:"flow"`
+	ClientID     string    `json:"client_id"`
+	ClientUUID   string    `json:"client_uuid"`
+	DeviceName   string    `json:"device_name"`
+	DeviceOS     string    `json:"device_os"`
+	DeviceType   string    `json:"device_type"`
+}
+
+type oidcAuthCodeHandoff struct {
+	Token       string    `json:"token"`
+	Username    string    `json:"username"`
+	Role        string    `json:"role"`
+	ReturnURL   string    `json:"return_url"`
+	Requires2FA bool      `json:"requires_2fa"`
+	CreatedAt   time.Time `json:"created_at"`
+}
+
+func oidcHandoffKey(value string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(value)))
+	return hex.EncodeToString(sum[:])
+}
+
 // OIDCProvider manages OIDC authentication.
 type OIDCProvider struct {
 	mu            sync.RWMutex
@@ -167,9 +210,216 @@ type OIDCProvider struct {
 	states        map[string]*oidcState         // state → oidcState
 	codes         map[string]*oidcAuthCode      // one-time auth codes for panel exchange
 	clientPending map[string]*ClientOIDCPending // state/code → RustDesk client OIDC pending
+	handoffs      HandoffStore
 	client        *http.Client
 	stop          chan struct{}
 	stopOnce      sync.Once
+}
+
+// SetHandoffStore makes OIDC transient state survive across instances behind a
+// load balancer. Passing nil keeps the process-local maps.
+func (p *OIDCProvider) SetHandoffStore(store HandoffStore) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	p.handoffs = store
+	p.mu.Unlock()
+}
+
+func (p *OIDCProvider) handoffStore() HandoffStore {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.handoffs
+}
+
+func (p *OIDCProvider) getState(state string) (*oidcState, bool) {
+	if store := p.handoffStore(); store != nil {
+		raw, ok, err := store.PeekAuthHandoff(oidcHandoffState, oidcHandoffKey(state), time.Now().UTC())
+		if err != nil {
+			log.Printf("[OIDC] shared state peek failed, using process-local state: %v", err)
+		} else if ok {
+			var rec oidcStateHandoff
+			if json.Unmarshal([]byte(raw), &rec) == nil {
+				entry := &oidcState{
+					Nonce: rec.Nonce, CodeVerifier: rec.CodeVerifier, CreatedAt: rec.CreatedAt,
+					ReturnURL: rec.ReturnURL, Flow: rec.Flow, ClientID: rec.ClientID,
+					ClientUUID: rec.ClientUUID, DeviceName: rec.DeviceName,
+					DeviceOS: rec.DeviceOS, DeviceType: rec.DeviceType,
+				}
+				return entry, true
+			}
+		}
+	}
+	p.mu.RLock()
+	entry, ok := p.states[state]
+	if !ok {
+		p.mu.RUnlock()
+		return nil, false
+	}
+	cp := *entry
+	p.mu.RUnlock()
+	return &cp, true
+}
+
+func (p *OIDCProvider) putState(state string, entry oidcState) {
+	if store := p.handoffStore(); store != nil {
+		raw, err := json.Marshal(oidcStateHandoff{
+			Nonce: entry.Nonce, CodeVerifier: entry.CodeVerifier, CreatedAt: entry.CreatedAt,
+			ReturnURL: entry.ReturnURL, Flow: entry.Flow, ClientID: entry.ClientID,
+			ClientUUID: entry.ClientUUID, DeviceName: entry.DeviceName,
+			DeviceOS: entry.DeviceOS, DeviceType: entry.DeviceType,
+		})
+		if err == nil {
+			if err := store.PutAuthHandoff(oidcHandoffState, oidcHandoffKey(state), string(raw), time.Now().Add(15*time.Minute)); err == nil {
+				return
+			} else {
+				log.Printf("[OIDC] shared state storage failed, using process-local state: %v", err)
+			}
+		}
+	}
+	p.mu.Lock()
+	p.states[state] = &entry
+	p.mu.Unlock()
+}
+
+func (p *OIDCProvider) consumeState(state string) (*oidcState, bool) {
+	if store := p.handoffStore(); store != nil {
+		raw, ok, err := store.TakeAuthHandoff(oidcHandoffState, oidcHandoffKey(state), time.Now().UTC())
+		if err != nil {
+			log.Printf("[OIDC] shared state lookup failed, using process-local state: %v", err)
+		} else if ok {
+			var rec oidcStateHandoff
+			if json.Unmarshal([]byte(raw), &rec) == nil {
+				return &oidcState{
+					Nonce: rec.Nonce, CodeVerifier: rec.CodeVerifier, CreatedAt: rec.CreatedAt,
+					ReturnURL: rec.ReturnURL, Flow: rec.Flow, ClientID: rec.ClientID,
+					ClientUUID: rec.ClientUUID, DeviceName: rec.DeviceName,
+					DeviceOS: rec.DeviceOS, DeviceType: rec.DeviceType,
+				}, true
+			}
+		}
+	}
+	p.mu.Lock()
+	entry, ok := p.states[state]
+	if ok {
+		delete(p.states, state)
+	}
+	p.mu.Unlock()
+	if !ok {
+		return nil, false
+	}
+	return entry, true
+}
+
+func (p *OIDCProvider) putClientPending(code string, entry ClientOIDCPending) {
+	if store := p.handoffStore(); store != nil {
+		raw, err := json.Marshal(entry)
+		if err == nil {
+			if err := store.PutAuthHandoff(oidcHandoffClientPending, oidcHandoffKey(code), string(raw), entry.CreatedAt.Add(10*time.Minute)); err == nil {
+				return
+			} else {
+				log.Printf("[OIDC] shared client pending storage failed, using process-local state: %v", err)
+			}
+		}
+	}
+	p.mu.Lock()
+	cp := entry
+	p.clientPending[code] = &cp
+	p.mu.Unlock()
+}
+
+func (p *OIDCProvider) lookupClientPending(code string, consume bool) *ClientOIDCPending {
+	if store := p.handoffStore(); store != nil {
+		var (
+			raw string
+			ok  bool
+			err error
+		)
+		if consume {
+			raw, ok, err = store.TakeAuthHandoff(oidcHandoffClientPending, oidcHandoffKey(code), time.Now().UTC())
+		} else {
+			raw, ok, err = store.PeekAuthHandoff(oidcHandoffClientPending, oidcHandoffKey(code), time.Now().UTC())
+		}
+		if err != nil {
+			log.Printf("[OIDC] shared client pending lookup failed, using process-local state: %v", err)
+		} else if ok {
+			var entry ClientOIDCPending
+			if json.Unmarshal([]byte(raw), &entry) == nil {
+				return &entry
+			}
+			return nil
+		}
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	entry, ok := p.clientPending[code]
+	if !ok {
+		return nil
+	}
+	if consume {
+		delete(p.clientPending, code)
+	}
+	cp := *entry
+	return &cp
+}
+
+func (p *OIDCProvider) deleteClientPending(code string) {
+	if store := p.handoffStore(); store != nil {
+		if err := store.DeleteAuthHandoff(oidcHandoffClientPending, oidcHandoffKey(code)); err == nil {
+			return
+		} else {
+			log.Printf("[OIDC] shared client pending delete failed: %v", err)
+		}
+	}
+	p.deleteClientPending(code)
+}
+
+func (p *OIDCProvider) putAuthCode(code string, entry oidcAuthCode) {
+	if store := p.handoffStore(); store != nil {
+		raw, err := json.Marshal(oidcAuthCodeHandoff{
+			Token: entry.Token, Username: entry.Username, Role: entry.Role,
+			ReturnURL: entry.ReturnURL, Requires2FA: entry.Requires2FA, CreatedAt: entry.CreatedAt,
+		})
+		if err == nil {
+			if err := store.PutAuthHandoff(oidcHandoffAuthCode, oidcHandoffKey(code), string(raw), entry.CreatedAt.Add(60*time.Second)); err == nil {
+				return
+			} else {
+				log.Printf("[OIDC] shared auth code storage failed, using process-local state: %v", err)
+			}
+		}
+	}
+	p.mu.Lock()
+	cp := entry
+	p.codes[code] = &cp
+	p.mu.Unlock()
+}
+
+func (p *OIDCProvider) takeAuthCode(code string) *oidcAuthCode {
+	if store := p.handoffStore(); store != nil {
+		raw, ok, err := store.TakeAuthHandoff(oidcHandoffAuthCode, oidcHandoffKey(code), time.Now().UTC())
+		if err != nil {
+			log.Printf("[OIDC] shared auth code lookup failed, using process-local state: %v", err)
+		} else if ok {
+			var rec oidcAuthCodeHandoff
+			if json.Unmarshal([]byte(raw), &rec) == nil {
+				return &oidcAuthCode{
+					Token: rec.Token, Username: rec.Username, Role: rec.Role,
+					ReturnURL: rec.ReturnURL, Requires2FA: rec.Requires2FA, CreatedAt: rec.CreatedAt,
+				}
+			}
+			return nil
+		}
+	}
+	p.mu.Lock()
+	entry, ok := p.codes[code]
+	if !ok {
+		p.mu.Unlock()
+		return nil
+	}
+	delete(p.codes, code)
+	p.mu.Unlock()
+	return entry
 }
 
 // NewOIDCProvider creates a new OIDC provider with the given configuration.
@@ -394,16 +644,14 @@ func (p *OIDCProvider) BuildClientAuthURL(clientID, clientUUID string, device Cl
 	if err != nil {
 		return "", "", err
 	}
-	p.mu.Lock()
-	p.clientPending[code] = &ClientOIDCPending{
+	p.putClientPending(code, ClientOIDCPending{
 		ClientID:   clientID,
 		ClientUUID: clientUUID,
 		DeviceName: device.Name,
 		DeviceOS:   device.OS,
 		DeviceType: device.Type,
 		CreatedAt:  time.Now(),
-	}
-	p.mu.Unlock()
+	})
 	return authURL, code, nil
 }
 
@@ -473,9 +721,7 @@ func (p *OIDCProvider) buildAuthURL(base oidcState) (string, string, error) {
 	}
 
 	// Store state
-	p.mu.Lock()
-	p.states[state] = stateEntry
-	p.mu.Unlock()
+	p.putState(state, *stateEntry)
 
 	return authEP + "?" + params.Encode(), state, nil
 }
@@ -483,13 +729,7 @@ func (p *OIDCProvider) buildAuthURL(base oidcState) (string, string, error) {
 // ExchangeCode exchanges an authorization code for tokens and user info.
 func (p *OIDCProvider) ExchangeCode(ctx context.Context, code, state string) (*OIDCResult, error) {
 	// Validate and consume state
-	p.mu.Lock()
-	stateEntry, ok := p.states[state]
-	if ok {
-		delete(p.states, state)
-	}
-	p.mu.Unlock()
-
+	stateEntry, ok := p.consumeState(state)
 	if !ok {
 		return nil, fmt.Errorf("invalid or expired state parameter")
 	}
@@ -691,9 +931,7 @@ func (p *OIDCProvider) ExchangeCode(ctx context.Context, code, state string) (*O
 
 // GetReturnURL retrieves the return URL stored with a state parameter.
 func (p *OIDCProvider) GetReturnURL(state string) string {
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	if entry, ok := p.states[state]; ok {
+	if entry, ok := p.getState(state); ok {
 		return entry.ReturnURL
 	}
 	return ""
@@ -817,20 +1055,19 @@ func (p *OIDCProvider) CompleteClientPending(code string, userID int64, username
 	if code == "" || username == "" {
 		return false
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	entry, ok := p.clientPending[code]
-	if !ok {
+	entry := p.lookupClientPending(code, false)
+	if entry == nil {
 		return false
 	}
 	if time.Since(entry.CreatedAt) > 10*time.Minute {
-		delete(p.clientPending, code)
+		p.deleteClientPending(code)
 		return false
 	}
 	entry.UserID = userID
 	entry.Username = username
 	entry.Role = role
 	entry.Authed = true
+	p.putClientPending(code, *entry)
 	return true
 }
 
@@ -839,17 +1076,14 @@ func (p *OIDCProvider) PeekClientPending(code string) *ClientOIDCPending {
 	if code == "" {
 		return nil
 	}
-	p.mu.RLock()
-	defer p.mu.RUnlock()
-	entry, ok := p.clientPending[code]
-	if !ok {
+	entry := p.lookupClientPending(code, false)
+	if entry == nil {
 		return nil
 	}
 	if time.Since(entry.CreatedAt) > 10*time.Minute {
 		return nil
 	}
-	cp := *entry
-	return &cp
+	return entry
 }
 
 // ConsumeClientPending atomically retrieves and deletes an authenticated client pending entry.
@@ -857,18 +1091,14 @@ func (p *OIDCProvider) ConsumeClientPending(code string) *ClientOIDCPending {
 	if code == "" {
 		return nil
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	entry, ok := p.clientPending[code]
-	if !ok {
+	entry := p.lookupClientPending(code, true)
+	if entry == nil {
 		return nil
 	}
-	delete(p.clientPending, code)
 	if time.Since(entry.CreatedAt) > 10*time.Minute || !entry.Authed {
 		return nil
 	}
-	cp := *entry
-	return &cp
+	return entry
 }
 
 // FailClientPending removes a pending client OIDC entry (e.g. after IdP error).
@@ -969,15 +1199,13 @@ func (p *OIDCProvider) StoreAuthCode(token, username, role, returnURL string) (s
 	if err != nil {
 		return "", err
 	}
-	p.mu.Lock()
-	p.codes[code] = &oidcAuthCode{
+	p.putAuthCode(code, oidcAuthCode{
 		Token:     token,
 		Username:  username,
 		Role:      role,
 		ReturnURL: returnURL,
 		CreatedAt: time.Now(),
-	}
-	p.mu.Unlock()
+	})
 	return code, nil
 }
 
@@ -989,16 +1217,14 @@ func (p *OIDCProvider) StorePartialAuthCode(partialToken, username, role, return
 	if err != nil {
 		return "", err
 	}
-	p.mu.Lock()
-	p.codes[code] = &oidcAuthCode{
+	p.putAuthCode(code, oidcAuthCode{
 		Token:       partialToken,
 		Username:    username,
 		Role:        role,
 		ReturnURL:   returnURL,
 		Requires2FA: true,
 		CreatedAt:   time.Now(),
-	}
-	p.mu.Unlock()
+	})
 	return code, nil
 }
 
@@ -1009,13 +1235,10 @@ func (p *OIDCProvider) ConsumeAuthCode(code string) *oidcAuthCode {
 	if code == "" {
 		return nil
 	}
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	entry, ok := p.codes[code]
-	if !ok {
+	entry := p.takeAuthCode(code)
+	if entry == nil {
 		return nil
 	}
-	delete(p.codes, code)
 	if time.Since(entry.CreatedAt) > 60*time.Second {
 		return nil
 	}

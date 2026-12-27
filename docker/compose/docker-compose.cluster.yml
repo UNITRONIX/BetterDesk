@@ -1,0 +1,197 @@
+# =============================================================================
+# BetterDesk — Multi-Instance Cluster (one shared PostgreSQL, two servers)
+# =============================================================================
+# Every service runs the official all-in-one image, registers in the shared
+# database, and is visible in Scaling → Instances. Only the instance marked
+# primary (the operator chooses it; this template makes instance-a primary)
+# may change global configuration. Members serve API/signal/relay/console but
+# are read-only for global settings until promoted or granted the
+# write_global_config capability.
+#
+# Requirements:
+#   - PostgreSQL reachable by every instance (included below by default;
+#     replace DB_URL with your managed/external PostgreSQL for production).
+#   - The same BETTERDESK_MASTER_KEY on every instance (32-byte base64/hex).
+#     Generate once: openssl rand -base64 32
+#   - Per-instance key/data volumes: never share /opt/rustdesk between
+#     instances. The sealed cluster identity materializes the shared client
+#     key on each instance after join approval.
+#
+# First start (joins must be registered and approved):
+#   1. Set BETTERDESK_MASTER_KEY and start postgres + betterdesk-a:
+#        docker compose -f docker-compose.cluster.yml up -d postgres betterdesk-a
+#      betterdesk-a seals the cluster identity and registers as primary.
+#   2. Initialize the registry (idempotent on first start):
+#        docker exec betterdesk-a betterdesk-server -key-file /opt/rustdesk/id_ed25519 -cluster-init
+#   3. Issue a join token:
+#        docker exec betterdesk-a betterdesk-server -key-file /opt/rustdesk/id_ed25519 -cluster-join-token
+#   4. Join instance-b with the token and approve it:
+#        docker exec betterdesk-b betterdesk-server -key-file /opt/rustdesk/id_ed25519 \
+#          -cluster-join -join-token <TOKEN> -instance-id instance-b -instance-name "Node B"
+#        docker exec betterdesk-a betterdesk-server -key-file /opt/rustdesk/id_ed25519 \
+#          -cluster-approve instance-b
+#      Restart betterdesk-b to materialize the cluster identity and heartbeat.
+#   5. Verify from any instance:
+#        docker exec betterdesk-a betterdesk-server -key-file /opt/rustdesk/id_ed25519 -cluster-verify
+#
+# Revoke a compromised instance (destroys its operational key, active leases,
+# owned peer assignments and join tokens; the container stops on the next
+# heartbeat/event):
+#   docker exec betterdesk-a betterdesk-server -key-file /opt/rustdesk/id_ed25519 \
+#     -cluster-revoke instance-b -reason "compromised host" -rotate-credentials
+# Rotate credentials also replaces the shared API key and JWT secret; restart
+# every instance/console to adopt them. For per-instance PostgreSQL roles and
+# password revocation use betterdesk.sh / betterdesk-docker.sh cluster helpers.
+#
+# Host ports (instance-a is the public entry point; instance-b exposes
+# alternate host ports for direct health checks and testing):
+#   betterdesk-a: console 5000, API 21121, signal 21116, relay 21117, WSS 21118/21119
+#   betterdesk-b: console 5001, API 21221, signal 21216, relay 21217, WSS 21218/21219
+# =============================================================================
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: betterdesk-cluster-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-betterdesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-betterdesk}
+    volumes:
+      - cluster-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-betterdesk} -d ${POSTGRES_DB:-betterdesk}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+    networks:
+      - betterdesk-cluster
+
+  betterdesk-a:
+    image: ghcr.io/unitronix/betterdesk:${BETTERDESK_IMAGE_TAG:-3.6.106}
+    container_name: betterdesk-a
+    hostname: betterdesk-a
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CONSOLE_BIND_IP:-127.0.0.1}:${CONSOLE_A_PORT:-5000}:5000"
+      - "${SIGNAL_A_PORT:-21116}:21116/tcp"
+      - "${SIGNAL_A_PORT:-21116}:21116/udp"
+      - "${RELAY_A_PORT:-21117}:21117"
+      - "${WSS_SIGNAL_A_PORT:-21118}:21118"
+      - "${WSS_RELAY_A_PORT:-21119}:21119"
+      - "${API_A_PORT:-21121}:21121"
+    volumes:
+      - betterdesk-a-keys:/opt/rustdesk
+      - betterdesk-a-data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - HOST=0.0.0.0
+      - API_HOST=0.0.0.0
+      - API_ENABLED=false
+      - ENCRYPTED_ONLY=1
+      - SERVER_BACKEND=betterdesk
+      - HBBS_API_URL=http://127.0.0.1:21121/api
+      - BETTERDESK_API_URL=http://127.0.0.1:21121/api
+      - RUSTDESK_PATH=/opt/rustdesk
+      - DATA_DIR=/app/data
+      - DB_TYPE=postgres
+      - DB_URL=postgres://${POSTGRES_USER:-betterdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-betterdesk}?sslmode=disable
+      - DATABASE_URL=postgres://${POSTGRES_USER:-betterdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-betterdesk}?sslmode=disable
+      - BETTERDESK_MASTER_KEY=${BETTERDESK_MASTER_KEY:?set BETTERDESK_MASTER_KEY on every instance}
+      - CLUSTER_ENABLED=Y
+      - INSTANCE_ID=${INSTANCE_A_ID:-instance-a}
+      - INSTANCE_NAME=${INSTANCE_A_NAME:-Primary A}
+      - CLUSTER_ADVERTISE_URL=${CLUSTER_ADVERTISE_URL_A:-http://betterdesk-a:21121}
+      - CLUSTER_HEARTBEAT_INTERVAL=${CLUSTER_HEARTBEAT_INTERVAL:-10}
+      - CLUSTER_LEASE_TTL=${CLUSTER_LEASE_TTL:-15}
+      - CDAP_ENABLED=${CDAP_ENABLED:-N}
+      - HELPDESK_CLIENT_ENABLED=false
+      - RELAY_SERVERS=${RELAY_SERVERS:-}
+      - SIGNAL_RATE_LIMIT_PER_IP=${SIGNAL_RATE_LIMIT_PER_IP:-20}
+      - AUTH_DB_PATH=/app/data/auth.db
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - INIT_ADMIN_USER=${ADMIN_USERNAME:-admin}
+      - INIT_ADMIN_PASS=${ADMIN_PASSWORD:-}
+      - DEFAULT_ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - DEFAULT_ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - TZ=${TZ:-UTC}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+    networks:
+      - betterdesk-cluster
+
+  betterdesk-b:
+    image: ghcr.io/unitronix/betterdesk:${BETTERDESK_IMAGE_TAG:-3.6.106}
+    container_name: betterdesk-b
+    hostname: betterdesk-b
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${CONSOLE_BIND_IP:-127.0.0.1}:${CONSOLE_B_PORT:-5001}:5000"
+      - "${SIGNAL_B_PORT:-21216}:21116/tcp"
+      - "${SIGNAL_B_PORT:-21216}:21116/udp"
+      - "${RELAY_B_PORT:-21217}:21117"
+      - "${WSS_SIGNAL_B_PORT:-21218}:21118"
+      - "${WSS_RELAY_B_PORT:-21219}:21119"
+      - "${API_B_PORT:-21221}:21121"
+    volumes:
+      - betterdesk-b-keys:/opt/rustdesk
+      - betterdesk-b-data:/app/data
+    environment:
+      - NODE_ENV=production
+      - PORT=5000
+      - HOST=0.0.0.0
+      - API_HOST=0.0.0.0
+      - API_ENABLED=false
+      - ENCRYPTED_ONLY=1
+      - SERVER_BACKEND=betterdesk
+      - HBBS_API_URL=http://127.0.0.1:21121/api
+      - BETTERDESK_API_URL=http://127.0.0.1:21121/api
+      - RUSTDESK_PATH=/opt/rustdesk
+      - DATA_DIR=/app/data
+      - DB_TYPE=postgres
+      - DB_URL=postgres://${POSTGRES_USER:-betterdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-betterdesk}?sslmode=disable
+      - DATABASE_URL=postgres://${POSTGRES_USER:-betterdesk}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-betterdesk}?sslmode=disable
+      - BETTERDESK_MASTER_KEY=${BETTERDESK_MASTER_KEY:?set BETTERDESK_MASTER_KEY on every instance}
+      - CLUSTER_ENABLED=Y
+      - INSTANCE_ID=${INSTANCE_B_ID:-instance-b}
+      - INSTANCE_NAME=${INSTANCE_B_NAME:-Member B}
+      - CLUSTER_ADVERTISE_URL=${CLUSTER_ADVERTISE_URL_B:-http://betterdesk-b:21121}
+      - CLUSTER_HEARTBEAT_INTERVAL=${CLUSTER_HEARTBEAT_INTERVAL:-10}
+      - CLUSTER_LEASE_TTL=${CLUSTER_LEASE_TTL:-15}
+      - CDAP_ENABLED=${CDAP_ENABLED:-N}
+      - HELPDESK_CLIENT_ENABLED=false
+      - RELAY_SERVERS=${RELAY_SERVERS:-}
+      - SIGNAL_RATE_LIMIT_PER_IP=${SIGNAL_RATE_LIMIT_PER_IP:-20}
+      - AUTH_DB_PATH=/app/data/auth.db
+      - TZ=${TZ:-UTC}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:21121/api/health && curl -sf http://localhost:5000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
+    restart: unless-stopped
+    networks:
+      - betterdesk-cluster
+
+networks:
+  betterdesk-cluster:
+    driver: bridge
+
+volumes:
+  cluster-postgres:
+  betterdesk-a-keys:
+  betterdesk-a-data:
+  betterdesk-b-keys:
+  betterdesk-b-data:

@@ -252,16 +252,15 @@ services/deploymentService.js
 
 ### 4.3 Multi-Instance / HA
 
-**Description**: Support multiple console instances behind load balancer  
-**Status**: Planned — not implemented. One server instance per database is the supported topology; see `docs/wiki/Scaling-and-HA.md` for the operator-facing statement.  
-**Components**:
-- Session store in PostgreSQL/Redis (not file) — console sessions are already database-backed (`services/databaseSessionStore.js`, `panel_sessions`)
-- Shared file storage (S3-compatible) — uploads, attachments, chat files and backups are still on local disk
-- PostgreSQL LISTEN/NOTIFY for cross-instance events — helper exists in `betterdesk-server/db/postgres.go` (`OnNotify` / `Notify`) but has **no callers**; the event bus is still in-process only
-- Health check endpoint for load balancer — `/api/health` exists
-- Sticky sessions or stateless auth — OIDC/2FA handoff state and one-time WebSocket tickets are in memory
+**Description**: Run multiple BetterDesk Go server instances on one shared PostgreSQL database (issue #597).  
+**Status**: Stage 1 delivered — cluster identity sealed in the database with `BETTERDESK_MASTER_KEY`, instance registry/heartbeats, primary/member roles with enforced capability matrix (read-only members by default), one-time join-token registration with operator approval, instance naming, remote revocation with optional shared credential rotation, cluster audit, shared transient auth state (hashed WS tickets, OIDC/2FA handoffs), persisted blocklist/token epoch with cross-instance invalidation events, owner-scoped offline reset, and PostgreSQL leases for background jobs (Go webhooks/billing/cleanup and Node alerts, backups, housekeeping, status sync, session cleanup). The Go console Scaling page gained an **Instances** tab (Node console parity) with full locale coverage, and the manager scripts/CLI/Docker expose the same operations. Operator guide: `docs/wiki/Scaling-and-HA.md`; installer contract: `docs/important/installer-contract.md`.  
+**Stage 2 (planned)**:
+- Shared device presence (`peer_presence`) with signed internal request forwarding between signal instances — removes the current one-signal-instance-at-a-time constraint
+- Shared/steered relay authorization tickets so relay instances scale independently
+- Shared artifact storage (S3-compatible) for uploads, attachments, chat files and backups
+- Optional config-revision optimistic concurrency (`config_revisions` table exists unused) and signed `/api/internal/cluster/*` endpoints with replay protection
 
-**Blocker not covered by the list above**: device presence and relay authorization are per process, so signal/relay cannot be duplicated or split until a shared presence layer exists.
+**Remaining single-instance behaviors**: signal presence and relay authorization are still per process; API/console capacity and controlled restarts are safe cluster targets, round-robin signal traffic is not.
 
 ### 4.4 Mobile App / PWA
 

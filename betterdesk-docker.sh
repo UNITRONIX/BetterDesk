@@ -211,6 +211,24 @@ DIM='\033[2m'
 # Logging (per-process: shared second-resolution names collide across users)
 LOG_FILE="${TMPDIR:-/tmp}/betterdesk_docker_$(date +%Y%m%d_%H%M%S)_$$.log"
 CLI_ACTION=""
+CLUSTER_ACTION=""
+CLUSTER_TARGET=""
+CLUSTER_KIND=""
+CLUSTER_ROLE=""
+CLUSTER_CAPABILITY=""
+CLUSTER_CAPABILITY_STATE=""
+CLUSTER_REASON=""
+CLUSTER_JOIN_TOKEN=""
+CLUSTER_PG_URI=""
+CLUSTER_INSTANCE_ID=""
+CLUSTER_INSTANCE_NAME=""
+CLUSTER_ADVERTISE_URL=""
+CLUSTER_TOKEN_TTL=""
+CLUSTER_ACTOR="cli"
+CLUSTER_FORCE=false
+CLUSTER_ROTATE_CREDENTIALS=false
+CLUSTER_AUDIT_LIMIT="100"
+DOCKER_CLUSTER_LAST_JSON=""
 NONINTERACTIVE=false
 CHECK_CAPABILITIES=false
 REPAIR_PERMISSIONS=false
@@ -307,6 +325,15 @@ Non-interactive rescue options:
   --diagnostics-bundle [--out DIR]  Local redacted archive for GitHub issues
   --encrypt-config      Encrypt configuration and secrets in the primary database
   --decrypt-config      Restore plaintext configuration (rollback)
+  --cluster-init        Initialize a PostgreSQL cluster (primary container)
+  --cluster-join [PG_URI]  Join an initialized cluster as pending
+  --cluster-join-token  Issue a one-time join token
+  --cluster-status | --cluster-verify | --cluster-pending | --cluster-audit
+  --cluster-approve|--cluster-reject|--cluster-promote|--cluster-revoke <id>
+  --cluster-set-role <id> <role> | --cluster-set-capability <id> <cap> on|off
+  --cluster-set-name <name> [--instance-id <id>] | --cluster-forget <id>
+  --cluster-repair <kind> | --cluster-add-instance
+  --join-token TOKEN | --reason REASON | --rotate-credentials
   --help                Show this help
 EOF
 }
@@ -393,6 +420,92 @@ parse_cli_args() {
                 fi
                 DIAG_OUT="$2"
                 shift 2
+                ;;
+            --cluster-init)
+                CLUSTER_ACTION="init"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --cluster-join)
+                CLUSTER_ACTION="join"
+                NONINTERACTIVE=true
+                if [ $# -ge 2 ] && [[ "$2" != -* ]]; then CLUSTER_PG_URI="$2"; shift; fi
+                shift
+                ;;
+            --cluster-join-token)
+                CLUSTER_ACTION="join-token"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --cluster-status)
+                CLUSTER_ACTION="status"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --cluster-verify)
+                CLUSTER_ACTION="verify"
+                NONINTERACTIVE=true
+                shift
+                ;;
+            --cluster-repair)
+                [ $# -ge 2 ] && [ -n "$2" ] || { print_error "--cluster-repair requires a kind"; exit 1; }
+                CLUSTER_ACTION="repair"; CLUSTER_KIND="$2"; NONINTERACTIVE=true; shift 2
+                ;;
+            --cluster-set-name)
+                [ $# -ge 2 ] && [ -n "$2" ] || { print_error "--cluster-set-name requires a name"; exit 1; }
+                CLUSTER_ACTION="set-name"; CLUSTER_INSTANCE_NAME="$2"; NONINTERACTIVE=true; shift 2
+                ;;
+            --cluster-forget)
+                [ $# -ge 2 ] && [ -n "$2" ] || { print_error "--cluster-forget requires an instance id"; exit 1; }
+                CLUSTER_ACTION="forget"; CLUSTER_TARGET="$2"; NONINTERACTIVE=true; shift 2
+                ;;
+            --cluster-pending)
+                CLUSTER_ACTION="pending"; NONINTERACTIVE=true; shift
+                ;;
+            --cluster-approve|--cluster-reject|--cluster-promote|--cluster-revoke)
+                [ $# -ge 2 ] && [ -n "$2" ] || { print_error "$1 requires an instance id"; exit 1; }
+                CLUSTER_ACTION="${1#--cluster-}"; CLUSTER_TARGET="$2"; NONINTERACTIVE=true; shift 2
+                ;;
+            --cluster-set-role)
+                [ $# -ge 3 ] || { print_error "--cluster-set-role requires <id> <primary|member>"; exit 1; }
+                CLUSTER_ACTION="set-role"; CLUSTER_TARGET="$2"; CLUSTER_ROLE="$3"; NONINTERACTIVE=true; shift 3
+                ;;
+            --cluster-set-capability)
+                [ $# -ge 4 ] || { print_error "--cluster-set-capability requires <id> <cap> on|off"; exit 1; }
+                CLUSTER_ACTION="set-capability"; CLUSTER_TARGET="$2"; CLUSTER_CAPABILITY="$3"; CLUSTER_CAPABILITY_STATE="$4"; NONINTERACTIVE=true; shift 4
+                ;;
+            --cluster-audit)
+                CLUSTER_ACTION="audit"; NONINTERACTIVE=true; shift
+                ;;
+            --cluster-add-instance)
+                CLUSTER_ACTION="add-instance"; shift
+                ;;
+            --cluster-advertise-url)
+                CLUSTER_ADVERTISE_URL="$2"; shift 2
+                ;;
+            --instance-name)
+                CLUSTER_INSTANCE_NAME="$2"; shift 2
+                ;;
+            --instance-id)
+                CLUSTER_INSTANCE_ID="$2"; shift 2
+                ;;
+            --join-token)
+                CLUSTER_JOIN_TOKEN="$2"; shift 2
+                ;;
+            --reason|--cluster-reason)
+                CLUSTER_REASON="$2"; shift 2
+                ;;
+            --cluster-token-ttl)
+                CLUSTER_TOKEN_TTL="$2"; shift 2
+                ;;
+            --cluster-actor)
+                CLUSTER_ACTOR="$2"; shift 2
+                ;;
+            --rotate-credentials)
+                CLUSTER_ROTATE_CREDENTIALS=true; shift
+                ;;
+            --cluster-force)
+                CLUSTER_FORCE=true; shift
                 ;;
             -h|--help)
                 usage
@@ -2690,9 +2803,10 @@ do_repair() {
         $'Full repair\tDo everything above'
         $'Encrypted configuration\tSeal or restore configuration secrets'
         $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
+        $'Cluster verify / repair\tIdentity, split keys, leases, pending requests and secrets'
         $'Back\tReturn to the main menu'
     )
-    local _menu_returns=( 1 2 3 4 5 6 7 8 0 )
+    local _menu_returns=( 1 2 3 4 5 6 7 8 9 0 )
     menu_choose "Docker Repair" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -2735,6 +2849,7 @@ do_repair() {
                 repair_docker_full && do_update
             fi
             ;;
+        9) repair_docker_cluster ;;
         0) return ;;
     esac
     
@@ -4827,6 +4942,23 @@ docker_status_report() {
     fi
 
     if [ "$want_json" = true ]; then
+        local cluster_enabled=false cluster_instance_id cluster_instance_name cluster_role cluster_status cluster_leader cluster_online=0 cluster_total=0 cluster_pending=0 cluster_revoked=0
+        if [ -f "$(docker_cluster_env_file)" ] || docker exec "$(docker_cluster_container)" printenv CLUSTER_ENABLED 2>/dev/null | grep -qiE '^(y|yes|1|true|on)$'; then
+            cluster_enabled=true
+            local cjson=""
+            cjson=$(docker_cluster_cli true -cluster-status 2>/dev/null) || true
+            if [ -n "$cjson" ]; then
+                cluster_total=$(docker_cluster_json_get "$cjson" total)
+                cluster_online=$(docker_cluster_json_get "$cjson" online)
+                cluster_pending=$(docker_cluster_json_get "$cjson" pending)
+                cluster_revoked=$(docker_cluster_json_get "$cjson" revoked)
+                cluster_leader=$(docker_cluster_json_get "$cjson" leader_instance_id)
+                cluster_role=$(docker_cluster_json_get "$cjson" this_instance.role)
+                cluster_status=$(docker_cluster_json_get "$cjson" this_instance.effective_status)
+                cluster_instance_id=$(docker_cluster_json_get "$cjson" this_instance.id)
+                cluster_instance_name=$(docker_cluster_json_get "$cjson" this_instance.name)
+            fi
+        fi
         local -a args=(
             "manager=betterdesk-docker.sh"
             "version=$VERSION"
@@ -4838,6 +4970,16 @@ docker_status_report() {
             "containers_running=$containers"
             "database=$compose_db"
             "data_dir=$DATA_DIR"
+            "cluster_enabled=$cluster_enabled"
+            "instance_id=${cluster_instance_id:-}"
+            "instance_name=${cluster_instance_name:-}"
+            "instance_role=${cluster_role:-}"
+            "instance_status=${cluster_status:-}"
+            "leader=${cluster_leader:-}"
+            "instances_online=${cluster_online:-0}"
+            "instances_total=${cluster_total:-0}"
+            "pending_instances=${cluster_pending:-0}"
+            "revoked_instances=${cluster_revoked:-0}"
         )
         local p
         for p in "${problems[@]}"; do args+=("problem.$p"); done
@@ -4953,6 +5095,8 @@ create_docker_diagnostics_bundle() {
         done
     fi
 
+    docker_diag_file "$work/cluster.txt" docker_cluster_collect_diagnostics
+
     docker_diag_file "$work/logs.txt" bash -c '
         '"$cmd"' -f "'"$COMPOSE_FILE"'" logs --tail=200 --no-color 2>&1 || docker logs --tail 200 "${AIO_CONTAINER:-betterdesk}" 2>&1 || true
     '
@@ -4995,6 +5139,528 @@ do_diagnostics_bundle() {
     press_enter
 }
 
+#===============================================================================
+# Cluster management (Docker, shared PostgreSQL)
+#===============================================================================
+
+docker_cluster_container() {
+    local name
+    for name in "$SERVER_CONTAINER" "$AIO_CONTAINER"; do
+        if docker ps --format '{{.Names}}' 2>/dev/null | grep -qx "$name"; then
+            printf '%s' "$name"
+            return 0
+        fi
+    done
+    return 0
+}
+
+docker_cluster_env_file() {
+    printf '%s/cluster.env' "${DATA_DIR:-/opt/betterdesk-data}"
+}
+
+docker_cluster_ensure_master_key() {
+    local container="$1" master env_key
+    master=$(docker exec "$container" sh -c 'cat /opt/rustdesk/master.key 2>/dev/null || true' 2>/dev/null | tr -d '\r\n')
+    if [ -n "$master" ]; then
+        export BETTERDESK_MASTER_KEY="$master"
+        return 0
+    fi
+    env_key=$(docker exec "$container" printenv BETTERDESK_MASTER_KEY 2>/dev/null | tr -d '\r\n' || true)
+    if [ -n "$env_key" ]; then
+        export BETTERDESK_MASTER_KEY="$env_key"
+        return 0
+    fi
+    local key
+    key=$(openssl rand -base64 32 2>/dev/null | tr -d '\r\n' || true)
+    if [ -z "$key" ]; then key=$(head -c 32 /dev/urandom | base64 | tr -d '\r\n'); fi
+    printf '%s\n' "$key" | docker exec -i -u root "$container" sh -c 'mkdir -p /opt/rustdesk && umask 077 && cat > /opt/rustdesk/master.key && chown betterdesk:betterdesk /opt/rustdesk/master.key 2>/dev/null || true && chmod 600 /opt/rustdesk/master.key' || return 1
+    export BETTERDESK_MASTER_KEY="$key"
+    print_info "Generated cluster master key inside container volume /opt/rustdesk/master.key"
+}
+
+docker_cluster_json_get() {
+    local json="$1" path="$2"
+    if command -v node >/dev/null 2>&1; then
+        printf '%s' "$json" | node -e '
+const raw = require("fs").readFileSync(0, "utf8");
+try {
+  const data = JSON.parse(raw);
+  let cur = data;
+  for (const part of String(process.argv[1]).split(".")) {
+    if (cur === null || cur === undefined) { cur = undefined; break; }
+    cur = cur[part];
+  }
+  console.log(cur === null || cur === undefined ? "" : String(cur));
+} catch (_) { process.exit(1); }
+' "$path" 2>/dev/null && return 0
+    fi
+    local field="${path##*.}"
+    printf '%s' "$json" | sed -n "s/.*\"${field}\":\"\([^\"]*\)\".*/\1/p" | head -n 1
+}
+
+docker_cluster_print_result() {
+    local raw="$1"
+    if [ "$STATUS_JSON" = true ]; then
+        printf '%s\n' "$raw"
+        return 0
+    fi
+    if command -v node >/dev/null 2>&1; then
+        printf '%s' "$raw" | node -e '
+const raw = require("fs").readFileSync(0, "utf8");
+let r;
+try { r = JSON.parse(raw); } catch (_) { console.log(raw); process.exit(0); }
+if (r.error) { console.error("cluster: " + r.error); process.exit(0); }
+if (Array.isArray(r.instances)) {
+  console.log(`Instances: ${r.total} total, ${r.online} online, ${r.offline} offline, ${r.pending} pending, ${r.revoked} revoked`);
+  for (const i of r.instances) console.log(`- ${i.id} (${i.name || "-"})${i.is_self ? " *" : ""} role=${i.role} status=${i.status} effective=${i.effective_status || ""}`);
+  return;
+}
+if (Array.isArray(r.entries)) {
+  if (!r.entries.length) { console.log("No cluster audit entries."); return; }
+  for (const e of r.entries) console.log(`${e.occurred_at} ${e.action} by ${e.actor} target=${e.target_instance_id || "-"} outcome=${e.outcome}`);
+  return;
+}
+if (r.token) { console.log("Join token (shown once):"); console.log(r.token); console.log("Expires: " + (r.expires_at || "")); return; }
+if (Array.isArray(r.issues)) {
+  console.log(`Cluster verify: ${r.ok ? "OK" : "FAILED"} (${r.issues.length} issue(s))`);
+  for (const i of r.issues) console.log(`- [${i.severity}] ${i.code}: ${i.message}`);
+  return;
+}
+if (r.summary) { console.log(r.summary); return; }
+if (r.action) { console.log([r.action, r.instance_id, r.name, r.status, r.message].filter(Boolean).join(" | ")); return; }
+console.log(raw);
+' 2>/dev/null || printf '%s\n' "$raw"
+    else
+        printf '%s\n' "$raw"
+    fi
+}
+
+# Run the Go cluster CLI inside the running BetterDesk server container.
+docker_cluster_cli() {
+    local json_mode="$1"
+    shift
+    local container
+    container=$(docker_cluster_container)
+    if [ -z "$container" ]; then
+        print_error "No running BetterDesk server container found (expected $SERVER_CONTAINER or $AIO_CONTAINER)"
+        return 1
+    fi
+    local -a exec_args=(docker exec -i -e CLUSTER_ENABLED=Y)
+    if [ -n "$CLUSTER_PG_URI" ]; then
+        export DB_URL="$CLUSTER_PG_URI"
+        exec_args+=(-e DB_URL="$CLUSTER_PG_URI")
+    fi
+    if [ -n "$CLUSTER_INSTANCE_ID" ]; then exec_args+=(-e INSTANCE_ID="$CLUSTER_INSTANCE_ID"); fi
+    if [ -n "$CLUSTER_INSTANCE_NAME" ]; then exec_args+=(-e INSTANCE_NAME="$CLUSTER_INSTANCE_NAME"); fi
+    if [ -n "$CLUSTER_ADVERTISE_URL" ]; then exec_args+=(-e CLUSTER_ADVERTISE_URL="$CLUSTER_ADVERTISE_URL"); fi
+    if [ -n "$CLUSTER_JOIN_TOKEN" ]; then
+        export CLUSTER_JOIN_TOKEN
+        exec_args+=(-e CLUSTER_JOIN_TOKEN)
+    fi
+    if [ -n "${BETTERDESK_MASTER_KEY:-}" ]; then
+        export BETTERDESK_MASTER_KEY
+        exec_args+=(-e BETTERDESK_MASTER_KEY)
+    fi
+    local -a cmd=(/usr/local/bin/betterdesk-server -key-file /opt/rustdesk/id_ed25519 -cluster-actor "${CLUSTER_ACTOR:-cli}")
+    [ "$json_mode" = true ] && cmd+=(-json)
+    [ -n "$CLUSTER_INSTANCE_ID" ] && cmd+=(-instance-id "$CLUSTER_INSTANCE_ID")
+    [ -n "$CLUSTER_INSTANCE_NAME" ] && cmd+=(-instance-name "$CLUSTER_INSTANCE_NAME")
+    if [ -n "$CLUSTER_ADVERTISE_URL" ]; then cmd+=(-cluster-advertise-url "$CLUSTER_ADVERTISE_URL"); fi
+    cmd+=("$@")
+    "${exec_args[@]}" "$container" "${cmd[@]}"
+}
+
+docker_cluster_persist_env() {
+    local file
+    file=$(docker_cluster_env_file)
+    mkdir -p "$(dirname "$file")" 2>/dev/null || true
+    (umask 077; {
+        [ -n "$CLUSTER_PG_URI" ] && printf 'DB_URL=%s\n' "$CLUSTER_PG_URI"
+        [ -n "$CLUSTER_INSTANCE_ID" ] && printf 'INSTANCE_ID=%s\n' "$CLUSTER_INSTANCE_ID"
+        [ -n "$CLUSTER_INSTANCE_NAME" ] && printf 'INSTANCE_NAME=%s\n' "$CLUSTER_INSTANCE_NAME"
+        [ -n "$CLUSTER_ADVERTISE_URL" ] && printf 'CLUSTER_ADVERTISE_URL=%s\n' "$CLUSTER_ADVERTISE_URL"
+        printf 'CLUSTER_ENABLED=Y\n'
+    } > "$file")
+    chmod 600 "$file" 2>/dev/null || true
+    # Also mirror the cluster settings into compose when the standard layout is used.
+    if [ -f "$COMPOSE_FILE" ] && [ -n "$CLUSTER_PG_URI" ]; then
+        local tmp="${COMPOSE_FILE}.cluster.$$"
+        awk -v uri="$CLUSTER_PG_URI" -v iid="$CLUSTER_INSTANCE_ID" -v iname="$CLUSTER_INSTANCE_NAME" -v adv="$CLUSTER_ADVERTISE_URL" '
+            /^[[:space:]]*- DB_URL=/ { print "            - DB_URL=" uri; next }
+            /^[[:space:]]*- DATABASE_URL=/ { print "            - DATABASE_URL=" uri; next }
+            /^[[:space:]]*- DB_TYPE=/ {
+                print "            - DB_TYPE=postgres"
+                print "            - CLUSTER_ENABLED=Y"
+                if (iid != "") print "            - INSTANCE_ID=" iid
+                if (iname != "") print "            - INSTANCE_NAME=" iname
+                if (adv != "") print "            - CLUSTER_ADVERTISE_URL=" adv
+                next
+            }
+            { print }
+        ' "$COMPOSE_FILE" > "$tmp" && mv "$tmp" "$COMPOSE_FILE" || rm -f "$tmp"
+        chmod 600 "$COMPOSE_FILE" 2>/dev/null || true
+    fi
+}
+
+docker_cluster_backup_before_join() {
+    local dir="${BACKUP_DIR:-/opt/betterdesk-backups}"
+    mkdir -p "$dir" 2>/dev/null || return 1
+    chmod 700 "$dir" 2>/dev/null || true
+    local archive="$dir/docker-cluster-prejoin-$(date +%Y%m%d-%H%M%S).tar.gz"
+    local -a items=()
+    [ -f "$COMPOSE_FILE" ] && items+=("$COMPOSE_FILE")
+    [ -d "$DATA_DIR" ] && items+=("$DATA_DIR")
+    [ "${#items[@]}" -eq 0 ] && return 0
+    if ! tar -czf "$archive" "${items[@]}" >/dev/null 2>&1; then
+        print_error "Could not create Docker pre-join backup at $archive"
+        return 1
+    fi
+    chmod 600 "$archive" 2>/dev/null || true
+    print_info "Pre-join backup: $archive"
+}
+
+docker_cluster_collect_diagnostics() {
+    local container
+    container=$(docker_cluster_container)
+    if [ -z "$container" ]; then
+        echo "No running BetterDesk server container found"
+        return 0
+    fi
+    echo "=== cluster status ==="
+    docker_cluster_cli true -cluster-status 2>&1 || true
+    echo ""
+    echo "=== cluster verify ==="
+    docker_cluster_cli true -cluster-verify 2>&1 || true
+    echo ""
+    echo "=== cluster audit (last 50) ==="
+    docker_cluster_cli true -cluster-audit -cluster-audit-limit 50 2>&1 || true
+}
+
+docker_cluster_issue_token() {
+    local ttl="${CLUSTER_TOKEN_TTL:-1800}" out rc=0
+    out=$(docker_cluster_cli true -cluster-join-token -cluster-token-ttl "$ttl") || rc=$?
+    [ "$rc" -eq 0 ] || { docker_cluster_print_result "$out"; return "$rc"; }
+    DOCKER_CLUSTER_LAST_JSON="$out"
+    docker_cluster_print_result "$out"
+}
+
+do_docker_cluster_init() {
+    print_step "Initializing BetterDesk cluster (PostgreSQL)"
+    local uri="$CLUSTER_PG_URI"
+    if [ -z "$uri" ]; then uri=$(docker_cluster_current_db_url); fi
+    case "$uri" in
+        postgres://*|postgresql://*) ;;
+        *)
+            print_error "Cluster mode requires PostgreSQL; use --cluster-init --pg-uri postgres://..."
+            return 1
+            ;;
+    esac
+    CLUSTER_PG_URI="$uri"
+    local container; container=$(docker_cluster_container)
+    [ -n "$container" ] || { print_error "No running BetterDesk server container found"; return 1; }
+    docker_cluster_ensure_master_key "$container" || return 1
+    local out rc=0
+    out=$(docker_cluster_cli true -cluster-init) || rc=$?
+    if [ "$rc" -ne 0 ]; then docker_cluster_print_result "$out"; return "$rc"; fi
+    CLUSTER_INSTANCE_ID=$(docker_cluster_json_get "$out" instance_id)
+    CLUSTER_INSTANCE_NAME=$(docker_cluster_json_get "$out" name)
+    docker_cluster_persist_env
+    docker_cluster_print_result "$out"
+    print_success "Cluster initialized; this container is the primary configuration authority"
+    print_info "Recreate the stack to persist environment: ${COMPOSE_CMD:-docker compose} -f $COMPOSE_FILE up -d"
+}
+
+do_docker_cluster_join() {
+    print_step "Joining BetterDesk cluster"
+    local uri="$CLUSTER_PG_URI"
+    [ -n "$uri" ] || uri="$POSTGRESQL_URI"
+    if [ -z "$uri" ]; then uri=$(docker_cluster_current_db_url); fi
+    if [ "$uri" = "sqlite" ] || [ "$uri" = "" ]; then
+        if [ "$NONINTERACTIVE" != true ]; then
+            read -r -p "Shared PostgreSQL URI (postgres://...): " uri
+        fi
+    fi
+    case "$uri" in
+        postgres://*|postgresql://*) ;;
+        *) print_error "Cluster join requires the shared PostgreSQL URI (--cluster-join postgres://...)"; return 1 ;;
+    esac
+    CLUSTER_PG_URI="$uri"
+    local token="${CLUSTER_JOIN_TOKEN:-}"
+    if [ -z "$token" ] && [ "$NONINTERACTIVE" != true ]; then
+        read -r -p "One-time join token (issued on the primary): " token
+    fi
+    if [ -z "$token" ]; then print_error "A join token is required (--join-token)"; return 1; fi
+    CLUSTER_JOIN_TOKEN="$token"
+    local container; container=$(docker_cluster_container)
+    if [ -n "$container" ]; then
+        docker_cluster_ensure_master_key "$container" || return 1
+    fi
+    docker_cluster_backup_before_join || return 1
+    local out rc=0
+    out=$(docker_cluster_cli true -cluster-join) || rc=$?
+    if [ "$rc" -ne 0 ]; then docker_cluster_print_result "$out"; return "$rc"; fi
+    local id name status
+    id=$(docker_cluster_json_get "$out" instance_id)
+    name=$(docker_cluster_json_get "$out" name)
+    status=$(docker_cluster_json_get "$out" status)
+    [ -n "$id" ] && CLUSTER_INSTANCE_ID="$id"
+    [ -n "$name" ] && CLUSTER_INSTANCE_NAME="$name"
+    docker_cluster_persist_env
+    docker_cluster_print_result "$out"
+    if [ "$status" = "active" ]; then
+        print_info "Restart the container so cluster identity is materialized: ${COMPOSE_CMD:-docker compose} -f $COMPOSE_FILE restart"
+    else
+        print_info "Approve the pending instance on the primary, then recreate/restart the container"
+    fi
+}
+
+docker_cluster_current_db_url() {
+    local container
+    container=$(docker_cluster_container)
+    if [ -z "$container" ]; then
+        if [ -f "$COMPOSE_FILE" ]; then
+            grep -qE '^\s*-\s*DB_TYPE=postgresql|^\s*POSTGRES_USER:' "$COMPOSE_FILE" 2>/dev/null && {
+                sed -n 's/^[[:space:]]*-[[:space:]]*DB_URL=//p' "$COMPOSE_FILE" | head -n 1
+                return 0
+            }
+        fi
+        printf 'sqlite'
+        return 0
+    fi
+    local url
+    url=$(docker exec "$container" printenv DB_URL 2>/dev/null | tr -d '\r\n' || true)
+    [ -n "$url" ] || url=$(docker exec "$container" printenv DATABASE_URL 2>/dev/null | tr -d '\r\n' || true)
+    [ -n "$url" ] || url="sqlite"
+    printf '%s' "$url"
+}
+
+docker_cluster_mutation() {
+    local desc="$1"; shift
+    local out rc=0
+    out=$(docker_cluster_cli true "$@") || rc=$?
+    if [ "$rc" -ne 0 ]; then docker_cluster_print_result "$out"; return "$rc"; fi
+    if [ "$STATUS_JSON" = true ]; then printf '%s\n' "$out"; else docker_cluster_print_result "$out"; print_success "$desc"; fi
+}
+
+do_docker_cluster_add_instance() {
+    print_step "Add another BetterDesk Docker instance on this host"
+    local container existing_image network slug name offset
+    container=$(docker_cluster_container)
+    if [ -z "$container" ]; then
+        print_error "Start the existing BetterDesk container first so the image, network and credentials are available"
+        return 1
+    fi
+    existing_image=$(docker inspect -f '{{.Config.Image}}' "$container" 2>/dev/null || true)
+    network=$(docker inspect -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}}{{end}}' "$container" 2>/dev/null || true)
+    [ -n "$existing_image" ] || { print_error "Could not determine container image"; return 1; }
+    read -r -p "New instance name/id (letters, digits, . _ -): " slug
+    [ -n "$slug" ] || return 0
+    slug=$(printf '%s' "$slug" | tr -c 'A-Za-z0-9._-' '_')
+    read -r -p "Display name [$slug]: " name
+    name=${name:-$slug}
+    read -r -p "Port offset (default 100): " offset
+    offset=${offset:-100}
+    case "$offset" in (*[!0-9]*|'') print_error "Port offset must be numeric"; return 1;; esac
+    if [ "$offset" -lt 10 ] || [ "$offset" -gt 5000 ]; then print_error "Port offset must be between 10 and 5000"; return 1; fi
+    local uri="$CLUSTER_PG_URI"
+    [ -n "$uri" ] || uri=$(docker_cluster_current_db_url)
+    case "$uri" in postgres://*|postgresql://*) ;; *) print_error "Shared PostgreSQL DB_URL is required for a cluster instance"; return 1 ;; esac
+    local key_volume="betterdesk-${slug}_keys" data_volume="betterdesk-${slug}_data"
+    local compose_dir; compose_dir=$(dirname "$COMPOSE_FILE")
+    local new_compose="$compose_dir/docker-compose.cluster-${slug}.yml"
+    local api_port=$((21114 + offset)) signal_port=$((21116 + offset)) relay_port=$((21117 + offset)) console_port=$((5000 + offset + 1000))
+    cat > "$new_compose" <<EOF
+# Additional BetterDesk cluster instance generated by betterdesk-docker.sh
+# Shared database: external PostgreSQL (URI in .env.cluster-${slug}; keep it 0600).
+services:
+  betterdesk-${slug}:
+    container_name: betterdesk-${slug}
+    image: ${existing_image}
+    pull_policy: never
+    env_file:
+      - .env.cluster-${slug}
+    ports:
+      - "127.0.0.1:${console_port}:5000"
+      - "${signal_port}:21116"
+      - "${signal_port}:21116/udp"
+      - "${relay_port}:21117"
+      - "${api_port}:${api_port}"
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ${key_volume}:/opt/rustdesk
+      - ${data_volume}:/app/data
+    restart: unless-stopped
+volumes:
+  ${key_volume}:
+  ${data_volume}:
+EOF
+    local secret_file="$compose_dir/.env.cluster-${slug}"
+    docker_cluster_ensure_master_key "$container" || return 1
+    (
+        umask 077
+        cat > "$secret_file" <<EOF
+DB_URL=${uri}
+DB_TYPE=postgres
+CLUSTER_ENABLED=Y
+INSTANCE_ID=${slug}
+INSTANCE_NAME=${name}
+CLUSTER_ADVERTISE_URL=${CLUSTER_ADVERTISE_URL:-http://127.0.0.1:${api_port}}
+API_PORT=${api_port}
+SIGNAL_PORT=${signal_port}
+RELAY_PORT=${relay_port}
+BETTERDESK_MASTER_KEY=${BETTERDESK_MASTER_KEY:-}
+CDAP_ENABLED=N
+HELPDESK_CLIENT_ENABLED=false
+EOF
+    )
+    chmod 600 "$secret_file" 2>/dev/null || true
+    if command -v docker >/dev/null 2>&1; then
+        ${COMPOSE_CMD:-docker compose} -f "$new_compose" --env-file "$secret_file" config --quiet 2>/dev/null || print_warning "Could not validate $new_compose (compose v2 may require env_file paths relative to the compose directory)"
+    fi
+    local token_json token rc=0
+    token_json=$(docker_cluster_cli true -cluster-join-token -cluster-token-ttl 1800) || rc=$?
+    if [ "$rc" -ne 0 ]; then docker_cluster_print_result "$token_json"; return "$rc"; fi
+    token=$(docker_cluster_json_get "$token_json" token)
+    if [ -z "$token" ]; then print_error "Could not issue a join token from the primary"; return 1; fi
+    local -a run_args=(docker run --rm --entrypoint /usr/local/bin/betterdesk-server
+        -e "DB_URL=${uri}" -e "CLUSTER_ENABLED=Y" -e "CLUSTER_JOIN_TOKEN=${token}"
+        -e "INSTANCE_ID=${slug}" -e "INSTANCE_NAME=${name}"
+        -e "CLUSTER_ADVERTISE_URL=${CLUSTER_ADVERTISE_URL:-http://127.0.0.1:${api_port}}"
+        -e "BETTERDESK_MASTER_KEY=${BETTERDESK_MASTER_KEY:-}"
+        -v "${key_volume}:/opt/rustdesk")
+    if [ -n "$network" ] && [ "$network" != "<no value>" ]; then run_args+=(--network "$network"); fi
+    run_args+=("$existing_image" -mode all -key-file /opt/rustdesk/id_ed25519 -cluster-join)
+    local out run_rc=0
+    out=$("${run_args[@]}" 2>&1) || run_rc=$?
+    if [ "$run_rc" -ne 0 ]; then
+        print_error "Join container failed: $out"
+        return "$run_rc"
+    fi
+    print_success "Instance $slug registered as pending"
+    print_info "Compose file: $new_compose"
+    print_info "Approve it: $0 --cluster-approve $slug"
+    print_info "Start it: ${COMPOSE_CMD:-docker compose} -f $new_compose up -d"
+}
+
+do_docker_cluster_action() {
+    case "$CLUSTER_ACTION" in
+        init) do_docker_cluster_init ;;
+        join) do_docker_cluster_join ;;
+        join-token) docker_cluster_issue_token ;;
+        status) docker_cluster_cli "$STATUS_JSON" -cluster-status || return 1 ;;
+        verify)
+            local out rc=0
+            out=$(docker_cluster_cli true -cluster-verify) || rc=$?
+            docker_cluster_print_result "$out"
+            return "$rc"
+            ;;
+        pending)
+            local out rc=0
+            out=$(docker_cluster_cli true -cluster-pending) || rc=$?
+            docker_cluster_print_result "$out"
+            return "$rc"
+            ;;
+        audit)
+            local out rc=0
+            out=$(docker_cluster_cli true -cluster-audit -cluster-audit-limit "${CLUSTER_AUDIT_LIMIT:-100}") || rc=$?
+            docker_cluster_print_result "$out"
+            return "$rc"
+            ;;
+        repair) docker_cluster_mutation "Cluster repair ($CLUSTER_KIND) applied" -cluster-repair "$CLUSTER_KIND" ;;
+        set-name)
+            local target="${CLUSTER_INSTANCE_ID:-$CLUSTER_TARGET}"
+            if [ -z "$target" ]; then target=$(docker exec "$(docker_cluster_container)" printenv INSTANCE_ID 2>/dev/null | tr -d '\r\n' || true); fi
+            if [ -z "$target" ] || [ -z "$CLUSTER_INSTANCE_NAME" ]; then print_error "--cluster-set-name requires <name> and a known instance id"; return 1; fi
+            docker_cluster_mutation "Instance renamed" -cluster-set-name "$target" "$CLUSTER_INSTANCE_NAME"
+            ;;
+        approve) docker_cluster_mutation "Instance $CLUSTER_TARGET approved" -cluster-approve "$CLUSTER_TARGET" ;;
+        reject) docker_cluster_mutation "Instance $CLUSTER_TARGET rejected" -cluster-reject "$CLUSTER_TARGET" ;;
+        revoke)
+            if [ -z "$CLUSTER_REASON" ] && [ "$NONINTERACTIVE" != true ]; then read -r -p "Revocation reason: " CLUSTER_REASON; fi
+            [ -n "$CLUSTER_REASON" ] || { print_error "Revocation requires --reason"; return 1; }
+            if [ "$NONINTERACTIVE" != true ] && ! confirm "Revoke instance $CLUSTER_TARGET and destroy its cluster credentials?"; then return 0; fi
+            local -a rargs=(-cluster-revoke "$CLUSTER_TARGET" -cluster-reason "$CLUSTER_REASON")
+            [ "$CLUSTER_ROTATE_CREDENTIALS" = true ] && rargs+=(-rotate-credentials)
+            docker_cluster_mutation "Instance $CLUSTER_TARGET revoked" "${rargs[@]}"
+            ;;
+        promote) docker_cluster_mutation "Instance $CLUSTER_TARGET promoted to primary" -cluster-promote "$CLUSTER_TARGET" ;;
+        set-role) docker_cluster_mutation "Instance role updated" -cluster-set-role "$CLUSTER_TARGET" "$CLUSTER_ROLE" ;;
+        set-capability) docker_cluster_mutation "Instance capability updated" -cluster-set-capability "$CLUSTER_TARGET" "$CLUSTER_CAPABILITY" "$CLUSTER_CAPABILITY_STATE" ;;
+        forget)
+            local -a fargs=(-cluster-forget "$CLUSTER_TARGET")
+            [ "$CLUSTER_FORCE" = true ] && fargs+=(-force)
+            docker_cluster_mutation "Instance $CLUSTER_TARGET forgotten" "${fargs[@]}"
+            ;;
+        add-instance) do_docker_cluster_add_instance ;;
+        *) print_error "Unknown cluster action: $CLUSTER_ACTION"; return 1 ;;
+    esac
+}
+
+repair_docker_cluster() {
+    print_step "Cluster verify / repair (Docker)"
+    local kind
+    read -r -p "Kind (verify, identity, permissions, pending, leases, peers, config): " kind
+    [ -n "$kind" ] || return 0
+    if [ "$kind" = "verify" ]; then
+        local out rc=0; out=$(docker_cluster_cli true -cluster-verify) || rc=$?; docker_cluster_print_result "$out"; return "$rc"
+    fi
+    case "$kind" in
+        identity|permissions|pending|leases|peers|config)
+            docker_cluster_mutation "Cluster repair ($kind) applied" -cluster-repair "$kind"
+            ;;
+        *) print_error "Unknown cluster repair kind: $kind"; return 1 ;;
+    esac
+}
+
+do_docker_cluster_menu() {
+    print_header
+    echo -e "${WHITE}${BOLD}══════════ CLUSTER MANAGEMENT (Docker) ══════════${NC}"
+    echo ""
+    echo "  1. Cluster status"
+    echo "  2. Initialize cluster (primary)"
+    echo "  3. Join existing cluster (pending)"
+    echo "  4. Issue join token"
+    echo "  5. Pending requests"
+    echo "  6. Approve pending instance"
+    echo "  7. Reject pending instance"
+    echo "  8. Rename instance"
+    echo "  9. Promote / set role"
+    echo " 10. Capabilities"
+    echo " 11. Revoke instance"
+    echo " 12. Forget instance"
+    echo " 13. Verify cluster"
+    echo " 14. Repair cluster"
+    echo " 15. Audit trail"
+    echo " 16. Add instance compose"
+    echo "  0. Back"
+    echo ""
+    read -r -p "Select cluster option: " pick
+    case "$pick" in
+        1) do_docker_cluster_action status ;;
+        2) do_docker_cluster_init ;;
+        3) do_docker_cluster_join ;;
+        4) docker_cluster_issue_token ;;
+        5) do_docker_cluster_action pending ;;
+        6) read -r -p "Pending instance id to approve: " CLUSTER_TARGET; [ -n "$CLUSTER_TARGET" ] && do_docker_cluster_action approve ;;
+        7) read -r -p "Pending instance id to reject: " CLUSTER_TARGET; [ -n "$CLUSTER_TARGET" ] && do_docker_cluster_action reject ;;
+        8) read -r -p "Instance id: " CLUSTER_TARGET; CLUSTER_INSTANCE_ID="$CLUSTER_TARGET"; read -r -p "New name: " CLUSTER_INSTANCE_NAME; do_docker_cluster_action set-name ;;
+        9) read -r -p "Instance id: " CLUSTER_TARGET; read -r -p "Role (primary/member): " CLUSTER_ROLE; \
+            if [ "$CLUSTER_ROLE" = "primary" ]; then do_docker_cluster_action promote; else do_docker_cluster_action set-role; fi ;;
+        10) read -r -p "Instance id: " CLUSTER_TARGET; read -r -p "Capability: " CLUSTER_CAPABILITY; read -r -p "State (on/off): " CLUSTER_CAPABILITY_STATE; do_docker_cluster_action set-capability ;;
+        11) read -r -p "Instance id to revoke: " CLUSTER_TARGET; read -r -p "Reason: " CLUSTER_REASON; \
+            if [ -n "$CLUSTER_TARGET" ] && [ -n "$CLUSTER_REASON" ] && confirm "Revoke $CLUSTER_TARGET and destroy its cluster credentials?"; then do_docker_cluster_action revoke; fi ;;
+        12) read -r -p "Instance id to forget: " CLUSTER_TARGET; [ -n "$CLUSTER_TARGET" ] && do_docker_cluster_action forget ;;
+        13) do_docker_cluster_action verify ;;
+        14) repair_docker_cluster ;;
+        15) do_docker_cluster_action audit ;;
+        16) do_docker_cluster_add_instance ;;
+        0|"") return ;;
+        *) print_warning "Invalid option" ;;
+    esac
+    press_enter
+}
+
 show_menu() {
     print_header
     print_status
@@ -5016,6 +5682,7 @@ show_menu() {
     echo "  P. 🐘 Migrate SQLite → PostgreSQL"
     echo "  S. ⚙️  Settings (paths)"
     echo "  A. 🛡️  Management capabilities and server settings"
+    echo "  K. 🧩 Cluster instances (PostgreSQL multi-instance)"
     echo "  G. 🧾 Diagnostics bundle (local, redacted)"
     echo "  U. 🔄 Self-update installer (betterdesk-docker.sh only)"
     echo "  0. ❌ Exit"
@@ -5079,6 +5746,11 @@ main() {
     fi
 
     ensure_betterdesk_docker_command || true
+
+    if [ -n "$CLUSTER_ACTION" ]; then
+        do_docker_cluster_action
+        exit $?
+    fi
 
     if [ -n "$REQUESTED_BRANCH" ]; then
         detect_installation 2>/dev/null || true
@@ -5147,11 +5819,12 @@ main() {
         $'SQLite -> PostgreSQL\tMigrate the database backend'
         $'Settings (paths)\tConfigure install paths'
         $'Management capabilities\tCheck permissions and change allowlisted server settings'
+        $'Cluster instances\tStatus, join, roles, capabilities, revoke, verify and repair'
         $'Diagnostics bundle\tCollect a local, redacted archive for GitHub issues'
         $'Self-update installer\tDownload the latest betterdesk-docker.sh from the selected channel'
         $'Exit\tQuit the manager'
     )
-    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A G U 0 )
+    local menu_actions=( 1 2 3 4 5 6 7 8 9 C M P S A K G U 0 )
 
     while true; do
         local choice=""
@@ -5187,6 +5860,7 @@ main() {
                 repair_management_permissions
                 press_enter
                 ;;
+            [Kk]) do_docker_cluster_menu ;;
             [Uu]) do_self_update_docker ;;
             [Gg]) do_diagnostics_bundle ;;
             0) 

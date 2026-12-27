@@ -88,7 +88,7 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 479 {
+	if len(entries) != 503 {
 		// 425 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
@@ -121,7 +121,9 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		//   (BetterRDP integration stage 1, 2026-12-24).
 		// + GET/PUT/DELETE /api/account/betterrdp-credentials/{deviceId}
 		//   (BetterRDP per-account vault credentials).
-		t.Errorf("the registry recorded %d routes, package api mounts 479 of them", len(entries))
+		// + 24 /api/panel/scaling/* routes (cluster scaling, instances and relay
+		//   inventory, issue #597).
+		t.Errorf("the registry recorded %d routes, package api mounts 503 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

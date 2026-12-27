@@ -1,7 +1,15 @@
 ## [Unreleased]
 
+### Added
+- **Multi-instance cluster mode on shared PostgreSQL** (issue #597, stage 1): run several BetterDesk server instances against one database with a sealed cluster identity (`BETTERDESK_MASTER_KEY`), instance registry and heartbeats, one primary plus members, one-time join tokens with operator approval, remote revocation (with optional shared API/JWT credential rotation), instance naming, and a shared cluster audit trail. Pending and revoked instances never materialize sealed keys and stop gracefully when revoked remotely.
+- **Instance capabilities and configuration protection**: operators set roles and per-instance capabilities (`write_global_config`, `manage_instances`, `serve_*`, `run_jobs`); members are read-only for global configuration by default, self-management is denied, and a signed operational key binding prevents instance takeover. New console **Scaling → Instances** tab (Go and Node) shows connected instances with status, role, capabilities, hostname, version, last heartbeat and fingerprint, and supports rename, join tokens, approve/reject, promote/role, capability toggles and revoke — translated across all shipped locales.
+- **Shared cluster coordination**: cross-instance invalidation events (`config_changed`, `blocklist_changed`, `token_epoch`, `instance_revoked`), shared hashed WebSocket tickets and OIDC/2FA handoffs, persisted blocklist/token epoch, owner-scoped offline reset, and PostgreSQL leases so background jobs (webhooks, billing, alerts, backups, housekeeping, status sync, session cleanup) run once across instances.
+- **Installer and CLI parity**: `betterdesk-server` one-shot `-cluster-*` commands, `betterdesk.sh`, `betterdesk.ps1`, `betterdesk-docker.sh` and `install.sh` cluster flags/menus, read-only cluster status without root, cluster verify/repair kinds, redacted `cluster.txt` diagnostics, cluster fields in installer status JSON, per-instance add helpers, and `docker/compose/docker-compose.cluster.yml` template.
+- Documentation: rewritten `docs/wiki/Scaling-and-HA.md`, cluster sections in Installation, Migration, Docker and FAQ, and a cluster contract in `docs/important/installer-contract.md`.
+
 ### Changed
-- _(none yet)_
+- PostgreSQL is now required for cluster mode; SQLite remains single-instance.
+- The failing/opening-node startup path refuses revoked, pending or unknown instances on a populated cluster registry instead of adopting another instance's identity.
 
 ---
 

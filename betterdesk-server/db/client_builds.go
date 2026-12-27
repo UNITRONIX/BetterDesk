@@ -318,6 +318,7 @@ func (s *SQLiteDB) BumpClientTokenEpoch(bumpedBy, reason string) (int64, error) 
 		return 0, err
 	}
 	s.setEpochCache(next)
+	s.publishClusterEvent("token_epoch", fmt.Sprintf("%d", next))
 	return next, nil
 }
 
@@ -493,6 +494,7 @@ func (pg *PostgresDB) BumpClientTokenEpoch(bumpedBy, reason string) (int64, erro
 		return 0, err
 	}
 	pg.setEpochCache(next)
+	pg.publishClusterEvent("token_epoch", fmt.Sprintf("%d", next))
 	return next, nil
 }
 

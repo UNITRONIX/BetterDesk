@@ -230,6 +230,9 @@ func (s *Server) handleGetOIDCConfig(w http.ResponseWriter, r *http.Request) {
 // handleSaveOIDCConfig saves the OIDC configuration.
 // PUT /api/auth/oidc/config
 func (s *Server) handleSaveOIDCConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	var cfg auth.OIDCConfig
 	if err := json.NewDecoder(r.Body).Decode(&cfg); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid JSON"})

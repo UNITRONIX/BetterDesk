@@ -6,13 +6,17 @@
     breadcrumb: breadcrumb,
     body: `
 
-<div class="scaling-page">
+<div class="scaling-page" data-page="scaling" data-can-write="${ typeof hasPermission === 'function' && hasPermission('server.config') ? 'true' : 'false' }" data-can-manage="${ typeof hasPermission === 'function' && hasPermission('cluster.manage') ? 'true' : 'false' }">
 
     <!-- Tab navigation -->
     <div class="scaling-tabs">
         <button class="scaling-tab ${activeTab === 'overview' ? 'active' : ''}" data-tab="overview" data-bd-call="Scaling.switchTab" data-bd-args='["overview"]'>
             <span class="material-icons">dashboard</span>
             <span>${ typeof req !== 'undefined' ? req.t('scaling.tab_overview') : 'Overview' }</span>
+        </button>
+        <button class="scaling-tab ${activeTab === 'instances' ? 'active' : ''}" data-tab="instances" data-bd-call="Scaling.switchTab" data-bd-args='["instances"]'>
+            <span class="material-icons">dns</span>
+            <span>${ typeof req !== 'undefined' ? req.t('scaling.tab_instances') : 'Instances' }</span>
         </button>
         <button class="scaling-tab ${activeTab === 'relays' ? 'active' : ''}" data-tab="relays" data-bd-call="Scaling.switchTab" data-bd-args='["relays"]'>
             <span class="material-icons">cell_tower</span>
@@ -78,6 +82,79 @@
         </div>
     </div>
 
+    <!-- ======= INSTANCES TAB ======= -->
+    <div class="scaling-panel" id="panel-instances" style="display: ${activeTab === 'instances' ? 'block' : 'none'};">
+        <div class="scaling-info-banner scaling-info-banner-warn" id="instances-readonly-banner" style="display:none;">
+            <span class="material-icons">lock</span>
+            <span>${ typeof req !== 'undefined' ? req.t('scaling.instances_read_only') : 'This instance is read-only for cluster configuration.' }</span>
+        </div>
+        <div class="scaling-instance-summary">
+            <div class="scaling-mini-stat">
+                <span class="scaling-mini-stat-label">${ typeof req !== 'undefined' ? req.t('scaling.status_online') : 'Online' }</span>
+                <span class="scaling-mini-stat-value" id="inst-online">—</span>
+            </div>
+            <div class="scaling-mini-stat">
+                <span class="scaling-mini-stat-label">${ typeof req !== 'undefined' ? req.t('scaling.instances_total') : 'Total' }</span>
+                <span class="scaling-mini-stat-value" id="inst-total">—</span>
+            </div>
+            <div class="scaling-mini-stat">
+                <span class="scaling-mini-stat-label">${ typeof req !== 'undefined' ? req.t('tokens.status_pending') : 'Pending' }</span>
+                <span class="scaling-mini-stat-value" id="inst-pending">—</span>
+            </div>
+            <div class="scaling-mini-stat">
+                <span class="scaling-mini-stat-label">${ typeof req !== 'undefined' ? req.t('tokens.status_revoked') : 'Revoked' }</span>
+                <span class="scaling-mini-stat-value" id="inst-revoked">—</span>
+            </div>
+        </div>
+        <div class="scaling-toolbar">
+            <div class="scaling-toolbar-left">
+                <p class="scaling-hint">${ typeof req !== 'undefined' ? req.t('scaling.instances_hint') : 'Rename instances, approve pending joins, assign roles and capabilities, or revoke an instance remotely.' }</p>
+            </div>
+            <div class="scaling-toolbar-right">
+                <button type="button" class="btn btn-sm btn-primary" id="inst-join-token-open" data-bd-call="Scaling.openTokenModal">
+                    <span class="material-icons">key</span>
+                    ${ typeof req !== 'undefined' ? req.t('scaling.instance_join_token') : 'Join token' }
+                </button>
+            </div>
+        </div>
+        <div class="scaling-table-wrap">
+            <table class="scaling-table" id="instances-table">
+                <thead>
+                    <tr>
+                        <th>${ typeof req !== 'undefined' ? req.t('scaling.col_name') : 'Name' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('scaling.col_status') : 'Status' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('users.role') : 'Role' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('device_detail.capabilities') : 'Capabilities' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('network.host') : 'Host' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('device_detail.availability_source_heartbeat') : 'Heartbeat' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('scaling.col_actions') : 'Actions' }</th>
+                    </tr>
+                </thead>
+                <tbody id="instances-tbody">
+                    <tr><td colspan="7" class="scaling-empty">${ typeof req !== 'undefined' ? req.t('common.loading') : 'Loading...' }</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <h3 class="scaling-section-title"><span class="material-icons">history</span> ${ typeof req !== 'undefined' ? req.t('scaling.instance_audit') : 'Management audit' }</h3>
+        <div class="scaling-table-wrap">
+            <table class="scaling-table" id="instances-audit-table">
+                <thead>
+                    <tr>
+                        <th>${ typeof req !== 'undefined' ? req.t('audit.time') : 'Time' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('security_audit.col_actor') : 'Actor' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('audit.action') : 'Action' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('security_audit.col_target') : 'Target' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('security_audit.col_status') : 'Status' }</th>
+                        <th>${ typeof req !== 'undefined' ? req.t('audit.details') : 'Details' }</th>
+                    </tr>
+                </thead>
+                <tbody id="instances-audit-tbody">
+                    <tr><td colspan="6" class="scaling-empty">—</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
     <!-- ======= RELAY NODES TAB ======= -->
     <div class="scaling-panel" id="panel-relays" style="display: ${activeTab === 'relays' ? 'block' : 'none'};">
         <div class="scaling-info-banner">
@@ -86,7 +163,7 @@
         </div>
         <div class="scaling-toolbar">
             <div class="scaling-toolbar-left">
-                <input type="text" id="relay-search" class="scaling-input" placeholder="${ typeof req !== 'undefined' ? req.t('scaling.relay_search') : 'Search relays…' }" oninput="Scaling.filterRelays()">
+                <input type="text" id="relay-search" class="scaling-input" placeholder="${ typeof req !== 'undefined' ? req.t('scaling.relay_search') : 'Search relays…' }" >
             </div>
             <div class="scaling-toolbar-right">
                 <button class="btn btn-sm btn-primary" data-bd-call="Scaling.showAddRelay">
@@ -270,6 +347,104 @@
         <div class="modal-footer">
             <button class="btn btn-sm btn-secondary" data-bd-call="Scaling.closeRuleModal">${ typeof req !== 'undefined' ? req.t('scaling.cancel') : 'Cancel' }</button>
             <button class="btn btn-sm btn-primary" data-bd-call="Scaling.saveRule">${ typeof req !== 'undefined' ? req.t('scaling.save') : 'Save' }</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- ====== RENAME INSTANCE MODAL ====== -->
+<div class="modal-overlay" id="inst-rename-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>${ typeof req !== 'undefined' ? req.t('remote.file_rename') : 'Rename' }</h3>
+            <button type="button" class="modal-close" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-rename-modal"]'>&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="inst-rename-id">
+            <div class="form-group">
+                <label>${ typeof req !== 'undefined' ? req.t('scaling.col_name') : 'Name' }</label>
+                <input type="text" id="inst-rename-name" class="scaling-input" maxlength="80">
+            </div>
+            <p class="form-error" id="inst-rename-error" style="display:none;"></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-rename-modal"]'>${ typeof req !== 'undefined' ? req.t('scaling.cancel') : 'Cancel' }</button>
+            <button type="button" class="btn btn-sm btn-primary" data-bd-call="Scaling.saveInstanceRename">${ typeof req !== 'undefined' ? req.t('scaling.save') : 'Save' }</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====== CAPABILITIES MODAL ====== -->
+<div class="modal-overlay" id="inst-capabilities-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>${ typeof req !== 'undefined' ? req.t('device_detail.capabilities') : 'Capabilities' }</h3>
+            <button type="button" class="modal-close" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-capabilities-modal"]'>&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="inst-capabilities-id">
+            <p class="scaling-hint" id="inst-capabilities-primary-hint" style="display:none;">${ typeof req !== 'undefined' ? req.t('scaling.instance_capabilities_primary_locked') : 'A primary instance always holds all capabilities.' }</p>
+            <div class="scaling-capability-list" id="inst-capabilities-list"></div>
+            <p class="form-error" id="inst-capabilities-error" style="display:none;"></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-capabilities-modal"]'>${ typeof req !== 'undefined' ? req.t('scaling.cancel') : 'Cancel' }</button>
+            <button type="button" class="btn btn-sm btn-primary" id="inst-capabilities-save" data-bd-call="Scaling.saveInstanceCapabilities">${ typeof req !== 'undefined' ? req.t('scaling.save') : 'Save' }</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====== REVOKE INSTANCE MODAL ====== -->
+<div class="modal-overlay" id="inst-revoke-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>${ typeof req !== 'undefined' ? req.t('actions.revoke') : 'Revoke' }</h3>
+            <button type="button" class="modal-close" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-revoke-modal"]'>&times;</button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="inst-revoke-id">
+            <div class="scaling-info-banner scaling-info-banner-danger">
+                <span class="material-icons">warning</span>
+                <span>${ typeof req !== 'undefined' ? req.t('scaling.instance_revoke_hint') : 'Revoking disconnects this instance immediately, invalidates its credentials and cannot be undone.' }</span>
+            </div>
+            <div class="form-group">
+                <label>${ typeof req !== 'undefined' ? req.t('device_detail.connection_mode_reason') : 'Reason' }</label>
+                <input type="text" id="inst-revoke-reason" class="scaling-input" maxlength="200">
+            </div>
+            <p class="form-error" id="inst-revoke-error" style="display:none;"></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-revoke-modal"]'>${ typeof req !== 'undefined' ? req.t('scaling.cancel') : 'Cancel' }</button>
+            <button type="button" class="btn btn-sm btn-danger" data-bd-call="Scaling.revokeInstanceSubmit">${ typeof req !== 'undefined' ? req.t('actions.revoke') : 'Revoke' }</button>
+        </div>
+    </div>
+</div>
+
+<!-- ====== JOIN TOKEN MODAL ====== -->
+<div class="modal-overlay" id="inst-token-modal" style="display:none;">
+    <div class="modal-card">
+        <div class="modal-header">
+            <h3>${ typeof req !== 'undefined' ? req.t('scaling.instance_join_token') : 'Join token' }</h3>
+            <button type="button" class="modal-close" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-token-modal"]'>&times;</button>
+        </div>
+        <div class="modal-body">
+            <p class="scaling-hint">${ typeof req !== 'undefined' ? req.t('scaling.instance_join_token_hint') : 'A join token lets a new server register with the shared database as a pending instance. It is shown once and expires automatically.' }</p>
+            <div class="form-group">
+                <label>${ typeof req !== 'undefined' ? req.t('scaling.instance_join_token_ttl') : 'Valid for (minutes)' }</label>
+                <input type="number" id="inst-token-ttl" class="scaling-input" value="30" min="1" max="1440">
+            </div>
+            <div class="scaling-token-result" id="inst-token-result" style="display:none;">
+                <code class="scaling-token-value" id="inst-token-value"></code>
+                <p class="scaling-hint" id="inst-token-expires"></p>
+                <button type="button" class="btn btn-sm btn-secondary" id="inst-token-copy" data-bd-call="Scaling.copyJoinToken">
+                    <span class="material-icons">content_copy</span> ${ typeof req !== 'undefined' ? req.t('actions.copy') : 'Copy' }
+                </button>
+            </div>
+            <p class="form-error" id="inst-token-error" style="display:none;"></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-sm btn-secondary" data-bd-call="Scaling.closeInstanceModal" data-bd-args='["inst-token-modal"]'>${ typeof req !== 'undefined' ? req.t('scaling.close') : 'Close' }</button>
+            <button type="button" class="btn btn-sm btn-primary" id="inst-token-create" data-bd-call="Scaling.createJoinToken">${ typeof req !== 'undefined' ? req.t('actions.create') : 'Create' }</button>
         </div>
     </div>
 </div>

@@ -4350,6 +4350,71 @@ function createSqliteAdapter(config) {
             ).all(brandingHash);
         },
 
+        // ---- Cluster coordination leases (shared with the Go server) ----
+
+        async clusterLeaseAcquire(name, owner, ttlSeconds) {
+            const db = openMain();
+            db.prepare(`
+                CREATE TABLE IF NOT EXISTS cluster_leases (
+                    name TEXT PRIMARY KEY,
+                    owner_instance TEXT NOT NULL,
+                    term INTEGER NOT NULL DEFAULT 1,
+                    acquired_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    renewed_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    expires_at TEXT NOT NULL
+                )
+            `).run();
+            const ttl = Math.max(1, Math.min(86400, parseInt(ttlSeconds, 10) || 15));
+            const tx = db.transaction(() => {
+                const row = db.prepare(`
+                    SELECT owner_instance, term,
+                           CASE WHEN expires_at <= datetime('now') THEN 1 ELSE 0 END AS expired
+                    FROM cluster_leases WHERE name = ?
+                `).get(name);
+                if (row && row.owner_instance !== owner && !row.expired) return null;
+                const term = row ? Number(row.term) + 1 : 1;
+                if (row) {
+                    db.prepare(`
+                        UPDATE cluster_leases
+                        SET owner_instance = ?, term = ?,
+                            acquired_at = CASE WHEN owner_instance = ? THEN acquired_at ELSE datetime('now') END,
+                            renewed_at = datetime('now'),
+                            expires_at = datetime('now', ?)
+                        WHERE name = ?
+                    `).run(owner, term, owner, `+${ttl} seconds`, name);
+                } else {
+                    db.prepare(`
+                        INSERT INTO cluster_leases (name, owner_instance, term, acquired_at, renewed_at, expires_at)
+                        VALUES (?, ?, 1, datetime('now'), datetime('now'), datetime('now', ?))
+                    `).run(name, owner, `+${ttl} seconds`);
+                }
+                return term;
+            });
+            return tx();
+        },
+
+        async clusterLeaseRelease(name, owner) {
+            const r = openMain().prepare(
+                'DELETE FROM cluster_leases WHERE name = ? AND owner_instance = ?'
+            ).run(name, owner);
+            return r.changes > 0;
+        },
+
+        async clusterLeaseGet(name) {
+            const db = openMain();
+            db.prepare(`
+                CREATE TABLE IF NOT EXISTS cluster_leases (
+                    name TEXT PRIMARY KEY,
+                    owner_instance TEXT NOT NULL,
+                    term INTEGER NOT NULL DEFAULT 1,
+                    acquired_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    renewed_at TEXT NOT NULL DEFAULT (datetime('now')),
+                    expires_at TEXT NOT NULL
+                )
+            `).run();
+            return db.prepare('SELECT * FROM cluster_leases WHERE name = ?').get(name) || null;
+        },
+
         async getAgentBundleBuild({ brandingHash, platform, arch, format }) {
             return openMain().prepare(`
                 SELECT * FROM agent_bundle_builds
@@ -4610,9 +4675,50 @@ function createPostgresAdapter() {
         return rows;
     }
 
+    // ---- Cluster coordination leases (shared with the Go server) ----
+
+    async function clusterLeaseAcquire(name, owner, ttlSeconds) {
+        const { rows } = await q(`
+            INSERT INTO cluster_leases (name, owner_instance, term, acquired_at, renewed_at, expires_at)
+            VALUES ($1, $2, 1, NOW(), NOW(), NOW() + ($3 * INTERVAL '1 second'))
+            ON CONFLICT (name) DO UPDATE SET
+                owner_instance = EXCLUDED.owner_instance,
+                term = cluster_leases.term + 1,
+                acquired_at = CASE WHEN cluster_leases.owner_instance = EXCLUDED.owner_instance
+                    THEN cluster_leases.acquired_at ELSE NOW() END,
+                renewed_at = NOW(),
+                expires_at = EXCLUDED.expires_at
+            WHERE cluster_leases.owner_instance = EXCLUDED.owner_instance OR cluster_leases.expires_at < NOW()
+            RETURNING term
+        `, [name, owner, ttlSeconds]);
+        return rows[0] ? rows[0].term : null;
+    }
+
+    async function clusterLeaseRelease(name, owner) {
+        const { rowCount } = await q(
+            'DELETE FROM cluster_leases WHERE name = $1 AND owner_instance = $2',
+            [name, owner]
+        );
+        return rowCount > 0;
+    }
+
+    async function clusterLeaseGet(name) {
+        return one('SELECT * FROM cluster_leases WHERE name = $1', [name]);
+    }
+
     // ---- Schema bootstrap ----
 
     async function ensureSchema() {
+        await q(`
+            CREATE TABLE IF NOT EXISTS cluster_leases (
+                name TEXT PRIMARY KEY,
+                owner_instance TEXT NOT NULL,
+                term BIGINT NOT NULL DEFAULT 1,
+                acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                renewed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                expires_at TIMESTAMPTZ NOT NULL
+            )
+        `);
         await q(`
             CREATE TABLE IF NOT EXISTS peer (
                 id TEXT PRIMARY KEY,
@@ -5825,8 +5931,18 @@ function createPostgresAdapter() {
         type: 'postgres',
 
         async init() {
-            await ensureSchema();
-            await require('../lib/nextAccounts').migratePostgresAccounts(getPool());
+            const client = await getPool().connect();
+            try {
+                await client.query("SELECT pg_advisory_lock(hashtext('betterdesk_migrate'))");
+                try {
+                    await ensureSchema();
+                    await require('../lib/nextAccounts').migratePostgresAccounts(getPool());
+                } finally {
+                    await client.query("SELECT pg_advisory_unlock(hashtext('betterdesk_migrate'))").catch(() => {});
+                }
+            } finally {
+                client.release();
+            }
             console.log('[DB] PostgreSQL adapter initialized');
         },
 

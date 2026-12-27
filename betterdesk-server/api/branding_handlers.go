@@ -268,6 +268,9 @@ func (s *Server) handleGetBranding(w http.ResponseWriter, r *http.Request) {
 // handleSaveBranding saves branding configuration. Admin only.
 // POST /api/branding
 func (s *Server) handleSaveBranding(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, brandingMaxLogoBytes*2)
 	var req struct {
 		CompanyName    *string           `json:"company_name"`

@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"log"
@@ -20,6 +21,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -31,8 +33,10 @@ import (
 	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/clientbuild"
 	"github.com/unitronix/betterdesk-server/clientpanel"
+	"github.com/unitronix/betterdesk-server/cluster"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
+	"github.com/unitronix/betterdesk-server/crypto/configvault"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/events"
@@ -75,6 +79,31 @@ var (
 	runRotateConfigKey    bool
 	configCryptoDryRun    bool
 	configCryptoBackupDir string
+
+	clusterInit              bool
+	clusterJoin              bool
+	clusterJoinToken         bool
+	clusterStatus            bool
+	clusterVerify            bool
+	clusterRepairKind        string
+	clusterSetNameID         string
+	clusterForgetID          string
+	clusterPending           bool
+	clusterApproveID         string
+	clusterRejectID          string
+	clusterRevokeID          string
+	clusterPromoteID         string
+	clusterSetRoleID         string
+	clusterSetCapabilityID   string
+	clusterAudit             bool
+	clusterJSON              bool
+	clusterForce             bool
+	clusterJoinTokenValue    string
+	clusterReason            string
+	clusterActor             string
+	clusterTokenTTL          int
+	clusterAuditLimit        int
+	clusterRotateCredentials bool
 )
 
 type persistedTimeSyncConfig struct {
@@ -230,6 +259,13 @@ func main() {
 		return
 	}
 
+	if clusterCmd, cmdErr := selectedClusterCommand(); cmdErr != nil {
+		fmt.Fprintf(os.Stderr, "cluster: %v\n", cmdErr)
+		os.Exit(2)
+	} else if clusterCmd.name != "" {
+		os.Exit(runClusterCommand(cfg, clusterCmd, os.Stdout, os.Stderr))
+	}
+
 	log.Printf("========================================")
 	log.Printf("  BetterDesk Server %s", Version)
 	log.Printf("  Build: %s", BuildDate)
@@ -279,26 +315,6 @@ func main() {
 	}
 	log.Printf("========================================")
 
-	// Load or generate Ed25519 keypair
-	kp, err := crypto.LoadOrGenerateKeyPair(cfg.KeyFile)
-	if err != nil {
-		log.Fatalf("Failed to initialize keypair: %v", err)
-	}
-	log.Printf("Server public key: %s", kp.PublicKeyBase64())
-
-	// Per-instance Quick Support signing keys live beside the server key so they
-	// are backed up and permissioned the same way. Pairs are generated on first
-	// use; a server that never issues agents does not touch the disk.
-	instanceKeyMgr := instancekeys.NewManager(filepath.Dir(cfg.KeyFile))
-	if set, keyErr := instanceKeyMgr.Load(); keyErr != nil {
-		// Not fatal: agents cannot be built without these, but the server still
-		// runs. The endpoint reports 503 and the panel surfaces the reason.
-		log.Printf("[warn] Quick Support instance keys unavailable: %v", keyErr)
-	} else {
-		log.Printf("Quick Support profile signing key: %s", set.Profile.PublicKeyBase64())
-		log.Printf("Quick Support update  signing key: %s", set.Update.PublicKeyBase64())
-	}
-
 	// Initialize database
 	database, err := db.Open(cfg.DBPath)
 	if err != nil {
@@ -314,6 +330,114 @@ func main() {
 	if err := configureConfigEncryption(cfg, database); err != nil {
 		log.Fatalf("Configuration encryption: %v", err)
 	}
+
+	var (
+		kp              *crypto.KeyPair
+		instanceKeyMgr  *instancekeys.Manager
+		clusterIdentity *cluster.IdentityResult
+		instanceID      string
+		opIdentity      *cluster.OpIdentity
+	)
+	if cfg.ClusterEnabled {
+		lower := strings.ToLower(cfg.DBPath)
+		if !strings.HasPrefix(lower, "postgres://") && !strings.HasPrefix(lower, "postgresql://") {
+			log.Fatalf("CLUSTER_ENABLED requires a PostgreSQL database (DB_URL starting with postgres:// or postgresql://); SQLite is single-instance only")
+		}
+		masterKey, _, keyErr := resolveMasterKey(cfg, false)
+		if keyErr != nil {
+			log.Fatalf("CLUSTER_ENABLED requires a usable master key: %v", keyErr)
+		}
+		prevKeys, err := previousMasterKeys()
+		if err != nil {
+			log.Fatalf("Cluster identity master keys: %v", err)
+		}
+		identityCodec := configvault.NewCodec(masterKey, prevKeys...)
+		instanceID, err = cluster.ResolveInstanceID(cfg.KeyFile, cfg.InstanceID)
+		if err != nil {
+			log.Fatalf("Cluster instance id: %v", err)
+		}
+		// Validate registration state and the operational key before the sealed
+		// identity is opened, so pending or revoked instances never materialize
+		// cluster key files.
+		if store, ok := database.(db.ClusterStore); ok {
+			earlyOp, opErr := cluster.EnsureOpIdentity(cfg.KeyFile)
+			if opErr != nil {
+				log.Fatalf("Cluster operational key: %v", opErr)
+			}
+			existing, getErr := store.GetServerInstance(instanceID)
+			if getErr == nil {
+				if existing.Status == db.InstanceStatusRevoked {
+					log.Fatalf("Cluster instance %s has been revoked; refusing to start. Re-enroll as a new instance.", instanceID)
+				}
+				if existing.Status == db.InstanceStatusPending {
+					log.Fatalf("Cluster instance %s is pending approval; approve it from the primary instance or CLI before starting.", instanceID)
+				}
+				if existing.OpPublicKey != "" && existing.OpPublicKey != earlyOp.PublicKey {
+					log.Fatalf("Cluster operational key mismatch for instance %s (stored fingerprint %s, local %s); refusing to start.",
+						instanceID, cluster.FingerprintPublicKey(existing.OpPublicKey), earlyOp.Fingerprint)
+				}
+			} else if errors.Is(getErr, db.ErrInstanceNotFound) {
+				instances, listErr := store.ListServerInstances()
+				if listErr == nil && len(instances) > 0 {
+					log.Fatalf("Cluster instance %s is not registered with this database; use the cluster join flow and approve it first.", instanceID)
+				}
+			} else {
+				log.Fatalf("Failed to read cluster instance %s: %v", instanceID, getErr)
+			}
+		}
+		clusterIdentity, err = cluster.EnsureIdentity(cluster.IdentityOptions{
+			DB:           database,
+			KeyFile:      cfg.KeyFile,
+			Codec:        identityCodec,
+			APIKeyEnv:    os.Getenv("API_KEY"),
+			JWTSecretEnv: cfg.JWTSecret,
+			InstanceID:   instanceID,
+		})
+		if err != nil {
+			log.Fatalf("Cluster identity: %v", err)
+		}
+		kp = clusterIdentity.KeyPair
+		instanceKeyMgr = clusterIdentity.Manager
+		log.Printf("Server public key: %s", kp.PublicKeyBase64())
+		log.Printf("Quick Support profile signing key: %s", clusterIdentity.InstanceKeys.Profile.PublicKeyBase64())
+		log.Printf("Quick Support update  signing key: %s", clusterIdentity.InstanceKeys.Update.PublicKeyBase64())
+	} else {
+		// Load or generate Ed25519 keypair
+		var err error
+		kp, err = crypto.LoadOrGenerateKeyPair(cfg.KeyFile)
+		if err != nil {
+			log.Fatalf("Failed to initialize keypair: %v", err)
+		}
+		log.Printf("Server public key: %s", kp.PublicKeyBase64())
+		// Per-instance Quick Support signing keys live beside the server key so they
+		// are backed up and permissioned the same way. Pairs are generated on first
+		// use; a server that never issues agents does not touch the disk.
+		instanceKeyMgr = instancekeys.NewManager(filepath.Dir(cfg.KeyFile))
+		if set, keyErr := instanceKeyMgr.Load(); keyErr != nil {
+			// Not fatal: agents cannot be built without these, but the server still
+			// runs. The endpoint reports 503 and the panel surfaces the reason.
+			log.Printf("[warn] Quick Support instance keys unavailable: %v", keyErr)
+		} else {
+			log.Printf("Quick Support profile signing key: %s", set.Profile.PublicKeyBase64())
+			log.Printf("Quick Support update  signing key: %s", set.Update.PublicKeyBase64())
+		}
+	}
+	if instanceID == "" {
+		id, idErr := cluster.ResolveInstanceID(cfg.KeyFile, cfg.InstanceID)
+		if idErr != nil {
+			log.Printf("WARN: instance id unavailable: %v", idErr)
+		} else {
+			instanceID = id
+		}
+	}
+	if opID, opErr := cluster.EnsureOpIdentity(cfg.KeyFile); opErr != nil {
+		if cfg.ClusterEnabled {
+			log.Fatalf("Cluster operational key: %v", opErr)
+		}
+		log.Printf("WARN: instance operational key unavailable: %v", opErr)
+	} else {
+		opIdentity = opID
+	}
 	// Defensive: ensure client_sessions exists even if an older binary skipped #242 DDL (#284).
 	if err := database.EnsureClientSessionsSchema(); err != nil {
 		log.Fatalf("Failed to ensure client_sessions schema: %v", err)
@@ -321,21 +445,34 @@ func main() {
 	applyPersistedTimeSyncConfig(cfg, database)
 	applyPersistedConnectionSettings(cfg, database)
 
-	// Load API key from .api_key file or API_KEY env var and sync to database.
-	// This ensures the Node.js console and Go server share the same API key
-	// even when the server is started without the ALL-IN-ONE install script.
-	loadAPIKey(cfg, database)
-
-	// Reset all peers to offline on startup (clean slate).
-	// Intentionally does NOT write availability_history events (#455) so a
-	// restart does not flood every device as downtime.
-	if err := database.SetAllOffline(); err != nil {
-		log.Printf("WARN: Failed to reset peers to offline: %v", err)
+	if cfg.ClusterEnabled && clusterIdentity != nil {
+		// The API key is part of the sealed cluster identity; make sure the
+		// scoped api_keys row exists on this node too.
+		if err := ensureScopedAPIKey(database, clusterIdentity.APIKey); err != nil {
+			log.Printf("WARN: Failed to ensure scoped API key: %v", err)
+		} else {
+			log.Printf("API key loaded from sealed cluster identity")
+		}
+	} else {
+		// Load API key from .api_key file or API_KEY env var and sync to database.
+		// This ensures the Node.js console and Go server share the same API key
+		// even when the server is started without the ALL-IN-ONE install script.
+		loadAPIKey(cfg, database)
 	}
 
-	// Periodic cleanup for optional availability history (#455).
-	go runAvailabilityHistoryCleanup(database)
-	go runConnectionSessionCleanup(database)
+	// Reset peers to offline on startup. In a cluster only peers owned by dead
+	// or stopped instances are reset; a booting instance must never flip devices
+	// still served by healthy peers.
+	if cfg.ClusterEnabled {
+		if store, ok := database.(db.ClusterStore); ok {
+			ttl := 3 * cfg.ClusterHeartbeatInterval
+			if err := store.ResetPeersOwnedByDeadInstances(ttl); err != nil {
+				log.Printf("WARN: Failed to reset peers owned by dead instances: %v", err)
+			}
+		}
+	} else if err := database.SetAllOffline(); err != nil {
+		log.Printf("WARN: Failed to reset peers to offline: %v", err)
+	}
 
 	log.Printf("Database initialized successfully")
 
@@ -358,11 +495,7 @@ func main() {
 
 	// Initialize security modules
 	blocklist := security.NewBlocklist()
-	if cfg.BlocklistFile != "" {
-		if err := blocklist.LoadFromFile(cfg.BlocklistFile); err != nil {
-			log.Printf("WARN: Failed to load blocklist from %s: %v", cfg.BlocklistFile, err)
-		}
-	}
+	loadBlocklistFromSources(cfg, database, blocklist)
 
 	ipLimiter := ratelimit.NewIPLimiter(
 		cfg.SignalRateLimitPerIP,
@@ -385,19 +518,33 @@ func main() {
 
 	// Initialize JWT manager for API authentication
 	jwtSecret := cfg.JWTSecret
-	if jwtSecret == "" {
-		// Use a persistent secret from the database so tokens survive restarts
-		stored, _ := database.GetConfig("jwt_secret")
-		if stored != "" {
-			jwtSecret = stored
-		} else {
-			generated, err := auth.GenerateRandomString(32)
-			if err != nil {
-				log.Fatalf("Failed to generate JWT secret: %v", err)
+	if cfg.ClusterEnabled && clusterIdentity != nil {
+		jwtSecret = clusterIdentity.JWTSecret
+	} else if jwtSecret == "" {
+		// Use a persistent secret from the database so tokens survive restarts.
+		// GetOrCreateConfig makes concurrent first boots first-writer-wins.
+		generated, genErr := auth.GenerateRandomString(32)
+		if genErr != nil {
+			log.Fatalf("Failed to generate JWT secret: %v", genErr)
+		}
+		if store, ok := database.(db.ClusterStore); ok {
+			value, created, cfgErr := store.GetOrCreateConfig("jwt_secret", generated)
+			if cfgErr != nil {
+				log.Fatalf("Failed to load JWT secret: %v", cfgErr)
 			}
-			jwtSecret = generated
-			_ = database.SetConfig("jwt_secret", jwtSecret)
-			log.Printf("Generated and stored new JWT secret")
+			jwtSecret = value
+			if created {
+				log.Printf("Generated and stored new JWT secret")
+			}
+		} else {
+			stored, _ := database.GetConfig("jwt_secret")
+			if stored != "" {
+				jwtSecret = stored
+			} else {
+				jwtSecret = generated
+				_ = database.SetConfig("jwt_secret", jwtSecret)
+				log.Printf("Generated and stored new JWT secret")
+			}
 		}
 	}
 	jwtExpiry := cfg.JWTExpiry
@@ -406,38 +553,54 @@ func main() {
 	}
 	jwtManager := auth.NewJWTManager(jwtSecret, time.Duration(jwtExpiry)*time.Hour)
 
-	// Create initial admin user if no users exist
-	userCount, _ := database.UserCount()
-	if userCount == 0 {
-		adminUser := cfg.InitAdminUser
-		if adminUser == "" {
-			adminUser = "admin"
+	// Create initial admin user if no users exist. The store serializes the
+	// check+insert, so two first-booting instances cannot create two admins.
+	adminUser := cfg.InitAdminUser
+	if adminUser == "" {
+		adminUser = "admin"
+	}
+	adminPass := cfg.InitAdminPass
+	adminPasswordGenerated := false
+	adminPasswordFromFile := false
+	if adminPass == "" {
+		dbDir := bootstrapDataDir(cfg)
+		if existingPass := readBootstrapAdminPassword(dbDir); existingPass != "" {
+			adminPass = existingPass
+			adminPasswordFromFile = true
+		} else {
+			adminPass, _ = auth.GenerateRandomString(16)
+			adminPasswordGenerated = true
 		}
-		adminPass := cfg.InitAdminPass
-		adminPasswordGenerated := false
-		adminPasswordFromFile := false
-		if adminPass == "" {
-			dbDir := bootstrapDataDir(cfg)
-			if existingPass := readBootstrapAdminPassword(dbDir); existingPass != "" {
-				adminPass = existingPass
-				adminPasswordFromFile = true
-			} else {
-				adminPass, _ = auth.GenerateRandomString(16)
-				adminPasswordGenerated = true
-			}
-		}
-		hash, err := auth.HashPassword(adminPass)
-		if err != nil {
-			log.Fatalf("Failed to hash initial admin password: %v", err)
-		}
-		err = database.CreateUser(&db.User{
+	}
+	adminHash, hashErr := auth.HashPassword(adminPass)
+	if hashErr != nil {
+		log.Fatalf("Failed to hash initial admin password: %v", hashErr)
+	}
+	adminCreated := false
+	if store, ok := database.(db.ClusterStore); ok {
+		adminCreated, err = store.CreateInitialAdminIfAbsent(&db.User{
 			Username:     adminUser,
-			PasswordHash: hash,
+			PasswordHash: adminHash,
 			Role:         auth.RoleAdmin,
 		})
 		if err != nil {
 			log.Fatalf("Failed to create initial admin user: %v", err)
 		}
+	} else {
+		userCount, _ := database.UserCount()
+		if userCount == 0 {
+			err = database.CreateUser(&db.User{
+				Username:     adminUser,
+				PasswordHash: adminHash,
+				Role:         auth.RoleAdmin,
+			})
+			if err != nil {
+				log.Fatalf("Failed to create initial admin user: %v", err)
+			}
+			adminCreated = true
+		}
+	}
+	if adminCreated {
 		log.Printf("========================================")
 		log.Printf("  INITIAL ADMIN CREDENTIALS")
 		log.Printf("  Username: %s", adminUser)
@@ -453,10 +616,10 @@ func main() {
 		} else {
 			log.Printf("  Password: *** (user-provided, not logged)")
 		}
-		adminPass = ""
 		log.Printf("  (change this password immediately!)")
 		log.Printf("========================================")
 	}
+	adminPass = ""
 
 	// Initialize per-IP relay connection limiter
 	var connLimiter *ratelimit.ConnLimiter
@@ -515,6 +678,123 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
+	// Register this process in the shared instance registry and keep its
+	// heartbeat fresh. In cluster mode an instance that is pending approval or
+	// revoked must not serve traffic.
+	if instanceID != "" {
+		if store, ok := database.(db.ClusterStore); ok {
+			role := db.InstanceRolePrimary
+			status := db.InstanceStatusActive
+			if cfg.ClusterEnabled {
+				existing, getErr := store.GetServerInstance(instanceID)
+				if getErr == nil {
+					role, status = existing.Role, existing.Status
+					if status == db.InstanceStatusRevoked {
+						log.Fatalf("Cluster instance %s has been revoked; refusing to start. Re-enroll as a new instance.", instanceID)
+					}
+					if status == db.InstanceStatusPending {
+						log.Fatalf("Cluster instance %s is pending approval; approve it from the primary instance or CLI before starting.", instanceID)
+					}
+					if opIdentity != nil && existing.OpPublicKey != "" && existing.OpPublicKey != opIdentity.PublicKey {
+						log.Fatalf("Cluster operational key mismatch for instance %s (stored fingerprint %s, local %s); refusing to start.",
+							instanceID, cluster.FingerprintPublicKey(existing.OpPublicKey), opIdentity.Fingerprint)
+					}
+				} else if errors.Is(getErr, db.ErrInstanceNotFound) {
+					instances, listErr := store.ListServerInstances()
+					if listErr == nil && len(instances) > 0 {
+						// A cluster already exists; an unknown node must join via the
+						// explicit join/approve flow and cannot self-register active.
+						log.Fatalf("Cluster instance %s is not registered with this database; use the cluster join flow and approve it first.", instanceID)
+					}
+				} else {
+					log.Fatalf("Failed to read cluster instance %s: %v", instanceID, getErr)
+				}
+			}
+			opPub := ""
+			if opIdentity != nil {
+				opPub = opIdentity.PublicKey
+			}
+			if err := cluster.RegisterLocalInstance(database, cfg, cluster.LocalInstance{
+				ID:              instanceID,
+				Name:            cluster.DefaultInstanceName(cfg.InstanceName),
+				Role:            role,
+				Status:          status,
+				ServerPublicKey: kp.PublicKeyBase64(),
+				OpPublicKey:     opPub,
+			}, Version); err != nil {
+				log.Printf("WARN: Failed to register local instance: %v", err)
+			} else {
+				go cluster.StartHeartbeat(ctx, database, cfg, instanceID, Version, func() {
+					log.Printf("cluster: WARNING: this instance has been revoked; shutting down to disconnect it from the cluster")
+					cancel()
+				})
+				defer cluster.MarkInstanceStopped(database, instanceID)
+				log.Printf("Instance registry: id=%s name=%s role=%s", instanceID, cluster.DefaultInstanceName(cfg.InstanceName), role)
+			}
+		}
+	}
+
+	// Cross-instance invalidation: publish committed writes into the outbox and
+	// consume events from other instances. Only invalidation topics are mirrored;
+	// side-effect consumers stay on the local bus.
+	var leaseStore db.ClusterStore
+	leaseTTL := cfg.ClusterLeaseTTL
+	if leaseTTL <= 0 {
+		leaseTTL = 15 * time.Second
+	}
+	if store, ok := database.(db.ClusterStore); ok && cfg.ClusterEnabled && instanceID != "" {
+		leaseStore = store
+		pub := &cluster.EventPublisher{Store: store, Origin: instanceID}
+		if setter, ok := database.(interface {
+			SetClusterEventPublisher(func(topic, payload string))
+		}); ok {
+			setter.SetClusterEventPublisher(func(topic, payload string) {
+				if err := pub.Publish(topic, payload); err != nil {
+					log.Printf("cluster: publish %s failed: %v", topic, err)
+				}
+			})
+		}
+		go cluster.RunEventConsumer(ctx, store, instanceID, func(topic, payload string) {
+			switch topic {
+			case "token_epoch":
+				if reader, ok := database.(interface{ GetClientTokenEpoch() (int64, error) }); ok {
+					if epoch, err := reader.GetClientTokenEpoch(); err != nil {
+						log.Printf("cluster: refresh token epoch failed: %v", err)
+					} else {
+						log.Printf("cluster: token epoch refreshed to %d", epoch)
+					}
+				}
+			case "config_changed":
+				database.InvalidateAvailabilityHistoryCache()
+				applyPersistedTimeSyncConfig(cfg, database)
+				applyPersistedConnectionSettings(cfg, database)
+			case "blocklist_changed":
+				loadBlocklistFromSources(cfg, database, blocklist)
+			case "instance_revoked":
+				if strings.TrimSpace(payload) == instanceID {
+					log.Printf("cluster: WARNING: this instance has been revoked; shutting down to disconnect it from the cluster")
+					cancel()
+				}
+			}
+		})
+	}
+
+	// Periodic cleanup for optional availability history (#455) and connection
+	// sessions, gated by the cluster cleanup lease when running in a cluster.
+	go cluster.RunIfLeader(ctx, leaseStore, "cleanup", instanceID, leaseTTL, func(lctx context.Context) {
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); runAvailabilityHistoryCleanup(lctx, database) }()
+		go func() { defer wg.Done(); runConnectionSessionCleanup(lctx, database) }()
+		wg.Wait()
+	})
+
+	if leaseStore != nil {
+		go cluster.RunIfLeader(ctx, leaseStore, "leader", instanceID, leaseTTL, func(lctx context.Context) {
+			<-lctx.Done()
+		})
+	}
+
 	// Time sync + billing (commercialization module)
 	timeSyncSvc := timesync.NewService(database, timesync.Config{
 		Servers:         cfg.GetNTPServers(),
@@ -542,7 +822,10 @@ func main() {
 	})
 
 	billingSvc := billing.NewService(database, timeSyncSvc, cfg.BillingRoundingMinutes, cfg.BillingRequireWorkReport)
-	billingSvc.Start(ctx)
+	go cluster.RunIfLeader(ctx, leaseStore, "billing", instanceID, leaseTTL, func(lctx context.Context) {
+		billingSvc.Start(lctx)
+		<-lctx.Done()
+	})
 
 	// Start SIGHUP listener in background
 	reloadDone := make(chan struct{})
@@ -613,12 +896,13 @@ func main() {
 		apiSrv.SetBandwidthLimiter(bwLimiter)
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
-		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
+		startWebhooksWithLease(ctx, leaseStore, instanceID, leaseTTL, apiSrv, sig.EventBus(), database)
 		pluginRegistry := startPlugins(ctx, apiSrv, sig.EventBus(), cfg.PluginsDir)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
 		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
+		apiSrv.SetClusterLocal(instanceID, opIdentity)
 		attachClientBuildManager(apiSrv, cfg, database, kp, instanceKeyMgr)
 		apiSrv.SetTimeSyncService(timeSyncSvc)
 		apiSrv.SetBillingService(billingSvc)
@@ -746,12 +1030,13 @@ func main() {
 		apiSrv.SetBandwidthLimiter(bwLimiter)
 		apiSrv.SetAuditLogger(auditLogger)
 		apiSrv.SetEventBus(sig.EventBus())
-		startWebhooks(ctx, apiSrv, sig.EventBus(), database)
+		startWebhooksWithLease(ctx, leaseStore, instanceID, leaseTTL, apiSrv, sig.EventBus(), database)
 		pluginRegistry := startPlugins(ctx, apiSrv, sig.EventBus(), cfg.PluginsDir)
 		apiSrv.SetMetrics(mc)
 		apiSrv.SetJWTManager(jwtManager)
 		apiSrv.SetKeyPair(kp)
 		apiSrv.SetInstanceKeyManager(instanceKeyMgr)
+		apiSrv.SetClusterLocal(instanceID, opIdentity)
 		attachClientBuildManager(apiSrv, cfg, database, kp, instanceKeyMgr)
 		vaultKey := cfg.OrgPeerVaultKey
 		if vaultKey == "" {
@@ -807,11 +1092,15 @@ func main() {
 		log.Fatalf("Unknown mode: %s (use: all, signal, relay)", cfg.Mode)
 	}
 
-	// Wait for shutdown signal
+	// Wait for shutdown signal or a cluster control request (remote revoke).
 	sigCh := make(chan os.Signal, 1)
 	osSignal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	sig := <-sigCh
-	log.Printf("Received signal %v, shutting down...", sig)
+	select {
+	case sig := <-sigCh:
+		log.Printf("Received signal %v, shutting down...", sig)
+	case <-ctx.Done():
+		log.Printf("Cluster control requested shutdown, stopping...")
+	}
 	cancel()
 	log.Printf("Server stopped")
 }
@@ -821,6 +1110,13 @@ func main() {
 // listener. The browser client (/remote), every WebSocket path and the assets
 // those pages load stay on the Node console whatever PANEL_UI says; PANEL_UI
 // only decides who serves the remaining panel pages.
+func startWebhooksWithLease(ctx context.Context, store db.ClusterStore, instanceID string, ttl time.Duration, apiSrv *api.Server, bus *events.Bus, database db.Database) {
+	go cluster.RunIfLeader(ctx, store, "webhooks", instanceID, ttl, func(lctx context.Context) {
+		startWebhooks(lctx, apiSrv, bus, database)
+		<-lctx.Done()
+	})
+}
+
 // startWebhooks wires the v1 outbound webhook pipeline: the durable delivery
 // worker, the events.Bus bridge, and the panel endpoints on apiSrv. It is a
 // no-op when the selected engine does not implement db.WebhookStore.
@@ -1116,6 +1412,40 @@ func envOr(key, fallback string) string {
 	return fallback
 }
 
+// loadBlocklistFromSources rebuilds the in-memory blocklist from the local file
+// (if configured) and the shared database rows, so every instance applies the
+// same blocklist even after a restart or a change made through another instance.
+func loadBlocklistFromSources(cfg *config.Config, database db.Database, blocklist *security.Blocklist) {
+	if blocklist == nil {
+		return
+	}
+	entries := []security.BlockEntry{}
+	if cfg != nil && cfg.BlocklistFile != "" {
+		fileList := security.NewBlocklist()
+		if err := fileList.LoadFromFile(cfg.BlocklistFile); err != nil {
+			log.Printf("WARN: Failed to load blocklist from %s: %v", cfg.BlocklistFile, err)
+		} else {
+			entries = append(entries, fileList.List()...)
+		}
+	}
+	if store, ok := database.(db.ClusterStore); ok && database != nil {
+		rows, err := store.ListBlocklistEntries()
+		if err != nil {
+			log.Printf("WARN: Failed to load shared blocklist entries: %v", err)
+		} else {
+			for _, row := range rows {
+				entries = append(entries, security.BlockEntry{
+					Value:     row.Value,
+					Type:      security.BlockType(row.Type),
+					Reason:    row.Reason,
+					CreatedAt: row.CreatedAt,
+				})
+			}
+		}
+	}
+	_ = blocklist.Replace(entries)
+}
+
 func resolveEnrollmentMode(configuredMode, storedMode string, envOverride bool) (string, string) {
 	if envOverride {
 		return configuredMode, "environment"
@@ -1141,7 +1471,41 @@ func applyEnrollmentMode(cfg *config.Config, database db.Database) (string, erro
 	)
 	cfg.EnrollmentMode = resolvedMode
 
-	if source == "environment" && storedMode != resolvedMode {
+	validStored := storedMode == config.EnrollmentModeOpen ||
+		storedMode == config.EnrollmentModeManaged ||
+		storedMode == config.EnrollmentModeLocked
+
+	// In a multi-instance cluster the database row is the cluster-wide authority.
+	// The first instance to start may seed it; later instances must not overwrite
+	// it with a different local configuration or ENROLLMENT_MODE value.
+	if cfg.ClusterEnabled {
+		if validStored {
+			if storedMode != resolvedMode {
+				log.Printf("cluster: enrollment_mode %q from database overrides local configuration %q", storedMode, resolvedMode)
+				cfg.EnrollmentMode = storedMode
+				return "database", nil
+			}
+			return source, nil
+		}
+		if store, ok := database.(db.ClusterStore); ok && source == "environment" {
+			winner, created, err := store.GetOrCreateConfig("enrollment_mode", resolvedMode)
+			if err != nil {
+				return source, err
+			}
+			if !created {
+				if winner == config.EnrollmentModeOpen || winner == config.EnrollmentModeManaged || winner == config.EnrollmentModeLocked {
+					if winner != resolvedMode {
+						log.Printf("cluster: enrollment_mode %q claimed by another instance overrides local configuration %q", winner, resolvedMode)
+					}
+					cfg.EnrollmentMode = winner
+					return "database", nil
+				}
+			}
+			return source, nil
+		}
+	}
+
+	if source == "environment" && storedMode != resolvedMode && !cfg.ClusterEnabled {
 		if err := database.SetConfig("enrollment_mode", resolvedMode); err != nil {
 			return source, err
 		}
@@ -1151,7 +1515,7 @@ func applyEnrollmentMode(cfg *config.Config, database db.Database) (string, erro
 
 // runAvailabilityHistoryCleanup deletes expired peer_availability_events when
 // the optional feature is enabled (#455).
-func runAvailabilityHistoryCleanup(database db.Database) {
+func runAvailabilityHistoryCleanup(ctx context.Context, database db.Database) {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 	runOnce := func() {
@@ -1172,13 +1536,18 @@ func runAvailabilityHistoryCleanup(database db.Database) {
 		}
 	}
 	runOnce()
-	for range ticker.C {
-		runOnce()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce()
+		}
 	}
 }
 
 // runConnectionSessionCleanup deletes old Metrics connection-session rows.
-func runConnectionSessionCleanup(database db.Database) {
+func runConnectionSessionCleanup(ctx context.Context, database db.Database) {
 	ticker := time.NewTicker(1 * time.Hour)
 	defer ticker.Stop()
 	runOnce := func() {
@@ -1195,8 +1564,13 @@ func runConnectionSessionCleanup(database db.Database) {
 		}
 	}
 	runOnce()
-	for range ticker.C {
-		runOnce()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runOnce()
+		}
 	}
 }
 
@@ -1608,6 +1982,37 @@ func parseFlags() *config.Config {
 	flag.BoolVar(&runRotateConfigKey, "rotate-config-key", false, "Re-encrypt configuration with BETTERDESK_MASTER_KEY_NEXT, then exit")
 	flag.BoolVar(&configCryptoDryRun, "dry-run", false, "With -encrypt-config/-decrypt-config/-rotate-config-key: report without writing")
 	flag.StringVar(&configCryptoBackupDir, "backup-dir", "", "With -encrypt-config/-decrypt-config/-rotate-config-key: directory for the pre-change SQLite snapshot")
+	flag.BoolVar(&cfg.ClusterEnabled, "cluster-enabled", cfg.ClusterEnabled, "Run as a cluster instance sharing one PostgreSQL database (CLUSTER_ENABLED=Y)")
+	flag.StringVar(&cfg.InstanceID, "instance-id", cfg.InstanceID, "Stable cluster instance id (INSTANCE_ID; auto-persisted beside the key file when empty)")
+	flag.StringVar(&cfg.InstanceName, "instance-name", cfg.InstanceName, "Initial operator-facing cluster instance name (INSTANCE_NAME)")
+	flag.StringVar(&cfg.ClusterAdvertiseURL, "cluster-advertise-url", cfg.ClusterAdvertiseURL, "Internal URL other cluster instances use to reach this instance (CLUSTER_ADVERTISE_URL)")
+	flag.DurationVar(&cfg.ClusterHeartbeatInterval, "cluster-heartbeat-interval", cfg.ClusterHeartbeatInterval, "Cluster heartbeat interval (default 10s)")
+	flag.DurationVar(&cfg.ClusterLeaseTTL, "cluster-lease-ttl", cfg.ClusterLeaseTTL, "Cluster lease TTL (default 15s)")
+	flag.BoolVar(&clusterInit, "cluster-init", false, "Initialize a cluster on a PostgreSQL database, register this instance as primary, print a JSON report, then exit")
+	flag.BoolVar(&clusterJoin, "cluster-join", false, "Join an initialized cluster database: register this instance as pending with its own operational key, then exit")
+	flag.BoolVar(&clusterJoinToken, "cluster-join-token", false, "Issue a one-time join token from the primary/authorized instance, print it once, then exit")
+	flag.BoolVar(&clusterStatus, "cluster-status", false, "Print cluster instances, roles, effective status, primary and leader, then exit")
+	flag.BoolVar(&clusterVerify, "cluster-verify", false, "Verify cluster identity, local keys, registry invariants and leases, then exit non-zero on errors")
+	flag.StringVar(&clusterRepairKind, "cluster-repair", "", "Apply a safe cluster repair: identity, keys, config, pending, leases, peers or permissions, then exit")
+	flag.StringVar(&clusterSetNameID, "cluster-set-name", "", "Rename an instance: -cluster-set-name <id> <name>")
+	flag.StringVar(&clusterForgetID, "cluster-forget", "", "Remove an inactive instance from the registry: -cluster-forget <id> [-force]")
+	flag.BoolVar(&clusterPending, "cluster-pending", false, "List pending join requests, then exit")
+	flag.StringVar(&clusterApproveID, "cluster-approve", "", "Approve a pending instance: -cluster-approve <id>")
+	flag.StringVar(&clusterRejectID, "cluster-reject", "", "Reject a pending instance: -cluster-reject <id>")
+	flag.StringVar(&clusterRevokeID, "cluster-revoke", "", "Revoke an instance and destroy its cluster credentials: -cluster-revoke <id> -cluster-reason <reason> [-rotate-credentials]")
+	flag.StringVar(&clusterPromoteID, "cluster-promote", "", "Promote an instance to primary: -cluster-promote <id>")
+	flag.StringVar(&clusterSetRoleID, "cluster-set-role", "", "Set an instance role: -cluster-set-role <id> <primary|member>")
+	flag.StringVar(&clusterSetCapabilityID, "cluster-set-capability", "", "Grant or remove an instance capability: -cluster-set-capability <id> <capability> <on|off>")
+	flag.BoolVar(&clusterAudit, "cluster-audit", false, "List recent instance-management audit entries, then exit")
+	flag.BoolVar(&clusterJSON, "json", false, "With -cluster-*: print machine-readable JSON")
+	flag.BoolVar(&clusterForce, "force", false, "With -cluster-forget: allow removing an online instance")
+	flag.StringVar(&clusterJoinTokenValue, "join-token", "", "One-time join token for -cluster-join")
+	flag.StringVar(&clusterReason, "cluster-reason", "", "Reason for -cluster-revoke (alias: -reason)")
+	flag.StringVar(&clusterReason, "reason", "", "Alias for -cluster-reason")
+	flag.StringVar(&clusterActor, "cluster-actor", "cli", "Audit actor name for -cluster-* mutations")
+	flag.IntVar(&clusterTokenTTL, "cluster-token-ttl", 1800, "Join token lifetime in seconds for -cluster-join-token")
+	flag.IntVar(&clusterAuditLimit, "cluster-audit-limit", 100, "Number of audit entries for -cluster-audit")
+	flag.BoolVar(&clusterRotateCredentials, "rotate-credentials", false, "With -cluster-revoke: request rotation of shared cluster credentials (handled by installer scripts with per-instance PostgreSQL roles)")
 	flag.StringVar(&cfg.AdminPassword, "admin-password", cfg.AdminPassword, "Password for admin TCP interface")
 	flag.BoolVar(&cfg.ForceHTTPS, "force-https", cfg.ForceHTTPS, "Reject non-TLS API requests")
 	flag.BoolVar(&cfg.TrustProxy, "trust-proxy", cfg.TrustProxy, "Trust X-Forwarded-For/X-Real-IP headers from reverse proxy (requires --trusted-proxies)")

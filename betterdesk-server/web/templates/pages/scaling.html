@@ -1,0 +1,551 @@
+{{define "scaling_page"}}{{$tab := .ActiveTab}}{{if not (or (eq $tab "overview") (eq $tab "instances") (eq $tab "relays") (eq $tab "rules") (eq $tab "capacity"))}}{{$tab = "overview"}}{{end}}<div class="console-page scaling-page" id="scaling-page"
+     data-tab="{{$tab}}" data-can-write="{{.HasPermission "server.config"}}" data-can-manage="{{.HasPermission "cluster.manage"}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "scaling.title" "Scaling & Relay Management"}}</h1>
+            <p class="subtitle">{{.TOr "scaling.instances_subtitle" "Every BetterDesk server instance connected to the shared database, with roles, capabilities and remote lifecycle controls."}}</p>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="scaling-refresh">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "actions.refresh" "Refresh"}}
+            </button>
+        </div>
+    </div>
+
+    <nav class="tab-bar" aria-label="{{.TOr "scaling.title" "Scaling & Relay Management"}}">
+        <a class="tab-btn{{if eq $tab "overview"}} active{{end}}" href="/scaling?tab=overview">
+            <span class="material-icons" aria-hidden="true">dashboard</span>
+            {{.TOr "scaling.tab_overview" "Overview"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "instances"}} active{{end}}" href="/scaling?tab=instances">
+            <span class="material-icons" aria-hidden="true">dns</span>
+            {{.TOr "scaling.tab_instances" "Instances"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "relays"}} active{{end}}" href="/scaling?tab=relays">
+            <span class="material-icons" aria-hidden="true">cell_tower</span>
+            {{.TOr "scaling.tab_relays" "Relay Nodes"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "rules"}} active{{end}}" href="/scaling?tab=rules">
+            <span class="material-icons" aria-hidden="true">route</span>
+            {{.TOr "scaling.tab_rules" "Assignment Rules"}}
+        </a>
+        <a class="tab-btn{{if eq $tab "capacity"}} active{{end}}" href="/scaling?tab=capacity">
+            <span class="material-icons" aria-hidden="true">speed</span>
+            {{.TOr "scaling.tab_capacity" "Capacity Planning"}}
+        </a>
+    </nav>
+
+    {{if eq $tab "overview"}}
+    <section class="scaling-architecture">
+        <h3><span class="material-icons" aria-hidden="true">account_tree</span> {{.TOr "scaling.arch_title" "Network Architecture"}}</h3>
+        <div class="arch-diagram" id="scaling-arch-diagram">
+            <div class="arch-empty">{{.TOr "scaling.arch_loading" "Loading architecture diagram..."}}</div>
+        </div>
+    </section>
+    <div class="scaling-summary-grid">
+        <div class="scaling-card">
+            <div class="scaling-card-icon"><span class="material-icons" aria-hidden="true">cell_tower</span></div>
+            <div class="scaling-card-body">
+                <div class="scaling-card-value" id="scaling-stat-relays">-</div>
+                <div class="scaling-card-label">{{.TOr "scaling.stat_relay_nodes" "Relay Nodes"}}</div>
+            </div>
+        </div>
+        <div class="scaling-card">
+            <div class="scaling-card-icon"><span class="material-icons" aria-hidden="true">dns</span></div>
+            <div class="scaling-card-body">
+                <div class="scaling-card-value" id="scaling-stat-instances">-</div>
+                <div class="scaling-card-label">{{.TOr "scaling.stat_instances" "Server Instances"}}</div>
+            </div>
+        </div>
+        <div class="scaling-card">
+            <div class="scaling-card-icon"><span class="material-icons" aria-hidden="true">devices</span></div>
+            <div class="scaling-card-body">
+                <div class="scaling-card-value" id="scaling-stat-devices">-</div>
+                <div class="scaling-card-label">{{.TOr "scaling.stat_total_devices" "Total Devices"}}</div>
+            </div>
+        </div>
+        <div class="scaling-card">
+            <div class="scaling-card-icon"><span class="material-icons" aria-hidden="true">swap_horiz</span></div>
+            <div class="scaling-card-body">
+                <div class="scaling-card-value" id="scaling-stat-sessions">-</div>
+                <div class="scaling-card-label">{{.TOr "scaling.stat_active_sessions" "Active Sessions"}}</div>
+            </div>
+        </div>
+    </div>
+    <h3 class="scaling-section-title"><span class="material-icons" aria-hidden="true">monitor_heart</span> {{.TOr "scaling.relay_health" "Relay Health"}}</h3>
+    <div class="scaling-relay-grid" id="scaling-relay-health">
+        <div class="scaling-empty">{{.TOr "scaling.no_relays" "No relay nodes configured. Add your first relay node to distribute load."}}</div>
+    </div>
+    {{end}}
+
+    {{if eq $tab "instances"}}
+    <div class="scaling-banner scaling-banner-warn" id="scaling-readonly-banner" hidden>
+        <span class="material-icons" aria-hidden="true">lock</span>
+        <span>{{.TOr "scaling.instances_read_only" "This instance is read-only for cluster configuration. Change configuration on an active primary instance with write access."}}</span>
+    </div>
+    <div class="scaling-instance-summary" id="scaling-instance-summary">
+        <div class="scaling-mini-stat">
+            <span class="scaling-mini-stat-label">{{.TOr "scaling.status_online" "Online"}}</span>
+            <span class="scaling-mini-stat-value" id="scaling-inst-online">-</span>
+        </div>
+        <div class="scaling-mini-stat">
+            <span class="scaling-mini-stat-label">{{.TOr "scaling.instances_total" "Total"}}</span>
+            <span class="scaling-mini-stat-value" id="scaling-inst-total">-</span>
+        </div>
+        <div class="scaling-mini-stat">
+            <span class="scaling-mini-stat-label">{{.TOr "tokens.status_pending" "Pending"}}</span>
+            <span class="scaling-mini-stat-value" id="scaling-inst-pending">-</span>
+        </div>
+        <div class="scaling-mini-stat">
+            <span class="scaling-mini-stat-label">{{.TOr "tokens.status_revoked" "Revoked"}}</span>
+            <span class="scaling-mini-stat-value" id="scaling-inst-revoked">-</span>
+        </div>
+    </div>
+    <div class="scaling-toolbar">
+        <div class="scaling-toolbar-left">
+            <p class="scaling-hint">{{.TOr "scaling.instances_hint" "Rename instances, approve pending joins, assign roles and capabilities, or revoke an instance remotely."}}</p>
+        </div>
+        <div class="scaling-toolbar-right">
+            <button type="button" class="btn btn-primary" id="scaling-join-token-open">
+                <span class="material-icons" aria-hidden="true">key</span>
+                {{.TOr "scaling.instance_join_token" "Join token"}}
+            </button>
+        </div>
+    </div>
+    <section class="console-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">dns</span>
+            <span class="console-card-title">{{.TOr "scaling.tab_instances" "Instances"}}</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table scaling-instances-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "scaling.col_name" "Name"}}</th>
+                        <th>{{.TOr "scaling.col_status" "Status"}}</th>
+                        <th>{{.TOr "users.role" "Role"}}</th>
+                        <th>{{.TOr "device_detail.capabilities" "Capabilities"}}</th>
+                        <th>{{.TOr "network.host" "Host"}}</th>
+                        <th>{{.TOr "device_detail.availability_source_heartbeat" "Heartbeat"}}</th>
+                        <th class="col-actions">{{.TOr "scaling.col_actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="scaling-instances-body">
+                    <tr><td colspan="7" class="scaling-empty">{{.TOr "common.loading" "Loading..."}}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    <section class="console-card scaling-audit-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">history</span>
+            <span class="console-card-title">{{.TOr "scaling.instance_audit" "Management audit"}}</span>
+        </div>
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "audit.time" "Time"}}</th>
+                        <th>{{.TOr "security_audit.col_actor" "Actor"}}</th>
+                        <th>{{.TOr "audit.action" "Action"}}</th>
+                        <th>{{.TOr "security_audit.col_target" "Target"}}</th>
+                        <th>{{.TOr "security_audit.col_status" "Status"}}</th>
+                        <th>{{.TOr "audit.details" "Details"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="scaling-audit-body">
+                    <tr><td colspan="6" class="scaling-empty">-</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "relays"}}
+    <div class="scaling-banner">
+        <span class="material-icons" aria-hidden="true">info</span>
+        <span>{{.TOr "scaling.relays_info_banner" "This list is informational. The relay servers actually used by clients are configured via the RELAY_SERVERS environment variable on the BetterDesk server."}}</span>
+    </div>
+    <div class="scaling-toolbar">
+        <div class="scaling-toolbar-left">
+            <input type="search" id="scaling-relay-search" class="form-input form-input-sm" maxlength="120"
+                   placeholder="{{.TOr "scaling.relay_search" "Search relays..."}}"
+                   aria-label="{{.TOr "scaling.relay_search" "Search relays..."}}">
+        </div>
+        <div class="scaling-toolbar-right">
+            <button type="button" class="btn btn-primary" id="scaling-relay-add">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "scaling.relay_add" "Add Relay Node"}}
+            </button>
+        </div>
+    </div>
+    <section class="console-card">
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "scaling.col_name" "Name"}}</th>
+                        <th>{{.TOr "scaling.col_address" "Address"}}</th>
+                        <th>{{.TOr "scaling.col_location" "Location"}}</th>
+                        <th>{{.TOr "scaling.col_devices" "Devices"}}</th>
+                        <th>{{.TOr "scaling.col_sessions" "Sessions"}}</th>
+                        <th>{{.TOr "scaling.col_bandwidth" "Bandwidth"}}</th>
+                        <th>{{.TOr "scaling.col_status" "Status"}}</th>
+                        <th class="col-actions">{{.TOr "scaling.col_actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="scaling-relays-body">
+                    <tr><td colspan="8" class="scaling-empty">{{.TOr "scaling.no_relays" "No relay nodes configured. Add your first relay node to distribute load."}}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "rules"}}
+    <div class="scaling-toolbar">
+        <div class="scaling-toolbar-left">
+            <p class="scaling-hint">{{.TOr "scaling.rules_hint" "Assignment rules determine which relay server handles specific device groups. Rules are evaluated by priority (lowest first)."}}</p>
+        </div>
+        <div class="scaling-toolbar-right">
+            <button type="button" class="btn btn-primary" id="scaling-rule-add">
+                <span class="material-icons" aria-hidden="true">add</span>
+                {{.TOr "scaling.rule_add" "Add Rule"}}
+            </button>
+        </div>
+    </div>
+    <section class="console-card">
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "scaling.col_priority" "Priority"}}</th>
+                        <th>{{.TOr "scaling.col_rule_name" "Rule Name"}}</th>
+                        <th>{{.TOr "scaling.col_match" "Match"}}</th>
+                        <th>{{.TOr "scaling.col_target_relay" "Target Relay"}}</th>
+                        <th>{{.TOr "scaling.col_fallback" "Fallback"}}</th>
+                        <th>{{.TOr "scaling.col_status" "Status"}}</th>
+                        <th class="col-actions">{{.TOr "scaling.col_actions" "Actions"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="scaling-rules-body">
+                    <tr><td colspan="7" class="scaling-empty">{{.TOr "scaling.no_rules" "No assignment rules."}}</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+
+    {{if eq $tab "capacity"}}
+    <div class="scaling-capacity-grid">
+        <section class="capacity-section">
+            <h3><span class="material-icons" aria-hidden="true">storage</span> {{.TOr "scaling.cap_tiers" "Capacity Tiers"}}</h3>
+            <div class="capacity-tiers" id="scaling-capacity-tiers">
+                <div class="scaling-empty">{{.TOr "scaling.cap_loading" "Loading capacity data..."}}</div>
+            </div>
+        </section>
+        <section class="capacity-section">
+            <h3><span class="material-icons" aria-hidden="true">tips_and_updates</span> {{.TOr "scaling.cap_recommendations" "Recommendations"}}</h3>
+            <div class="capacity-recs" id="scaling-capacity-recs">
+                <div class="scaling-empty">{{.TOr "scaling.cap_no_recs" "No recommendations available."}}</div>
+            </div>
+        </section>
+    </div>
+    <h3 class="scaling-section-title"><span class="material-icons" aria-hidden="true">table_chart</span> {{.TOr "scaling.cap_planning" "Infrastructure Planning"}}</h3>
+    <section class="console-card">
+        <div class="table-wrapper">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "scaling.cap_config" "Configuration"}}</th>
+                        <th>{{.TOr "scaling.cap_max_devices" "Max Devices"}}</th>
+                        <th>{{.TOr "scaling.cap_max_sessions" "Max Sessions"}}</th>
+                        <th>{{.TOr "scaling.cap_current" "Current"}}</th>
+                        <th>{{.TOr "scaling.cap_utilization" "Utilization"}}</th>
+                    </tr>
+                </thead>
+                <tbody id="scaling-capacity-body"></tbody>
+            </table>
+        </div>
+    </section>
+    {{end}}
+</div>
+
+<div class="modal-overlay" id="scaling-relay-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-relay-modal-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-relay-modal-title">{{.TOr "scaling.relay_add" "Add Relay Node"}}</h2>
+            <button type="button" class="btn-icon" id="scaling-relay-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <form class="modal-body" id="scaling-relay-form">
+            <input type="hidden" id="scaling-relay-id">
+            <div class="form-group">
+                <label class="form-label" for="scaling-relay-name">{{.TOr "scaling.col_name" "Name"}}</label>
+                <input class="form-input" id="scaling-relay-name" maxlength="80" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="scaling-relay-address">{{.TOr "scaling.col_address" "Address"}}</label>
+                <input class="form-input" id="scaling-relay-address" maxlength="253" placeholder="relay.example.com:21117" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="scaling-relay-location">{{.TOr "scaling.col_location" "Location"}}</label>
+                <input class="form-input" id="scaling-relay-location" maxlength="80">
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="scaling-relay-max-sessions">{{.TOr "scaling.relay_max_sessions" "Max Sessions"}}</label>
+                    <input class="form-input" id="scaling-relay-max-sessions" type="number" min="1" max="100000" value="50">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="scaling-relay-max-bw">{{.TOr "scaling.relay_max_bandwidth" "Max Bandwidth (Mbps)"}}</label>
+                    <input class="form-input" id="scaling-relay-max-bw" type="number" min="1" max="1000000" value="100">
+                </div>
+            </div>
+            <p class="form-error" id="scaling-relay-error" hidden></p>
+        </form>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="scaling-relay-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+            <button type="submit" class="btn btn-primary" id="scaling-relay-submit" form="scaling-relay-form">{{.TOr "actions.save" "Save"}}</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="scaling-rule-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-rule-modal-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-rule-modal-title">{{.TOr "scaling.rule_add" "Add Rule"}}</h2>
+            <button type="button" class="btn-icon" id="scaling-rule-modal-close" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <form class="modal-body" id="scaling-rule-form">
+            <input type="hidden" id="scaling-rule-id">
+            <div class="form-group">
+                <label class="form-label" for="scaling-rule-name">{{.TOr "scaling.col_rule_name" "Rule Name"}}</label>
+                <input class="form-input" id="scaling-rule-name" maxlength="80" required>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="scaling-rule-match-type">{{.TOr "scaling.rule_match_type" "Match Type"}}</label>
+                    <select class="form-select" id="scaling-rule-match-type">
+                        <option value="subnet">{{.TOr "scaling.match_subnet" "Subnet"}}</option>
+                        <option value="group">{{.TOr "scaling.match_group" "Device Group"}}</option>
+                        <option value="tag">{{.TOr "scaling.match_tag" "Device Tag"}}</option>
+                        <option value="location">{{.TOr "scaling.match_location" "Location"}}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="scaling-rule-match-value">{{.TOr "scaling.rule_match_value" "Match Value"}}</label>
+                    <input class="form-input" id="scaling-rule-match-value" maxlength="200" required>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="scaling-rule-target">{{.TOr "scaling.col_target_relay" "Target Relay"}}</label>
+                <select class="form-select" id="scaling-rule-target"></select>
+            </div>
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="scaling-rule-fallback">{{.TOr "scaling.col_fallback" "Fallback"}}</label>
+                    <select class="form-select" id="scaling-rule-fallback">
+                        <option value="master">{{.TOr "scaling.fallback_master" "Master Server"}}</option>
+                        <option value="nearest">{{.TOr "scaling.fallback_nearest" "Nearest Relay"}}</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="scaling-rule-priority">{{.TOr "scaling.col_priority" "Priority"}}</label>
+                    <input class="form-input" id="scaling-rule-priority" type="number" min="0" max="1000" value="10">
+                </div>
+            </div>
+            <p class="form-error" id="scaling-rule-error" hidden></p>
+        </form>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" id="scaling-rule-cancel">{{.TOr "actions.cancel" "Cancel"}}</button>
+            <button type="submit" class="btn btn-primary" id="scaling-rule-submit" form="scaling-rule-form">{{.TOr "actions.save" "Save"}}</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="scaling-rename-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-rename-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-rename-title">{{.TOr "remote.file_rename" "Rename"}}</h2>
+            <button type="button" class="btn-icon" data-close-modal="scaling-rename-modal" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <form class="modal-body" id="scaling-rename-form">
+            <input type="hidden" id="scaling-rename-id">
+            <div class="form-group">
+                <label class="form-label" for="scaling-rename-name">{{.TOr "scaling.col_name" "Name"}}</label>
+                <input class="form-input" id="scaling-rename-name" maxlength="80" required>
+            </div>
+            <p class="form-error" id="scaling-rename-error" hidden></p>
+        </form>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="scaling-rename-modal">{{.TOr "actions.cancel" "Cancel"}}</button>
+            <button type="submit" class="btn btn-primary" form="scaling-rename-form">{{.TOr "actions.save" "Save"}}</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="scaling-capabilities-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-capabilities-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-capabilities-title">{{.TOr "device_detail.capabilities" "Capabilities"}}</h2>
+            <button type="button" class="btn-icon" data-close-modal="scaling-capabilities-modal" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <input type="hidden" id="scaling-capabilities-id">
+            <p class="scaling-hint" id="scaling-capabilities-primary-hint" hidden>{{.TOr "scaling.instance_capabilities_primary_locked" "A primary instance always holds all capabilities."}}</p>
+            <div class="scaling-capability-list" id="scaling-capabilities-list"></div>
+            <p class="form-error" id="scaling-capabilities-error" hidden></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="scaling-capabilities-modal">{{.TOr "actions.cancel" "Cancel"}}</button>
+            <button type="submit" class="btn btn-primary" id="scaling-capabilities-save">{{.TOr "actions.save" "Save"}}</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="scaling-revoke-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-revoke-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-revoke-title">{{.TOr "actions.revoke" "Revoke"}}</h2>
+            <button type="button" class="btn-icon" data-close-modal="scaling-revoke-modal" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <form class="modal-body" id="scaling-revoke-form">
+            <input type="hidden" id="scaling-revoke-id">
+            <div class="scaling-banner scaling-banner-danger">
+                <span class="material-icons" aria-hidden="true">warning</span>
+                <span>{{.TOr "scaling.instance_revoke_hint" "Revoking disconnects this instance immediately, invalidates its credentials, reassigns its offline devices and cannot be undone."}}</span>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="scaling-revoke-reason">{{.TOr "device_detail.connection_mode_reason" "Reason"}}</label>
+                <input class="form-input" id="scaling-revoke-reason" maxlength="200" required>
+            </div>
+            <p class="form-error" id="scaling-revoke-error" hidden></p>
+        </form>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="scaling-revoke-modal">{{.TOr "actions.cancel" "Cancel"}}</button>
+            <button type="submit" class="btn btn-danger" form="scaling-revoke-form">{{.TOr "actions.revoke" "Revoke"}}</button>
+        </div>
+    </div>
+</div>
+
+<div class="modal-overlay" id="scaling-token-modal" role="dialog" aria-modal="true" aria-labelledby="scaling-token-title" hidden>
+    <div class="modal">
+        <div class="modal-header">
+            <h2 id="scaling-token-title">{{.TOr "scaling.instance_join_token" "Join token"}}</h2>
+            <button type="button" class="btn-icon" data-close-modal="scaling-token-modal" aria-label="{{.TOr "actions.close" "Close"}}">
+                <span class="material-icons" aria-hidden="true">close</span>
+            </button>
+        </div>
+        <div class="modal-body">
+            <p class="scaling-hint">{{.TOr "scaling.instance_join_token_hint" "A join token lets a new server register with the shared database as a pending instance. Paste it into the new instance's join command; it is shown once and expires automatically."}}</p>
+            <div class="form-group">
+                <label class="form-label" for="scaling-token-ttl">{{.TOr "scaling.instance_join_token_ttl" "Valid for (minutes)"}}</label>
+                <input class="form-input" id="scaling-token-ttl" type="number" min="1" max="1440" value="30">
+            </div>
+            <div class="scaling-token-result" id="scaling-token-result" hidden>
+                    <code class="scaling-token-value" id="scaling-token-value"></code>
+                <p class="scaling-hint" id="scaling-token-expires"></p>
+                <button type="button" class="btn btn-secondary btn-sm" id="scaling-token-copy">
+                    <span class="material-icons" aria-hidden="true">content_copy</span>
+                    {{.TOr "actions.copy" "Copy"}}
+                </button>
+            </div>
+            <p class="form-error" id="scaling-token-error" hidden></p>
+        </div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-secondary" data-close-modal="scaling-token-modal">{{.TOr "actions.close" "Close"}}</button>
+            <button type="button" class="btn btn-primary" id="scaling-token-create">{{.TOr "actions.create" "Create"}}</button>
+        </div>
+    </div>
+</div>
+
+<script nonce="{{.Nonce}}">
+window.BetterDeskScalingI18n = {
+    "status_online": {{.ScriptJSON (.TOr "scaling.status_online" "Online")}},
+    "status_offline": {{.ScriptJSON (.TOr "scaling.status_offline" "Offline")}},
+    "status_pending": {{.ScriptJSON (.TOr "tokens.status_pending" "Pending")}},
+    "status_stopped": {{.ScriptJSON (.TOr "status.stopped" "Stopped")}},
+    "status_revoked": {{.ScriptJSON (.TOr "tokens.status_revoked" "Revoked")}},
+    "status_degraded": {{.ScriptJSON (.TOr "scaling.status_degraded" "Degraded")}},
+    "status_enabled": {{.ScriptJSON (.TOr "scaling.status_enabled" "Enabled")}},
+    "status_disabled": {{.ScriptJSON (.TOr "scaling.status_disabled" "Disabled")}},
+    "role_primary": {{.ScriptJSON (.TOr "scaling.role_primary" "Primary")}},
+    "role_member": {{.ScriptJSON (.TOr "scaling.role_member" "Member")}},
+    "self_badge": {{.ScriptJSON (.TOr "scaling.instance_self" "This instance")}},
+    "leader_badge": {{.ScriptJSON (.TOr "scaling.instance_leader" "Leader")}},
+    "edit": {{.ScriptJSON (.TOr "actions.edit" "Edit")}},
+    "delete": {{.ScriptJSON (.TOr "actions.delete" "Delete")}},
+    "revoke": {{.ScriptJSON (.TOr "actions.revoke" "Revoke")}},
+    "rename": {{.ScriptJSON (.TOr "remote.file_rename" "Rename")}},
+    "approve": {{.ScriptJSON (.TOr "registrations.approve_btn" "Approve")}},
+    "reject": {{.ScriptJSON (.TOr "registrations.reject_btn" "Reject")}},
+    "promote": {{.ScriptJSON (.TOr "scaling.instance_promote" "Make primary")}},
+    "demote": {{.ScriptJSON (.TOr "scaling.instance_demote" "Change to member")}},
+    "capabilities": {{.ScriptJSON (.TOr "device_detail.capabilities" "Capabilities")}},
+    "saved": {{.ScriptJSON (.TOr "common.saved" "Saved")}},
+    "network_error": {{.ScriptJSON (.TOr "scaling.load_failed" "Could not load scaling data.")}},
+    "action_failed": {{.ScriptJSON (.TOr "scaling.instance_action_failed" "The instance operation failed.")}},
+    "confirm_reject": {{.ScriptJSON (.TOr "scaling.instance_confirm_reject" "Reject this pending instance request?")}},
+    "confirm_promote": {{.ScriptJSON (.TOr "scaling.instance_promote_confirm" "Make this instance the single primary configuration authority?")}},
+    "reason_required": {{.ScriptJSON (.TOr "scaling.instance_revoke_reason_required" "Enter a reason for revocation.")}},
+    "token_expires": {{.ScriptJSON (.TOr "tokens.expires" "Expires")}},
+    "copied": {{.ScriptJSON (.TOr "common.copied" "Copied to clipboard")}},
+    "no_instances": {{.ScriptJSON (.TOr "scaling.instance_no_instances" "No server instances registered yet.")}},
+    "audit_empty": {{.ScriptJSON (.TOr "scaling.instance_audit_empty" "No cluster management activity recorded yet.")}},
+    "audit_failed": {{.ScriptJSON (.TOr "scaling.instance_audit_load_failed" "Could not load the cluster audit trail.")}},
+    "never": {{.ScriptJSON (.TOr "users.never" "Never")}},
+    "relay_name_required": {{.ScriptJSON (.TOr "scaling.relay_name_address_required" "Name and address are required.")}},
+    "relay_saved": {{.ScriptJSON (.TOr "scaling.relay_saved" "Relay node saved.")}},
+    "relay_deleted": {{.ScriptJSON (.TOr "scaling.relay_deleted" "Relay node deleted.")}},
+    "relay_save_failed": {{.ScriptJSON (.TOr "scaling.relay_save_failed" "Failed to save relay node.")}},
+    "relay_delete_failed": {{.ScriptJSON (.TOr "scaling.relay_delete_failed" "Failed to delete relay node.")}},
+    "confirm_relay": {{.ScriptJSON (.TOr "scaling.confirm_delete_relay" "Are you sure you want to delete this relay node?")}},
+    "rule_required": {{.ScriptJSON (.TOr "scaling.rule_name_value_required" "Rule name and match value are required.")}},
+    "rule_saved": {{.ScriptJSON (.TOr "scaling.rule_saved" "Rule saved.")}},
+    "rule_deleted": {{.ScriptJSON (.TOr "scaling.rule_deleted" "Rule deleted.")}},
+    "rule_save_failed": {{.ScriptJSON (.TOr "scaling.rule_save_failed" "Failed to save rule.")}},
+    "rule_delete_failed": {{.ScriptJSON (.TOr "scaling.rule_delete_failed" "Failed to delete rule.")}},
+    "confirm_rule": {{.ScriptJSON (.TOr "scaling.confirm_delete_rule" "Are you sure you want to delete this assignment rule?")}},
+    "no_relays": {{.ScriptJSON (.TOr "scaling.no_relays" "No relay nodes configured. Add your first relay node to distribute load.")}},
+    "no_rules": {{.ScriptJSON (.TOr "scaling.no_rules" "No assignment rules.")}},
+    "arch_master": {{.ScriptJSON (.TOr "scaling.arch_master" "Master Server")}},
+    "col_bandwidth": {{.ScriptJSON (.TOr "scaling.col_bandwidth" "Bandwidth")}},
+    "col_sessions": {{.ScriptJSON (.TOr "scaling.col_sessions" "Sessions")}},
+    "col_devices": {{.ScriptJSON (.TOr "scaling.col_devices" "Devices")}},
+    "cap_tier_devices": {{.ScriptJSON (.TOr "scaling.cap_tier_devices" "Device Capacity")}},
+    "cap_tier_sessions": {{.ScriptJSON (.TOr "scaling.cap_tier_sessions" "Session Capacity")}},
+    "cap_tier_bandwidth": {{.ScriptJSON (.TOr "scaling.cap_tier_bandwidth" "Bandwidth Capacity")}},
+    "rec_no_relays": {{.ScriptJSON (.TOr "scaling.rec_no_relays" "No relay nodes configured. Consider adding relay nodes for better performance and redundancy.")}},
+    "rec_devices_high": {{.ScriptJSON (.TOr "scaling.rec_devices_high" "Device utilization is high. Consider adding more relay nodes to distribute load.")}},
+    "rec_sessions_high": {{.ScriptJSON (.TOr "scaling.rec_sessions_high" "Session capacity is nearing its limit. Consider upgrading relay infrastructure.")}},
+    "rec_cpu_high": {{.ScriptJSON (.TOr "scaling.rec_cpu_high" "Some relay nodes report high CPU usage. Consider load balancing or capacity upgrades.")}},
+    "rec_all_good": {{.ScriptJSON (.TOr "scaling.rec_all_good" "All systems operating within normal parameters. No action required.")}},
+    "cap_single_sqlite": {{.ScriptJSON (.TOr "scaling.cap_single_sqlite" "Single Server (SQLite)")}},
+    "cap_single_pg": {{.ScriptJSON (.TOr "scaling.cap_single_pg" "Single Server (PostgreSQL)")}},
+    "cap_master_3": {{.ScriptJSON (.TOr "scaling.cap_master_3" "Master + 3 Relays")}},
+    "cap_master_10": {{.ScriptJSON (.TOr "scaling.cap_master_10" "Master + 10 Relays")}},
+    "relay_add": {{.ScriptJSON (.TOr "scaling.relay_add" "Add Relay Node")}},
+    "relay_edit": {{.ScriptJSON (.TOr "scaling.relay_edit" "Edit Relay Node")}},
+    "rule_add": {{.ScriptJSON (.TOr "scaling.rule_add" "Add Rule")}},
+    "rule_edit": {{.ScriptJSON (.TOr "scaling.rule_edit" "Edit Rule")}},
+    "cap_write_global_config": {{.ScriptJSON (.TOr "scaling.cap_write_global_config" "Write global config")}},
+    "cap_manage_instances": {{.ScriptJSON (.TOr "scaling.cap_manage_instances" "Manage instances")}},
+    "cap_serve_signal": {{.ScriptJSON (.TOr "scaling.cap_serve_signal" "Serve signal")}},
+    "cap_serve_relay": {{.ScriptJSON (.TOr "scaling.cap_serve_relay" "Serve relay")}},
+    "cap_serve_api": {{.ScriptJSON (.TOr "scaling.cap_serve_api" "Serve API")}},
+    "cap_serve_console": {{.ScriptJSON (.TOr "scaling.cap_serve_console" "Serve console")}},
+    "cap_run_jobs": {{.ScriptJSON (.TOr "scaling.cap_run_jobs" "Run jobs")}}
+};
+</script>
+{{end}}

@@ -334,3 +334,30 @@ Expect health JSON and HTTP 200 (or a login redirect) from the panel. Then [[Cli
 - [[Docker Deployment|Docker]] — container deployment
 - [[Migration Guide|Migration]] — SQLite ↔ PostgreSQL, RustDesk OSS migration
 - [[Privacy]] — what stays on your server
+
+
+## Multi-instance cluster (PostgreSQL)
+
+Cluster mode runs several BetterDesk instances on one shared PostgreSQL database:
+
+```bash
+# On the first node after installing with PostgreSQL
+sudo ./betterdesk.sh --cluster-init
+sudo ./betterdesk.sh --cluster-join-token
+
+# On the new node (copy master.key or set BETTERDESK_MASTER_KEY identically)
+sudo ./betterdesk.sh --cluster-join postgres://user:pass@db-host:5432/betterdesk \
+  --join-token <TOKEN> --instance-name "Edge B"
+
+# Back on the primary: approve it, then restart the new node
+sudo ./betterdesk.sh --cluster-pending
+sudo ./betterdesk.sh --cluster-approve <instance-id>
+sudo ./betterdesk.sh --cluster-status
+sudo ./betterdesk.sh --cluster-verify
+```
+
+`install.sh` forwards `--cluster-*` options to the native or Docker manager.
+Windows uses `betterdesk.ps1 -ClusterInit/-ClusterJoin/-ClusterApprove` (or menu
+**K**), Docker uses `betterdesk-docker.sh` menu **K** or
+`docker/compose/docker-compose.cluster.yml`. See [[Scaling & HA|Scaling-and-HA]]
+for roles, capabilities, revocation and stage-2 scope.

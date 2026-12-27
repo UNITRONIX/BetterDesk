@@ -79,6 +79,20 @@ func (s *Server) browserAgentVAPIDKeys() (*webpush.VAPIDKeys, error) {
 	if err != nil {
 		return nil, err
 	}
+	// First writer wins across instances sharing the database: generate locally,
+	// try to claim the key, and adopt the winner when another instance won.
+	if store, ok := s.db.(db.ClusterStore); ok {
+		stored, created, err := store.GetOrCreateConfig(browserAgentVAPIDPrivateKey, privateB64)
+		if err == nil && !created {
+			if winner, parseErr := webpush.ParseVAPIDKeys(stored); parseErr == nil {
+				_ = s.db.SetConfig(browserAgentVAPIDPublicKey, winner.PublicKeyBase64())
+				return winner, nil
+			}
+			log.Printf("[browser-agent] stored VAPID key from database is invalid; replacing it")
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	if err := s.db.SetConfig(browserAgentVAPIDPrivateKey, privateB64); err != nil {
 		return nil, err
 	}

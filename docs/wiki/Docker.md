@@ -321,3 +321,16 @@ If both Go server and Node.js try to bind port 5000, ensure `SIGNAL_PORT=21116` 
 - [[Installation]] — bare-metal alternative
 - [[Panel Updates|Panel-Updates]] — GHCR image updates
 - [GHCR package readme](https://github.com/UNITRONIX/BetterDesk/blob/main/docs/docker/GHCR_PACKAGE_README.md)
+
+
+## Multi-instance cluster (Docker)
+
+Use `docker/compose/docker-compose.cluster.yml` for two all-in-one instances
+sharing one PostgreSQL, or `betterdesk-docker.sh` menu **K** / cluster flags
+(`--cluster-init`, `--cluster-join`, `--cluster-join-token`,
+`--cluster-approve`, `--cluster-revoke`, `--cluster-verify`,
+`--cluster-repair`, `--cluster-add-instance`). Each instance needs its own key
+and data volumes, unique host ports and the same `BETTERDESK_MASTER_KEY`.
+The `--cluster-add-instance` helper generates a per-instance compose file and
+environment file (0600) and registers it as pending; approve it on the primary
+before starting it. See [[Scaling & HA|Scaling-and-HA]].

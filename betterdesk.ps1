@@ -167,7 +167,37 @@ param(
     [string]$Out = "",
     [switch]$EncryptConfig,
     [switch]$DecryptConfig,
-    [switch]$Flask  # Deprecated, kept for backward compatibility
+    [switch]$Flask,  # Deprecated, kept for backward compatibility
+    [switch]$ClusterInit,
+    [switch]$ClusterJoin,
+    [switch]$ClusterJoinToken,
+    [switch]$ClusterStatus,
+    [switch]$ClusterVerify,
+    [string]$ClusterRepair = "",
+    [string]$ClusterSetName = "",
+    [string]$ClusterForget = "",
+    [switch]$ClusterPending,
+    [string]$ClusterApprove = "",
+    [string]$ClusterReject = "",
+    [string]$ClusterRevoke = "",
+    [string]$ClusterPromote = "",
+    [string]$ClusterSetRole = "",
+    [string]$ClusterSetCapability = "",
+    [switch]$ClusterAudit,
+    [switch]$ClusterAddInstance,
+    [string]$JoinToken = "",
+    [string]$Reason = "",
+    [string]$InstanceName = "",
+    [string]$InstanceId = "",
+    [string]$ClusterAdvertiseUrl = "",
+    [string]$ClusterTokenTtl = "",
+    [string]$ClusterActor = "cli",
+    [string]$ClusterRole = "",
+    [string]$ClusterCapability = "",
+    [ValidateSet('on', 'off', '')]
+    [string]$ClusterCapabilityState = "",
+    [switch]$RotateCredentials,
+    [switch]$ClusterForce
 )
 
 #===============================================================================
@@ -196,6 +226,42 @@ $script:InstallerOperationSucceeded = $false
 $script:MANAGED_CONFIG_CHANGES = @($SetConfig)
 $script:ENCRYPT_CONFIG = $EncryptConfig
 $script:DECRYPT_CONFIG = $DecryptConfig
+
+# Cluster management (wrapper around betterdesk-server.exe -cluster-* commands).
+$script:CLUSTER_ACTION = ""
+$script:CLUSTER_TARGET = ""
+$script:CLUSTER_KIND = ""
+$script:CLUSTER_ROLE = $ClusterRole
+$script:CLUSTER_CAPABILITY = $ClusterCapability
+$script:CLUSTER_CAPABILITY_STATE = $ClusterCapabilityState
+$script:CLUSTER_REASON = $Reason
+$script:CLUSTER_JOIN_TOKEN = $JoinToken
+$script:CLUSTER_PG_URI = if ($PgUri) { $PgUri } else { "" }
+$script:CLUSTER_INSTANCE_ID = $InstanceId
+$script:CLUSTER_INSTANCE_NAME = $InstanceName
+$script:CLUSTER_ADVERTISE_URL = $ClusterAdvertiseUrl
+$script:CLUSTER_TOKEN_TTL = $ClusterTokenTtl
+$script:CLUSTER_ACTOR = if ($ClusterActor) { $ClusterActor } else { "cli" }
+$script:CLUSTER_FORCE = [bool]$ClusterForce
+$script:CLUSTER_ROTATE_CREDENTIALS = [bool]$RotateCredentials
+$script:CLUSTER_KEY_FILE = ""
+if ($ClusterInit) { $script:CLUSTER_ACTION = "init" }
+elseif ($ClusterJoin) { $script:CLUSTER_ACTION = "join" }
+elseif ($ClusterJoinToken) { $script:CLUSTER_ACTION = "join-token" }
+elseif ($ClusterStatus) { $script:CLUSTER_ACTION = "status" }
+elseif ($ClusterVerify) { $script:CLUSTER_ACTION = "verify" }
+elseif ($ClusterRepair) { $script:CLUSTER_ACTION = "repair"; $script:CLUSTER_KIND = $ClusterRepair }
+elseif ($ClusterSetName) { $script:CLUSTER_ACTION = "set-name"; $script:CLUSTER_INSTANCE_NAME = $ClusterSetName }
+elseif ($ClusterForget) { $script:CLUSTER_ACTION = "forget"; $script:CLUSTER_TARGET = $ClusterForget }
+elseif ($ClusterPending) { $script:CLUSTER_ACTION = "pending" }
+elseif ($ClusterApprove) { $script:CLUSTER_ACTION = "approve"; $script:CLUSTER_TARGET = $ClusterApprove }
+elseif ($ClusterReject) { $script:CLUSTER_ACTION = "reject"; $script:CLUSTER_TARGET = $ClusterReject }
+elseif ($ClusterRevoke) { $script:CLUSTER_ACTION = "revoke"; $script:CLUSTER_TARGET = $ClusterRevoke }
+elseif ($ClusterPromote) { $script:CLUSTER_ACTION = "promote"; $script:CLUSTER_TARGET = $ClusterPromote }
+elseif ($ClusterSetRole) { $script:CLUSTER_ACTION = "set-role"; $script:CLUSTER_TARGET = $ClusterSetRole }
+elseif ($ClusterSetCapability) { $script:CLUSTER_ACTION = "set-capability"; $script:CLUSTER_TARGET = $ClusterSetCapability }
+elseif ($ClusterAudit) { $script:CLUSTER_ACTION = "audit" }
+elseif ($ClusterAddInstance) { $script:CLUSTER_ACTION = "add-instance" }
 
 # Privilege separation (default). The installer needs Administrator, but the
 # services run under low-privilege per-service virtual accounts (NT SERVICE\...)
@@ -4216,9 +4282,10 @@ function Do-Repair {
         "Full repair`tDo everything above",
         "Encrypted configuration`tSeal or restore configuration secrets",
         "Repair + update`tRun all repairs, then update from the selected GitHub channel",
+        "Cluster verify / repair`tIdentity, split keys, leases, pending requests and secrets",
         "Back`tReturn to the main menu"
     )
-    $returns = @("1", "2", "3", "4", "5", "6", "0")
+    $returns = @("1", "2", "3", "4", "5", "6", "7", "0")
     Invoke-MenuChoose -Title "Repair Installation" -Subtitle "Choose what to repair" -Items $items -Returns $returns
     $choice = $script:MENU_CHOICE
     
@@ -4234,6 +4301,7 @@ function Do-Repair {
         }
         "5" { Repair-ConfigEncryption }
         "6" { Repair-AndUpdate }
+        "7" { Repair-Cluster }
         "0" { return }
     }
     
@@ -7044,6 +7112,7 @@ function Get-InstallerStatusObject {
         $updateSha = (Get-Content $shaFile -ErrorAction SilentlyContinue | Select-Object -First 1)
     }
 
+    $clusterInfo = Get-ClusterStatusSummary
     [pscustomobject][ordered]@{
         schema          = "betterdesk.installer.status.v1"
         manager         = "betterdesk.ps1"
@@ -7060,6 +7129,16 @@ function Get-InstallerStatusObject {
         console_path    = $script:CONSOLE_PATH
         master_key      = (Get-MasterKeyState)
         update_sha      = "$updateSha".Trim()
+        cluster_enabled = [bool]$clusterInfo.cluster_enabled
+        instance_id     = "$($clusterInfo.instance_id)"
+        instance_name   = "$($clusterInfo.instance_name)"
+        instance_role   = "$($clusterInfo.instance_role)"
+        instance_status = "$($clusterInfo.instance_status)"
+        leader          = "$($clusterInfo.leader)"
+        instances_online = [int]$clusterInfo.instances_online
+        instances_total = [int]$clusterInfo.instances_total
+        pending_instances = [int]$clusterInfo.pending_instances
+        revoked_instances = [int]$clusterInfo.revoked_instances
         problems        = @($problems)
     }
 }
@@ -7095,6 +7174,10 @@ function Write-StatusReport {
     Write-Host "  Console path:     $($status.console_path)"
     Write-Host "  Master key:       $($status.master_key)"
     Write-Host "  Update SHA:       $($status.update_sha)"
+    if ($status.cluster_enabled) {
+        Write-Host "  Cluster:          instance $($status.instance_id) ($($status.instance_name)) role=$($status.instance_role) status=$($status.instance_status)"
+        Write-Host "  Instances:        $($status.instances_online)/$($status.instances_total) online, pending $($status.pending_instances), revoked $($status.revoked_instances), leader $($status.leader)"
+    }
 }
 
 function Invoke-RedactText {
@@ -7184,6 +7267,17 @@ function New-DiagnosticsBundle {
         if (Test-Path $envFile) {
             Write-Utf8File (Join-Path $work "env.txt") (Invoke-RedactText (Get-Content $envFile -Raw -ErrorAction SilentlyContinue))
         }
+        $clusterDiag = @()
+        $clusterStatus = Invoke-ClusterCli -Arguments @("-cluster-status") -Json
+        $clusterDiag += "=== cluster status ==="
+        $clusterDiag += $clusterStatus.Output
+        $clusterVerify = Invoke-ClusterCli -Arguments @("-cluster-verify") -Json
+        $clusterDiag += "=== cluster verify ==="
+        $clusterDiag += $clusterVerify.Output
+        $clusterAudit = Invoke-ClusterCli -Arguments @("-cluster-audit", "-cluster-audit-limit", "50") -Json
+        $clusterDiag += "=== cluster audit (last 50) ==="
+        $clusterDiag += $clusterAudit.Output
+        Write-Utf8File (Join-Path $work "cluster.txt") (Invoke-RedactText (($clusterDiag -join "`r`n")))
 
         $versions = New-Object System.Collections.Generic.List[string]
         foreach ($file in @((Join-Path $script:ScriptDir "VERSION"), (Join-Path $script:CONSOLE_PATH "VERSION"),
@@ -7226,6 +7320,520 @@ function Do-DiagnosticsBundle {
     Press-Enter
 }
 
+#===============================================================================
+# Cluster management (shared PostgreSQL multi-instance)
+#===============================================================================
+
+function Get-ClusterEnvPath { return (Join-Path $script:CONSOLE_PATH ".env") }
+
+function Get-ClusterEnvValue {
+    param([string]$Key, [string]$Default = "")
+    return (Get-EnvFileValue -Path (Get-ClusterEnvPath) -Key $Key -Default $Default)
+}
+
+function Set-ClusterEnvValue {
+    param([string]$Key, [string]$Value)
+    $path = Get-ClusterEnvPath
+    if (-not (Test-Path $path)) {
+        $dir = Split-Path -Parent $path
+        if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
+        Write-Utf8File $path ""
+    }
+    Set-EnvFileValue -Path $path -Key $Key -Value $Value
+}
+
+function Get-ClusterDbUrl {
+    if ($script:CLUSTER_PG_URI) { return $script:CLUSTER_PG_URI }
+    if ($script:USE_POSTGRESQL -and $script:POSTGRESQL_URI) { return $script:POSTGRESQL_URI }
+    $fromEnv = Get-ClusterEnvValue "DB_URL"
+    if ($fromEnv) { return $fromEnv }
+    $fromDbType = Get-ClusterEnvValue "DATABASE_URL"
+    if ($fromDbType) { return $fromDbType }
+    return $script:DB_PATH
+}
+
+function Import-ClusterInstallEnv {
+    foreach ($key in @("BETTERDESK_MASTER_KEY", "BETTERDESK_MASTER_KEY_PREVIOUS", "BETTERDESK_MASTER_KEY_NEXT",
+        "API_KEY", "JWT_SECRET", "CLUSTER_ENABLED", "INSTANCE_ID", "INSTANCE_NAME",
+        "CLUSTER_ADVERTISE_URL", "CLUSTER_HEARTBEAT_INTERVAL", "CLUSTER_LEASE_TTL", "CONFIG_ENCRYPTION")) {
+        $value = Get-ClusterEnvValue $key
+        if ($value) { [Environment]::SetEnvironmentVariable($key, $value, "Process") }
+    }
+    if ($script:CLUSTER_INSTANCE_ID) { $env:INSTANCE_ID = $script:CLUSTER_INSTANCE_ID }
+    if ($script:CLUSTER_INSTANCE_NAME) { $env:INSTANCE_NAME = $script:CLUSTER_INSTANCE_NAME }
+    if ($script:CLUSTER_ADVERTISE_URL) { $env:CLUSTER_ADVERTISE_URL = $script:CLUSTER_ADVERTISE_URL }
+    if ($script:CLUSTER_JOIN_TOKEN) { $env:CLUSTER_JOIN_TOKEN = $script:CLUSTER_JOIN_TOKEN }
+    $env:DB_URL = (Get-ClusterDbUrl)
+}
+
+function Ensure-ClusterMasterKey {
+    $keyDir = $script:RUSTDESK_PATH
+    $masterKeyPath = Join-Path $keyDir "master.key"
+    if (Test-Path $masterKeyPath) { return }
+    if ($env:BETTERDESK_MASTER_KEY) { return }
+    if (Get-ClusterEnvValue "BETTERDESK_MASTER_KEY") { return }
+    if (-not (Test-Path $keyDir)) { New-Item -ItemType Directory -Path $keyDir -Force | Out-Null }
+    $bytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try { $rng.GetBytes($bytes) } finally { $rng.Dispose() }
+    $key = [Convert]::ToBase64String($bytes)
+    Write-Utf8File $masterKeyPath ($key + "`n")
+    Print-Info "Generated cluster master key at $masterKeyPath (keep it backed up; every instance needs it)"
+}
+
+function Get-ClusterKeyFile {
+    if ($script:CLUSTER_KEY_FILE) { return $script:CLUSTER_KEY_FILE }
+    return (Join-Path $script:RUSTDESK_PATH "id_ed25519")
+}
+
+function Invoke-ClusterCli {
+    param(
+        [string[]]$Arguments,
+        [switch]$Json
+    )
+    $bin = Get-GoServerBinary
+    if (-not $bin) {
+        return [pscustomobject]@{ ExitCode = 1; Output = "Go server binary not found; install or build BetterDesk server first" }
+    }
+    Import-ClusterInstallEnv
+    $dbUrl = Get-ClusterDbUrl
+    $keyFile = Get-ClusterKeyFile
+    $env:DB_URL = $dbUrl
+    $cmdArgs = @("-db", $dbUrl, "-key-file", $keyFile, "-cluster-actor", $script:CLUSTER_ACTOR)
+    if ($Json) { $cmdArgs += "-json" }
+    if ($script:CLUSTER_INSTANCE_ID) { $cmdArgs += @("-instance-id", $script:CLUSTER_INSTANCE_ID) }
+    if ($script:CLUSTER_INSTANCE_NAME) { $cmdArgs += @("-instance-name", $script:CLUSTER_INSTANCE_NAME) }
+    if ($script:CLUSTER_ADVERTISE_URL) { $cmdArgs += @("-cluster-advertise-url", $script:CLUSTER_ADVERTISE_URL) }
+    $cmdArgs += $Arguments
+    $raw = & $bin @cmdArgs 2>&1
+    $code = $LASTEXITCODE
+    if ($null -eq $code) { $code = 0 }
+    $text = (($raw | ForEach-Object { "$_" }) -join "`n").Trim()
+    return [pscustomobject]@{ ExitCode = [int]$code; Output = $text }
+}
+
+function Write-ClusterResult {
+    param([string]$Raw)
+    if ($script:STATUS_JSON) { Write-Output $Raw; return }
+    try { $obj = $Raw | ConvertFrom-Json -ErrorAction Stop } catch { Write-Output $Raw; return }
+    if ($obj.error) { Write-Host "cluster: $($obj.error)" -ForegroundColor Red; return }
+    if ($obj.instances) {
+        Write-Host "Instances: $($obj.total) total, $($obj.online) online, $($obj.offline) offline, $($obj.pending) pending, $($obj.revoked) revoked"
+        if ($obj.local_instance_id) { Write-Host "This instance: $($obj.local_instance_id)" }
+        if ($obj.primary_instance_id) { Write-Host "Primary: $($obj.primary_instance_id)  Leader: $($obj.leader_instance_id)" }
+        foreach ($i in $obj.instances) {
+            $self = if ($i.is_self) { " *" } else { "" }
+            Write-Host "- $($i.id) ($($i.name))$self role=$($i.role) status=$($i.status) effective=$($i.effective_status) op=$($i.key_fingerprint)"
+        }
+        return
+    }
+    if ($obj.entries) {
+        if ($obj.entries.Count -eq 0) { Write-Host "No cluster audit entries."; return }
+        foreach ($e in $obj.entries) { Write-Host "$($e.occurred_at) $($e.action) by $($e.actor) target=$($e.target_instance_id) outcome=$($e.outcome)" }
+        return
+    }
+    if ($obj.token) {
+        Write-Host "Join token (shown once):"
+        Write-Output $obj.token
+        Write-Host "Expires: $($obj.expires_at)"
+        return
+    }
+    if ($obj.issues) {
+        $state = if ($obj.ok) { "OK" } else { "FAILED" }
+        Write-Host "Cluster verify: $state ($($obj.issues.Count) issue(s))"
+        foreach ($issue in $obj.issues) { Write-Host "- [$($issue.severity)] $($issue.code): $($issue.message)" }
+        return
+    }
+    if ($obj.summary) { Write-Host $obj.summary; return }
+    if ($obj.action) {
+        Write-Host (($obj | Select-Object action, instance_id, name, status, message | ForEach-Object { $_.PSObject.Properties | Where-Object { $_.Value } | ForEach-Object { $_.Value } }) -join " | ")
+        return
+    }
+    Write-Output $Raw
+}
+
+function Backup-ClusterBeforeJoin {
+    $backupDir = $script:BACKUP_DIR
+    if (-not $backupDir) { $backupDir = Join-Path $env:ProgramData "BetterDesk\backups" }
+    try {
+        if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Path $backupDir -Force | Out-Null }
+        $stamp = (Get-Date).ToString("yyyyMMdd-HHmmss")
+        $stage = Join-Path $env:TEMP ("betterdesk-cluster-backup-" + [guid]::NewGuid().ToString("N"))
+        New-Item -ItemType Directory -Path $stage -Force | Out-Null
+        $envFile = Get-ClusterEnvPath
+        if (Test-Path $envFile) { Copy-Item $envFile (Join-Path $stage ".env") -Force }
+        foreach ($name in @("id_ed25519", "id_ed25519.pub", "master.key", "instance-id", "server.env", ".api_key")) {
+            $src = Join-Path $script:RUSTDESK_PATH $name
+            if (Test-Path $src) { Copy-Item $src (Join-Path $stage $name) -Force }
+        }
+        $archive = Join-Path $backupDir "cluster-prejoin-$stamp.zip"
+        Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $archive -Force
+        Remove-Item $stage -Recurse -Force -ErrorAction SilentlyContinue
+        Print-Info "Pre-join backup: $archive"
+        return $true
+    } catch {
+        Print-Error "Could not create pre-join backup: $($_.Exception.Message)"
+        return $false
+    }
+}
+
+function Do-ClusterInit {
+    Print-Step "Initializing BetterDesk cluster (PostgreSQL)"
+    $dbUrl = Get-ClusterDbUrl
+    if ($dbUrl -notmatch '^postgres(ql)?://') {
+        Print-Error "Cluster mode requires PostgreSQL; pass -PgUri postgres://... or configure DB_URL as PostgreSQL first"
+        return $false
+    }
+    Ensure-ClusterMasterKey
+    $res = Invoke-ClusterCli -Arguments @("-cluster-init") -Json
+    if ($res.ExitCode -ne 0) { Write-ClusterResult $res.Output; return $false }
+    Set-ClusterEnvValue "CLUSTER_ENABLED" "Y"
+    Set-ClusterEnvValue "DB_URL" $dbUrl
+    Set-ClusterEnvValue "DB_TYPE" "postgres"
+    try {
+        $obj = $res.Output | ConvertFrom-Json -ErrorAction Stop
+        if ($obj.instance_id) { Set-ClusterEnvValue "INSTANCE_ID" $obj.instance_id }
+        if ($obj.name) { Set-ClusterEnvValue "INSTANCE_NAME" $obj.name }
+    } catch { }
+    if ($script:CLUSTER_ADVERTISE_URL) { Set-ClusterEnvValue "CLUSTER_ADVERTISE_URL" $script:CLUSTER_ADVERTISE_URL }
+    Write-ClusterResult $res.Output
+    if (-not $script:STATUS_JSON) {
+        Print-Success "Cluster initialized; this instance is the primary configuration authority"
+        Print-Info "Restart BetterDeskServer so the instance registers its heartbeat"
+    }
+    return $true
+}
+
+function Do-ClusterJoin {
+    Print-Step "Joining BetterDesk cluster"
+    $uri = $script:CLUSTER_PG_URI
+    if (-not $uri) { $uri = Get-ClusterEnvValue "DB_URL" }
+    if ($uri -notmatch '^postgres(ql)?://' -and -not $script:AUTO_MODE) {
+        $uri = Read-Host "PostgreSQL URI shared with the primary (postgres://...)"
+    }
+    if ($uri -notmatch '^postgres(ql)?://') {
+        Print-Error "Cluster join requires the shared PostgreSQL URI (-ClusterJoin -PgUri postgres://...)"
+        return $false
+    }
+    $script:CLUSTER_PG_URI = $uri
+    $masterPath = Join-Path $script:RUSTDESK_PATH "master.key"
+    if (-not (Test-Path $masterPath) -and -not $env:BETTERDESK_MASTER_KEY -and -not (Get-ClusterEnvValue "BETTERDESK_MASTER_KEY")) {
+        Print-Error "Master key is required on every cluster instance; copy master.key from the primary or set BETTERDESK_MASTER_KEY"
+        return $false
+    }
+    $token = $script:CLUSTER_JOIN_TOKEN
+    if (-not $token) { $token = Get-ClusterEnvValue "CLUSTER_JOIN_TOKEN" }
+    if (-not $token -and -not $script:AUTO_MODE) { $token = Read-Host "One-time join token (issued on the primary)" }
+    if (-not $token) {
+        Print-Error "A one-time join token is required (-JoinToken or CLUSTER_JOIN_TOKEN)"
+        return $false
+    }
+    $script:CLUSTER_JOIN_TOKEN = $token
+    if (-not (Backup-ClusterBeforeJoin)) { return $false }
+    $res = Invoke-ClusterCli -Arguments @("-cluster-join") -Json
+    if ($res.ExitCode -ne 0) { Write-ClusterResult $res.Output; return $false }
+    Set-ClusterEnvValue "CLUSTER_ENABLED" "Y"
+    Set-ClusterEnvValue "DB_URL" $uri
+    Set-ClusterEnvValue "DB_TYPE" "postgres"
+    $status = ""
+    try {
+        $obj = $res.Output | ConvertFrom-Json -ErrorAction Stop
+        if ($obj.instance_id) { Set-ClusterEnvValue "INSTANCE_ID" $obj.instance_id }
+        if ($obj.name) { Set-ClusterEnvValue "INSTANCE_NAME" $obj.name }
+        $status = "$($obj.status)"
+    } catch { }
+    if ($script:CLUSTER_ADVERTISE_URL) { Set-ClusterEnvValue "CLUSTER_ADVERTISE_URL" $script:CLUSTER_ADVERTISE_URL }
+    Write-ClusterResult $res.Output
+    if (-not $script:STATUS_JSON) {
+        if ($status -eq "active") {
+            Print-Success "Instance is approved and active; restart BetterDeskServer to materialize cluster identity"
+        } else {
+            Print-Info "Approve the pending instance on the primary, then restart BetterDeskServer to materialize cluster identity"
+        }
+    }
+    return $true
+}
+
+function Invoke-ClusterMutation {
+    param([string]$Description, [string[]]$Arguments)
+    $res = Invoke-ClusterCli -Arguments $Arguments -Json
+    if ($res.ExitCode -ne 0) { Write-ClusterResult $res.Output; return $false }
+    if ($script:STATUS_JSON) { Write-Output $res.Output } else { Write-ClusterResult $res.Output; Print-Success $Description }
+    return $true
+}
+
+function Do-ClusterAddInstance {
+    Print-Step "Add another BetterDesk instance on this host"
+    $slug = Read-Host "New instance name/id (letters, digits, . _ -)"
+    if (-not $slug) { return $false }
+    $slug = ($slug -replace '[^A-Za-z0-9._-]', '_')
+    $name = Read-Host "Display name [$slug]"
+    if (-not $name) { $name = $slug }
+    $offsetRaw = Read-Host "Port offset (default 100)"
+    $offset = 100
+    if ($offsetRaw -match '^\d+$') { $offset = [int]$offsetRaw }
+    if ($offset -lt 10 -or $offset -gt 5000) { Print-Error "Port offset must be between 10 and 5000"; return $false }
+    $uri = $script:CLUSTER_PG_URI
+    if (-not $uri) { $uri = Get-ClusterDbUrl }
+    if ($uri -notmatch '^postgres(ql)?://') { Print-Error "Shared PostgreSQL DB_URL is required for a cluster instance"; return $false }
+    $instanceDir = Join-Path $env:ProgramData "BetterDesk\instances\$slug"
+    $envDir = Join-Path $env:ProgramData "BetterDesk\instance-env"
+    New-Item -ItemType Directory -Path $instanceDir -Force | Out-Null
+    New-Item -ItemType Directory -Path $envDir -Force | Out-Null
+    $consolePort = 5000 + $offset + 1000
+    $envPath = Join-Path $envDir "$slug.env"
+    @(
+        "DB_URL=$uri",
+        "DB_TYPE=postgres",
+        "CLUSTER_ENABLED=Y",
+        "INSTANCE_ID=$slug",
+        "INSTANCE_NAME=$name",
+        "SIGNAL_PORT=$(21116 + $offset)",
+        "RELAY_PORT=$(21117 + $offset)",
+        "API_PORT=$(21114 + $offset)",
+        "GO_API_PORT=$(21114 + $offset)",
+        "CONSOLE_UI_PORT=$consolePort",
+        "CLUSTER_ADVERTISE_URL=http://127.0.0.1:$(21114 + $offset)",
+        "CDAP_ENABLED=N",
+        "HELPDESK_CLIENT_ENABLED=false"
+    ) -join "`r`n" | Set-Content -Path $envPath -Encoding ASCII
+    $masterSrc = Join-Path $script:RUSTDESK_PATH "master.key"
+    $masterDst = Join-Path $instanceDir "master.key"
+    if ((Test-Path $masterSrc) -and -not (Test-Path $masterDst)) { Copy-Item $masterSrc $masterDst -Force }
+    $tokenRes = Invoke-ClusterCli -Arguments @("-cluster-join-token", "-cluster-token-ttl", "1800") -Json
+    if ($tokenRes.ExitCode -ne 0) { Write-ClusterResult $tokenRes.Output; return $false }
+    $token = ($tokenRes.Output | ConvertFrom-Json).token
+    if (-not $token) { Print-Error "Could not issue a join token from the primary database"; return $false }
+    $oldKey = $script:CLUSTER_KEY_FILE
+    $oldId = $script:CLUSTER_INSTANCE_ID
+    $oldName = $script:CLUSTER_INSTANCE_NAME
+    $oldUri = $script:CLUSTER_PG_URI
+    $oldToken = $script:CLUSTER_JOIN_TOKEN
+    try {
+        $script:CLUSTER_KEY_FILE = Join-Path $instanceDir "id_ed25519"
+        $script:CLUSTER_INSTANCE_ID = $slug
+        $script:CLUSTER_INSTANCE_NAME = $name
+        $script:CLUSTER_PG_URI = $uri
+        $script:CLUSTER_JOIN_TOKEN = $token
+        $res = Invoke-ClusterCli -Arguments @("-cluster-join") -Json
+        if ($res.ExitCode -ne 0) { Write-ClusterResult $res.Output; return $false }
+        Write-ClusterResult $res.Output
+    } finally {
+        $script:CLUSTER_KEY_FILE = $oldKey
+        $script:CLUSTER_INSTANCE_ID = $oldId
+        $script:CLUSTER_INSTANCE_NAME = $oldName
+        $script:CLUSTER_PG_URI = $oldUri
+        $script:CLUSTER_JOIN_TOKEN = $oldToken
+    }
+    Print-Info "Environment: $envPath"
+    Print-Info "Approve the pending instance from the primary, then register a service with INSTANCE_ID=$slug and its own key directory"
+    return $true
+}
+
+function Repair-Cluster {
+    Print-Step "Cluster verify / repair"
+    Write-Host "  verify      Check identity, keys, registry invariants and leases"
+    Write-Host "  identity    Resync sealed identity, keys and shared secrets"
+    Write-Host "  permissions Harden local key file permissions"
+    Write-Host "  pending     Remove expired pending join requests"
+    Write-Host "  leases      Release leases of dead or revoked instances"
+    Write-Host "  peers       Reset peers owned by dead/revoked instances"
+    Write-Host "  config      Resync api_key/jwt_secret from sealed identity"
+    $kind = Read-Host "Choose cluster verify/repair kind (Enter=back)"
+    if (-not $kind) { return }
+    if ($kind -eq "verify") {
+        $res = Invoke-ClusterCli -Arguments @("-cluster-verify") -Json
+        Write-ClusterResult $res.Output
+        return
+    }
+    if ($kind -notin @("identity", "permissions", "pending", "leases", "peers", "config")) {
+        Print-Error "Unknown cluster repair kind: $kind"
+        return
+    }
+    Invoke-ClusterMutation "Cluster repair ($kind) applied" -Arguments @("-cluster-repair", $kind) | Out-Null
+}
+
+function Do-ClusterMenu {
+    while ($true) {
+        Print-Header
+        Write-Host "========== CLUSTER MANAGEMENT ==========" -ForegroundColor White
+        Write-Host ""
+        Write-Host "  1. Cluster status"
+        Write-Host "  2. Initialize cluster (primary)"
+        Write-Host "  3. Join existing cluster (pending)"
+        Write-Host "  4. Issue join token"
+        Write-Host "  5. Pending requests"
+        Write-Host "  6. Approve pending instance"
+        Write-Host "  7. Reject pending instance"
+        Write-Host "  8. Rename instance"
+        Write-Host "  9. Promote / set role"
+        Write-Host " 10. Capabilities"
+        Write-Host " 11. Revoke instance (disconnect + destroy credentials)"
+        Write-Host " 12. Forget instance"
+        Write-Host " 13. Verify cluster"
+        Write-Host " 14. Repair cluster"
+        Write-Host " 15. Audit trail"
+        Write-Host " 16. Add local instance"
+        Write-Host "  0. Back"
+        Write-Host ""
+        $pick = Read-Host "Select cluster option"
+        $script:STATUS_JSON = $false
+        switch ($pick) {
+            "1" { $res = Invoke-ClusterCli -Arguments @("-cluster-status") -Json; Write-ClusterResult $res.Output }
+            "2" { Do-ClusterInit | Out-Null }
+            "3" { Do-ClusterJoin | Out-Null }
+            "4" {
+                $ttl = if ($script:CLUSTER_TOKEN_TTL) { $script:CLUSTER_TOKEN_TTL } else { "1800" }
+                $res = Invoke-ClusterCli -Arguments @("-cluster-join-token", "-cluster-token-ttl", $ttl) -Json
+                Write-ClusterResult $res.Output
+            }
+            "5" { $res = Invoke-ClusterCli -Arguments @("-cluster-pending") -Json; Write-ClusterResult $res.Output }
+            "6" {
+                $id = Read-Host "Pending instance id to approve"
+                if ($id) { Invoke-ClusterMutation "Instance $id approved" -Arguments @("-cluster-approve", $id) | Out-Null }
+            }
+            "7" {
+                $id = Read-Host "Pending instance id to reject"
+                if ($id) { Invoke-ClusterMutation "Instance $id rejected" -Arguments @("-cluster-reject", $id) | Out-Null }
+            }
+            "8" {
+                $target = Read-Host "Instance id (Enter=this instance)"
+                if (-not $target) { $target = Get-ClusterEnvValue "INSTANCE_ID" }
+                $newName = Read-Host "New name"
+                if ($target -and $newName) {
+                    Invoke-ClusterMutation "Instance renamed" -Arguments @("-cluster-set-name", $target, $newName) | Out-Null
+                }
+            }
+            "9" {
+                $id = Read-Host "Instance id"
+                $role = Read-Host "Role (primary/member)"
+                if ($id -and $role -eq "primary") {
+                    Invoke-ClusterMutation "Instance $id promoted to primary" -Arguments @("-cluster-promote", $id) | Out-Null
+                } elseif ($id -and $role) {
+                    Invoke-ClusterMutation "Instance role updated" -Arguments @("-cluster-set-role", $id, $role) | Out-Null
+                }
+            }
+            "10" {
+                $id = Read-Host "Instance id"
+                $cap = Read-Host "Capability (write_global_config, manage_instances, serve_signal, serve_relay, serve_api, serve_console, run_jobs)"
+                $state = Read-Host "State (on/off)"
+                if ($id -and $cap -and $state) {
+                    Invoke-ClusterMutation "Instance capability updated" -Arguments @("-cluster-set-capability", $id, $cap, $state) | Out-Null
+                }
+            }
+            "11" {
+                $id = Read-Host "Instance id to revoke"
+                $reason = Read-Host "Reason"
+                if ($id -and $reason -and (Confirm-Action "Revoke $id and destroy its cluster credentials?")) {
+                    $args = @("-cluster-revoke", $id, "-cluster-reason", $reason)
+                    if ($script:CLUSTER_ROTATE_CREDENTIALS) { $args += "-rotate-credentials" }
+                    Invoke-ClusterMutation "Instance $id revoked" -Arguments $args | Out-Null
+                }
+            }
+            "12" {
+                $id = Read-Host "Instance id to forget"
+                if ($id) { Invoke-ClusterMutation "Instance $id forgotten" -Arguments @("-cluster-forget", $id) | Out-Null }
+            }
+            "13" { $res = Invoke-ClusterCli -Arguments @("-cluster-verify") -Json; Write-ClusterResult $res.Output }
+            "14" { Repair-Cluster }
+            "15" { $res = Invoke-ClusterCli -Arguments @("-cluster-audit", "-cluster-audit-limit", "100") -Json; Write-ClusterResult $res.Output }
+            "16" { Do-ClusterAddInstance | Out-Null }
+            "0" { return }
+            default { Print-Warning "Invalid option" }
+        }
+        Press-Enter
+    }
+}
+
+function Invoke-ClusterActionFromParams {
+    $action = $script:CLUSTER_ACTION
+    if (-not $action) { return $null }
+    switch ($action) {
+        "init" { return (Do-ClusterInit) }
+        "join" { return (Do-ClusterJoin) }
+        "join-token" {
+            $ttl = if ($script:CLUSTER_TOKEN_TTL) { $script:CLUSTER_TOKEN_TTL } else { "1800" }
+            $res = Invoke-ClusterCli -Arguments @("-cluster-join-token", "-cluster-token-ttl", $ttl) -Json
+            Write-ClusterResult $res.Output
+            return ($res.ExitCode -eq 0)
+        }
+        "status" { $res = Invoke-ClusterCli -Arguments @("-cluster-status") -Json; if (-not $script:STATUS_JSON) { Write-ClusterResult $res.Output } else { Write-Output $res.Output }; return ($res.ExitCode -eq 0) }
+        "verify" { $res = Invoke-ClusterCli -Arguments @("-cluster-verify") -Json; Write-ClusterResult $res.Output; return ($res.ExitCode -eq 0) }
+        "pending" { $res = Invoke-ClusterCli -Arguments @("-cluster-pending") -Json; Write-ClusterResult $res.Output; return ($res.ExitCode -eq 0) }
+        "audit" { $res = Invoke-ClusterCli -Arguments @("-cluster-audit", "-cluster-audit-limit", "100") -Json; Write-ClusterResult $res.Output; return ($res.ExitCode -eq 0) }
+        "repair" { return (Invoke-ClusterMutation "Cluster repair ($($script:CLUSTER_KIND)) applied" -Arguments @("-cluster-repair", $script:CLUSTER_KIND)) }
+        "set-name" {
+            $target = if ($script:CLUSTER_TARGET) { $script:CLUSTER_TARGET } else { Get-ClusterEnvValue "INSTANCE_ID" }
+            if (-not $target) {
+                $idFile = Join-Path $script:RUSTDESK_PATH "instance-id"
+                if (Test-Path $idFile) { $target = (Get-Content $idFile -ErrorAction SilentlyContinue | Select-Object -First 1).Trim() }
+            }
+            if (-not $target -or -not $script:CLUSTER_INSTANCE_NAME) { Print-Error "-ClusterSetName requires a name and local instance id"; return $false }
+            return (Invoke-ClusterMutation "Instance renamed" -Arguments @("-cluster-set-name", $target, $script:CLUSTER_INSTANCE_NAME))
+        }
+        "approve" { return (Invoke-ClusterMutation "Instance $($script:CLUSTER_TARGET) approved" -Arguments @("-cluster-approve", $script:CLUSTER_TARGET)) }
+        "reject" { return (Invoke-ClusterMutation "Instance $($script:CLUSTER_TARGET) rejected" -Arguments @("-cluster-reject", $script:CLUSTER_TARGET)) }
+        "revoke" {
+            $reason = $script:CLUSTER_REASON
+            if (-not $reason -and -not $script:AUTO_MODE) { $reason = Read-Host "Revocation reason" }
+            if (-not $reason) { Print-Error "Revocation requires -Reason"; return $false }
+            if (-not $script:AUTO_MODE -and -not (Confirm-Action "Revoke $($script:CLUSTER_TARGET) and destroy its cluster credentials?")) { return $true }
+            $args = @("-cluster-revoke", $script:CLUSTER_TARGET, "-cluster-reason", $reason)
+            if ($script:CLUSTER_ROTATE_CREDENTIALS) { $args += "-rotate-credentials" }
+            return (Invoke-ClusterMutation "Instance $($script:CLUSTER_TARGET) revoked" -Arguments $args)
+        }
+        "promote" { return (Invoke-ClusterMutation "Instance $($script:CLUSTER_TARGET) promoted to primary" -Arguments @("-cluster-promote", $script:CLUSTER_TARGET)) }
+        "set-role" { return (Invoke-ClusterMutation "Instance role updated" -Arguments @("-cluster-set-role", $script:CLUSTER_TARGET, $script:CLUSTER_ROLE)) }
+        "set-capability" { return (Invoke-ClusterMutation "Instance capability updated" -Arguments @("-cluster-set-capability", $script:CLUSTER_TARGET, $script:CLUSTER_CAPABILITY, $script:CLUSTER_CAPABILITY_STATE)) }
+        "forget" {
+            $args = @("-cluster-forget", $script:CLUSTER_TARGET)
+            if ($script:CLUSTER_FORCE) { $args += "-force" }
+            return (Invoke-ClusterMutation "Instance $($script:CLUSTER_TARGET) forgotten" -Arguments $args)
+        }
+        "add-instance" { return (Do-ClusterAddInstance) }
+    }
+    return $false
+}
+
+function Get-ClusterStatusSummary {
+    $result = [ordered]@{
+        cluster_enabled   = $false
+        instance_id       = ""
+        instance_name     = ""
+        instance_role     = ""
+        instance_status   = ""
+        leader            = ""
+        instances_online  = 0
+        instances_total   = 0
+        pending_instances = 0
+        revoked_instances = 0
+    }
+    $enabled = Get-ClusterEnvValue "CLUSTER_ENABLED"
+    if ($enabled -notmatch '^(?i)(y|yes|1|true|on)$') { return [pscustomobject]$result }
+    $result.cluster_enabled = $true
+    $result.instance_id = Get-ClusterEnvValue "INSTANCE_ID"
+    $result.instance_name = Get-ClusterEnvValue "INSTANCE_NAME"
+    $dbUrl = Get-ClusterDbUrl
+    if ($dbUrl -notmatch '^postgres(ql)?://') { return [pscustomobject]$result }
+    $res = Invoke-ClusterCli -Arguments @("-cluster-status") -Json
+    if ($res.ExitCode -ne 0 -or -not $res.Output) { return [pscustomobject]$result }
+    try {
+        $obj = $res.Output | ConvertFrom-Json -ErrorAction Stop
+        $result.instances_total = [int]$obj.total
+        $result.instances_online = [int]$obj.online
+        $result.pending_instances = [int]$obj.pending
+        $result.revoked_instances = [int]$obj.revoked
+        $result.leader = "$($obj.leader_instance_id)"
+        if ($obj.this_instance) {
+            if ($obj.this_instance.id) { $result.instance_id = "$($obj.this_instance.id)" }
+            if ($obj.this_instance.name) { $result.instance_name = "$($obj.this_instance.name)" }
+            $result.instance_role = "$($obj.this_instance.role)"
+            $result.instance_status = "$($obj.this_instance.effective_status)"
+        }
+    } catch { }
+    return [pscustomobject]$result
+}
+
 function Show-Menu {
     Print-Header
     Print-Status
@@ -7245,6 +7853,7 @@ function Show-Menu {
     Write-Host "  L. MINIMAL INSTALLATION (server only)"
     Write-Host "  C. Configure SSL certificates"
     Write-Host "  H. Configure helpdesk panels (customer domain + TLS)"
+    Write-Host "  K. Cluster instances (PostgreSQL multi-instance)"
     Write-Host "  T. Toggle HTTP/HTTPS mode"
     Write-Host "  M. Database migration"
     Write-Host "  S. Settings (paths)"
@@ -7291,6 +7900,13 @@ function Main {
     Start-Sleep -Seconds 1
 
     Install-BetterDeskConfigCommand
+
+    if ($script:CLUSTER_ACTION) {
+        Detect-Installation
+        $clusterOk = Invoke-ClusterActionFromParams
+        if ($null -eq $clusterOk) { $clusterOk = $false }
+        if ($clusterOk) { exit 0 } else { exit 1 }
+    }
 
     if ($script:REQUESTED_BRANCH) {
         $script:UPDATE_GITHUB_BRANCH = $script:REQUESTED_BRANCH
@@ -7369,6 +7985,7 @@ function Main {
             "Minimal installation`tServer only",
             "Configure SSL certificates`tLet's Encrypt / custom / self-signed",
             "Helpdesk panels`tCustomer panel port + separate public domain/TLS",
+            "Cluster instances`tStatus, join, roles, capabilities, revoke, verify and repair",
             "Toggle HTTP/HTTPS`tSwitch protocol mode",
             "Database migration`tMigrate between backends",
             "Settings (paths)`tConfigure install paths",
@@ -7377,7 +7994,7 @@ function Main {
             "Self-update installer`tDownload the latest betterdesk.ps1 from the selected channel",
             "Exit`tQuit the manager"
         )
-        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "H", "T", "M", "S", "P", "G", "U", "0")
+        $menuActions = @("1", "2", "3", "4", "5", "6", "7", "8", "9", "L", "C", "H", "K", "T", "M", "S", "P", "G", "U", "0")
 
         $choice = ""
         if (Test-TuiAvailable) {
@@ -7408,6 +8025,8 @@ function Main {
             "c" { Do-ConfigureSSL }
             "H" { Do-ConfigureHelpdeskPanels }
             "h" { Do-ConfigureHelpdeskPanels }
+            "K" { Do-ClusterMenu }
+            "k" { Do-ClusterMenu }
             "T" { Do-ToggleProtocol }
             "t" { Do-ToggleProtocol }
             "M" { Do-MigrateDatabase }

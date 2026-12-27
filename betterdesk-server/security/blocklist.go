@@ -16,8 +16,8 @@ import (
 type BlockType string
 
 const (
-	BlockIP BlockType = "ip"
-	BlockID BlockType = "id"
+	BlockIP  BlockType = "ip"
+	BlockID  BlockType = "id"
 	BlockNet BlockType = "cidr"
 )
 
@@ -33,10 +33,10 @@ type BlockEntry struct {
 // Thread-safe — uses sync.RWMutex for concurrent access.
 type Blocklist struct {
 	mu       sync.RWMutex
-	ips      map[string]*BlockEntry  // Exact IP matches
-	ids      map[string]*BlockEntry  // Device ID matches
-	networks []*networkEntry         // CIDR network matches
-	filePath string                  // Path to blocklist file (optional)
+	ips      map[string]*BlockEntry // Exact IP matches
+	ids      map[string]*BlockEntry // Device ID matches
+	networks []*networkEntry        // CIDR network matches
+	filePath string                 // Path to blocklist file (optional)
 }
 
 type networkEntry struct {
@@ -232,6 +232,53 @@ func (b *Blocklist) UnblockCIDR(cidr string) bool {
 		}
 	}
 	return false
+}
+
+// Replace swaps the whole blocklist atomically. Invalid CIDR entries are
+// skipped so one bad persisted row cannot make the list fail to load.
+func (b *Blocklist) Replace(entries []BlockEntry) error {
+	ips := make(map[string]*BlockEntry)
+	ids := make(map[string]*BlockEntry)
+	var networks []*networkEntry
+	now := time.Now()
+	for i := range entries {
+		e := entries[i]
+		if strings.TrimSpace(e.Value) == "" {
+			continue
+		}
+		cp := e
+		if cp.CreatedAt.IsZero() {
+			cp.CreatedAt = now
+		}
+		if cp.Type == "" {
+			if strings.Contains(cp.Value, "/") {
+				cp.Type = BlockNet
+			} else if net.ParseIP(cp.Value) != nil {
+				cp.Type = BlockIP
+			} else {
+				cp.Type = BlockID
+			}
+		}
+		switch cp.Type {
+		case BlockIP:
+			ips[cp.Value] = &cp
+		case BlockID:
+			ids[cp.Value] = &cp
+		case BlockNet:
+			_, ipNet, err := net.ParseCIDR(cp.Value)
+			if err != nil {
+				log.Printf("[blocklist] Skipping invalid persisted CIDR %q: %v", cp.Value, err)
+				continue
+			}
+			networks = append(networks, &networkEntry{net: ipNet, entry: &cp})
+		}
+	}
+	b.mu.Lock()
+	b.ips = ips
+	b.ids = ids
+	b.networks = networks
+	b.mu.Unlock()
+	return nil
 }
 
 // List returns all current blocklist entries.

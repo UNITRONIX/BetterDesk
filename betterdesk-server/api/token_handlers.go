@@ -455,6 +455,12 @@ func (s *Server) handleGetEnrollmentMode(w http.ResponseWriter, r *http.Request)
 // handleSetEnrollmentMode updates the enrollment mode.
 // PUT /api/enrollment/mode
 func (s *Server) handleSetEnrollmentMode(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
+	if !s.ensureLocalCapability(w, db.CapWriteGlobalConfig) {
+		return
+	}
 	var req struct {
 		Mode string `json:"mode"`
 	}

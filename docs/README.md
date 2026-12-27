@@ -19,7 +19,7 @@ Longer runbooks in this tree:
 | Updates | [setup/UPDATE_GUIDE.md](setup/UPDATE_GUIDE.md) |
 | HTTPS (panel) | [setup/HTTPS_SETUP.md](setup/HTTPS_SETUP.md) |
 | Reverse proxy | [setup/REVERSE_PROXY.md](setup/REVERSE_PROXY.md) |
-| Scaling & HA | [Scaling & HA](https://github.com/UNITRONIX/BetterDesk/wiki/Scaling-and-HA) — sizing, database choice, what one-instance-per-database means today |
+| Scaling & HA | [Scaling & HA](https://github.com/UNITRONIX/BetterDesk/wiki/Scaling-and-HA) — sizing, shared PostgreSQL cluster mode, roles, revocation and roadmap |
 | Synology | [setup/SYNOLOGY_INSTALLATION.md](setup/SYNOLOGY_INSTALLATION.md) |
 | Client mass deploy | [setup/RUSTDESK_CLIENT_DEPLOYMENT.md](setup/RUSTDESK_CLIENT_DEPLOYMENT.md) |
 | Docker | [docker/DOCKER_QUICKSTART.md](docker/DOCKER_QUICKSTART.md), [docker/DOCKER_SUPPORT.md](docker/DOCKER_SUPPORT.md), [docker/DOCKER_TROUBLESHOOTING.md](docker/DOCKER_TROUBLESHOOTING.md) |

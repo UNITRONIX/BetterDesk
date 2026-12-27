@@ -34,6 +34,7 @@ const (
 	PermServerConfig      = "server.config"      // read/write server_config
 	PermServerKeys        = "server.keys"        // manage API keys
 	PermServerAttestation = "server.attestation" // run/view server performance attestation
+	PermClusterManage     = "cluster.manage"     // approve, promote, revoke and configure cluster instances
 
 	// Organization permissions
 	PermOrgCreate        = "org.create"
@@ -85,7 +86,7 @@ var AllPermissions = []string{
 	PermRemoteTargetView, PermRemoteTargetConnect, PermRemoteTargetEdit,
 	PermRemoteTargetDelete, PermRemoteTargetTest,
 	PermUserView, PermUserCreate, PermUserEdit, PermUserDelete,
-	PermServerConfig, PermServerKeys, PermServerAttestation,
+	PermServerConfig, PermServerKeys, PermServerAttestation, PermClusterManage,
 	PermOrgCreate, PermOrgEdit, PermOrgDelete, PermOrgManageUsers, PermOrgManageDevices,
 	PermAuditView, PermMetricsView, PermBlocklistEdit,
 	PermCDAPView, PermCDAPCommand, PermCDAPTerminal, PermCDAPFiles,
@@ -115,7 +116,7 @@ var DefaultRolePermissions = map[string]map[string]bool{
 	// Server Admin: infrastructure + monitoring, read-only user visibility.
 	// Cannot create/edit/delete users, cannot manage orgs.
 	RoleServerAdmin: buildPermMap([]string{
-		PermServerConfig, PermServerKeys, PermServerAttestation,
+		PermServerConfig, PermServerKeys, PermServerAttestation, PermClusterManage,
 		PermBlocklistEdit,
 		PermUserView,   // read-only
 		PermDeviceView, // read-only

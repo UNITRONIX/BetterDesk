@@ -140,6 +140,9 @@ func (s *Server) handleGetConsoleBranding(w http.ResponseWriter, r *http.Request
 // round-trip the image.
 // PUT /api/panel/settings/branding
 func (s *Server) handleSaveConsoleBranding(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	store, ok := s.getServerSettingsStore()
 	if !ok {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{

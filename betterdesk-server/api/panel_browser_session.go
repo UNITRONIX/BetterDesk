@@ -13,11 +13,13 @@ package api
 
 import (
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"sync"
@@ -54,10 +56,28 @@ var errNoPanelSessionStore = errors.New("api: database does not implement panel 
 // database (it carries no authorization and expires in minutes).
 type browserSessionStore struct {
 	store db.PanelSessionStore
+	// handoffs shares half-authenticated login state between instances. It is
+	// optional so test doubles that only implement PanelSessionStore keep using
+	// the in-process map.
+	handoffs db.ClusterStore
 
 	mu            sync.Mutex
 	pendingTOTP   map[string]browserTOTPPending
 	lastSweepTime time.Time
+}
+
+const browserPendingHandoffKind = "panel_totp"
+
+type browserPendingHandoff struct {
+	Username  string    `json:"username"`
+	ReturnURL string    `json:"return_url,omitempty"`
+	AllowSkip bool      `json:"allow_skip,omitempty"`
+	ExpiresAt time.Time `json:"expires_at"`
+}
+
+func browserPendingKey(token string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(token)))
+	return hex.EncodeToString(sum[:])
 }
 
 type browserTOTPPending struct {
@@ -71,10 +91,14 @@ type browserTOTPPending struct {
 }
 
 func newBrowserSessionStore(store db.PanelSessionStore) *browserSessionStore {
-	return &browserSessionStore{
+	s := &browserSessionStore{
 		store:       store,
 		pendingTOTP: map[string]browserTOTPPending{},
 	}
+	if handoffs, ok := store.(db.ClusterStore); ok {
+		s.handoffs = handoffs
+	}
+	return s
 }
 
 // create persists a new session and returns its id.
@@ -145,6 +169,9 @@ func (s *browserSessionStore) prune() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := time.Now()
+	if s.handoffs != nil {
+		_ = s.handoffs.PruneAuthHandoffs(now.UTC())
+	}
 	for token, pending := range s.pendingTOTP {
 		if !pending.ExpiresAt.After(now) {
 			delete(s.pendingTOTP, token)
@@ -153,26 +180,59 @@ func (s *browserSessionStore) prune() {
 	s.lastSweepTime = now
 }
 
-func (s *browserSessionStore) putPendingTOTP(token, username string) {
+func (s *browserSessionStore) putPending(token string, pending browserTOTPPending) {
+	if s.handoffs != nil {
+		raw, err := json.Marshal(browserPendingHandoff{
+			Username:  pending.Username,
+			ReturnURL: pending.ReturnURL,
+			AllowSkip: pending.AllowSkip,
+			ExpiresAt: pending.ExpiresAt,
+		})
+		if err == nil {
+			if err := s.handoffs.PutAuthHandoff(browserPendingHandoffKind, browserPendingKey(token), string(raw), pending.ExpiresAt); err == nil {
+				return
+			} else {
+				log.Printf("[api] shared pending login storage failed, using process-local state: %v", err)
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.pendingTOTP[token] = browserTOTPPending{Username: username, ExpiresAt: time.Now().Add(browserTOTPPendingTTL)}
+	s.pendingTOTP[token] = pending
+}
+
+func (s *browserSessionStore) putPendingTOTP(token, username string) {
+	s.putPending(token, browserTOTPPending{Username: username, ExpiresAt: time.Now().Add(browserTOTPPendingTTL)})
 }
 
 // putPendingOIDCTOTP parks an SSO-verified login that may confirm or skip the
 // second factor.
 func (s *browserSessionStore) putPendingOIDCTOTP(token, username, returnURL string) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.pendingTOTP[token] = browserTOTPPending{
+	s.putPending(token, browserTOTPPending{
 		Username:  username,
 		ReturnURL: returnURL,
 		AllowSkip: true,
 		ExpiresAt: time.Now().Add(browserTOTPPendingTTL),
-	}
+	})
 }
 
 func (s *browserSessionStore) takePendingTOTP(token string) (browserTOTPPending, bool) {
+	if s.handoffs != nil {
+		raw, ok, err := s.handoffs.TakeAuthHandoff(browserPendingHandoffKind, browserPendingKey(token), time.Now().UTC())
+		if err != nil {
+			log.Printf("[api] shared pending login lookup failed, falling back to process-local state: %v", err)
+		} else if ok {
+			var stored browserPendingHandoff
+			if json.Unmarshal([]byte(raw), &stored) == nil && stored.ExpiresAt.After(time.Now()) {
+				return browserTOTPPending{
+					Username:  stored.Username,
+					ReturnURL: stored.ReturnURL,
+					AllowSkip: stored.AllowSkip,
+					ExpiresAt: stored.ExpiresAt,
+				}, true
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	pending, ok := s.pendingTOTP[token]

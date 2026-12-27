@@ -375,8 +375,8 @@ web-nodejs/services/fileTransferService.js
 - Organization / branch model
 - Per-branch views and filtering
 - Tenant isolation in PostgreSQL
-- Load balancing relay servers — not implemented; see `docs/wiki/Scaling-and-HA.md`
-- Clustered console nodes — not implemented; one server instance per database today
+- Relay scaling — independent relay capacity works today; shared/steered relay authorization tickets across shared-DB instances are stage 2 (`docs/wiki/Scaling-and-HA.md`)
+- Clustered server/console nodes — stage 1 delivered (issue #597): shared PostgreSQL cluster with sealed identity, primary/member roles, capabilities, approval, remote revocation and lease-gated jobs; shared device presence forwarding is stage 2
 
 ---
 

@@ -29,6 +29,7 @@ import (
 	"github.com/unitronix/betterdesk-server/billing"
 	"github.com/unitronix/betterdesk-server/cdap"
 	"github.com/unitronix/betterdesk-server/clientbuild"
+	"github.com/unitronix/betterdesk-server/cluster"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/crypto/instancekeys"
@@ -112,6 +113,8 @@ type Server struct {
 	browserSessions            *browserSessionStore
 	wsTickets                  *wsTicketStore
 	guestGrantRevoked          func(string) // closes live WS bridges for a revoked grant
+	clusterLocalID             string       // this process's cluster instance id
+	clusterOp                  *cluster.OpIdentity
 	dbMigrateMu                sync.Mutex
 	dbMigrateJob               *databaseMigrateJob
 	runCancel                  context.CancelFunc                      // stops server-owned background loops
@@ -239,6 +242,9 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		wsTickets:         newWSTicketStore(),
 		secureClientKeys:  make(map[string][32]byte),
 		panelNonces:       panelauth.NewNonceCache(),
+	}
+	if handoffs, ok := database.(db.ClusterStore); ok {
+		srv.clientTFASessions.handoffs = handoffs
 	}
 	// Stage H2: an apply job that died mid-swap (the restart it requested
 	// killed this process) leaves its journal for the next boot to finalize.
@@ -451,6 +457,9 @@ func (s *Server) InitLDAP() {
 func (s *Server) InitOIDC() {
 	cfg := s.loadOIDCConfigFromDB()
 	s.oidcProvider = auth.NewOIDCProvider(cfg)
+	if handoffs, ok := s.db.(db.ClusterStore); ok {
+		s.oidcProvider.SetHandoffStore(handoffs)
+	}
 	if cfg.Enabled {
 		log.Printf("[OIDC] Provider initialized (issuer=%s, client_id=%s)", cfg.IssuerURL, cfg.ClientID)
 	}
@@ -789,6 +798,7 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	// Console settings: SMTP delivery and the panel security policy.
 	s.registerPanelSettingsRoutes(rs)
 	s.registerPanelObserveRoutes(rs)
+	s.registerPanelScalingRoutes(rs)
 	// Console identity: password reset, invitations and account security.
 	s.registerPanelIdentityRoutes(rs)
 
@@ -2172,6 +2182,12 @@ func (s *Server) handleRestorePeer(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.blocklist != nil {
 		s.blocklist.UnblockID(id)
+		if store, ok := s.scalingClusterStore(); ok {
+			if _, err := store.DeleteBlocklistEntry(id); err != nil {
+				log.Printf("[api] handleRestorePeer: shared blocklist delete failed for %s: %v", id, err)
+			}
+		}
+		s.publishBlocklistChanged(id)
 	}
 
 	if s.eventBus != nil {
@@ -2302,6 +2318,9 @@ func (s *Server) handleGetConfig(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleSetConfig(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	key := r.PathValue("key")
 
 	// M6: Validate config key name to prevent arbitrary key injection
@@ -2539,6 +2558,14 @@ func (s *Server) handlePeerMetrics(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+func (s *Server) publishBlocklistChanged(value string) {
+	if store, ok := s.scalingClusterStore(); ok {
+		if _, err := store.AppendClusterEvent(s.clusterLocalID, "blocklist_changed", value); err != nil {
+			log.Printf("[api] blocklist change broadcast failed: %v", err)
+		}
+	}
+}
+
 // handleListBlocklist returns all blocklist entries.
 // GET /api/blocklist
 func (s *Server) handleListBlocklist(w http.ResponseWriter, r *http.Request) {
@@ -2559,6 +2586,9 @@ func (s *Server) handleListBlocklist(w http.ResponseWriter, r *http.Request) {
 // handleAddBlocklist adds an entry to the blocklist.
 // POST /api/blocklist
 func (s *Server) handleAddBlocklist(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	if s.blocklist == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "Blocklist not enabled",
@@ -2577,12 +2607,9 @@ func (s *Server) handleAddBlocklist(w http.ResponseWriter, r *http.Request) {
 	}
 
 	switch body.Type {
-	case "ip":
-		s.blocklist.BlockIP(body.Value, body.Reason)
-	case "id":
-		s.blocklist.BlockID(body.Value, body.Reason)
+	case "ip", "id":
 	case "cidr":
-		if err := s.blocklist.BlockCIDR(body.Value, body.Reason); err != nil {
+		if _, _, err := net.ParseCIDR(body.Value); err != nil {
 			log.Printf("[API] Invalid CIDR %s: %v", body.Value, err)
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid CIDR notation"})
 			return
@@ -2591,6 +2618,32 @@ func (s *Server) handleAddBlocklist(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "type must be ip, id, or cidr"})
 		return
 	}
+
+	if store, ok := s.scalingClusterStore(); ok {
+		if err := store.UpsertBlocklistEntry(&db.ClusterBlocklistEntry{
+			Value:     body.Value,
+			Type:      body.Type,
+			Reason:    body.Reason,
+			CreatedBy: getUsernameFromCtx(r),
+			CreatedAt: time.Now().UTC(),
+		}); err != nil {
+			writeInternalError(w, err, "UpsertBlocklistEntry")
+			return
+		}
+	}
+
+	switch body.Type {
+	case "ip":
+		s.blocklist.BlockIP(body.Value, body.Reason)
+	case "id":
+		s.blocklist.BlockID(body.Value, body.Reason)
+	case "cidr":
+		if err := s.blocklist.BlockCIDR(body.Value, body.Reason); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid CIDR notation"})
+			return
+		}
+	}
+	s.publishBlocklistChanged(body.Value)
 
 	if s.auditLog != nil {
 		s.auditLog.Log(audit.ActionBlocklistAdd, s.remoteIP(r), body.Value, map[string]string{
@@ -2604,6 +2657,9 @@ func (s *Server) handleAddBlocklist(w http.ResponseWriter, r *http.Request) {
 // handleRemoveBlocklist removes an entry from the blocklist.
 // DELETE /api/blocklist/{entry}
 func (s *Server) handleRemoveBlocklist(w http.ResponseWriter, r *http.Request) {
+	if !s.ensureWriteGlobalConfig(w) {
+		return
+	}
 	entry := r.PathValue("entry")
 	if s.blocklist == nil {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
@@ -2613,10 +2669,21 @@ func (s *Server) handleRemoveBlocklist(w http.ResponseWriter, r *http.Request) {
 	}
 
 	removed := s.blocklist.UnblockIP(entry) || s.blocklist.UnblockID(entry) || s.blocklist.UnblockCIDR(entry)
+	if store, ok := s.scalingClusterStore(); ok {
+		deleted, err := store.DeleteBlocklistEntry(entry)
+		if err != nil {
+			writeInternalError(w, err, "DeleteBlocklistEntry")
+			return
+		}
+		if deleted {
+			removed = true
+		}
+	}
 	if !removed {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Entry not found"})
 		return
 	}
+	s.publishBlocklistChanged(entry)
 
 	if s.auditLog != nil {
 		s.auditLog.Log(audit.ActionBlocklistRemove, s.remoteIP(r), entry, nil)

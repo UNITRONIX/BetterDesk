@@ -150,6 +150,41 @@ with a clear message and non-zero exit code:
 8. **Reinstall** — be safe after a non-purge uninstall and preserve state when
    the operator chooses to keep it.
 
+## Cluster management commands
+
+Cluster operations share one implementation in the server binary (`-cluster-*`
+flags) and are wrapped by every manager so panel, CLI and scripts stay at
+parity. Tokens are passed through the environment and never echoed in
+diagnostics; revocation requires a reason and confirmation.
+
+| Operation | Linux `betterdesk.sh` | Windows `betterdesk.ps1` | Docker `betterdesk-docker.sh` |
+|-----------|-----------------------|--------------------------|-------------------------------|
+| Initialize primary | `--cluster-init` | `-ClusterInit` | `--cluster-init` |
+| Issue join token | `--cluster-join-token` | `-ClusterJoinToken` | `--cluster-join-token` |
+| Join pending node | `--cluster-join [PG_URI] --join-token T` | `-ClusterJoin -PgUri ... -JoinToken T` | `--cluster-join [PG_URI] --join-token T` |
+| Pending/approve/reject | `--cluster-pending`, `--cluster-approve ID`, `--cluster-reject ID` | same switches | same flags |
+| Rename | `--cluster-set-name NAME [--instance-id ID]` | `-ClusterSetName NAME [-InstanceId ID]` | `--cluster-set-name NAME` |
+| Role/capabilities | `--cluster-promote ID`, `--cluster-set-role ID ROLE`, `--cluster-set-capability ID CAP on\|off` | same switches | same flags |
+| Revoke/forget | `--cluster-revoke ID --reason R [--rotate-credentials]`, `--cluster-forget ID` | same switches | same flags |
+| Status/verify/audit | `--cluster-status [--json]`, `--cluster-verify`, `--cluster-audit` | same switches | same flags |
+| Repair | `--cluster-repair identity\|keys\|config\|pending\|leases\|peers\|permissions` | `-ClusterRepair KIND` | `--cluster-repair KIND` |
+| Add local instance | `--cluster-add-instance` | `-ClusterAddInstance` | `--cluster-add-instance` |
+
+Read-only status/verify/pending/audit work without root on Linux. Mutations
+require root/Administrator. `--cluster-verify` exits non-zero on errors.
+Status JSON schema `betterdesk.installer.status.v1` includes `cluster_enabled`,
+`instance_id`, `instance_name`, `instance_role`, `instance_status`, `leader`,
+`instances_online`, `instances_total`, `pending_instances` and
+`revoked_instances`. Diagnostics bundles include a redacted `cluster.txt`
+(status, verify, audit). Repair menus include a cluster verify/repair entry,
+and main menus expose **K. Cluster instances**. `install.sh` forwards all
+`--cluster-*` options to the selected manager.
+
+Safety rules: never overwrite mismatched key files automatically (report and
+require an explicit re-enrollment/revocation instead); never revoke or rotate
+credentials without a reason/confirmation; never print master keys, API keys or
+join tokens in diagnostics; Docker cluster environment files are mode `0600`.
+
 ## Completion criteria
 
 An operation is successful only when all of the following are true:

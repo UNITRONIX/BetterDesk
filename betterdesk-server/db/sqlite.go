@@ -27,6 +27,21 @@ type SQLiteDB struct {
 	// rejects a token.
 	epochMu  sync.Mutex
 	epochVal int64
+
+	// clusterPublisher emits invalidation events to the cluster outbox when set.
+	clusterPublisher func(topic, payload string)
+}
+
+// SetClusterEventPublisher installs the hook that mirrors committed state
+// changes into the cluster_events outbox. Call once at startup.
+func (s *SQLiteDB) SetClusterEventPublisher(fn func(topic, payload string)) {
+	s.clusterPublisher = fn
+}
+
+func (s *SQLiteDB) publishClusterEvent(topic, payload string) {
+	if fn := s.clusterPublisher; fn != nil {
+		go fn(topic, payload)
+	}
 }
 
 // SetConfigCodec installs the configuration codec used by config and settings
@@ -900,7 +915,10 @@ func (s *SQLiteDB) Migrate() error {
 	if err := s.migrateNextClientBuilds(); err != nil {
 		return err
 	}
-	return s.migrateNextCompanyAccounts()
+	if err := s.migrateNextCompanyAccounts(); err != nil {
+		return err
+	}
+	return migrateSQLiteCluster(s)
 }
 
 // usersHasLegacyRoleCheck detects upgraded SQLite installs that still enforce
@@ -2160,6 +2178,9 @@ func (s *SQLiteDB) SetConfig(key, value string) error {
 			s.gate.invalidate()
 		}
 	}
+	if err == nil {
+		s.publishClusterEvent("config_changed", key)
+	}
 	return err
 }
 
@@ -2205,6 +2226,9 @@ func (s *SQLiteDB) DeleteConfig(key string) error {
 	defer s.mu.Unlock()
 
 	_, err := s.db.Exec(`DELETE FROM server_config WHERE key = ?`, key)
+	if err == nil {
+		s.publishClusterEvent("config_changed", key)
+	}
 	return err
 }
 

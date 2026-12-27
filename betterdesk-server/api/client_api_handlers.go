@@ -81,6 +81,24 @@ func classifyBetterDeskDevice(productSKU, _ string) string {
 type tfaSessionStore struct {
 	mu       sync.Mutex
 	sessions map[string]*tfaSession
+	handoffs db.ClusterStore
+}
+
+const clientTFAHandoffKind = "client_tfa"
+
+type tfaSessionHandoff struct {
+	Username   string    `json:"username"`
+	Role       string    `json:"role"`
+	UserID     int64     `json:"user_id"`
+	ClientID   string    `json:"client_id"`
+	ClientUUID string    `json:"client_uuid"`
+	ClientIP   string    `json:"client_ip"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+func tfaHandoffKey(secret string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(secret)))
+	return hex.EncodeToString(sum[:])
 }
 
 func newTFASessionStore() *tfaSessionStore {
@@ -88,6 +106,20 @@ func newTFASessionStore() *tfaSessionStore {
 }
 
 func (s *tfaSessionStore) put(secret string, sess *tfaSession) {
+	if s.handoffs != nil {
+		raw, err := json.Marshal(tfaSessionHandoff{
+			Username: sess.username, Role: sess.role, UserID: sess.userID,
+			ClientID: sess.clientID, ClientUUID: sess.clientUUID,
+			ClientIP: sess.clientIP, CreatedAt: sess.createdAt,
+		})
+		if err == nil {
+			if err := s.handoffs.PutAuthHandoff(clientTFAHandoffKind, tfaHandoffKey(secret), string(raw), sess.createdAt.Add(5*time.Minute)); err == nil {
+				return
+			} else {
+				log.Printf("[api] shared TFA session storage failed, using process-local state: %v", err)
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Prune expired sessions (>5 min)
@@ -106,6 +138,21 @@ func (s *tfaSessionStore) put(secret string, sess *tfaSession) {
 }
 
 func (s *tfaSessionStore) take(secret string) *tfaSession {
+	if s.handoffs != nil {
+		raw, ok, err := s.handoffs.TakeAuthHandoff(clientTFAHandoffKind, tfaHandoffKey(secret), time.Now().UTC())
+		if err != nil {
+			log.Printf("[api] shared TFA session lookup failed, falling back to process-local state: %v", err)
+		} else if ok {
+			var stored tfaSessionHandoff
+			if json.Unmarshal([]byte(raw), &stored) == nil && time.Since(stored.CreatedAt) <= 5*time.Minute {
+				return &tfaSession{
+					username: stored.Username, role: stored.Role, userID: stored.UserID,
+					clientID: stored.ClientID, clientUUID: stored.ClientUUID,
+					clientIP: stored.ClientIP, createdAt: stored.CreatedAt,
+				}
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	sess, ok := s.sessions[secret]

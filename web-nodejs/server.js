@@ -45,6 +45,7 @@ const serverBackend = require('./services/serverBackend');
 const db = require('./services/database');
 const databaseMigrationService = require('./services/databaseMigrationService');
 const scheduledBackupService = require('./services/scheduledBackupService');
+const clusterLease = require('./services/clusterLease');
 const { DatabaseSessionStore } = require('./services/databaseSessionStore');
 const userSync = require('./services/userSync');
 const { initWsProxy } = require('./services/wsRelay');
@@ -163,10 +164,14 @@ panelSessionService.attachStore(persistentSessionStore);
 persistentSessionStore.ready.catch((err) => {
     logger.error('[Session] Persistent session store initialization failed:', err.message);
 });
-const sessionCleanupTimer = setInterval(
-    () => persistentSessionStore.cleanup((err) => err && logger.warn('[Session] Cleanup failed:', err.message)),
-    Math.max(5 * 60 * 1000, Math.min(60 * 60 * 1000, config.sessionIdleTimeout))
-);
+const sessionCleanupTimer = setInterval(() => {
+    clusterLease.runIfLeader('node-session-cleanup', async () => {
+        await new Promise((resolve) => persistentSessionStore.cleanup((err) => {
+            if (err) logger.warn('[Session] Cleanup failed:', err.message);
+            resolve();
+        }));
+    }).catch(() => {});
+}, Math.max(5 * 60 * 1000, Math.min(60 * 60 * 1000, config.sessionIdleTimeout)));
 sessionCleanupTimer.unref?.();
 const sessionMiddleware = session({
     secret: config.sessionSecret,
@@ -889,55 +894,62 @@ async function startServer() {
         // ============ Automation alert engine ============
         try {
             const { startAlertEngine } = require('./services/alertRulesEngine');
-            startAlertEngine(60 * 1000);
+            startAlertEngine(60 * 1000, {
+                gate: (name) => clusterLease.acquire(name),
+                leaseName: 'node-alerts'
+            });
         } catch (err) {
             console.warn('[server] Alert engine disabled:', err.message);
         }
 
         // ============ Periodic Housekeeping ============
-        const housekeepingInterval = setInterval(async () => {
-            await authService.cleanupHousekeeping();
-            // Clean up old integration data (metrics >7d, audit >90d)
-            try {
-                await db.runIntegrationHousekeeping();
-            } catch (err) {
-                // Silent fail — don't crash the server for housekeeping
-            }
-            // Clean up old audit_log entries (>90 days)
-            try {
-                if (typeof db.cleanupOldAuditLogs === 'function') {
-                    await db.cleanupOldAuditLogs(90);
+        const housekeepingInterval = setInterval(() => {
+            clusterLease.runIfLeader('node-housekeeping', async () => {
+                await authService.cleanupHousekeeping();
+                // Clean up old integration data (metrics >7d, audit >90d)
+                try {
+                    await db.runIntegrationHousekeeping();
+                } catch (err) {
+                    // Silent fail — don't crash the server for housekeeping
                 }
-            } catch (err) {
-                // Silent fail
-            }
+                // Clean up old audit_log entries (>90 days)
+                try {
+                    if (typeof db.cleanupOldAuditLogs === 'function') {
+                        await db.cleanupOldAuditLogs(90);
+                    }
+                } catch (err) {
+                    // Silent fail
+                }
+            }).catch(() => {});
         }, 60 * 60 * 1000); // Every hour
-        scheduledBackupService.start();
+        scheduledBackupService.start((name) => clusterLease.acquire(name));
         
         // ============ Periodic Online Status Sync ============
         const syncInterval = parseInt(process.env.STATUS_SYNC_INTERVAL, 10) || 15; // seconds
         const heartbeatStaleThreshold = parseInt(process.env.HEARTBEAT_STALE_THRESHOLD, 10) || 90; // seconds
-        const statusSyncInterval = setInterval(async () => {
-            try {
-                await serverBackend.syncOnlineStatus();
-            } catch (err) {
-                // Silent fail - don't crash the server
-            }
-            // Also clean up stale heartbeat-based online status
-            try {
-                if (typeof db.cleanupStaleOnlinePeers === 'function') {
-                    await db.cleanupStaleOnlinePeers(heartbeatStaleThreshold);
+        const statusSyncInterval = setInterval(() => {
+            clusterLease.runIfLeader('node-status-sync', async () => {
+                try {
+                    await serverBackend.syncOnlineStatus();
+                } catch (err) {
+                    // Silent fail - don't crash the server
                 }
-            } catch (err) {
-                // Silent fail
-            }
+                // Also clean up stale heartbeat-based online status
+                try {
+                    if (typeof db.cleanupStaleOnlinePeers === 'function') {
+                        await db.cleanupStaleOnlinePeers(heartbeatStaleThreshold);
+                    }
+                } catch (err) {
+                    // Silent fail
+                }
+            }).catch(() => {});
         }, syncInterval * 1000);
         
         // Initial sync on startup (after short delay for HBBS to be ready)
         setTimeout(async () => {
             try {
-                const result = await serverBackend.syncOnlineStatus();
-                if (result.synced > 0) {
+                const result = await clusterLease.runIfLeader('node-status-sync', () => serverBackend.syncOnlineStatus());
+                if (result && result.synced > 0) {
                     console.log(`Initial status sync: ${result.synced} device(s) online`);
                 }
             } catch (err) {
@@ -951,6 +963,12 @@ async function startServer() {
             clearInterval(housekeepingInterval);
             clearInterval(statusSyncInterval);
             scheduledBackupService.stop();
+            for (const leaseName of [
+                'node-session-cleanup', 'node-alerts', 'node-housekeeping',
+                'node-status-sync', 'node-scheduled-backup'
+            ]) {
+                clusterLease.release(leaseName).catch(() => {});
+            }
             
             const closePromises = [new Promise(r => server.close(r))];
             if (apiServer) {

@@ -35,6 +35,21 @@ type PostgresDB struct {
 	// rejects a token.
 	epochMu  sync.Mutex
 	epochVal int64
+
+	// clusterPublisher emits invalidation events to the cluster outbox when set.
+	clusterPublisher func(topic, payload string)
+}
+
+// SetClusterEventPublisher installs the hook that mirrors committed state
+// changes into the cluster_events outbox. Call once at startup.
+func (pg *PostgresDB) SetClusterEventPublisher(fn func(topic, payload string)) {
+	pg.clusterPublisher = fn
+}
+
+func (pg *PostgresDB) publishClusterEvent(topic, payload string) {
+	if fn := pg.clusterPublisher; fn != nil {
+		go fn(topic, payload)
+	}
 }
 
 // SetConfigCodec installs the configuration codec used by config and settings
@@ -92,7 +107,29 @@ func (pg *PostgresDB) Close() error {
 }
 
 // Migrate creates all tables and indexes using PostgreSQL-native types.
+// A session-level advisory lock on a dedicated connection serializes schema
+// migration across instances sharing one database; the lock is released when
+// the connection returns to the pool or the process dies.
 func (pg *PostgresDB) Migrate() error {
+	conn, err := pg.pool.Acquire(pg.ctx)
+	if err != nil {
+		return fmt.Errorf("db: acquire migration connection: %w", err)
+	}
+	defer conn.Release()
+	log.Printf("db: waiting for schema migration lock (another instance may be migrating)")
+	if _, err := conn.Exec(pg.ctx, `SELECT pg_advisory_lock(hashtext('betterdesk_migrate'))`); err != nil {
+		return fmt.Errorf("db: acquire schema migration lock: %w", err)
+	}
+	defer func() {
+		if _, err := conn.Exec(context.Background(), `SELECT pg_advisory_unlock(hashtext('betterdesk_migrate'))`); err != nil {
+			log.Printf("db: release schema migration lock: %v", err)
+		}
+	}()
+	log.Printf("db: schema migration lock acquired")
+	return pg.migrateUnlocked()
+}
+
+func (pg *PostgresDB) migrateUnlocked() error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS peers (
 			id            TEXT PRIMARY KEY,
@@ -878,7 +915,10 @@ func (pg *PostgresDB) Migrate() error {
 	if err := pg.migrateNextClientBuilds(); err != nil {
 		return err
 	}
-	return pg.migrateNextCompanyAccounts()
+	if err := pg.migrateNextCompanyAccounts(); err != nil {
+		return err
+	}
+	return migratePostgresCluster(pg)
 }
 
 // migrateBillingOrgContracts copies legacy billing_org_contracts into billing_contracts.
@@ -1801,6 +1841,9 @@ func (pg *PostgresDB) SetConfig(key, value string) error {
 			pg.gate.invalidate()
 		}
 	}
+	if err == nil {
+		pg.publishClusterEvent("config_changed", key)
+	}
 	return err
 }
 
@@ -1839,6 +1882,9 @@ func (pg *PostgresDB) CompareAndSwapConfig(key, expected, replacement string) (b
 // DeleteConfig removes a configuration key.
 func (pg *PostgresDB) DeleteConfig(key string) error {
 	_, err := pg.pool.Exec(pg.ctx, `DELETE FROM server_config WHERE key = $1`, key)
+	if err == nil {
+		pg.publishClusterEvent("config_changed", key)
+	}
 	return err
 }
 

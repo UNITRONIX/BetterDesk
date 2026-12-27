@@ -5,6 +5,9 @@
     let _relays = [];
     let _rules = [];
     let _capacity = null;
+    let _instances = [];
+    let _instancesMeta = {};
+    const _capabilities = ['write_global_config', 'manage_instances', 'serve_signal', 'serve_relay', 'serve_api', 'serve_console', 'run_jobs'];
 
     function csrfHeaders(extra) {
         const h = Object.assign({}, extra || {});
@@ -33,10 +36,16 @@
     // -----------------------------------------------------------------------
     async function init() {
         const activeTab = document.querySelector('.scaling-tab.active')?.dataset.tab || 'overview';
+        const relaySearch = document.getElementById('relay-search');
+        if (relaySearch) relaySearch.addEventListener('input', filterRelays);
         if (activeTab === 'overview') loadOverview();
+        if (activeTab === 'instances') loadInstances();
         if (activeTab === 'relays') loadRelays();
         if (activeTab === 'rules') loadRules();
         if (activeTab === 'capacity') loadCapacity();
+        if (activeTab === 'instances') {
+            setInterval(() => { if (!document.hidden) loadInstances(true); }, 15000);
+        }
     }
 
     function switchTab(tab) {
@@ -45,6 +54,7 @@
         const panel = document.getElementById('panel-' + tab);
         if (panel) panel.style.display = 'block';
         if (tab === 'overview') loadOverview();
+        if (tab === 'instances') loadInstances();
         if (tab === 'relays') loadRelays();
         if (tab === 'rules') loadRules();
         if (tab === 'capacity') loadCapacity();
@@ -508,6 +518,345 @@
     }
 
     // -----------------------------------------------------------------------
+    // Cluster Instances
+    // -----------------------------------------------------------------------
+    function notifyError(message) {
+        notify('error', message || _('scaling.instance_action_failed'));
+    }
+
+    async function instApi(path, options) {
+        options = options || {};
+        const resp = await fetch(path, {
+            method: options.method || 'GET',
+            headers: csrfHeaders(options.body ? { 'Content-Type': 'application/json' } : {}),
+            body: options.body ? JSON.stringify(options.body) : undefined,
+        });
+        const data = await resp.json().catch(() => null);
+        if (!resp.ok) {
+            const err = new Error((data && (data.error || data.message)) || ('HTTP ' + resp.status));
+            err.status = resp.status;
+            throw err;
+        }
+        return data;
+    }
+
+    function instancesCanWrite() {
+        const page = document.querySelector('.scaling-page');
+        return !!page && page.getAttribute('data-can-write') === 'true';
+    }
+
+    function instancesCanManage() {
+        const page = document.querySelector('.scaling-page');
+        const acl = !!page && page.getAttribute('data-can-manage') === 'true';
+        return acl && _instancesMeta.can_manage !== false;
+    }
+
+    function formatInstanceDate(value) {
+        if (!value) return _('users.never');
+        const date = new Date(value);
+        if (isNaN(date.getTime()) || date.getFullYear() < 2000) return _('users.never');
+        return date.toLocaleString();
+    }
+
+    function instanceStatusLabel(status) {
+        const map = {
+            online: _('scaling.status_online'),
+            offline: _('scaling.status_offline'),
+            stopped: _('status.stopped'),
+            pending: _('tokens.status_pending'),
+            revoked: _('tokens.status_revoked'),
+            degraded: _('scaling.status_degraded'),
+        };
+        return map[status] || status || _('scaling.status_offline');
+    }
+
+    function instanceCapLabel(cap) {
+        return _('scaling.cap_' + cap) || cap;
+    }
+
+    async function loadInstances(silent) {
+        const tbody = document.getElementById('instances-tbody');
+        try {
+            const payload = await instApi('/api/panel/scaling/instances');
+            _instances = Array.isArray(payload.data) ? payload.data : [];
+            _instancesMeta = payload.meta || {};
+            renderInstances();
+            loadInstanceAudit();
+        } catch (err) {
+            _instances = [];
+            _instancesMeta = {};
+            if (tbody) {
+                tbody.innerHTML = `<tr><td colspan="7" class="scaling-empty">${escHtml(err.message || _('scaling.load_failed'))}</td></tr>`;
+            }
+            if (!silent) notifyError(err.message);
+        }
+    }
+
+    function renderInstances() {
+        const meta = _instancesMeta || {};
+        const banner = document.getElementById('instances-readonly-banner');
+        if (banner) banner.style.display = meta.read_only ? '' : 'none';
+        const tokenBtn = document.getElementById('inst-join-token-open');
+        if (tokenBtn) tokenBtn.style.display = instancesCanManage() ? '' : 'none';
+        setText('inst-online', meta.online !== undefined ? meta.online : '—');
+        setText('inst-total', meta.total !== undefined ? meta.total : _instances.length);
+        setText('inst-pending', meta.pending !== undefined ? meta.pending : '—');
+        setText('inst-revoked', meta.revoked !== undefined ? meta.revoked : '—');
+
+        const tbody = document.getElementById('instances-tbody');
+        if (!tbody) return;
+        if (!_instances.length) {
+            tbody.innerHTML = `<tr><td colspan="7" class="scaling-empty">${escHtml(_('scaling.instance_no_instances'))}</td></tr>`;
+            return;
+        }
+        const canManage = instancesCanManage();
+        const canEdit = instancesCanWrite() && meta.can_write_global_config !== false && !meta.read_only;
+        const sorted = _instances.slice().sort((a, b) => {
+            if (a.is_self && !b.is_self) return -1;
+            if (b.is_self && !a.is_self) return 1;
+            return String(a.name || a.id).localeCompare(String(b.name || b.id));
+        });
+        tbody.innerHTML = sorted.map(inst => {
+            const effective = inst.effective_status || inst.status || 'offline';
+            const badges = [];
+            if (inst.is_self) badges.push(`<span class="scaling-badge self">${escHtml(_('scaling.instance_self'))}</span>`);
+            if (inst.role === 'primary') badges.push(`<span class="scaling-badge primary">${escHtml(_('scaling.role_primary'))}</span>`);
+            if (meta.leader_instance_id && meta.leader_instance_id === inst.id) badges.push(`<span class="scaling-badge leader">${escHtml(_('scaling.instance_leader'))}</span>`);
+            const caps = inst.role === 'primary' ? _capabilities : (inst.capabilities || []);
+            const capHtml = caps.length
+                ? caps.map(cap => `<span class="scaling-cap-chip">${escHtml(instanceCapLabel(cap))}</span>`).join('')
+                : '<span class="scaling-cap-chip">—</span>';
+            const actions = [];
+            if (canEdit && inst.status !== 'revoked') {
+                actions.push(`<button class="btn-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","rename"]' title="${escAttr(_('remote.file_rename'))}"><span class="material-icons">edit</span></button>`);
+            }
+            if (canManage && inst.status === 'pending') {
+                actions.push(`<button class="btn-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","approve"]' title="${escAttr(_('registrations.approve_btn'))}"><span class="material-icons">check</span></button>`);
+                actions.push(`<button class="btn-icon btn-danger-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","reject"]' title="${escAttr(_('registrations.reject_btn'))}"><span class="material-icons">close</span></button>`);
+            }
+            if (canManage && inst.status === 'active' && !inst.is_self) {
+                if (inst.role !== 'primary') {
+                    actions.push(`<button class="btn-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","promote"]' title="${escAttr(_('scaling.instance_promote'))}"><span class="material-icons">star</span></button>`);
+                } else {
+                    actions.push(`<button class="btn-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","demote"]' title="${escAttr(_('scaling.instance_demote'))}"><span class="material-icons">undo</span></button>`);
+                }
+                actions.push(`<button class="btn-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","capabilities"]' title="${escAttr(_('device_detail.capabilities'))}"><span class="material-icons">tune</span></button>`);
+                actions.push(`<button class="btn-icon btn-danger-icon" data-bd-call="Scaling.instAction" data-bd-args='["${escAttr(inst.id)}","revoke"]' title="${escAttr(_('actions.revoke'))}"><span class="material-icons">block</span></button>`);
+            }
+            const host = escHtml(inst.hostname || '—') + (inst.version ? `<span class="scaling-instance-id">v${escHtml(inst.version)}</span>` : '');
+            return `<tr>
+                <td><div class="scaling-instance-name"><strong>${escHtml(inst.name || inst.id)}</strong>${badges.join('')}</div><span class="scaling-instance-id">${escHtml(inst.id)}</span></td>
+                <td><span class="scaling-status ${escAttr(effective)}">${escHtml(instanceStatusLabel(effective))}</span></td>
+                <td>${escHtml(_('scaling.role_' + (inst.role || 'member')))}</td>
+                <td><div class="scaling-caps">${capHtml}</div></td>
+                <td>${host}</td>
+                <td>${escHtml(formatInstanceDate(inst.last_heartbeat_at))}</td>
+                <td><div class="scaling-instance-actions">${actions.join('') || '—'}</div></td>
+            </tr>`;
+        }).join('');
+    }
+
+    async function loadInstanceAudit() {
+        const tbody = document.getElementById('instances-audit-tbody');
+        if (!tbody) return;
+        try {
+            const payload = await instApi('/api/panel/scaling/audit?limit=50');
+            const entries = Array.isArray(payload.data) ? payload.data : [];
+            if (!entries.length) {
+                tbody.innerHTML = `<tr><td colspan="6" class="scaling-empty">${escHtml(_('scaling.instance_audit_empty'))}</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = entries.map(entry => `<tr>
+                <td>${escHtml(formatInstanceDate(entry.timestamp || entry.created_at))}</td>
+                <td>${escHtml(entry.actor || '—')}</td>
+                <td><code>${escHtml(entry.action || '—')}</code></td>
+                <td>${escHtml(entry.target_instance || '—')}</td>
+                <td>${escHtml(entry.outcome || '—')}</td>
+                <td>${escHtml(entry.details || '—')}</td>
+            </tr>`).join('');
+        } catch (_e) {
+            tbody.innerHTML = `<tr><td colspan="6" class="scaling-empty">${escHtml(_('scaling.instance_audit_load_failed'))}</td></tr>`;
+        }
+    }
+
+    function findInstance(id) {
+        return _instances.find(x => x.id === id);
+    }
+
+    function closeInstanceModal(id) {
+        const modal = document.getElementById(id);
+        if (modal) modal.style.display = 'none';
+    }
+
+    function openInstanceModal(id) {
+        const modal = document.getElementById(id);
+        if (modal) modal.style.display = '';
+    }
+
+    async function instAction(id, action) {
+        const inst = findInstance(id);
+        if (!inst) return;
+        if (action === 'rename') {
+            document.getElementById('inst-rename-id').value = inst.id;
+            document.getElementById('inst-rename-name').value = inst.name || '';
+            const err = document.getElementById('inst-rename-error');
+            if (err) err.style.display = 'none';
+            openInstanceModal('inst-rename-modal');
+            return;
+        }
+        if (action === 'capabilities') {
+            openCapabilitiesModal(inst);
+            return;
+        }
+        if (action === 'revoke') {
+            document.getElementById('inst-revoke-id').value = inst.id;
+            document.getElementById('inst-revoke-reason').value = '';
+            const err = document.getElementById('inst-revoke-error');
+            if (err) err.style.display = 'none';
+            openInstanceModal('inst-revoke-modal');
+            return;
+        }
+        if (action === 'reject' && !confirm(_('scaling.instance_confirm_reject'))) return;
+        if (action === 'promote' && !confirm(_('scaling.instance_promote_confirm'))) return;
+        try {
+            if (action === 'approve') {
+                await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/approve`, { method: 'POST' });
+            } else if (action === 'reject') {
+                await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/reject`, { method: 'POST' });
+            } else if (action === 'promote') {
+                await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/promote`, { method: 'POST' });
+            } else if (action === 'demote') {
+                await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/role`, { method: 'POST', body: { role: 'member' } });
+            } else {
+                return;
+            }
+            notify('success', _('common.saved'));
+            await loadInstances(true);
+        } catch (err) {
+            notifyError(err.message);
+        }
+    }
+
+    async function saveInstanceRename() {
+        const id = document.getElementById('inst-rename-id').value;
+        const name = document.getElementById('inst-rename-name').value.trim();
+        const errBox = document.getElementById('inst-rename-error');
+        if (!name) {
+            if (errBox) { errBox.textContent = _('common.name_required'); errBox.style.display = ''; }
+            return;
+        }
+        try {
+            await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}`, { method: 'PATCH', body: { name } });
+            closeInstanceModal('inst-rename-modal');
+            notify('success', _('common.saved'));
+            await loadInstances(true);
+        } catch (err) {
+            if (errBox) { errBox.textContent = err.message || _('scaling.instance_action_failed'); errBox.style.display = ''; }
+        }
+    }
+
+    function openCapabilitiesModal(inst) {
+        document.getElementById('inst-capabilities-id').value = inst.id;
+        const primary = inst.role === 'primary';
+        const hint = document.getElementById('inst-capabilities-primary-hint');
+        if (hint) hint.style.display = primary ? '' : 'none';
+        const held = {};
+        (inst.capabilities || []).forEach(cap => { held[cap] = true; });
+        const list = document.getElementById('inst-capabilities-list');
+        list.innerHTML = _capabilities.map(cap => `<label class="scaling-capability-row">
+            <input type="checkbox" data-capability="${escAttr(cap)}" ${primary || held[cap] ? 'checked' : ''} ${primary ? 'disabled' : ''}>
+            <span>${escHtml(instanceCapLabel(cap))}</span>
+            <code>${escHtml(cap)}</code>
+        </label>`).join('');
+        const save = document.getElementById('inst-capabilities-save');
+        if (save) save.disabled = primary;
+        const err = document.getElementById('inst-capabilities-error');
+        if (err) err.style.display = 'none';
+        openInstanceModal('inst-capabilities-modal');
+    }
+
+    async function saveInstanceCapabilities() {
+        const id = document.getElementById('inst-capabilities-id').value;
+        const inst = findInstance(id);
+        if (!inst) return;
+        const current = {};
+        (inst.capabilities || []).forEach(cap => { current[cap] = true; });
+        const changes = [];
+        document.querySelectorAll('#inst-capabilities-list input[data-capability]').forEach(cb => {
+            const cap = cb.getAttribute('data-capability');
+            if (cb.checked !== !!current[cap]) changes.push({ capability: cap, enabled: cb.checked });
+        });
+        if (!changes.length) {
+            closeInstanceModal('inst-capabilities-modal');
+            return;
+        }
+        const errBox = document.getElementById('inst-capabilities-error');
+        try {
+            for (const change of changes) {
+                await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/capability`, {
+                    method: 'POST',
+                    body: { capability: change.capability, enabled: change.enabled },
+                });
+            }
+            closeInstanceModal('inst-capabilities-modal');
+            notify('success', _('common.saved'));
+        } catch (err) {
+            if (errBox) { errBox.textContent = err.message || _('scaling.instance_action_failed'); errBox.style.display = ''; }
+        }
+        await loadInstances(true);
+    }
+
+    async function revokeInstanceSubmit() {
+        const id = document.getElementById('inst-revoke-id').value;
+        const reason = document.getElementById('inst-revoke-reason').value.trim();
+        const errBox = document.getElementById('inst-revoke-error');
+        if (!reason) {
+            if (errBox) { errBox.textContent = _('scaling.instance_revoke_reason_required'); errBox.style.display = ''; }
+            return;
+        }
+        try {
+            await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/revoke`, { method: 'POST', body: { reason } });
+            closeInstanceModal('inst-revoke-modal');
+            notify('success', _('common.saved'));
+            await loadInstances(true);
+        } catch (err) {
+            if (errBox) { errBox.textContent = err.message || _('scaling.instance_action_failed'); errBox.style.display = ''; }
+        }
+    }
+
+    function openTokenModal() {
+        document.getElementById('inst-token-result').style.display = 'none';
+        document.getElementById('inst-token-ttl').value = '30';
+        const err = document.getElementById('inst-token-error');
+        if (err) err.style.display = 'none';
+        openInstanceModal('inst-token-modal');
+    }
+
+    async function createJoinToken() {
+        const ttl = parseInt(document.getElementById('inst-token-ttl').value, 10) || 30;
+        const errBox = document.getElementById('inst-token-error');
+        try {
+            const payload = await instApi('/api/panel/scaling/join-token', { method: 'POST', body: { ttl_minutes: ttl } });
+            const data = payload.data || payload || {};
+            document.getElementById('inst-token-value').textContent = data.token || '';
+            document.getElementById('inst-token-expires').textContent = data.expires_at
+                ? `${_('tokens.expires')}: ${formatInstanceDate(data.expires_at)}` : '';
+            document.getElementById('inst-token-result').style.display = '';
+            if (errBox) errBox.style.display = 'none';
+        } catch (err) {
+            if (errBox) { errBox.textContent = err.message || _('scaling.instance_action_failed'); errBox.style.display = ''; }
+        }
+    }
+
+    function copyJoinToken() {
+        const token = document.getElementById('inst-token-value').textContent || '';
+        if (!token) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(token).then(() => notify('success', _('common.copied'))).catch(() => {});
+        }
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
     function escHtml(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
@@ -521,6 +870,9 @@
         init, switchTab, loadOverview, loadRelays, loadRules, loadCapacity,
         filterRelays, showAddRelay, editRelay, saveRelay, deleteRelay, closeRelayModal,
         showAddRule, editRule, saveRule, deleteRule, closeRuleModal,
+        loadInstances, instAction, closeInstanceModal, saveInstanceRename,
+        saveInstanceCapabilities, revokeInstanceSubmit, openTokenModal,
+        createJoinToken, copyJoinToken,
     };
 
     document.addEventListener('DOMContentLoaded', init);

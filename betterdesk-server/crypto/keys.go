@@ -147,3 +147,21 @@ func saveKeyPairToFiles(kp *KeyPair, privPath, pubPath string) error {
 
 	return nil
 }
+
+// SaveKeyPair persists a key pair to <basePath> and <basePath>.pub.
+func SaveKeyPair(basePath string, kp *KeyPair) error {
+	if kp == nil || len(kp.PrivateKey) != ed25519.PrivateKeySize {
+		return fmt.Errorf("keys: invalid key pair")
+	}
+	return saveKeyPairToFiles(kp, basePath, basePath+".pub")
+}
+
+// LoadKeyPair loads an existing key pair from files without generating one.
+func LoadKeyPair(basePath string) (*KeyPair, error) {
+	privPath := basePath
+	pubPath := basePath + ".pub"
+	if _, err := os.Stat(privPath); err != nil {
+		return nil, err
+	}
+	return loadKeyPairFromFiles(privPath, pubPath)
+}

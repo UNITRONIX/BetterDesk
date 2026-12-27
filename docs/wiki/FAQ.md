@@ -219,13 +219,13 @@ The relay proxies peer-to-peer traffic via `io.Copy`. Each active remote desktop
 ### SQLite vs PostgreSQL — which should I use?
 
 - **SQLite** — Good for up to ~1,000 devices. Zero configuration, single file. Enrolls at most 50 active devices unless `SQLITE_MAX_ACTIVE_DEVICES` is raised.
-- **PostgreSQL** — Recommended for 1,000+ devices. Better concurrent access and connection pooling. It increases the capacity of one server; it does not let two servers share a database.
+- **PostgreSQL** — Recommended for 1,000+ devices. Better concurrent access and connection pooling, and required for cluster mode where several instances share one database.
 
-### Can I run multiple BetterDesk instances behind a load balancer?
+### Can I run multiple BetterDesk instances sharing one database?
 
-Not yet. One server instance per database is the supported topology: device presence, relay authorization, live console updates, rate limits and background jobs all live in the process, so a second instance on the same database produces intermittent connection failures, duplicated webhooks and alerts, and conflicting instance keys.
+Yes, in **cluster mode** on PostgreSQL (issue #597, stage 1). Run `betterdesk.sh --cluster-init` on the first instance, issue a one-time join token, register the new instance with `--cluster-join`, then approve it from the primary. Every connected instance appears in **Scaling → Instances**, can be renamed, promoted/demoted, granted capabilities or revoked remotely; `BETTERDESK_MASTER_KEY` must be the same on all nodes. Only the designated primary (or an instance explicitly granted `write_global_config`) may change global configuration, and background jobs run under database leases so they fire once.
 
-Scale a single server with PostgreSQL instead, or run independent installations per site/tenant — each with its own database. Multi-instance / HA is planned; see [[Scaling & HA|Scaling-and-HA]].
+Stage 1 consolidates shared identity, config protection, transient auth state, blocklist/invalidation and job coordination; active-active device presence forwarding and shared relay tickets are stage 2. API/console capacity and controlled restarts are safe now; do not round-robin signal traffic across instances yet. See [[Scaling & HA|Scaling-and-HA]].
 
 ---
 
