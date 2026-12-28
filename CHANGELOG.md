@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.109] — 2026-12-28
+
 ### Added
 - **Multi-instance cluster mode on shared PostgreSQL** (issue #597, stage 1): run several BetterDesk server instances against one database with a sealed cluster identity (`BETTERDESK_MASTER_KEY`), instance registry and heartbeats, one primary plus members, one-time join tokens with operator approval, remote revocation (with optional shared API/JWT credential rotation), instance naming, and a shared cluster audit trail. Pending and revoked instances never materialize sealed keys and stop gracefully when revoked remotely.
 - **Instance capabilities and configuration protection**: operators set roles and per-instance capabilities (`write_global_config`, `manage_instances`, `serve_*`, `run_jobs`); members are read-only for global configuration by default, self-management is denied, and a signed operational key binding prevents instance takeover. New console **Scaling → Instances** tab (Go and Node) shows connected instances with status, role, capabilities, hostname, version, last heartbeat and fingerprint, and supports rename, join tokens, approve/reject, promote/role, capability toggles and revoke — translated across all shipped locales.
@@ -7106,3 +7113,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.106]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.105...v3.6.106
 [3.6.107]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.106...v3.6.107
 [3.6.108]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.107...v3.6.108
+[3.6.109]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.108...v3.6.109
