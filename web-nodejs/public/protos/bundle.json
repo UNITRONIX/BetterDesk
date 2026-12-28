@@ -2739,6 +2739,179 @@
             }
           }
         },
+        "OpenTerminal": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "rows": {
+              "type": "uint32",
+              "id": 2
+            },
+            "cols": {
+              "type": "uint32",
+              "id": 3
+            }
+          }
+        },
+        "ResizeTerminal": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "rows": {
+              "type": "uint32",
+              "id": 2
+            },
+            "cols": {
+              "type": "uint32",
+              "id": 3
+            }
+          }
+        },
+        "TerminalData": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "data": {
+              "type": "bytes",
+              "id": 2
+            },
+            "compressed": {
+              "type": "bool",
+              "id": 3
+            }
+          }
+        },
+        "CloseTerminal": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            }
+          }
+        },
+        "TerminalAction": {
+          "oneofs": {
+            "union": {
+              "oneof": [
+                "open",
+                "data",
+                "resize",
+                "close"
+              ]
+            }
+          },
+          "fields": {
+            "open": {
+              "type": "OpenTerminal",
+              "id": 1
+            },
+            "data": {
+              "type": "TerminalData",
+              "id": 2
+            },
+            "resize": {
+              "type": "ResizeTerminal",
+              "id": 3
+            },
+            "close": {
+              "type": "CloseTerminal",
+              "id": 4
+            }
+          }
+        },
+        "TerminalOpened": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "success": {
+              "type": "bool",
+              "id": 2
+            },
+            "message": {
+              "type": "string",
+              "id": 3
+            },
+            "pid": {
+              "type": "uint32",
+              "id": 4
+            },
+            "serviceId": {
+              "type": "string",
+              "id": 5
+            },
+            "persistentSessions": {
+              "rule": "repeated",
+              "type": "int32",
+              "id": 6
+            },
+            "replayTerminalOutput": {
+              "type": "bool",
+              "id": 7
+            }
+          }
+        },
+        "TerminalClosed": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "exitCode": {
+              "type": "int32",
+              "id": 2
+            }
+          }
+        },
+        "TerminalError": {
+          "fields": {
+            "terminalId": {
+              "type": "int32",
+              "id": 1
+            },
+            "message": {
+              "type": "string",
+              "id": 2
+            }
+          }
+        },
+        "TerminalResponse": {
+          "oneofs": {
+            "union": {
+              "oneof": [
+                "opened",
+                "data",
+                "closed",
+                "error"
+              ]
+            }
+          },
+          "fields": {
+            "opened": {
+              "type": "TerminalOpened",
+              "id": 1
+            },
+            "data": {
+              "type": "TerminalData",
+              "id": 2
+            },
+            "closed": {
+              "type": "TerminalClosed",
+              "id": 3
+            },
+            "error": {
+              "type": "TerminalError",
+              "id": 4
+            }
+          }
+        },
         "Message": {
           "oneofs": {
             "union": {
@@ -2770,7 +2943,9 @@
                 "auth_2fa",
                 "multiClipboards",
                 "screenshotRequest",
-                "screenshotResponse"
+                "screenshotResponse",
+                "terminalAction",
+                "terminalResponse"
               ]
             }
           },
@@ -2886,6 +3061,14 @@
             "screenshotResponse": {
               "type": "ScreenshotResponse",
               "id": 30
+            },
+            "terminalAction": {
+              "type": "TerminalAction",
+              "id": 31
+            },
+            "terminalResponse": {
+              "type": "TerminalResponse",
+              "id": 32
             }
           }
         },

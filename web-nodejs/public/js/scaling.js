@@ -26,8 +26,8 @@
             window.Toast[level]('', message);
             return;
         }
-        if (level === 'error' || level === 'warning') {
-            try { alert(message); } catch (_e) { /* ignore */ }
+        if ((level === 'error' || level === 'warning') && window.Modal) {
+            try { window.Modal.alert({ message }); } catch (_e) { /* ignore */ }
         }
     }
 
@@ -265,7 +265,7 @@
     }
 
     async function deleteRelay(id) {
-        if (!confirm(_('scaling.confirm_delete_relay'))) return;
+        if (!(await Modal.confirm({ message: _('scaling.confirm_delete_relay'), danger: true, confirmIcon: 'delete' }))) return;
         try {
             const resp = await fetch(`/api/panel/scaling/relays/${encodeURIComponent(id)}`, {
                 method: 'DELETE',
@@ -393,7 +393,7 @@
     }
 
     async function deleteRule(id) {
-        if (!confirm(_('scaling.confirm_delete_rule'))) return;
+        if (!(await Modal.confirm({ message: _('scaling.confirm_delete_rule'), danger: true, confirmIcon: 'delete' }))) return;
         try {
             const resp = await fetch(`/api/panel/scaling/rules/${encodeURIComponent(id)}`, {
                 method: 'DELETE',
@@ -716,8 +716,8 @@
             openInstanceModal('inst-revoke-modal');
             return;
         }
-        if (action === 'reject' && !confirm(_('scaling.instance_confirm_reject'))) return;
-        if (action === 'promote' && !confirm(_('scaling.instance_promote_confirm'))) return;
+        if (action === 'reject' && !(await Modal.confirm({ message: _('scaling.instance_confirm_reject'), danger: true, confirmIcon: 'block' }))) return;
+        if (action === 'promote' && !(await Modal.confirm({ message: _('scaling.instance_promote_confirm'), confirmIcon: 'arrow_upward' }))) return;
         try {
             if (action === 'approve') {
                 await instApi(`/api/panel/scaling/instances/${encodeURIComponent(id)}/approve`, { method: 'POST' });

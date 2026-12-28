@@ -376,6 +376,15 @@ type EnrollmentRequest struct {
 	PublicKey  string `json:"public_key,omitempty"`
 	Token      string `json:"token,omitempty"` // Optional enrollment credential, POST body only
 
+	// Instance-bound enrollment sent by generated agents
+	// (`betterdesk-instance-enrollment: Y`): the client signs its device_id,
+	// the configured API base URL and a fresh timestamp with its install key.
+	// A valid proof admits the agent without the manual approval queue.
+	InstanceEnrollment bool            `json:"instance_enrollment,omitempty"`
+	DevicePublicKey    string          `json:"device_public_key,omitempty"`
+	InstanceSignature  string          `json:"signature,omitempty"`
+	InstanceTimestamp  json.RawMessage `json:"timestamp,omitempty"`
+
 	// CompanyToken is the per-company download token from the client link. The
 	// server resolves it to a company group; it is never trusted as a group name.
 	CompanyToken string `json:"company_token,omitempty"`
@@ -424,17 +433,26 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	instanceBound := false
 	if strings.EqualFold(strings.TrimSpace(req.DeviceType), "betterdesk-support") {
 		req.DeviceType = "betterdesk-support"
+		if req.PublicKey == "" {
+			req.PublicKey = strings.TrimSpace(req.DevicePublicKey)
+		}
 		if strings.TrimSpace(req.UUID) == "" || req.PublicKey == "" ||
-			s.verifyInstanceEnrollmentDeviceProof(r, req.DeviceID, req.PublicKey) != nil {
+			(!req.InstanceEnrollment && s.verifyInstanceEnrollmentDeviceProof(r, req.DeviceID, req.PublicKey) != nil) {
 			writeJSON(w, http.StatusForbidden, EnrollmentResponse{
 				Status: "rejected", DeviceID: req.DeviceID,
 				Message: "Valid BetterDesk Support installation proof is required",
 			})
 			return
 		}
-		r = withEnrollmentProofVerified(r, req.DeviceID)
+		if !req.InstanceEnrollment {
+			// Proof nonce is consumed above; mark the request so later token-issue
+			// authorization does not treat the same headers as a replay.
+			r = withEnrollmentProofVerified(r, req.DeviceID)
+			instanceBound = true
+		}
 	}
 	if isSupportAgentEnrollment(&req) {
 		// A Support Agent is a pre-configured passive endpoint. Unlike generic
@@ -536,6 +554,24 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 		}
 		req.CompanyGroupGUID = group.GUID
 		req.CompanyGroupSlug = group.Slug
+	}
+
+	if req.InstanceEnrollment {
+		verifiedReq, err := s.verifyInstanceEnrollmentBodyProof(r, &req)
+		if err != nil {
+			resp := EnrollmentResponse{
+				Status:   "rejected",
+				DeviceID: req.DeviceID,
+				Error:    "invalid_instance_enrollment_proof",
+				Message:  "Valid instance enrollment proof is required",
+			}
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusForbidden)
+			json.NewEncoder(w).Encode(resp)
+			return
+		}
+		r = verifiedReq
+		instanceBound = true
 	}
 
 	// Check if device already exists (re-registration = always approve)
@@ -734,6 +770,37 @@ func (s *Server) handleDeviceRegister(w http.ResponseWriter, r *http.Request) {
 
 	if req.CompanyGroupGUID != "" {
 		s.admitNewDeviceByCompanyToken(w, r, &req, clientIP)
+		return
+	}
+
+	if instanceBound && (mode == "managed" || mode == "locked") {
+		// Generated installers carry the server connection configuration and
+		// prove their instance-bound install key. They are pre-authorized by the
+		// operator who built the package, so they connect immediately instead of
+		// waiting in the manual approval queue.
+		if err := s.createPeerFromEnrollment(&req, clientIP, true); err != nil {
+			if writeSQLiteDeviceLimitError(w, err) {
+				return
+			}
+			log.Printf("[API] Failed to auto-enroll instance-bound %s: %v", req.DeviceID, err)
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Failed to enroll device"})
+			return
+		}
+		s.db.DeleteConfig(pendingDevicePrefix + req.DeviceID)
+		resp := s.buildEnrollmentResponse("approved", req.DeviceID, "standard", "")
+		if token, err := s.issueEnrollmentDeviceToken(req.DeviceID); err == nil {
+			resp.DeviceToken = token
+		} else {
+			log.Printf("[API] Failed to issue enrollment device token for instance-bound %s: %v", req.DeviceID, err)
+		}
+		s.signInstanceEnrollmentResponse(r, req, &resp)
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+		if s.auditLog != nil {
+			s.auditLog.Log("device_enrolled", clientIP, req.DeviceID, map[string]string{
+				"mode": mode, "method": "instance_enrollment", "hostname": req.Hostname,
+			})
+		}
 		return
 	}
 
@@ -1268,6 +1335,7 @@ type enrollmentDecision struct {
 	IP         string `json:"ip"`
 	Status     string `json:"status"` // approved | rejected
 	Banned     bool   `json:"banned"`
+	Reason     string `json:"reason,omitempty"`
 	DecidedAt  string `json:"decided_at"`
 	CreatedAt  string `json:"created_at,omitempty"`
 	Actor      string `json:"actor,omitempty"`
@@ -1470,10 +1538,12 @@ func (s *Server) listEnrollmentHistory(statusFilter string) []enrollmentDecision
 			}
 			var bannedMeta struct {
 				Banned    bool   `json:"banned"`
+				Reason    string `json:"reason"`
 				DecidedAt string `json:"decided_at"`
 			}
 			if json.Unmarshal([]byte(cfg.Value), &bannedMeta) == nil {
 				d.Banned = bannedMeta.Banned
+				d.Reason = bannedMeta.Reason
 				if bannedMeta.DecidedAt != "" {
 					d.DecidedAt = bannedMeta.DecidedAt
 				}
@@ -1718,10 +1788,15 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Ban bool `json:"ban"` // also ban the device so it cannot retry
+		Ban    bool   `json:"ban"` // also ban the device so it cannot retry
+		Reason string `json:"reason"`
 	}
 	// Body is optional; ignore decode errors (empty body = no ban).
 	_ = json.NewDecoder(r.Body).Decode(&req)
+	reason := strings.TrimSpace(req.Reason)
+	if len(reason) > 500 {
+		reason = strings.TrimSpace(string([]rune(reason)[:500]))
+	}
 
 	pendingJSON, _ := s.db.GetConfig(pendingDevicePrefix + deviceID)
 	pending := parsePendingEnrollmentMeta(pendingJSON)
@@ -1746,6 +1821,7 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 		"ip":                 pending.IP,
 		"created_at":         pending.CreatedAt,
 		"banned":             req.Ban,
+		"reason":             reason,
 		"decided_at":         timeNowISO(),
 		"company_group_guid": pending.CompanyGroupGUID,
 		"company_group_slug": pending.CompanyGroupSlug,
@@ -1797,6 +1873,7 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 		IP:               pending.IP,
 		Status:           "rejected",
 		Banned:           req.Ban,
+		Reason:           reason,
 		DecidedAt:        timeNowISO(),
 		CreatedAt:        pending.CreatedAt,
 		Actor:            actor,
@@ -1809,6 +1886,9 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 			"device_id": deviceID,
 			"banned":    strconv.FormatBool(req.Ban),
 		}
+		if reason != "" {
+			auditFields["reason"] = reason
+		}
 		if pending.CompanyGroupGUID != "" {
 			auditFields["company_group_guid"] = pending.CompanyGroupGUID
 			auditFields["company_group_slug"] = pending.CompanyGroupSlug
@@ -1817,12 +1897,16 @@ func (s *Server) handleRejectDevice(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.eventBus != nil {
+		eventData := map[string]string{
+			"device_id": deviceID,
+			"banned":    strconv.FormatBool(req.Ban),
+		}
+		if reason != "" {
+			eventData["reason"] = reason
+		}
 		s.eventBus.Publish(events.Event{
 			Type: "device_rejected",
-			Data: map[string]string{
-				"device_id": deviceID,
-				"banned":    strconv.FormatBool(req.Ban),
-			},
+			Data: eventData,
 		})
 	}
 

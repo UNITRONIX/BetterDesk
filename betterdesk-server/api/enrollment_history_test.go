@@ -474,3 +474,54 @@ func TestEnrollmentHistoryStatusFilter(t *testing.T) {
 		t.Fatalf("approved filter count=%d want 1", hist.Count)
 	}
 }
+
+func TestEnrollmentRejectStoresReason(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+
+	const deviceID = "ENR-REASON1"
+	seedPendingEnrollment(t, database, deviceID)
+
+	cfg := config.DefaultConfig()
+	srv := New(cfg, database, peer.NewMap(), nil, "test")
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/enrollment/reject/{id}", srv.handleRejectDevice)
+	mux.HandleFunc("GET /api/enrollment/history", srv.handleListEnrollmentHistory)
+
+	body, _ := json.Marshal(map[string]any{"ban": false, "reason": "unknown company laptop"})
+	req := httptest.NewRequest(http.MethodPost, "/api/enrollment/reject/"+deviceID, bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reject: expected 200, got %d body=%s", rec.Code, rec.Body.String())
+	}
+
+	rejected, _ := database.GetConfig(rejectedDevicePrefix + deviceID)
+	if rejected == "" {
+		t.Fatal("rejected_device marker missing")
+	}
+	var marker map[string]any
+	if err := json.Unmarshal([]byte(rejected), &marker); err != nil {
+		t.Fatal(err)
+	}
+	if marker["reason"] != "unknown company laptop" {
+		t.Fatalf("rejected marker reason=%v, want %q", marker["reason"], "unknown company laptop")
+	}
+
+	req = httptest.NewRequest(http.MethodGet, "/api/enrollment/history?status=rejected", nil)
+	rec = httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("history: expected 200, got %d", rec.Code)
+	}
+	var hist struct {
+		Devices []enrollmentDecision `json:"devices"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &hist); err != nil {
+		t.Fatal(err)
+	}
+	if len(hist.Devices) != 1 || hist.Devices[0].Reason != "unknown company laptop" {
+		t.Fatalf("history devices=%+v, want reason %q", hist.Devices, "unknown company laptop")
+	}
+}

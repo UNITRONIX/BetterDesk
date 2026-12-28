@@ -42,14 +42,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk?.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     // ---- Tab switching ----
@@ -192,7 +188,7 @@
     }
 
     async function deletePolicy(id) {
-        if (!confirm(_('dataguard.delete_policy') + '?')) return;
+        if (!(await Modal.confirm({ message: _('dataguard.delete_policy') + '?', danger: true, confirmIcon: 'delete' }))) return;
         try {
             await apiFetch(`/api/dataguard/policies/${id}`, { method: 'DELETE' });
             showToast(_('common.success'), 'success');

@@ -1204,11 +1204,8 @@
     padding: clamp(18px, 3vw, 28px);
     border: 1px solid rgba(59, 130, 246, 0.28);
     border-radius: var(--radius-xl);
-    background:
-        radial-gradient(circle at 12% 18%, rgba(59, 130, 246, 0.26), transparent 34%),
-        radial-gradient(circle at 82% 10%, rgba(168, 85, 247, 0.18), transparent 30%),
-        linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(17, 24, 39, 0.82));
-    box-shadow: var(--shadow-lg);
+    background: var(--bg-secondary);
+    box-shadow: none;
     overflow: hidden;
     position: relative;
 }
@@ -1219,10 +1216,7 @@
     inset: auto -48px -92px auto;
     width: 220px;
     height: 220px;
-    border-radius: 50%;
-    background: rgba(59, 130, 246, 0.14);
-    filter: blur(4px);
-    pointer-events: none;
+    display: none;
 }
 
 .branding-hero-copy {
@@ -1287,10 +1281,10 @@
     justify-content: space-between;
     gap: var(--space-md);
     padding: var(--space-md);
-    background: linear-gradient(135deg, var(--bg-secondary), var(--bg-tertiary));
+    background: var(--bg-secondary);
     border: 1px solid var(--border-primary);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-sm);
+    border-radius: 8px;
+    box-shadow: none;
 }
 
 .branding-save-status {
@@ -1506,9 +1500,9 @@
 
 .branding-module-btn.active {
     border-color: var(--accent-blue);
-    background: linear-gradient(135deg, var(--accent-blue-muted), rgba(59, 130, 246, 0.1));
+    background: var(--bg-tertiary);
     color: var(--accent-blue);
-    box-shadow: inset 3px 0 0 var(--accent-blue);
+    box-shadow: none;
 }
 
 .branding-module-btn:focus-visible,
@@ -2352,11 +2346,11 @@
 }
 .update-wizard-bar-fill {
     height: 100%;
-    background: linear-gradient(90deg, var(--accent-blue, #58a6ff), var(--accent-blue-hover, #79c0ff));
+    background: var(--accent-blue, #58a6ff);
     border-radius: 3px;
-    transition: width 0.45s ease;
+    transition: width 0.2s linear;
     width: 0%;
-    box-shadow: 0 0 8px var(--accent-blue-muted, rgba(88, 166, 255, 0.4));
+    box-shadow: none;
 }
 .update-wizard-meta {
     display: flex;
@@ -3938,4 +3932,49 @@
     .settings-row-control {
         justify-self: start;
     }
+}
+
+
+/* ── Flat updates panel overrides ─────────────────────────────────────── */
+.win11-updates-title { font-size: 20px; font-weight: 600; margin: 0 0 12px; }
+.win11-updates-hero {
+    display: block;
+    padding: 16px;
+    margin: 0 0 16px;
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    box-shadow: none;
+}
+.win11-updates-hero-icon,
+.win11-updates-hero-badge { display: none !important; }
+.win11-updates-hero-body { display: block; }
+.win11-updates-hero-headline { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+.win11-updates-hero-desc { margin: 0 0 12px; font-size: 13px; color: var(--text-secondary); }
+.win11-updates-hero-action { margin-top: 12px; }
+.win11-updates-meta { display: flex; flex-direction: column; gap: 4px; margin: 0; }
+.update-version-row { display: flex; gap: 8px; font-size: 13px; }
+.win11-updates-section-title { font-size: 13px; font-weight: 600; margin: 20px 0 8px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 0.04em; }
+.win11-updates-options { display: flex; flex-direction: column; gap: 8px; }
+.win11-updates-option,
+.win11-updates-available,
+.win11-updates-alert {
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    box-shadow: none;
+}
+.win11-updates-option-icon { display: none; }
+.win11-updates-option-row { padding: 12px 14px; }
+.win11-updates-option-body { padding: 0 14px 12px; }
+.win11-updates-select { min-height: 32px; }
+.win11-updates-primary-btn { min-height: 40px; }
+.win11-updates-available-body { padding: 12px 14px; }
+.win11-updates-install-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.config-card { border: 1px solid var(--border-primary); border-radius: 8px; background: var(--bg-secondary); margin-bottom: 12px; }
+.config-card-body { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; }
+.config-card .settings-panel-title { margin: 0 0 2px; }
+.config-card .settings-panel-desc { margin: 0; }
+@media (max-width: 600px) {
+    .config-card-body { flex-direction: column; align-items: flex-start; }
 }

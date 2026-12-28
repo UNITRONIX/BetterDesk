@@ -1754,7 +1754,11 @@ const DeviceDetail = (function () {
         pane.querySelectorAll('[data-process-kill]').forEach(button => {
             button.addEventListener('click', async function () {
                 const pid = button.dataset.processKill;
-                if (!pid || !device?.id || !window.confirm(_('device_detail.process_terminate_confirm'))) return;
+                if (!pid || !device?.id || !(await Modal.confirm({
+                    message: _('device_detail.process_terminate_confirm'),
+                    danger: true,
+                    confirmIcon: 'dangerous'
+                }))) return;
                 button.disabled = true;
                 try {
                     await Utils.api(`/api/devices/${encodeURIComponent(device.id)}/telemetry/command`, {

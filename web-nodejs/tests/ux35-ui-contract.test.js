@@ -61,31 +61,30 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
         assert.match(shellJs, /sidebar\.inert/);
     });
 
-    it('parks secondary console pages under a default-collapsed Lab section', () => {
-        assert.match(sidebar, /data-panel="lab"/);
-        assert.match(sidebar, /data-default-collapsed="true"/);
+    it('expands every lab tool under the Lab section without a duplicate landing row', () => {
+        const { SECTIONS, buildNav } = require('../lib/consoleNav');
+        const lab = SECTIONS.find((section) => section.id === 'lab');
+        assert.ok(lab, 'lab section missing from the navigation model');
+        assert.deepStrictEqual(lab.pages.filter((page) => page.core).map((page) => page.href), []);
+        assert.ok(lab.pages.some((page) => page.href === '/lab' && page.sidebarHidden));
+        const visible = buildNav({
+            t: (key) => key, allows: () => true, can: () => true, role: 'admin', currentPage: 'dashboard',
+        }).sections.find((section) => section.id === 'lab');
+        assert.ok(visible, 'lab section hidden from the sidebar');
+        assert.deepStrictEqual(visible.pages.filter((page) => !page.sidebarHidden).map((page) => page.href), [
+            '/cdap-studio', '/chat', '/fleet', '/scaling', '/cross-platform',
+            '/toolkit', '/attestation', '/resource-control',
+        ]);
+
         assert.match(sidebar, /nav\.lab/);
         assert.match(sidebar, /ux35-sidebar-heading-icon/);
-        assert.match(sidebar, />science</);
-        assert.doesNotMatch(sidebar, /data-panel="server-mgmt"/);
-        assert.match(shellJs, /data-default-collapsed/);
+        assert.match(sidebar, /nav-more-toggle/);
+        assert.match(shellJs, /function initMoreRows/);
         assert.match(ux35Css, /\.ux35-sidebar-heading-icon/);
-        [
-            '/scaling',
-            '/network',
-            '/activity',
-            '/cdap',
-            '/fleet',
-            '/chat',
-            '/cdap-studio',
-            '/dataguard',
-            '/resource-control',
-            '/server-management?tab=overview',
-            '/server-management?tab=terminal',
-            '/server-management?tab=files',
-            '/server-management?tab=services',
-        ].forEach((href) => {
-            assert.match(sidebar, new RegExp(`href="${href.replace(/[.?]/g, '\\$&')}"`));
+        assert.match(ux35Css, /\.nav-more-list\[hidden\]/);
+        ['/scaling', '/network', '/activity', '/fleet', '/chat', '/cdap-studio', '/resource-control',
+            '/server-management?tab=overview', '/server-management?tab=terminal'].forEach((href) => {
+            assert.doesNotMatch(sidebar, new RegExp(`href="${href.replace(/[.?]/g, '\\$&')}"`));
         });
     });
 
@@ -183,7 +182,7 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
 
     it('keeps Settings navigation sticky, horizontally scrollable, and compact on mobile shell widths', () => {
         assert.match(settingsView, /<nav class="settings-shell-nav" role="tablist"/);
-        assert.match(settingsView, /class="settings-shell-nav-track mobile-tabs-scroll"/);
+        assert.match(settingsView, /class="settings-shell-nav-track mobile-tabs-scroll[^"]*"/);
         assert.match(pagesCss, /\.settings-shell-nav\s*\{[\s\S]*?position:\s*sticky/);
         assert.match(pagesCss, /\.settings-shell-nav-track\.mobile-tabs-scroll\s*\{[\s\S]*?padding-bottom:\s*0/);
         assert.match(

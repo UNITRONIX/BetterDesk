@@ -584,6 +584,41 @@
         });
     }
 
+    function initMoreRows() {
+        var nav = document.getElementById('ux35-sidebar-nav');
+        if (!nav) return;
+        var MORE_KEY = 'bd_ux36_nav_more_open';
+        var state = {};
+        try { state = JSON.parse(localStorage.getItem(MORE_KEY) || '{}') || {}; } catch (e) { state = {}; }
+        var moreLabel = nav.getAttribute('data-more-label') || '';
+        var fewerLabel = nav.getAttribute('data-fewer-label') || '';
+        nav.querySelectorAll('.nav-more').forEach(function (row) {
+            var id = row.getAttribute('data-more') || '';
+            var button = row.querySelector('.nav-more-toggle');
+            var list = row.querySelector('.nav-more-list');
+            if (!button || !list) return;
+            function setOpen(open) {
+                list.hidden = !open;
+                button.setAttribute('aria-expanded', open ? 'true' : 'false');
+                var label = button.querySelector('.nav-label');
+                if (label) label.textContent = open ? fewerLabel : moreLabel;
+                var chevron = button.querySelector('.nav-more-chevron');
+                if (chevron) chevron.textContent = open ? 'expand_less' : 'expand_more';
+            }
+            var open = button.getAttribute('aria-expanded') === 'true';
+            if (id && Object.prototype.hasOwnProperty.call(state, id)) open = !!state[id];
+            setOpen(open);
+            button.addEventListener('click', function () {
+                var next = button.getAttribute('aria-expanded') !== 'true';
+                setOpen(next);
+                if (!id) return;
+                if (next) state[id] = true;
+                else delete state[id];
+                try { localStorage.setItem(MORE_KEY, JSON.stringify(state)); } catch (e) { /* ignore */ }
+            });
+        });
+    }
+
     function initSidebarNavExtras() {
         var nav = document.getElementById('ux35-sidebar-nav');
         if (!nav) return;
@@ -623,6 +658,8 @@
                 }
             });
         });
+
+        initMoreRows();
 
         var filterInput = document.getElementById('ux35-sidebar-filter-input');
         if (!filterInput) return;

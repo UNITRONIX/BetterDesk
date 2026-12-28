@@ -69,7 +69,7 @@
   }
 
   async function verify(deviceId) {
-    if (!confirm('Mark this device as verified?')) return;
+    if (!(await Modal.confirm({ message: 'Mark this device as verified?', confirmIcon: 'verified' }))) return;
     try {
       const csrfToken = window.BetterDesk?.csrfToken || '';
       const resp = await fetch(`/api/panel/attestation/${encodeURIComponent(deviceId)}`, {
@@ -90,7 +90,7 @@
   }
 
   async function revoke(deviceId) {
-    if (!confirm('Revoke attestation for this device?')) return;
+    if (!(await Modal.confirm({ message: 'Revoke attestation for this device?', danger: true, confirmIcon: 'gpp_bad' }))) return;
     try {
       const csrfToken = window.BetterDesk?.csrfToken || '';
       const resp = await fetch(`/api/panel/attestation/${encodeURIComponent(deviceId)}`, {

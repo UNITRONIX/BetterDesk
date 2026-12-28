@@ -7,6 +7,10 @@ describe('panel access route guard', () => {
         expect(findRule('/users')).toMatchObject({ section: 'users' });
         expect(findRule('/api/users/42')).toMatchObject({ section: 'users' });
         expect(findRule('/api/settings/server-info')).toMatchObject({ section: 'settings' });
+        expect(findRule('/setup')).toMatchObject({ section: 'settings' });
+        expect(findRule('/lab')).toMatchObject({ section: 'dashboard' });
+        expect(findRule('/server-attestation')).toMatchObject({ section: 'server-attestation' });
+        expect(findRule('/api/server-attestation/status')).toMatchObject({ section: 'server-attestation' });
         expect(findRule('/unknown')).toBeNull();
     });
 

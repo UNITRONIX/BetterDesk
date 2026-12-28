@@ -144,7 +144,9 @@
           if (recIcon) recIcon.textContent = 'stop_circle';
           recBtn.classList.add('recording');
         } else {
-          alert('Recording is not supported in this browser, or the session is not connected yet.');
+          await window.Modal.alert({
+            message: 'Recording is not supported in this browser, or the session is not connected yet.'
+          });
         }
       }
     });
@@ -181,7 +183,9 @@
       try {
         const ok = await window.CDAPDesktop?.pasteFromClipboard(deviceId, widgetId);
         if (!ok) {
-          alert('Could not read the clipboard. Grant clipboard permission to this site or focus the canvas first.');
+          await window.Modal.alert({
+            message: 'Could not read the clipboard. Grant clipboard permission to this site or focus the canvas first.'
+          });
         }
       } catch (err) {
         console.warn('[remote-cdap] paste failed:', err && err.message);

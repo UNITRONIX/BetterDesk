@@ -346,8 +346,22 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
         || !!(req.guestGrant && req.guestGrant.view_only)
         || !!(req.meshShareGrant && req.meshShareGrant.view_only);
 
+    // Terminal (CMD/shell) exists only on BetterDesk/RustDesk desktop peers.
+    // BetterRDP, remote targets, CDAP agents and read-only/guest shares stay
+    // remote-desktop only.
+    const panelOperator = !!(req.session && req.session.user)
+        && !req.guestGrant && !req.meshShareGrant;
+    const canTerminal = transport === 'rd'
+        && !isBetterRdp
+        && !isRemoteTarget
+        && !effectiveViewOnly
+        && panelOperator;
+    const requestedMode = String(req.query.mode || req.query.connection || req.query.conn_type || '').toLowerCase();
+    const wantsTerminal = requestedMode === 'terminal' || requestedMode === 'cmd' || requestedMode === 'console';
+
     const capabilities = {
         transport,
+        terminal: canTerminal,
         os_agent: isOsAgent,
         cdap_connected: isCdapConnected,
         mesh_connected: meshConnected,
@@ -374,6 +388,26 @@ router.get('/remote/:deviceId', rdClientPageLimiter, requireRemoteAccess, async 
         guest_view_only: !!(req.guestGrant && req.guestGrant.view_only),
         guest_peer_ids: req.guestGrant && Array.isArray(req.guestGrant.peer_ids) ? req.guestGrant.peer_ids : [],
     };
+
+    if (wantsTerminal) {
+        if (!canTerminal) {
+            return res.status(403).render('errors/403', {
+                title: req.t('remote.terminal_unavailable_title', 'Terminal unavailable'),
+                message: req.t('remote.terminal_unavailable_message', 'Terminal mode is only available for BetterDesk/RustDesk desktop devices with write access.'),
+            });
+        }
+        return res.render('remote-terminal', {
+            title: `${req.t('remote.terminal_title', 'Terminal')} - ${deviceId}`,
+            activePage: 'remote',
+            deviceId: deviceId,
+            device: device || { id: deviceId, hostname: '', platform: '', note: '' },
+            serverPubKey: await resolveServerPubKey(),
+            connection: await resolveConnectionSnapshot(),
+            capabilities,
+            pageStyles: ['remote-terminal'],
+            layout: 'viewer'
+        });
+    }
 
     res.render('remote', {
         title: `${req.t('remote.title')} - ${deviceId}`,

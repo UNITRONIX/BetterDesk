@@ -39,9 +39,10 @@
     }
 
     function toast(msg, type = 'info') {
-        if (typeof Notifications !== 'undefined' && Notifications[type]) Notifications[type](msg);
-        else if (window.showToast) window.showToast(msg, type);
-        else console.log(`[${type}]`, msg);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(msg == null ? '' : msg) });
+        }
+        return null;
     }
 
     function escHtml(s) {
@@ -129,7 +130,7 @@
                         try {
                             await api('PUT', '', { name, slug, logo_url });
                             Modal.close();
-                            toast(t('edit'), 'success');
+                            toast(t('org_updated'), 'success');
                             loadOrgHeader();
                         } catch (err) { toast(err.message, 'error'); }
                     }
@@ -633,7 +634,11 @@
             toast(t('address_book_peer_id_required'), 'error');
             return;
         }
-        const password = window.prompt(t('address_book_set_password_prompt'));
+        const password = await Modal.prompt({
+            title: t('address_book_set_password_prompt'),
+            label: t('address_book_set_password_prompt'),
+            type: 'password'
+        });
         if (password === null) return;
         if (!String(password).trim()) {
             toast(t('address_book_password_required'), 'error');
@@ -652,7 +657,7 @@
     async function clearPeerCredential(peerId) {
         const id = String(peerId || '').trim();
         if (!id) return;
-        if (!window.confirm(t('address_book_clear_password_confirm'))) return;
+        if (!(await Modal.confirm({ message: t('address_book_clear_password_confirm'), danger: true }))) return;
         try {
             await api('DELETE', `/peer-credentials/${encodeURIComponent(id)}`);
             delete addressBookCredentialFlags[id];

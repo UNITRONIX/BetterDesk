@@ -1,23 +1,31 @@
 /**
  * Navbar notification center.
  *
- * Responsibilities:
- *  - Fetches recent notifications from /api/bd/notifications on load
- *  - Subscribes to the shared authenticated panel event stream
- *  - Renders a dropdown list of recent items with action/link
- *  - Marks items as read via POST /api/bd/notifications/:id/read
- *  - Updates badge counter
+ * One bell feeds both server notifications (help requests, pending
+ * registrations, automation alerts) and local panel feedback dispatched by
+ * public/js/notifications.js (`betterdesk:notification`). Local items are kept
+ * per user in localStorage so panel actions remain visible after a reload.
  *
  * Defense in depth:
- *  - All server-provided text is inserted via textContent (never innerHTML) to
- *    prevent stored-XSS from compromised agent names or help request bodies.
+ *  - All dynamic text is inserted via textContent (never innerHTML).
  *  - CSRF token is sent with mutation requests (read / mark-all).
  */
 (function () {
     'use strict';
 
-    const MAX_ITEMS = 10;
+    const MAX_ITEMS = 12;
+    const LOCAL_LIMIT = 30;
+    const ICONS = {
+        success: 'check_circle',
+        error: 'error',
+        warning: 'warning',
+        info: 'info',
+    };
+
     const state = {
+        serverItems: [],
+        localItems: [],
+        serverUnread: 0,
         items: [],
         unreadCount: 0,
     };
@@ -36,6 +44,53 @@
         return (window.BetterDesk && window.BetterDesk.csrfToken) || '';
     }
 
+    function storageKey() {
+        const user = (window.BetterDesk && window.BetterDesk.user) || {};
+        const id = user.id || user.userId || user.username || 'anonymous';
+        return 'betterdesk.notifications.v1:' + String(id);
+    }
+
+    function loadLocal() {
+        try {
+            const raw = localStorage.getItem(storageKey());
+            if (!raw) return [];
+            const parsed = JSON.parse(raw);
+            return Array.isArray(parsed) ? parsed.filter(Boolean).slice(0, LOCAL_LIMIT) : [];
+        } catch {
+            return [];
+        }
+    }
+
+    function persistLocal() {
+        try {
+            localStorage.setItem(storageKey(), JSON.stringify(state.localItems.slice(0, LOCAL_LIMIT)));
+        } catch {
+            // Storage unavailable or full: items still live in memory.
+        }
+    }
+
+    function typeForItem(item) {
+        const explicit = String(item.type || '').toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(ICONS, explicit)) return explicit;
+        if (item.kind === 'automation_alert') {
+            const severity = String(item.severity || '').toLowerCase();
+            if (severity === 'critical' || severity === 'error') return 'error';
+            if (severity === 'info') return 'info';
+            return 'warning';
+        }
+        if (item.severity) {
+            const severity = String(item.severity).toLowerCase();
+            if (severity === 'critical' || severity === 'error') return 'error';
+            if (severity === 'warning') return 'warning';
+            if (severity === 'success') return 'success';
+        }
+        return 'info';
+    }
+
+    function iconForItem(item, type) {
+        return item.icon || ICONS[type] || ICONS.info;
+    }
+
     function formatTime(iso) {
         try {
             const d = new Date(iso);
@@ -48,6 +103,17 @@
         } catch {
             return '';
         }
+    }
+
+    function normalizeItem(item) {
+        const type = typeForItem(item);
+        return {
+            ...item,
+            type,
+            icon: iconForItem(item, type),
+            read: !!item.read,
+            created_at: item.created_at || new Date().toISOString(),
+        };
     }
 
     function updateBadge() {
@@ -77,14 +143,22 @@
         }
 
         for (const item of state.items.slice(0, MAX_ITEMS)) {
-            const row = document.createElement('a');
-            row.className = 'notif-item' + (item.read ? '' : ' notif-unread');
-            row.href = item.link || '/tickets?tab=help-requests';
+            const type = item.type || typeForItem(item);
+            const hasLink = Boolean(item.link);
+            const row = document.createElement(hasLink ? 'a' : 'button');
+            if (hasLink) {
+                row.href = item.link;
+            } else {
+                row.type = 'button';
+            }
+            row.className = 'notif-item notif-item-' + type + (item.read ? '' : ' notif-unread');
             row.dataset.id = String(item.id);
+            row.dataset.type = type;
 
             const icon = document.createElement('span');
             icon.className = 'material-icons notif-item-icon';
-            icon.textContent = item.icon || 'support_agent';
+            icon.setAttribute('aria-hidden', 'true');
+            icon.textContent = item.icon || ICONS[type] || ICONS.info;
 
             const body = document.createElement('div');
             body.className = 'notif-item-body';
@@ -102,7 +176,7 @@
             time.textContent = formatTime(item.created_at);
 
             body.appendChild(title);
-            body.appendChild(sub);
+            if (item.message) body.appendChild(sub);
             body.appendChild(time);
 
             row.appendChild(icon);
@@ -123,6 +197,18 @@
         }
     }
 
+    function recompute() {
+        const server = state.serverItems.map(normalizeItem);
+        const local = state.localItems.map(normalizeItem);
+        state.items = server.concat(local)
+            .sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime())
+            .slice(0, MAX_ITEMS);
+        const localUnread = local.filter((item) => !item.read).length;
+        state.unreadCount = Math.max(0, state.serverUnread) + localUnread;
+        updateBadge();
+        renderList();
+    }
+
     async function fetchNotifications() {
         try {
             const resp = await fetch('/api/bd/notifications?limit=' + MAX_ITEMS, {
@@ -132,22 +218,36 @@
             if (!resp.ok) return;
             const data = await resp.json();
             const items = Array.isArray(data.items) ? data.items : (Array.isArray(data) ? data : []);
-            state.items = items;
+            state.serverItems = items;
             const serverUnreadCount = Number(data.unread_count);
-            state.unreadCount = Number.isFinite(serverUnreadCount) && serverUnreadCount >= 0
+            state.serverUnread = Number.isFinite(serverUnreadCount) && serverUnreadCount >= 0
                 ? serverUnreadCount
                 : items.filter(i => !i.read).length;
-            updateBadge();
-            renderList();
+            state.localItems = loadLocal();
+            recompute();
         } catch {
-            // Silent — dropdown stays empty, badge stays hidden.
+            // Silent — existing items stay visible.
         }
+    }
+
+    function isLocalId(id) {
+        return String(id || '').startsWith('panel:');
     }
 
     async function markRead(id) {
         if (!id) return;
+        const sid = String(id);
+        const local = state.localItems.find(i => String(i.id) === sid);
+        if (local || isLocalId(sid)) {
+            if (local && !local.read) {
+                local.read = true;
+                persistLocal();
+                recompute();
+            }
+            return;
+        }
         try {
-            await fetch('/api/bd/notifications/' + encodeURIComponent(id) + '/read', {
+            const resp = await fetch('/api/bd/notifications/' + encodeURIComponent(id) + '/read', {
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: {
@@ -155,13 +255,12 @@
                     'X-CSRF-Token': csrf(),
                 },
             });
-            const item = state.items.find(i => String(i.id) === String(id));
-            if (item && !item.read) {
-                item.read = true;
-                state.unreadCount = Math.max(0, state.unreadCount - 1);
-                updateBadge();
-                renderList();
-            }
+            if (!resp.ok) return;
+            const item = state.serverItems.find(i => String(i.id) === sid);
+            const wasUnread = item ? !item.read : true;
+            if (item) item.read = true;
+            if (wasUnread) state.serverUnread = Math.max(0, state.serverUnread - 1);
+            recompute();
         } catch {
             // Silent; user can retry.
         }
@@ -177,13 +276,14 @@
                     'X-CSRF-Token': csrf(),
                 },
             });
-            state.items = state.items.map(i => ({ ...i, read: true }));
-            state.unreadCount = 0;
-            updateBadge();
-            renderList();
         } catch {
-            // Silent.
+            // Local items can still be acknowledged below.
         }
+        state.serverItems = state.serverItems.map(i => ({ ...i, read: true }));
+        state.localItems = state.localItems.map(i => ({ ...i, read: true }));
+        state.serverUnread = 0;
+        persistLocal();
+        recompute();
     }
 
     function pulseBell() {
@@ -195,18 +295,40 @@
     }
 
     function pushLiveItem(item) {
-        const existingIndex = state.items.findIndex((entry) => String(entry.id) === String(item.id));
+        const sid = String(item.id);
+        const existingIndex = state.serverItems.findIndex((entry) => String(entry.id) === sid);
         if (existingIndex >= 0) {
-            state.items.splice(existingIndex, 1);
+            state.serverItems.splice(existingIndex, 1);
         } else {
-            state.unreadCount += 1;
+            state.serverUnread += 1;
         }
-        state.items.unshift(item);
-        if (state.items.length > MAX_ITEMS) {
-            state.items = state.items.slice(0, MAX_ITEMS);
+        state.serverItems.unshift(item);
+        if (state.serverItems.length > MAX_ITEMS) {
+            state.serverItems = state.serverItems.slice(0, MAX_ITEMS);
         }
-        updateBadge();
-        renderList();
+        recompute();
+        pulseBell();
+    }
+
+    function addClientItem(raw) {
+        if (!raw || typeof raw !== 'object') return;
+        const item = { ...raw };
+        if (!item.id) item.id = 'panel:' + Date.now().toString(36) + ':' + Math.random().toString(36).slice(2, 7);
+        if (!isLocalId(item.id)) item.id = 'panel:' + item.id;
+        item.title = item.title || item.message || '';
+        item.read = false;
+        item.kind = item.kind || 'notice';
+        item.source = item.source || 'panel';
+        item.created_at = item.created_at || new Date().toISOString();
+        const type = typeForItem(item);
+        item.type = type;
+        item.icon = item.icon || ICONS[type] || ICONS.info;
+
+        state.localItems = state.localItems.filter(entry => String(entry.id) !== String(item.id));
+        state.localItems.unshift(item);
+        state.localItems = state.localItems.slice(0, LOCAL_LIMIT);
+        persistLocal();
+        recompute();
         pulseBell();
     }
 
@@ -220,9 +342,9 @@
                     title: item.title || _('notifications.automation_alert'),
                     message: item.message || '',
                     duration: 8000,
+                    // Already in the server-backed bell feed.
+                    bell: false,
                 });
-            } else if (window.Notifications && typeof window.Notifications[type] === 'function') {
-                window.Notifications[type](item.message || item.title || '');
             }
         } catch {
             // Toast is best-effort.
@@ -257,6 +379,7 @@
                 title: payload.device_name || payload.hostname || _('notifications.help_request'),
                 message: payload.description || payload.message || '',
                 icon: 'support_agent',
+                type: 'info',
                 link: deviceId
                     ? ('/devices?device=' + encodeURIComponent(deviceId))
                     : '/tickets?tab=help-requests',
@@ -305,6 +428,15 @@
                 fetchNotifications();
             }
         });
+        window.addEventListener('betterdesk:notification', (event) => {
+            if (event && event.detail) addClientItem(event.detail);
+        });
+        window.addEventListener('storage', (event) => {
+            if (event.key === storageKey()) {
+                state.localItems = loadLocal();
+                recompute();
+            }
+        });
     }
 
     function toggleDropdown(open) {
@@ -316,6 +448,8 @@
         dom.dropdown.hidden = !isOpen;
         dom.btn.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
         if (isOpen) {
+            state.localItems = loadLocal();
+            recompute();
             fetchNotifications();
         }
     }
@@ -357,12 +491,26 @@
             if (e.key === 'Escape') toggleDropdown(false);
         });
 
+        state.localItems = loadLocal();
+        state.serverItems = [];
+        state.serverUnread = 0;
+        state.unreadCount = 0;
+        recompute();
         fetchNotifications();
         attachPanelEvents();
 
         // Polling fallback: survives a disconnected panel event stream.
         setInterval(fetchNotifications, 30000);
     }
+
+    window.NotificationCenter = {
+        refresh: fetchNotifications,
+        push: addClientItem,
+        markAllRead,
+        iconForType: (type) => ICONS[type] || ICONS.info,
+        typeForItem,
+        get unreadCount() { return state.unreadCount; },
+    };
 
     if (document.readyState === 'loading') {
         document.addEventListener('DOMContentLoaded', init);

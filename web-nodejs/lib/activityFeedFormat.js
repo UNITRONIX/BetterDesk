@@ -145,6 +145,7 @@ function buildActivityEvent(row, opts = {}) {
         from_mode: parsed.from || '',
         to_mode: parsed.to || '',
         reason: parsed.reason || '',
+        ip_address: String(row.ip_address || row.ip || '').trim(),
         timestamp: row.timestamp || row.created_at || null
     };
 }

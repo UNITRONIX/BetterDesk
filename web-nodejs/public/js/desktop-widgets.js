@@ -1469,7 +1469,7 @@
             { name: 'Devices', icon: 'devices', route: '/devices' },
             { name: 'Registrations', icon: 'how_to_reg', route: '/registrations' },
             { name: 'Keys', icon: 'vpn_key', route: '/keys' },
-            { name: (typeof t === 'function' ? t('nav.agents') : 'BetterDesk Agents'), icon: 'support_agent', route: '/agents' },
+            { name: (typeof t === 'function' ? t('nav.generator_agents') : 'Agent Generator'), icon: 'smart_toy', route: '/client-builds' },
             { name: 'Users', icon: 'group', route: '/users' },
             { name: 'Audit', icon: 'monitoring', route: '/audit' },
             { name: 'Network', icon: 'wifi', route: '/network' },
@@ -1552,7 +1552,7 @@
         var shell = document.getElementById('desktop-shell');
         if (shell) shell.appendChild(sb);
         sb.querySelectorAll('.sidebar-icon').forEach(function (icon) {
-            icon.addEventListener('click', function () {
+            icon.addEventListener('click', async function () {
                 var route = icon.dataset.route;
                 var action = icon.dataset.action;
                 if (action === 'wallpaper') {
@@ -1566,7 +1566,7 @@
                     document.body.classList.toggle('widget-edit-mode');
                     icon.classList.toggle('active', document.body.classList.contains('widget-edit-mode'));
                 } else if (action === 'reset') {
-                    if (confirm('Reset widget layout to default?')) {
+                    if (await window.Modal.confirm({ message: 'Reset widget layout to default?', danger: true, confirmIcon: 'restart_alt' })) {
                         localStorage.removeItem(STORAGE_LAYOUT);
                         localStorage.removeItem(STORAGE_LAYOUT_VER);
                         destroy();

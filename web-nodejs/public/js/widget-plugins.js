@@ -367,9 +367,17 @@
                 var html = '';
                 events.slice(0, 15).forEach(function (ev) {
                     var time = ev.created_at || ev.timestamp || '';
+                    var formatted = (window.Utils && typeof window.Utils.formatAuditEvent === 'function')
+                        ? window.Utils.formatAuditEvent(ev)
+                        : { actionLabel: ev.action || ev.event_type || '', details: ev.details || ev.description || '' };
+                    var parts = [];
+                    if (formatted.actor) parts.push(formatted.actor);
+                    if (formatted.actionLabel) parts.push(formatted.actionLabel);
+                    var text = parts.join(' · ');
+                    if (formatted.details) text += (text ? ' — ' : '') + formatted.details;
                     html += '<div class="widget-feed-item">' +
                         '<div class="widget-feed-time">' + esc(timeSince(time)) + '</div>' +
-                        '<div class="widget-feed-text">' + esc(ev.action || ev.event_type || '') + ' — ' + esc(ev.details || ev.description || '') + '</div>' +
+                        '<div class="widget-feed-text">' + esc(text) + '</div>' +
                     '</div>';
                 });
                 list.innerHTML = html;
@@ -1273,10 +1281,13 @@
             });
             // Click day to add event
             body.querySelectorAll('.widget-cal-day:not(.empty)').forEach(function (cell) {
-                cell.addEventListener('dblclick', function (e) {
+                cell.addEventListener('dblclick', async function (e) {
                     e.stopPropagation();
                     var date = cell.dataset.date;
-                    var title = prompt(t('desktop.label_event_title') || 'Event title:');
+                    var title = await window.Modal.prompt({
+                        title: t('desktop.label_event_title') || 'Event title:',
+                        label: t('desktop.label_event_title') || 'Event title:'
+                    });
                     if (!title) return;
                     var evts = self._loadEvents();
                     evts.push({ date: date, title: title });

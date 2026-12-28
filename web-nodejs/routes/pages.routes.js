@@ -10,7 +10,11 @@
 
 const express = require('express');
 const router = express.Router();
-const { requireAuth, requirePermission, requireRole } = require('../middleware/auth');
+const { requireAuth, requirePermission, requireRole, requestHasPermission } = require('../middleware/auth');
+const rustDeskPublicEndpoints = require('../services/rustDeskPublicEndpointsService');
+const clientConfigHost = require('../services/clientConfigHost');
+const betterdeskApi = require('../services/betterdeskApi');
+const genericAgentReleases = require('../services/genericAgentReleaseService');
 
 // ── Inventory ──
 
@@ -98,9 +102,11 @@ router.get('/strategies', requireAuth, requirePermission('device.view'), (req, r
 
 router.get('/client-builds', requireAuth, requirePermission('device.view'), (req, res) => {
     res.render('client-builds', {
-        title: req.t('client_builds.title') || 'Client builds',
+        title: req.t('generator_agents.title') || 'Agent Generator',
         activePage: 'client-builds',
         currentPage: 'client-builds',
+        releasePageUrl: genericAgentReleases.releasePageUrl(),
+        canManageGenerator: requestHasPermission(req, 'enrollment.manage'),
     });
 });
 
@@ -115,7 +121,7 @@ router.get('/activity', requireAuth, (req, res) => {
 
 // ── Reports ──
 
-router.get('/reports', requireAuth, (req, res) => {
+router.get('/reports', requireAuth, requirePermission('metrics.view'), (req, res) => {
     res.render('reports', {
         title: req.t('reports.title'),
         activePage: 'reports',
@@ -141,6 +147,54 @@ router.get('/tenants', requireAuth, requireRole('admin'), (req, res) => {
 
 router.get('/help-requests', requireAuth, (req, res) => {
     res.redirect(302, '/tickets?tab=help-requests');
+});
+
+
+// ── Lab landing ──────────────────────────────────────────────────────────────
+
+router.get('/lab', requireAuth, (req, res) => {
+    res.render('lab', {
+        title: req.t('nav.lab'),
+        activePage: 'lab',
+        currentPage: 'lab',
+    });
+});
+
+// ── Deployment wizard (simple configurator) ──────────────────────────────────
+
+router.get('/setup', requireAuth, requirePermission('server.config'), async (req, res, next) => {
+    try {
+        const endpoints = rustDeskPublicEndpoints.getPublicEndpointSettings();
+        let enrollmentMode = 'managed';
+        try {
+            const modeResult = await betterdeskApi.getEnrollmentMode();
+            if (modeResult.success && modeResult.data && modeResult.data.mode) {
+                enrollmentMode = modeResult.data.mode;
+            }
+        } catch (_) { /* default stays managed */ }
+        let suggestedHost = '';
+        try {
+            suggestedHost = clientConfigHost.resolveClientFacingHost(req) || '';
+        } catch (_) { /* display hint only */ }
+        if (!suggestedHost) suggestedHost = String(req.hostname || '').replace(/^\[|\]$/g, '');
+        res.render('setup', {
+            title: req.t('nav.setup'),
+            activePage: 'setup',
+            currentPage: 'setup',
+            setupData: {
+                endpoints: {
+                    public_server_id: endpoints.public_server_id || '',
+                    public_relay_server: endpoints.public_relay_server || '',
+                    public_api_url: endpoints.public_api_url || '',
+                },
+                enrollmentMode,
+                suggestedHost,
+                canPairing: requestHasPermission(req, 'enrollment.approve'),
+            },
+        });
+    } catch (err) {
+        next(err);
+    }
 });
 
 module.exports = router;

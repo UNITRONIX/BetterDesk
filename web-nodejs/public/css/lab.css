@@ -1,0 +1,42 @@
+/* Lab landing — flat list of secondary tools and unfinished options. */
+.lab-page { max-width: 1040px; }
+.lab-intro { margin: 0 0 20px; max-width: 720px; font-size: 13px; line-height: 1.55; color: var(--text-secondary); }
+.lab-section { margin: 0 0 24px; }
+.lab-section-title {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-secondary);
+}
+.lab-list {
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    overflow: hidden;
+}
+.lab-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    gap: 16px;
+    align-items: center;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-primary);
+}
+.lab-item:last-child { border-bottom: 0; }
+.lab-item-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; color: var(--text-primary); }
+.lab-item-desc { margin: 0; font-size: 12px; line-height: 1.45; color: var(--text-secondary); }
+.lab-item-source { display: block; margin-top: 3px; font-size: 11px; color: var(--text-muted, var(--text-secondary)); }
+.lab-status { font-size: 12px; white-space: nowrap; }
+.lab-status--works { color: var(--accent-green, #3fb950); }
+.lab-status--experimental { color: var(--accent-blue, #58a6ff); }
+.lab-status--needs { color: var(--accent-yellow, #d29922); }
+.lab-status--unavailable { color: var(--text-secondary); }
+.lab-item-action { justify-self: end; }
+.lab-item.is-static { grid-template-columns: minmax(0, 1fr) auto; }
+
+@media (max-width: 700px) {
+    .lab-item { grid-template-columns: 1fr; gap: 6px; }
+    .lab-item-action { justify-self: start; }
+}

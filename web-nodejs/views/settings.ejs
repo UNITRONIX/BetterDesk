@@ -1,7 +1,7 @@
 <%- include('layouts/main', {
     title: _('nav.settings'),
     pageStyles: ['pages'],
-    pageScripts: ['settings'],
+    pageScripts: ['wizard', 'settingsWizards', 'settings'],
     currentPage: 'settings',
     breadcrumb: [{ label: _('nav.settings') }],
     body: `
@@ -12,38 +12,26 @@
 
         <div class="settings-shell">
             <nav class="settings-shell-nav" role="tablist" aria-label="${_('settings.title')}">
-                <div class="settings-shell-nav-track mobile-tabs-scroll">
-                <button type="button" class="settings-shell-tab settings-tab active" role="tab" aria-selected="true" id="settings-tab-general" data-tab="general" aria-controls="tab-general">
-                    <span class="material-icons" aria-hidden="true">tune</span>
+                <div class="settings-shell-nav-track mobile-tabs-scroll ui-tabs">
+                <button type="button" class="ui-tab settings-tab active" role="tab" aria-selected="true" id="settings-tab-general" data-tab="general" aria-controls="tab-general">
                     ${_('settings.tab_general')}
                 </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-branding" data-tab="branding" aria-controls="tab-branding">
-                    <span class="material-icons" aria-hidden="true">palette</span>
-                    ${_('settings.tab_branding')}
-                </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-auth" data-tab="auth" aria-controls="tab-auth">
-                    <span class="material-icons" aria-hidden="true">admin_panel_settings</span>
-                    ${_('settings.tab_auth')}
+                <button type="button" class="ui-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-auth" data-tab="auth" aria-controls="tab-auth">
+                    ${_('settings.tab_security')}
                 </button>
                 ${canServerConfig ? `
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-backup" data-tab="backup" aria-controls="tab-backup">
-                    <span class="material-icons" aria-hidden="true">backup</span>
-                    ${_('settings.tab_backup')}
-                </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-updates" data-tab="updates" aria-controls="tab-updates">
-                    <span class="material-icons" aria-hidden="true">system_update</span>
-                    ${_('updates.tab_title')}
-                </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-email" data-tab="email" aria-controls="tab-email">
-                    <span class="material-icons" aria-hidden="true">email</span>
+                <button type="button" class="ui-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-email" data-tab="email" aria-controls="tab-email">
                     ${_('settings.tab_email')}
                 </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-time" data-tab="time" aria-controls="tab-time">
-                    <span class="material-icons" aria-hidden="true">schedule</span>
-                    ${_('settings.tab_time')}
+                <button type="button" class="ui-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-updates" data-tab="updates" aria-controls="tab-updates tab-backup">
+                    ${_('settings.tab_updates_backups')}
                 </button>
-                <button type="button" class="settings-shell-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-advanced" data-tab="advanced" aria-controls="tab-advanced">
-                    <span class="material-icons" aria-hidden="true">code</span>
+                ` : ''}
+                <button type="button" class="ui-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-branding" data-tab="branding" aria-controls="tab-branding">
+                    ${_('settings.tab_appearance')}
+                </button>
+                ${canServerConfig ? `
+                <button type="button" class="ui-tab settings-tab" role="tab" aria-selected="false" id="settings-tab-advanced" data-tab="advanced" aria-controls="tab-advanced tab-time">
                     ${_('settings.tab_advanced')}
                 </button>` : ''}
                 </div>
@@ -65,6 +53,15 @@
         <!-- General Tab -->
         <div class="settings-tab-content active" id="tab-general" role="tabpanel" aria-labelledby="settings-tab-general">
         <div class="settings-stack">
+            <div class="settings-panel config-card">
+                <div class="settings-panel-body config-card-body">
+                    <div>
+                        <h2 class="settings-panel-title">${_('setup.title')}</h2>
+                        <p class="settings-panel-desc">${_('setup.subtitle')}</p>
+                    </div>
+                    <a class="btn btn-primary" href="/setup">${_('wizard.configure')}</a>
+                </div>
+            </div>
             <!-- Password Change Section -->
             <div class="settings-panel">
                 <div class="settings-panel-header">
@@ -194,9 +191,9 @@
                             <span class="server-info-value"><code id="mesh-server-id">-</code></span>
                         </div>
                     </div>
-                    <div class="form-group" style="margin-top:1rem;">
-                        <label class="form-label" for="mesh-msh-name">${_('mesh.mesh_name')}</label>
-                        <input type="text" id="mesh-msh-name" class="form-input" value="BetterDesk Mesh">
+                    <div class="inline-note" style="margin-top:1rem;">
+                        <span class="material-icons" aria-hidden="true">science</span>
+                        <span>${_('settings.mesh_name_lab_note')} <a href="/lab">${_('nav.lab')}</a></span>
                     </div>
                     <div class="form-actions">
                         <button type="button" class="btn btn-secondary" id="mesh-copy-server-id">
@@ -357,7 +354,7 @@
             ` : ''}
             
             <!-- Audit Log Section -->
-            <div class="settings-panel">
+            <div class="settings-panel" id="audit">
                 <div class="settings-panel-header">
                     <h2 class="settings-panel-title">
                         <span class="material-icons" aria-hidden="true">history</span>
@@ -393,6 +390,15 @@
         
         <!-- Branding Tab -->
         <div class="settings-tab-content" id="tab-branding" role="tabpanel" aria-labelledby="settings-tab-branding" data-can-branding-edit="${canBrandingEdit ? '1' : '0'}">
+        <div class="settings-panel config-card">
+            <div class="settings-panel-body config-card-body">
+                <div>
+                    <h2 class="settings-panel-title">${_('wizard.appearance.title')}</h2>
+                    <p class="settings-panel-desc">${_('wizard.appearance.desc')}</p>
+                </div>
+                <button type="button" class="btn btn-secondary" data-open-wizard="appearance">${_('wizard.configure')}</button>
+            </div>
+        </div>
         <div class="branding-studio">
             <div class="branding-studio-toolbar">
                 <div class="branding-save-status" id="branding-save-status" aria-live="polite">
@@ -1470,6 +1476,16 @@
         
         <!-- Authentication Tab -->
         <div class="settings-tab-content" id="tab-auth" role="tabpanel" aria-labelledby="settings-tab-auth">
+            ${canServerConfig ? `
+            <div class="settings-panel config-card" data-wizard-card="security">
+                <div class="settings-panel-body config-card-body">
+                    <div>
+                        <h2 class="settings-panel-title">${_('wizard.security.title')}</h2>
+                        <p class="settings-panel-desc">${_('wizard.security.desc')}</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" data-open-wizard="security">${_('wizard.configure')}</button>
+                </div>
+            </div>` : ''}
         <nav class="settings-auth-subnav" role="tablist" aria-label="${_('settings.tab_auth')}">
             <button type="button" class="settings-auth-subtab active" role="tab" aria-selected="true" data-auth-panel="totp" id="settings-auth-tab-totp">
                 <span class="material-icons" aria-hidden="true">security</span>
@@ -1981,7 +1997,7 @@
         </div>
 
         <!-- Backup & Restore Tab (server.config permission required) -->
-        <div class="settings-tab-content" id="tab-backup" role="tabpanel" aria-labelledby="settings-tab-backup" ${canServerConfig ? '' : 'style="display:none"'}>
+        <div class="settings-tab-content" id="tab-backup" role="tabpanel" aria-labelledby="settings-tab-updates" ${canServerConfig ? '' : 'style="display:none"'}>
         <div class="settings-stack">
             <!-- Backup Info -->
             <div class="settings-panel">
@@ -2114,62 +2130,6 @@
                 </div>
             </div>
 
-            <!-- SMB connection validation -->
-            <div class="settings-panel" id="scheduled-backup-smb-panel">
-                <div class="settings-panel-header">
-                    <h2 class="settings-panel-title">
-                        <span class="material-icons" aria-hidden="true">lan</span>
-                        ${_('backup.smb_title')}
-                    </h2>
-                    <p class="settings-panel-desc">${_('backup.smb_desc')}</p>
-                </div>
-                <div class="settings-panel-body">
-                    <form class="settings-form" id="scheduled-backup-smb-form">
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label" for="backup-smb-host">${_('backup.smb_host')}</label>
-                                <input type="text" id="backup-smb-host" class="form-input" autocomplete="off">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="backup-smb-share">${_('backup.smb_share')}</label>
-                                <input type="text" id="backup-smb-share" class="form-input" autocomplete="off">
-                            </div>
-                        </div>
-                        <div class="form-row">
-                            <div class="form-group">
-                                <label class="form-label" for="backup-smb-domain">${_('backup.smb_domain')}</label>
-                                <input type="text" id="backup-smb-domain" class="form-input" autocomplete="off">
-                            </div>
-                            <div class="form-group">
-                                <label class="form-label" for="backup-smb-username">${_('backup.smb_username')}</label>
-                                <input type="text" id="backup-smb-username" class="form-input" autocomplete="username">
-                            </div>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="backup-smb-password">${_('backup.smb_password')}</label>
-                            <input type="password" id="backup-smb-password" class="form-input" autocomplete="new-password">
-                            <small class="form-hint">${_('backup.smb_password_hint')}</small>
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="backup-smb-mount-path">${_('backup.schedule_destination_path_label')}</label>
-                            <input type="text" id="backup-smb-mount-path" class="form-input" placeholder="\\\\server\\share or /mnt/backups">
-                            <small class="form-hint">${_('backup.schedule_destination_path_hint')}</small>
-                        </div>
-                        <div class="form-actions">
-                            <button type="submit" class="btn btn-primary">
-                                <span class="material-icons" aria-hidden="true">save</span>
-                                ${_('backup.smb_save')}
-                            </button>
-                            <button type="button" class="btn btn-secondary" id="backup-smb-test-btn">
-                                <span class="material-icons" aria-hidden="true">router</span>
-                                ${_('backup.smb_test')}
-                            </button>
-                        </div>
-                        <div id="backup-smb-status" class="restore-result" style="display:none;"></div>
-                    </form>
-                </div>
-            </div>
-            
             <!-- Restore -->
             <div class="settings-panel">
                 <div class="settings-panel-header">
@@ -2226,6 +2186,15 @@
         
         <!-- Updates Tab (server.config permission required) -->
         <div class="settings-tab-content" id="tab-updates" role="tabpanel" aria-labelledby="settings-tab-updates" ${canServerConfig ? '' : 'style="display:none"'}>
+            <div class="settings-panel config-card" data-wizard-card="updates-backup">
+                <div class="settings-panel-body config-card-body">
+                    <div>
+                        <h2 class="settings-panel-title">${_('wizard.updates.title')}</h2>
+                        <p class="settings-panel-desc">${_('wizard.updates.desc')}</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" data-open-wizard="updates-backup">${_('wizard.configure')}</button>
+                </div>
+            </div>
         <div class="win11-updates">
             <h1 class="win11-updates-title">${_('updates.title')}</h1>
 
@@ -2454,6 +2423,15 @@
         <!-- Email / SMTP Tab -->
         <div class="settings-tab-content" id="tab-email" role="tabpanel" aria-labelledby="settings-tab-email" ${canServerConfig ? '' : 'style="display:none"'}>
         <div class="settings-stack">
+            <div class="settings-panel config-card" data-wizard-card="email">
+                <div class="settings-panel-body config-card-body">
+                    <div>
+                        <h2 class="settings-panel-title">${_('wizard.email.title')}</h2>
+                        <p class="settings-panel-desc">${_('wizard.email.desc')}</p>
+                    </div>
+                    <button type="button" class="btn btn-primary" data-open-wizard="email">${_('wizard.configure')}</button>
+                </div>
+            </div>
             <div class="settings-panel">
                 <div class="settings-panel-header">
                     <h2 class="settings-panel-title">
@@ -2542,7 +2520,7 @@
         </div>
 
         <!-- Time / timezone / NTP (server.config permission required) -->
-        <div class="settings-tab-content" id="tab-time" role="tabpanel" aria-labelledby="settings-tab-time" ${canServerConfig ? '' : 'style="display:none"'}>
+        <div class="settings-tab-content" id="tab-time" role="tabpanel" aria-labelledby="settings-tab-advanced" ${canServerConfig ? '' : 'style="display:none"'}>
         <div class="settings-stack">
             <div class="settings-panel">
                 <div class="settings-panel-header">

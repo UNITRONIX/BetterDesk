@@ -67,21 +67,24 @@
     }
 
     function showToast(msg, type) {
-        if (window.Toast && typeof window.Toast[type || 'info'] === 'function') {
-            window.Toast[type || 'info']('', msg);
-        } else {
-            console.log('[server-mgmt]', type || 'info', msg);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(msg == null ? '' : msg) });
         }
+        return null;
     }
 
     // ── Tab switching ────────────────────────────────────────────────────
 
     function activateTab(target) {
-        const buttons = document.querySelectorAll('.sm-tab-btn');
+        const buttons = document.querySelectorAll('#sm-tabs .ui-tab');
         const panels = document.querySelectorAll('.sm-tab-panel');
         let resolved = target;
         if (!document.getElementById(`sm-panel-${resolved}`)) resolved = 'overview';
-        buttons.forEach((b) => b.classList.toggle('active', b.getAttribute('data-tab') === resolved));
+        buttons.forEach((b) => {
+            const active = b.getAttribute('data-tab') === resolved;
+            b.classList.toggle('is-active', active);
+            b.setAttribute('aria-selected', active ? 'true' : 'false');
+        });
         panels.forEach((p) => {
             const match = p.id === `sm-panel-${resolved}`;
             p.classList.toggle('active', match);
@@ -105,7 +108,7 @@
     }
 
     function initTabs() {
-        const buttons = document.querySelectorAll('.sm-tab-btn');
+        const buttons = document.querySelectorAll('#sm-tabs .ui-tab');
         buttons.forEach((btn) => {
             btn.addEventListener('click', () => activateTab(btn.getAttribute('data-tab')));
         });
@@ -348,7 +351,11 @@
         }
 
         async function renameFile(path, name) {
-            const next = window.prompt(t('server_mgmt.files_rename_prompt', 'New name:'), name || '');
+            const next = await window.Modal.prompt({
+                title: t('server_mgmt.files_rename_prompt', 'New name:'),
+                label: t('server_mgmt.files_rename_prompt', 'New name:'),
+                value: name || ''
+            });
             if (!next || next === name) return;
             const parent = path.replace(/[/\\][^/\\]*$/, '') || '/';
             const sep = path.includes('\\') ? '\\' : '/';
@@ -362,7 +369,11 @@
         }
 
         async function deleteFile(path) {
-            if (!window.confirm(t('server_mgmt.delete_confirm', 'Delete this entry?') + '\n' + path)) return;
+            if (!(await window.Modal.confirm({
+                message: t('server_mgmt.delete_confirm', 'Delete this entry?') + '\n' + path,
+                danger: true,
+                confirmIcon: 'delete'
+            }))) return;
             try {
                 await api('/api/server-management/files/delete', { method: 'POST', body: { path } });
                 refresh();
@@ -372,7 +383,11 @@
         }
 
         async function mkdir() {
-            const name = window.prompt(t('server_mgmt.mkdir_prompt', 'New folder name:'), 'new-folder');
+            const name = await window.Modal.prompt({
+                title: t('server_mgmt.mkdir_prompt', 'New folder name:'),
+                label: t('server_mgmt.mkdir_prompt', 'New folder name:'),
+                value: 'new-folder'
+            });
             if (!name) return;
             const sep = cwd.includes('\\') ? '\\' : '/';
             const target = cwd.endsWith(sep) ? cwd + name : cwd + sep + name;
@@ -473,7 +488,11 @@
         async function act(name, action) {
             const dangerous = ['stop', 'disable'];
             if (dangerous.includes(action)) {
-                if (!window.confirm(`${t('server_mgmt.svc_confirm', 'Run')} ${action} on ${name}?`)) return;
+                if (!(await window.Modal.confirm({
+                    message: `${t('server_mgmt.svc_confirm', 'Run')} ${action} on ${name}?`,
+                    danger: true,
+                    confirmIcon: 'warning'
+                }))) return;
             }
             try {
                 const r = await api(`/api/server-management/services/${encodeURIComponent(name)}/${action}`, { method: 'POST' });

@@ -26,7 +26,7 @@ const express = require('express');
 const router = express.Router();
 const { getAdapter } = require('../services/dbAdapter');
 const { generateReport, listReportTypes, toCsv } = require('../services/reportEngine');
-const { isSuperAdminRole } = require('../middleware/auth');
+const { requirePermission } = require('../middleware/auth');
 const panelReports = require('../services/panelReports');
 
 function respondReportsError(res, err, label) {
@@ -41,16 +41,8 @@ function respondReportsError(res, err, label) {
 //  Auth middleware
 // ---------------------------------------------------------------------------
 
-function requireSession(req, res, next) {
-    if (req.session && req.session.user) return next();
-    return res.status(401).json({ error: 'Authentication required' });
-}
-
-function requireAdmin(req, res, next) {
-    const role = req.session && req.session.user && req.session.user.role;
-    if (isSuperAdminRole(role) || role === 'global_admin') return next();
-    return res.status(403).json({ error: 'Admin access required' });
-}
+const requireReportRead = requirePermission('metrics.view');
+const requireReportManage = requirePermission('report.manage');
 
 // =========================================================================
 //  Report types
@@ -59,7 +51,7 @@ function requireAdmin(req, res, next) {
 /**
  * GET /api/reports/types
  */
-router.get('/types', requireSession, (_req, res) => {
+router.get('/types', requireReportRead, (_req, res) => {
     res.json(listReportTypes());
 });
 
@@ -71,7 +63,7 @@ router.get('/types', requireSession, (_req, res) => {
  * POST /api/reports/generate
  * Body: { type, from?, to?, device_id?, limit? }
  */
-router.post('/generate', requireSession, async (req, res) => {
+router.post('/generate', requireReportRead, async (req, res) => {
     try {
         const { type, from, to, device_id, limit } = req.body;
         if (!type) return res.status(400).json({ error: 'Report type is required' });
@@ -91,7 +83,7 @@ router.post('/generate', requireSession, async (req, res) => {
  * Body: { type, from?, to?, device_id?, limit?, section? }
  * section: key inside data to flatten for CSV (e.g. "targets", "top_applications")
  */
-router.post('/generate/csv', requireSession, async (req, res) => {
+router.post('/generate/csv', requireReportRead, async (req, res) => {
     try {
         const { type, from, to, device_id, limit, section } = req.body;
         if (!type) return res.status(400).json({ error: 'Report type is required' });
@@ -130,7 +122,7 @@ router.post('/generate/csv', requireSession, async (req, res) => {
 /**
  * GET /api/reports/saved
  */
-router.get('/saved', requireSession, async (req, res) => {
+router.get('/saved', requireReportRead, async (req, res) => {
     try {
         if (panelReports.useGo()) {
             const fromGo = await panelReports.listFromGo(req);
@@ -147,7 +139,7 @@ router.get('/saved', requireSession, async (req, res) => {
 /**
  * GET /api/reports/saved/:id
  */
-router.get('/saved/:id', requireSession, async (req, res) => {
+router.get('/saved/:id', requireReportRead, async (req, res) => {
     try {
         let report = null;
         if (panelReports.useGo()) report = await panelReports.getFromGo(Number(req.params.id), req);
@@ -170,7 +162,7 @@ router.get('/saved/:id', requireSession, async (req, res) => {
  * Body: { type, title?, from?, to?, device_id?, limit? }
  * Generates the report and saves it.
  */
-router.post('/save', requireAdmin, async (req, res) => {
+router.post('/save', requireReportManage, async (req, res) => {
     try {
         const { type, title, from, to, device_id, limit } = req.body;
         if (!type) return res.status(400).json({ error: 'Report type is required' });
@@ -205,7 +197,7 @@ router.post('/save', requireAdmin, async (req, res) => {
 /**
  * PATCH /api/reports/saved/:id — Update a saved report snapshot.
  */
-router.patch('/saved/:id', requireAdmin, async (req, res) => {
+router.patch('/saved/:id', requireReportManage, async (req, res) => {
     try {
         const id = Number(req.params.id);
         if (!Number.isSafeInteger(id) || id < 1) return res.status(400).json({ error: 'Invalid report id' });
@@ -253,7 +245,7 @@ router.patch('/saved/:id', requireAdmin, async (req, res) => {
 /**
  * DELETE /api/reports/saved/:id
  */
-router.delete('/saved/:id', requireAdmin, async (req, res) => {
+router.delete('/saved/:id', requireReportManage, async (req, res) => {
     try {
         if (panelReports.useGo()) {
             const fromGo = await panelReports.deleteInGo(Number(req.params.id), req);

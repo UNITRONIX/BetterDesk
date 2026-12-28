@@ -1,3 +1,9 @@
+<%
+    const _can = (perm) => (typeof hasPermission === 'function' ? hasPermission(perm) : true);
+    const _canApprove = _can('enrollment.approve');
+    const _canServerConfig = _can('server.config');
+    const _canAddUser = _can('user.create');
+%>
 <%- include('layouts/main', {
     title: (typeof activateAgentNav !== 'undefined' && activateAgentNav) ? _('nav.pair_agent') : _('nav.dashboard'),
     pageStyles: ['dashboard'],
@@ -5,434 +11,110 @@
     currentPage: 'dashboard',
     activateAgentNav: typeof activateAgentNav !== 'undefined' && activateAgentNav,
     body: `
-        <div class="dashboard-shell" id="welcome-section">
-            <section class="dashboard-hero" aria-labelledby="welcome-greeting-text">
-                <div class="dashboard-hero-copy">
-                    <span class="dashboard-eyebrow">${_('dashboard.title')}</span>
-                    <h1 id="welcome-greeting-text"><span class="skeleton skeleton-text" style="width:260px;display:inline-block"></span></h1>
-                    <p class="welcome-subtitle">${_('dashboard.subtitle')}</p>
+        <div class="dashboard-page" id="dashboard-page"
+             data-can-approve="${_canApprove ? '1' : '0'}"
+             data-can-server-config="${_canServerConfig ? '1' : '0'}">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-header-title">${_('nav.dashboard')}</h1>
+                    <p class="page-header-desc" id="dashboard-updated" aria-live="polite">${_('overview.loading')}</p>
+                </div>
+                <div class="page-header-actions">
+                    <a class="btn btn-primary" href="/setup">${_('overview.open_setup')}</a>
+                    <button type="button" class="btn btn-secondary" id="dashboard-refresh-btn">
+                        <span class="material-icons" aria-hidden="true">refresh</span>
+                        ${_('overview.refresh')}
+                    </button>
+                </div>
+            </div>
+
+            <section class="dashboard-section" aria-labelledby="dashboard-attention-title">
+                <h2 class="dashboard-section-title" id="dashboard-attention-title">${_('overview.attention_title')}</h2>
+                <div id="dashboard-attention" class="dashboard-attention" aria-live="polite">
+                    <div class="inline-note">${_('overview.loading')}</div>
                 </div>
             </section>
 
-            <div class="dashboard-tip" id="welcome-tip">
-                <span class="material-icons tip-icon" aria-hidden="true">lightbulb</span>
-                <span class="tip-text" id="tip-text"></span>
-                <button class="tip-dismiss" id="tip-dismiss" title="${_('actions.dismiss')}" aria-label="${_('actions.dismiss')}">
-                    <span class="material-icons" aria-hidden="true">close</span>
-                </button>
-            </div>
+            <section class="dashboard-section" aria-labelledby="dashboard-actions-title">
+                <h2 class="dashboard-section-title" id="dashboard-actions-title">${_('overview.quick_actions')}</h2>
+                <div class="dashboard-quick-actions">
+                    ${_canApprove ? `<a class="btn btn-secondary" href="/pairing"><span class="material-icons" aria-hidden="true">pin</span>${_('overview.quick_pair')}</a>` : ''}
+                    <a class="btn btn-secondary" href="/remote"><span class="material-icons" aria-hidden="true">connected_tv</span>${_('overview.quick_connect')}</a>
+                    ${_canAddUser ? `<a class="btn btn-secondary" href="/users"><span class="material-icons" aria-hidden="true">person_add</span>${_('overview.quick_add_user')}</a>` : ''}
+                    ${_canServerConfig ? `<button type="button" class="btn btn-secondary" id="dashboard-quick-backup"><span class="material-icons" aria-hidden="true">backup</span>${_('overview.quick_backup')}</button>` : ''}
+                </div>
+            </section>
 
-            <div class="dashboard-layout">
-                <main class="dashboard-primary" aria-label="${_('dashboard.title')}">
-                    <section class="dashboard-stats" aria-label="${_('dashboard.health_overview')}">
-                        <article class="dashboard-stat-card" data-accent="devices">
-                            <div class="dashboard-stat-icon devices">
-                                <span class="material-icons" aria-hidden="true">devices</span>
-                            </div>
-                            <div class="dashboard-stat-content">
-                                <div class="dashboard-stat-value" id="stat-total">
-                                    <span class="skeleton skeleton-text"></span>
-                                </div>
-                                <div class="dashboard-stat-label">${_('dashboard.total_devices')}</div>
-                            </div>
-                        </article>
-
-                        <article class="dashboard-stat-card" data-accent="online">
-                            <div class="dashboard-stat-icon online">
-                                <span class="material-icons" aria-hidden="true">wifi</span>
-                            </div>
-                            <div class="dashboard-stat-content">
-                                <div class="dashboard-stat-value" id="stat-online">
-                                    <span class="skeleton skeleton-text"></span>
-                                </div>
-                                <div class="dashboard-stat-label">${_('dashboard.online_now')}</div>
-                            </div>
-                        </article>
-
-                        <article class="dashboard-stat-card" data-accent="banned">
-                            <div class="dashboard-stat-icon banned">
-                                <span class="material-icons" aria-hidden="true">block</span>
-                            </div>
-                            <div class="dashboard-stat-content">
-                                <div class="dashboard-stat-value" id="stat-banned">
-                                    <span class="skeleton skeleton-text"></span>
-                                </div>
-                                <div class="dashboard-stat-label">${_('dashboard.banned')}</div>
-                            </div>
-                        </article>
-
-                        <article class="dashboard-stat-card" data-accent="offline">
-                            <div class="dashboard-stat-icon offline">
-                                <span class="material-icons" aria-hidden="true">cloud_off</span>
-                            </div>
-                            <div class="dashboard-stat-content">
-                                <div class="dashboard-stat-value" id="stat-connections">
-                                    <span class="skeleton skeleton-text"></span>
-                                </div>
-                                <div class="dashboard-stat-label">${_('dashboard.offline_devices')}</div>
-                            </div>
-                        </article>
-
-                        <article class="dashboard-stat-card" data-accent="uptime">
-                            <div class="dashboard-stat-icon uptime">
-                                <span class="material-icons" aria-hidden="true">schedule</span>
-                            </div>
-                            <div class="dashboard-stat-content">
-                                <div class="dashboard-stat-value" id="stat-uptime">
-                                    <span class="skeleton skeleton-text"></span>
-                                </div>
-                                <div class="dashboard-stat-label">${_('dashboard.server_uptime')}</div>
-                            </div>
-                        </article>
-                    </section>
-
-                                        <section class="client-config-card" aria-labelledby="client-config-title" id="client-config-card">
-                        <div class="client-config-body" id="client-config-body">
-                            <div class="client-config-header">
-                                <div>
-                                    <span class="dashboard-eyebrow">${_('dashboard.client_config_eyebrow')}</span>
-                                    <h2 class="section-title" id="client-config-title">
-                                        <span class="material-icons" aria-hidden="true">integration_instructions</span>
-                                        ${_('dashboard.client_config_title')}
-                                    </h2>
-                                    <p class="client-config-subtitle">${_('dashboard.client_config_subtitle')}</p>
-                                </div>
-                                <div class="client-config-actions" role="toolbar" aria-label="${_('dashboard.client_config_title')}">
-                                    <button type="button" class="client-config-tool" id="copy-client-config-btn"
-                                            title="${_('dashboard.copy_all_config')}"
-                                            aria-label="${_('dashboard.copy_all_config')}">
-                                        <span class="material-icons" aria-hidden="true">content_copy</span>
-                                    </button>
-                                    <button type="button" class="client-config-tool" id="copy-deploy-string-btn"
-                                            title="${_('dashboard.copy_deploy_string')}"
-                                            aria-label="${_('dashboard.copy_deploy_string')}">
-                                        <span class="material-icons" aria-hidden="true">terminal</span>
-                                    </button>
-                                    <button type="button" class="client-config-tool" id="show-intune-script-btn"
-                                            title="${_('dashboard.show_intune_script')}"
-                                            aria-label="${_('dashboard.show_intune_script')}">
-                                        <span class="material-icons" aria-hidden="true">code</span>
-                                    </button>
-                                    <button type="button" class="client-config-tool" id="show-client-qr-btn"
-                                            title="${_('dashboard.show_config_qr')}"
-                                            aria-label="${_('dashboard.show_config_qr')}">
-                                        <span class="material-icons" aria-hidden="true">qr_code_2</span>
-                                    </button>
-                                    ${typeof hasPermission === 'function' && hasPermission('enrollment.approve') ? `<button type="button" class="client-config-tool client-config-tool-primary" id="activate-agent-code-btn" title="${_('dashboard.pair_with_code')}" aria-label="${_('dashboard.pair_with_code')}">` : ''}
-                                        ${typeof hasPermission === 'function' && hasPermission('enrollment.approve') ? '<span class="material-icons" aria-hidden="true">pin</span>' : ''}
-                                    ${typeof hasPermission === 'function' && hasPermission('enrollment.approve') ? '</button>' : ''}
-                                </div>
-                            </div>
-
-                            <div class="client-config-host-row" id="client-config-host-row">
-                                <label class="client-config-host-label" for="client-config-host-input">${_('dashboard.client_server_host_label')}</label>
-                                <div class="client-config-host-controls">
-                                    <input type="text" class="form-input client-config-host-input" id="client-config-host-input"
-                                           placeholder="${_('dashboard.client_server_host_placeholder')}" autocomplete="off">
-                                    <button type="button" class="btn btn-secondary btn-sm" id="apply-client-host-btn">${_('dashboard.apply_client_host')}</button>
-                                    <span class="client-config-env-badge" id="client-config-env-badge" hidden title="${_('dashboard.client_server_host_env_hint')}">${_('dashboard.client_host_env_badge') || 'From env'}</span>
-                                </div>
-                                <p class="client-config-host-hint" id="client-config-host-hint">${_('dashboard.client_server_host_hint')}</p>
-                                <p class="client-config-host-env-link" id="client-config-host-env-link" hidden>
-                                    <a href="/settings?tab=general#public-endpoints-section">${_('dashboard.client_host_settings_link') || 'Open Settings → Public client endpoints'}</a>
-                                </p>
-                            </div>
-
-                            <div class="client-config-section" id="betterdesk-agents-section" aria-labelledby="betterdesk-agents-heading">
-                                <div class="client-config-section-header">
-                                    <h3 class="client-config-section-title" id="betterdesk-agents-heading">
-                                        <span class="material-icons" aria-hidden="true">support_agent</span>
-                                        ${_('dashboard.betterdesk_agents_section')}
-                                    </h3>
-                                    <p class="client-config-section-hint">${_('dashboard.betterdesk_server_url_hint')}</p>
-                                </div>
-                                <div class="client-config-field client-config-field-wide">
-                                    <span class="client-config-label">${_('dashboard.betterdesk_server_url_label')}</span>
-                                    <code class="client-config-value" id="betterdesk-server-url"><span class="skeleton skeleton-text"></span></code>
-                                    <button type="button" class="client-config-copy" data-copy-target="betterdesk-server-url" title="${_('actions.copy')}" aria-label="${_('actions.copy')} ${_('dashboard.betterdesk_server_url_label')}">
-                                        <span class="material-icons" aria-hidden="true">content_copy</span>
-                                    </button>
-                                </div>
-                                <div class="client-config-links" role="group" aria-label="${_('dashboard.betterdesk_agents_section')}">
-                                    <a class="btn btn-secondary btn-sm" href="/agents">
-                                        <span class="material-icons" aria-hidden="true">download</span>
-                                        ${_('dashboard.open_agents')}
-                                    </a>
-                                    <a class="btn btn-secondary btn-sm" href="/portal" target="_blank" rel="noopener noreferrer">
-                                        <span class="material-icons" aria-hidden="true">public</span>
-                                        ${_('dashboard.open_portal')}
-                                    </a>
-                                    <a class="btn btn-secondary btn-sm" href="/pairing">
-                                        <span class="material-icons" aria-hidden="true">pin</span>
-                                        ${_('dashboard.pair_with_code')}
-                                    </a>
-                                </div>
-                            </div>
-
-                            <div class="client-config-section" id="rustdesk-config-section" aria-labelledby="rustdesk-config-heading">
-                                <div class="client-config-section-header">
-                                    <h3 class="client-config-section-title" id="rustdesk-config-heading">
-                                        <span class="material-icons" aria-hidden="true">lan</span>
-                                        ${_('dashboard.rustdesk_section')}
-                                    </h3>
-                                    <p class="client-config-section-hint">${_('dashboard.client_config_hint')}</p>
-                                </div>
-                                <div class="client-config-grid">
-                                    <div class="client-config-field">
-                                        <span class="client-config-label">${_('dashboard.config_server_id')}</span>
-                                        <code class="client-config-value" id="client-config-server-id"><span class="skeleton skeleton-text"></span></code>
-                                        <button type="button" class="client-config-copy" data-copy-target="client-config-server-id" title="${_('actions.copy')}" aria-label="${_('actions.copy')} ${_('dashboard.config_server_id')}">
-                                            <span class="material-icons" aria-hidden="true">content_copy</span>
-                                        </button>
-                                    </div>
-                                    <div class="client-config-field">
-                                        <span class="client-config-label">${_('dashboard.config_relay_server')}</span>
-                                        <code class="client-config-value" id="client-config-relay-server"><span class="skeleton skeleton-text"></span></code>
-                                        <button type="button" class="client-config-copy" data-copy-target="client-config-relay-server" title="${_('actions.copy')}" aria-label="${_('actions.copy')} ${_('dashboard.config_relay_server')}">
-                                            <span class="material-icons" aria-hidden="true">content_copy</span>
-                                        </button>
-                                    </div>
-                                    <div class="client-config-field">
-                                        <span class="client-config-label">${_('dashboard.config_api_server')}</span>
-                                        <code class="client-config-value" id="client-config-api-url"><span class="skeleton skeleton-text"></span></code>
-                                        <button type="button" class="client-config-copy" data-copy-target="client-config-api-url" title="${_('actions.copy')}" aria-label="${_('actions.copy')} ${_('dashboard.config_api_server')}">
-                                            <span class="material-icons" aria-hidden="true">content_copy</span>
-                                        </button>
-                                    </div>
-                                    <div class="client-config-field client-config-field-wide">
-                                        <span class="client-config-label">${_('dashboard.config_key')}</span>
-                                        <code class="client-config-value is-masked" id="client-config-public-key"><span class="skeleton skeleton-text"></span></code>
-                                        <button type="button" class="client-config-reveal" id="client-config-key-reveal" title="${_('actions.show_value')}" aria-label="${_('actions.show_value')} ${_('dashboard.config_key')}" aria-pressed="false">
-                                            <span class="material-icons" aria-hidden="true">visibility</span>
-                                        </button>
-                                        <button type="button" class="client-config-copy" data-copy-target="client-config-public-key" title="${_('actions.copy')}" aria-label="${_('actions.copy')} ${_('dashboard.config_key')}">
-                                            <span class="material-icons" aria-hidden="true">content_copy</span>
-                                        </button>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="client-config-lock" id="client-config-lock" hidden>
-                            <div class="client-config-lock-panel" role="status">
-                                <span class="material-icons" aria-hidden="true">public_off</span>
-                                <p class="client-config-lock-title">${_('dashboard.client_config_endpoints_required_title')}</p>
-                                <p class="client-config-lock-text">${_('dashboard.client_config_endpoints_required_text')}</p>
-                                <a class="btn btn-primary" href="/settings?tab=general#public-endpoints-section" id="client-config-lock-settings-btn">
-                                    <span class="material-icons" aria-hidden="true">settings</span>
-                                    ${_('dashboard.client_config_endpoints_required_cta')}
-                                </a>
-                            </div>
-                        </div>
-                    </section>
-
-                    <section class="server-status-section">
-                        <div class="section-header">
-                            <h2 class="section-title">
-                                <span class="material-icons" aria-hidden="true">dns</span>
-                                ${_('dashboard.server_status')}
-                            </h2>
-                        </div>
-
-                        <div class="server-status-grid">
-                            <article class="server-status-card">
-                                <div class="server-status-header">
-                                    <span class="server-status-title">
-                                        <span class="material-icons" aria-hidden="true">router</span>
-                                        Signal Server
-                                    </span>
-                                    <span class="server-status-indicator" id="hbbs-status">
-                                        <span class="status-dot"></span>
-                                        <span class="status-text">${_('status.checking')}</span>
-                                    </span>
-                                </div>
-                                <div class="server-status-details">
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">Signal (TCP/UDP)</span>
-                                        <span class="server-detail-value" id="hbbs-port">-</span>
-                                    </div>
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">NAT Test (TCP)</span>
-                                        <span class="server-detail-value" id="nat-port">-</span>
-                                    </div>
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">WS Signal</span>
-                                        <span class="server-detail-value" id="ws-signal-port">-</span>
-                                    </div>
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">REST API (HTTP)</span>
-                                        <span class="server-detail-value" id="api-port">-</span>
-                                    </div>
-                                </div>
-                            </article>
-
-                            <article class="server-status-card">
-                                <div class="server-status-header">
-                                    <span class="server-status-title">
-                                        <span class="material-icons" aria-hidden="true">swap_horiz</span>
-                                        Relay Server
-                                    </span>
-                                    <span class="server-status-indicator" id="hbbr-status">
-                                        <span class="status-dot"></span>
-                                        <span class="status-text">${_('status.checking')}</span>
-                                    </span>
-                                </div>
-                                <div class="server-status-details">
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">Relay (TCP)</span>
-                                        <span class="server-detail-value" id="hbbr-port">-</span>
-                                    </div>
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">WS Relay</span>
-                                        <span class="server-detail-value" id="ws-relay-port">-</span>
-                                    </div>
-                                </div>
-                            </article>
-
-                            <article class="server-status-card">
-                                <div class="server-status-header">
-                                    <span class="server-status-title">
-                                        <span class="material-icons" aria-hidden="true">web</span>
-                                        Web Console
-                                    </span>
-                                    <span class="server-status-indicator running">
-                                        <span class="status-dot"></span>
-                                        <span class="status-text">${_('status.running')}</span>
-                                    </span>
-                                </div>
-                                <div class="server-status-details">
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">Console (HTTP)</span>
-                                        <span class="server-detail-value" id="console-port">-</span>
-                                    </div>
-                                    <div class="server-detail-row">
-                                        <span class="server-detail-label">Client API (HTTP)</span>
-                                        <span class="server-detail-value" id="client-api-port">-</span>
-                                    </div>
-                                </div>
-                            </article>
-                        </div>
-                    </section>
-
-                </main>
-
-                <aside class="dashboard-side-panel" aria-label="${_('dashboard.activity_feed')}">
-                    <section class="activity-feed-section">
-                        <div class="section-header">
-                            <h2 class="section-title">
-                                <span class="material-icons" aria-hidden="true">history</span>
-                                ${_('dashboard.activity_feed')}
-                            </h2>
-                            <a href="/settings#audit" class="btn btn-secondary btn-sm">
-                                <span class="material-icons" aria-hidden="true">open_in_new</span>
-                                ${_('dashboard.view_audit_log') || _('actions.view_all')}
-                            </a>
-                        </div>
-                        <div class="activity-list" id="activity-feed">
-                            <div class="activity-empty">
-                                <span class="skeleton skeleton-text" style="width:200px;display:inline-block"></span>
-                            </div>
-                        </div>
-                    </section>
-                </aside>
-            </div>
-
-            <div class="modal-overlay dashboard-pair-code-modal" id="dashboard-pair-code-modal"
-                 role="dialog" aria-modal="true" aria-labelledby="dashboard-pair-code-title" hidden>
-                <div class="modal dashboard-pair-code-dialog">
-                    <div class="modal-header">
-                        <h2 id="dashboard-pair-code-title">${_('pairing.title')}</h2>
-                        <button type="button" class="btn-icon" id="dashboard-pair-code-close"
-                                aria-label="${_('actions.close')}">
-                            <span class="material-icons" aria-hidden="true">close</span>
-                        </button>
+            <section class="dashboard-section" aria-labelledby="dashboard-services-title">
+                <h2 class="dashboard-section-title" id="dashboard-services-title">${_('overview.services_title')}</h2>
+                <div class="stat-strip dashboard-services" id="dashboard-services">
+                    <div class="stat-cell">
+                        <span class="stat-label">${_('overview.service_signal')}</span>
+                        <span class="stat-value" id="svc-signal">—</span>
+                        <span class="stat-meta" id="svc-signal-port"></span>
                     </div>
-                    <div class="modal-body dashboard-pair-code-body">
-                        <p class="form-hint">${_('pairing.subtitle')}</p>
-                        <label class="form-label" for="dashboard-pair-code-host">${_('pairing.host_field')}</label>
-                        <input class="form-input" id="dashboard-pair-code-host" autocomplete="off"
-                               placeholder="desk.example.com">
-                        <small class="settings-row-hint">${_('pairing.host_hint')}</small>
-                        <label class="form-label" for="dashboard-pair-code-label">${_('pairing.label_field')}</label>
-                        <input class="form-input" id="dashboard-pair-code-label" maxlength="64" autocomplete="off"
-                               placeholder="${_('pairing.label_placeholder')}">
-                        <div class="dashboard-pair-code-actions">
-                            <button type="button" class="btn btn-primary" id="dashboard-pair-code-generate">
-                                <span class="material-icons" aria-hidden="true">vpn_key</span>
-                                ${_('pairing.generate_button')}
-                            </button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="dashboard-pair-code-scan">
-                                <span class="material-icons" aria-hidden="true">qr_code_scanner</span>
-                                ${_('pairing.scan_qr_agent')}
-                            </button>
-                            <a class="btn btn-secondary btn-sm" href="/pairing">
-                                <span class="material-icons" aria-hidden="true">open_in_new</span>
-                                ${_('nav.pairing')}
-                            </a>
-                        </div>
-                        <div class="dashboard-pair-code-result" id="dashboard-pair-code-result" hidden>
-                            <p class="form-hint">${_('pairing.code_hint')}</p>
-                            <div class="dashboard-pair-code-value" id="dashboard-pair-code-value" aria-live="polite"></div>
-                            <div class="dashboard-pair-code-meta">
-                                <span>${_('pairing.host_field')}: <strong id="dashboard-pair-code-host-out"></strong></span>
-                                <span>${_('pairing.expires_in')}: <strong id="dashboard-pair-code-ttl"></strong></span>
-                            </div>
-                            <button type="button" class="btn btn-secondary btn-sm" id="dashboard-pair-code-copy">
-                                <span class="material-icons" aria-hidden="true">content_copy</span>
-                                ${_('pairing.copy')}
-                            </button>
-                        </div>
-                        <p class="dashboard-pair-code-status" id="dashboard-pair-code-status" aria-live="polite"></p>
+                    <div class="stat-cell">
+                        <span class="stat-label">${_('overview.service_relay')}</span>
+                        <span class="stat-value" id="svc-relay">—</span>
+                        <span class="stat-meta" id="svc-relay-port"></span>
+                    </div>
+                    <div class="stat-cell">
+                        <span class="stat-label">${_('overview.service_api')}</span>
+                        <span class="stat-value" id="svc-api">—</span>
+                        <span class="stat-meta" id="svc-api-port"></span>
+                    </div>
+                    <div class="stat-cell">
+                        <span class="stat-label">${_('overview.service_stream')}</span>
+                        <span class="stat-value" id="svc-stream">—</span>
+                        <span class="stat-meta" id="svc-stream-port"></span>
+                    </div>
+                    <div class="stat-cell">
+                        <span class="stat-label">${_('overview.service_disk')}</span>
+                        <span class="stat-value" id="svc-disk">—</span>
+                        <span class="stat-meta" id="svc-disk-meta"></span>
                     </div>
                 </div>
-            </div>
+            </section>
 
-            <div class="modal-overlay dashboard-agent-activation-modal" id="dashboard-agent-activation-modal"
-                 role="dialog" aria-modal="true" aria-labelledby="dashboard-agent-activation-title" hidden>
-                <div class="modal dashboard-agent-activation-dialog">
-                    <div class="modal-header">
-                        <h2 id="dashboard-agent-activation-title">${_('pairing.scan_qr_agent')}</h2>
-                        <button type="button" class="btn-icon" id="dashboard-agent-activation-close"
-                                aria-label="${_('actions.close')}">
-                            <span class="material-icons" aria-hidden="true">close</span>
-                        </button>
-                    </div>
-                    <div class="modal-body dashboard-agent-activation-body">
-                        <p class="form-hint">${_('dashboard.activate_agent_qr_hint')}</p>
-                        <div class="dashboard-agent-activation-reader" id="dashboard-agent-activation-reader">
-                            <video id="dashboard-agent-activation-video" autoplay muted playsinline></video>
-                            <div class="dashboard-agent-activation-frame" aria-hidden="true"></div>
-                        </div>
-                        <input type="file" id="dashboard-agent-activation-file" accept="image/*"
-                               class="dashboard-agent-activation-file">
-                        <div class="dashboard-agent-activation-actions">
-                            <button type="button" class="btn btn-secondary btn-sm" id="dashboard-agent-activation-file-btn">
-                                <span class="material-icons" aria-hidden="true">image</span>
-                                ${_('dashboard.activate_agent_choose_image')}
-                            </button>
-                            <button type="button" class="btn btn-secondary btn-sm" id="dashboard-agent-activation-stop">
-                                ${_('actions.cancel')}
-                            </button>
-                        </div>
-                        <p class="dashboard-agent-activation-status" id="dashboard-agent-activation-status"
-                           aria-live="polite"></p>
-                        <div class="dashboard-agent-activation-form" id="dashboard-agent-activation-form" hidden>
-                            <label class="form-label" for="dashboard-agent-activation-name">
-                                ${_('dashboard.activate_agent_name')}
-                            </label>
-                            <input class="form-input" id="dashboard-agent-activation-name" maxlength="120">
-                            <label class="form-label" for="dashboard-agent-activation-folder">
-                                ${_('dashboard.activate_agent_folder')}
-                            </label>
-                            <select class="form-input" id="dashboard-agent-activation-folder">
-                                <option value="0">${_('dashboard.activate_agent_folder_none')}</option>
-                            </select>
-                            <button type="button" class="btn btn-primary" id="dashboard-agent-activation-submit">
-                                ${_('dashboard.activate_agent_submit')}
-                            </button>
+            <section class="dashboard-section" id="dashboard-first-steps" aria-labelledby="dashboard-steps-title" hidden>
+                <h2 class="dashboard-section-title" id="dashboard-steps-title">${_('overview.first_steps')}</h2>
+                <div class="inline-note">
+                    <span class="material-icons" aria-hidden="true">rocket_launch</span>
+                    <div>
+                        <span>${_('overview.first_steps_desc')}</span>
+                        <div class="dashboard-steps-links">
+                            <a class="btn-link" href="/setup">${_('overview.first_steps_addresses')}</a>
+                            <a class="btn-link" href="/setup">${_('overview.first_steps_security')}</a>
+                            <a class="btn-link" href="/setup">${_('overview.first_steps_client')}</a>
                         </div>
                     </div>
                 </div>
-            </div>
+            </section>
+
+            <section class="dashboard-section" aria-labelledby="dashboard-events-title">
+                <div class="dashboard-section-head">
+                    <h2 class="dashboard-section-title" id="dashboard-events-title">${_('overview.recent_events')}</h2>
+                    <a class="btn btn-secondary btn-sm" href="/security-audit?tab=events#audit-log">
+                        <span class="material-icons" aria-hidden="true">receipt_long</span>
+                        ${_('dashboard.view_audit_log')}
+                    </a>
+                </div>
+                <div class="table-wrap">
+                    <table class="data-table dashboard-events-table">
+                        <thead>
+                            <tr>
+                                <th>${_('security_audit.col_time')}</th>
+                                <th>${_('security_audit.col_action')}</th>
+                                <th>${_('security_audit.col_actor')}</th>
+                                <th>${_('security_audit.col_details')}</th>
+                            </tr>
+                        </thead>
+                        <tbody id="dashboard-events-body">
+                            <tr><td colspan="4">${_('overview.loading')}</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
         </div>
     `
 }) %>

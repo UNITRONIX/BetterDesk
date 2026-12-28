@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -14,8 +15,9 @@ import (
 )
 
 const (
-	enrollmentProofClockSkew = 5 * time.Minute
-	enrollmentProofNonceMax  = 256
+	enrollmentProofClockSkew    = 5 * time.Minute
+	instanceEnrollmentClockSkew = 10 * time.Minute
+	enrollmentProofNonceMax     = 256
 )
 
 type enrollmentProofVerifiedKey struct{}
@@ -64,6 +66,126 @@ func (s *Server) verifyInstanceEnrollmentDeviceProof(r *http.Request, deviceID, 
 		return fmt.Errorf("instance key unavailable")
 	}
 	return s.verifyEnrollmentProof(r, deviceID, incomingPublicKey, s.keyPair.PublicKeyBase64())
+}
+
+// instanceEnrollmentAPIBases enumerates the API base URL the client may have
+// signed. Generated installers embed the API address selected by the panel;
+// direct installs and reverse-proxy deployments both appear here.
+func (s *Server) instanceEnrollmentAPIBases(r *http.Request) []string {
+	seen := make(map[string]bool)
+	order := make([]string, 0, 6)
+	add := func(raw string) {
+		value := strings.TrimRight(strings.TrimSpace(raw), "/")
+		if value == "" || seen[value] {
+			return
+		}
+		seen[value] = true
+		order = append(order, value)
+	}
+	if s != nil && s.cfg != nil {
+		add(s.cfg.PublicAPIURL)
+		add(s.cfg.HelpdeskClientAPIURL)
+	}
+	if r != nil {
+		host := strings.TrimSpace(firstHeaderValue(r.Header.Get("X-Forwarded-Host")))
+		if host == "" {
+			host = strings.TrimSpace(r.Host)
+		}
+		if host != "" {
+			proto := strings.ToLower(strings.TrimSpace(firstHeaderValue(r.Header.Get("X-Forwarded-Proto"))))
+			if proto != "https" {
+				if r.TLS != nil && proto == "" {
+					proto = "https"
+				} else {
+					proto = "http"
+				}
+			}
+			add(proto + "://" + host)
+			add("https://" + host)
+			add("http://" + host)
+		}
+		if s != nil && s.cfg != nil {
+			add(s.publicAPIURL(r))
+		}
+	}
+	return order
+}
+
+// verifyInstanceEnrollmentBodyProof validates the signed registration body sent
+// by generated agents (`betterdesk-instance-enrollment: Y`). The signature
+// covers device_id, API base URL and timestamp using the install key, which is
+// then bound to the device so later credential refreshes stay authenticated.
+func (s *Server) verifyInstanceEnrollmentBodyProof(r *http.Request, req *EnrollmentRequest) (*http.Request, error) {
+	if req == nil || r == nil {
+		return r, fmt.Errorf("missing enrollment request")
+	}
+	canonicalKey, err := canonicalizeDevicePublicKey(strings.TrimSpace(req.DevicePublicKey))
+	if err != nil {
+		return r, fmt.Errorf("invalid device_public_key: %w", err)
+	}
+	if existingKey := strings.TrimSpace(req.PublicKey); existingKey != "" {
+		other, err := canonicalizeDevicePublicKey(existingKey)
+		if err != nil || other != canonicalKey {
+			return r, fmt.Errorf("public_key does not match device_public_key")
+		}
+	}
+	publicKey, err := base64.StdEncoding.DecodeString(canonicalKey)
+	if err != nil {
+		return r, fmt.Errorf("decode device_public_key: %w", err)
+	}
+	signature, err := base64.StdEncoding.DecodeString(strings.TrimSpace(req.InstanceSignature))
+	if err != nil {
+		return r, fmt.Errorf("invalid instance signature encoding: %w", err)
+	}
+	if len(signature) != ed25519.SignatureSize {
+		return r, fmt.Errorf("invalid instance signature length")
+	}
+
+	timestampText := strings.TrimSpace(string(req.InstanceTimestamp))
+	if timestampText == "" {
+		return r, fmt.Errorf("instance enrollment timestamp is required")
+	}
+	if strings.HasPrefix(timestampText, "\"") {
+		var decoded string
+		if err := json.Unmarshal(req.InstanceTimestamp, &decoded); err != nil {
+			return r, fmt.Errorf("invalid instance enrollment timestamp: %w", err)
+		}
+		timestampText = strings.TrimSpace(decoded)
+	}
+	var signedAt time.Time
+	if unixSeconds, parseErr := strconv.ParseInt(timestampText, 10, 64); parseErr == nil {
+		signedAt = time.Unix(unixSeconds, 0).UTC()
+	} else if parsed, parseErr := time.Parse(time.RFC3339, timestampText); parseErr == nil {
+		signedAt = parsed.UTC()
+	} else {
+		return r, fmt.Errorf("invalid instance enrollment timestamp")
+	}
+	now := time.Now().UTC()
+	delta := now.Sub(signedAt)
+	if delta < 0 {
+		delta = -delta
+	}
+	if delta > instanceEnrollmentClockSkew {
+		return r, fmt.Errorf("instance enrollment timestamp outside allowed skew")
+	}
+
+	verified := false
+	for _, base := range s.instanceEnrollmentAPIBases(r) {
+		payload := fmt.Appendf(nil, "instance-enroll\x00%s\x00%s\x00%s", req.DeviceID, base, timestampText)
+		if ed25519.Verify(ed25519.PublicKey(publicKey), payload, signature) {
+			verified = true
+			break
+		}
+	}
+	if !verified {
+		return r, fmt.Errorf("invalid instance enrollment signature")
+	}
+	replayKey := "instance-enrollment:" + req.DeviceID + ":" + timestampText + ":" + req.InstanceSignature
+	if enrollmentProofNonceCache.markUsed(replayKey, now) {
+		return r, fmt.Errorf("replayed instance enrollment proof")
+	}
+	req.PublicKey = canonicalKey
+	return withEnrollmentProofVerified(r, req.DeviceID), nil
 }
 
 func (s *Server) signInstanceEnrollmentResponse(r *http.Request, req EnrollmentRequest, resp *EnrollmentResponse) {

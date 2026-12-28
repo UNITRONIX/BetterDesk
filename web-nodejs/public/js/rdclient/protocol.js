@@ -91,6 +91,16 @@ class RDProtocol {
         this.types.FileRename = type('FileRename');
         this.types.FileTransfer = type('FileTransfer');
 
+        this.types.TerminalAction = type('TerminalAction');
+        this.types.TerminalResponse = type('TerminalResponse');
+        this.types.OpenTerminal = type('OpenTerminal');
+        this.types.ResizeTerminal = type('ResizeTerminal');
+        this.types.TerminalData = type('TerminalData');
+        this.types.CloseTerminal = type('CloseTerminal');
+        this.types.TerminalOpened = type('TerminalOpened');
+        this.types.TerminalClosed = type('TerminalClosed');
+        this.types.TerminalError = type('TerminalError');
+
         this.types.Cliprdr = type('Cliprdr');
         this.types.CliprdrMonitorReady = type('CliprdrMonitorReady');
         this.types.CliprdrFormat = type('CliprdrFormat');
@@ -276,6 +286,76 @@ class RDProtocol {
                 fileTransfer: {
                     dir: opts.dir != null ? opts.dir : '',
                     showHidden: !!opts.showHidden
+                }
+            }
+        };
+    }
+
+    /**
+     * Build LoginRequest for a dedicated TERMINAL (CMD/shell) session.
+     * RustDesk/BetterDesk peers only start the terminal service for this union.
+     * @param {Uint8Array} passwordHash
+     * @param {Object} opts
+     */
+    buildTerminalLoginRequest(passwordHash, opts = {}) {
+        return {
+            loginRequest: {
+                username: opts.username || '',
+                password: passwordHash,
+                myId: opts.myId || ('betterdesk-web-term-' + Date.now().toString(36)),
+                myName: opts.myName || 'BetterDesk Web',
+                myPlatform: 'Web',
+                version: RDProtocol.CLIENT_VERSION,
+                sessionId: Date.now(),
+                terminal: {
+                    serviceId: opts.serviceId || ''
+                }
+            }
+        };
+    }
+
+    buildOpenTerminal(terminalId = 0, rows = 24, cols = 80) {
+        return {
+            terminalAction: {
+                open: {
+                    terminalId: Number(terminalId) || 0,
+                    rows: Number(rows) > 0 ? Number(rows) : 24,
+                    cols: Number(cols) > 0 ? Number(cols) : 80
+                }
+            }
+        };
+    }
+
+    buildTerminalData(terminalId, data, compressed = false) {
+        const bytes = data instanceof Uint8Array ? data : new Uint8Array(data || []);
+        return {
+            terminalAction: {
+                data: {
+                    terminalId: Number(terminalId) || 0,
+                    data: bytes,
+                    compressed: !!compressed
+                }
+            }
+        };
+    }
+
+    buildResizeTerminal(terminalId, rows, cols) {
+        return {
+            terminalAction: {
+                resize: {
+                    terminalId: Number(terminalId) || 0,
+                    rows: Number(rows) > 0 ? Number(rows) : 24,
+                    cols: Number(cols) > 0 ? Number(cols) : 80
+                }
+            }
+        };
+    }
+
+    buildCloseTerminal(terminalId = 0) {
+        return {
+            terminalAction: {
+                close: {
+                    terminalId: Number(terminalId) || 0
                 }
             }
         };

@@ -1127,6 +1127,25 @@ router.put('/api/settings/backup/schedule', requireAuth, requirePermission('serv
     }
 });
 
+router.get('/api/settings/updates/backup-before', requireAuth, requirePermission('server.config'), async (_req, res) => {
+    try {
+        const raw = await db.getSetting('update_backup_before', null);
+        res.json({ success: true, data: { enabled: raw === null || raw === undefined ? true : String(raw) !== 'false' } });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+router.put('/api/settings/updates/backup-before', requireAuth, requirePermission('server.config'), async (req, res) => {
+    try {
+        const enabled = req.body && req.body.enabled !== false;
+        await db.setSetting('update_backup_before', enabled ? 'true' : 'false');
+        res.json({ success: true, data: { enabled } });
+    } catch (err) {
+        res.status(500).json({ success: false, error: err.message });
+    }
+});
+
 router.post('/api/settings/backup/schedule/run', requireAuth, requirePermission('server.config'), async (req, res) => {
     try {
         const result = await scheduledBackupService.createScheduledBackup({ manual: true });

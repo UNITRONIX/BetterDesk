@@ -409,9 +409,6 @@
         // Load history from server
         send({ type: 'get_history', device_id: 'panel', conversation_id: convId });
 
-        // Init E2E for this conversation
-        initE2E(convId);
-
         // Focus input
         if (dom.input) dom.input.focus();
     }
@@ -590,13 +587,13 @@
     }
 
     // ==================== Sending ====================
-    function sendMessage() {
+    async function sendMessage() {
         const text = (dom.input.value || '').trim();
         if (!text && !pendingFile) return;
 
         // Check for quick commands
         if (text.startsWith('/')) {
-            const handled = handleQuickCommand(text);
+            const handled = await handleQuickCommand(text);
             if (handled) {
                 dom.input.value = '';
                 autoResizeInput();
@@ -688,14 +685,18 @@
     }
 
     // ==================== Quick Commands ====================
-    function handleQuickCommand(text) {
+    async function handleQuickCommand(text) {
         const parts = text.split(/\s+/);
         const cmd = parts[0].toLowerCase();
         const def = QUICK_COMMANDS[cmd];
         if (!def) return false;
 
         if (def.confirm) {
-            if (!confirm(`Execute command: ${def.label} on ${activeConvId}?`)) return true;
+            const confirmed = await Modal.confirm({
+                message: `Execute command: ${def.label} on ${activeConvId}?`,
+                danger: true
+            });
+            if (!confirmed) return true;
         }
 
         send({
@@ -1010,6 +1011,11 @@
             dom.conversation.style.display = 'none';
             dom.emptyState.style.display = 'flex';
             activeConvId = null;
+        });
+
+        // Conversation header search button opens the same search bar
+        $('#chat-conv-search-btn')?.addEventListener('click', () => {
+            $('#chat-search-toggle')?.click();
         });
 
         // Search toggle

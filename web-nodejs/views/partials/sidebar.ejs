@@ -106,9 +106,9 @@
                 <span class="material-icons" aria-hidden="true">devices</span>
                 <span class="sidebar-link-text"><%= _('nav.devices') %></span>
             </a>
-            <a href="/client-builds" class="sidebar-link <%= currentPage === 'client-builds' ? 'active' : '' %>">
-                <span class="material-icons" aria-hidden="true">build</span>
-                <span class="sidebar-link-text"><%= _('client_builds.title') %></span>
+            <a href="/client-builds" class="sidebar-link <%= currentPage === 'client-builds' || currentPage === 'agents' || currentPage === 'generator' ? 'active' : '' %>">
+                <span class="material-icons" aria-hidden="true">smart_toy</span>
+                <span class="sidebar-link-text"><%= _('nav.generator_agents') %></span>
             </a>
             <% } %>
             <% if (hasPermission('enrollment.approve')) { %>
@@ -199,10 +199,6 @@
             <a href="/keys" class="sidebar-link <%= currentPage === 'keys' ? 'active' : '' %>">
                 <span class="material-icons" aria-hidden="true">vpn_key</span>
                 <span class="sidebar-link-text"><%= _('nav.keys') %></span>
-            </a>
-            <a href="/agents" class="sidebar-link <%= currentPage === 'agents' || currentPage === 'generator' ? 'active' : '' %>" title="<%= _('nav.agents') %>">
-                <span class="material-icons" aria-hidden="true">support_agent</span>
-                <span class="sidebar-link-text"><%= _('nav.agents') %></span>
             </a>
             <% } %>
             <% if (hasPermission('device.connect')) { %>

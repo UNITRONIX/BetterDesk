@@ -229,7 +229,7 @@
                     </td>
                     <td><span class="text-muted">${escapeHtml(reg.ip_address || _('common.not_available') || '—')}</span></td>
                     <td class="col-version"><span class="text-muted">${escapeHtml(reg.version || _('common.not_available') || '—')}</span></td>
-                    <td class="col-status"><span class="status-badge ${escapeAttr(statusClass)}">${escapeHtml(statusLabel)}</span></td>
+                    <td class="col-status"><span class="status-badge ${escapeAttr(statusClass)}"${reg.reason ? ` title="${escapeAttr(reg.reason)}"` : ''}>${escapeHtml(statusLabel)}</span></td>
                     <td class="col-requested time-cell" title="${escapeAttr(reg.created_at || '')}">${timeAgo}</td>
                     <td class="col-actions">
                         <div class="action-btn-group">${actions}</div>
@@ -479,7 +479,7 @@
             return;
         }
 
-        if (!confirm(_('registrations.approve_confirm'))) return;
+        if (!(await Modal.confirm({ message: _('registrations.approve_confirm'), confirmIcon: 'check_circle' }))) return;
         try {
             const result = await apiFetch(`/api/registrations/${encodeURIComponent(id)}/approve`, { method: 'PUT' });
             if (!result.success) throw new Error(result.error);
@@ -511,7 +511,10 @@
             const result = rejectTargetSource === SOURCE_ENROLLMENT
                 ? await apiFetch(`/api/enrollment/reject/${encodeURIComponent(rejectTargetId)}`, {
                     method: 'POST',
-                    body: JSON.stringify({ ban: !!(rejectBanCheckbox && rejectBanCheckbox.checked) }),
+                    body: JSON.stringify({
+                        ban: !!(rejectBanCheckbox && rejectBanCheckbox.checked),
+                        reason: (rejectReasonInput?.value || '').trim(),
+                    }),
                 })
                 : await apiFetch(`/api/registrations/${encodeURIComponent(rejectTargetId)}/reject`, {
                     method: 'PUT',
@@ -532,7 +535,7 @@
     }
 
     async function deleteRegistration(id) {
-        if (!confirm(_('registrations.delete_confirm'))) return;
+        if (!(await Modal.confirm({ message: _('registrations.delete_confirm'), danger: true, confirmIcon: 'delete' }))) return;
 
         try {
             const result = await apiFetch(`/api/registrations/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -547,7 +550,7 @@
     }
 
     async function clearEnrollmentRejection(id) {
-        if (!confirm(_('registrations.clear_rejection_confirm'))) return;
+        if (!(await Modal.confirm({ message: _('registrations.clear_rejection_confirm'), confirmIcon: 'restart_alt' }))) return;
 
         try {
             const result = await apiFetch(`/api/enrollment/clear-rejection/${encodeURIComponent(id)}`, {
@@ -647,19 +650,10 @@
     }
 
     function showToast(message, type) {
-        // Use BetterDesk notification system if available
-        if (window.BetterDesk?.notify) {
-            window.BetterDesk.notify(message, type);
-            return;
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
         }
-        // Fallback: use toast container
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        return null;
     }
 
     // ---- Event listeners ----

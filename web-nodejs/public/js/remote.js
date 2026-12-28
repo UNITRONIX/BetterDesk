@@ -233,15 +233,10 @@
 
     // ---- Simple toast notification ----
     function showToast(message, type) {
-        const toast = document.createElement('div');
-        toast.className = 'rd-toast rd-toast-' + (type || 'info');
-        toast.textContent = message;
-        document.body.appendChild(toast);
-        requestAnimationFrame(() => toast.classList.add('show'));
-        setTimeout(() => {
-            toast.classList.remove('show');
-            setTimeout(() => toast.remove(), 300);
-        }, 3500);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     // ---- Session storage ----
@@ -1226,10 +1221,13 @@
         c.on('certificate_required', async (details) => {
             const fingerprint = String(details?.fingerprint || '');
             if (!fingerprint) return;
-            const accepted = window.confirm(
-                t('remote.certificate_confirm',
-                    'The remote certificate is not trusted. Trust fingerprint ' + fingerprint + '?')
-            );
+            const accepted = await Modal.confirm({
+                title: t('remote.certificate_title', 'Remote certificate'),
+                message: t('remote.certificate_confirm',
+                    'The remote certificate is not trusted. Trust fingerprint ' + fingerprint + '?'),
+                danger: true,
+                confirmIcon: 'verified_user'
+            });
             if (!accepted) return;
             try {
                 await Utils.api('/api/remote-targets/' + encodeURIComponent(session.deviceId) + '/certificate/accept', {
@@ -1759,6 +1757,29 @@
         }
         applyGuestUiLockdown();
         applyForcedViewOnlyLockdown();
+        applyTerminalLauncher();
+    }
+
+    function applyTerminalLauncher() {
+        const btn = document.getElementById('btn-open-terminal');
+        if (!btn) return;
+        const caps = window.__capabilities || {};
+        const can = caps.terminal === true
+            && caps.transport === 'rd'
+            && !caps.betterrdp
+            && !caps.remote_target;
+        if (!can) {
+            btn.style.display = 'none';
+            return;
+        }
+        btn.style.display = '';
+        btn.addEventListener('click', () => {
+            const session = getActiveSession();
+            const id = (session && session.deviceId) || window.__initialDeviceId;
+            closeAllDropdowns();
+            if (!id) return;
+            window.open('/remote/' + encodeURIComponent(String(id)) + '?mode=terminal', '_blank', 'noopener');
+        });
     }
 
     // Disconnect
@@ -1800,10 +1821,14 @@
     });
 
     // Restart Remote
-    document.getElementById('btn-restart-remote')?.addEventListener('click', () => {
-        withClient((c) => {
-            if (confirm(_('remote.confirm_restart'))) c.sendRestartRemoteDevice();
-        });
+    document.getElementById('btn-restart-remote')?.addEventListener('click', async () => {
+        if (await Modal.confirm({
+            message: _('remote.confirm_restart'),
+            danger: true,
+            confirmIcon: 'restart_alt'
+        })) {
+            withClient((c) => c.sendRestartRemoteDevice());
+        }
         closeAllDropdowns();
     });
 

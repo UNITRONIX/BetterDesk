@@ -274,23 +274,23 @@
 }
 
 .role-badge.super_admin {
-    background: rgba(239, 68, 68, 0.15);
-    color: #ef4444;
+    background: var(--accent-red-muted);
+    color: var(--accent-red);
 }
 
 .role-badge.server_admin {
-    background: rgba(14, 165, 233, 0.15);
-    color: #0ea5e9;
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
 }
 
 .role-badge.global_admin {
-    background: rgba(168, 85, 247, 0.15);
-    color: #a855f7;
+    background: var(--accent-purple-muted);
+    color: var(--accent-purple);
 }
 
 .role-badge.operator {
-    background: var(--accent-orange-muted, rgba(249, 115, 22, 0.15));
-    color: var(--accent-orange, #f97316);
+    background: var(--accent-yellow-muted);
+    color: var(--accent-yellow);
 }
 
 .role-badge.viewer {
@@ -299,14 +299,14 @@
 }
 
 .role-badge.pro {
-    background: rgba(234, 179, 8, 0.15);
-    color: #eab308;
+    background: var(--accent-yellow-muted);
+    color: var(--accent-yellow);
 }
 
 /* Organization role variants (used in org-membership modal) */
 .role-badge.owner {
-    background: rgba(217, 70, 239, 0.15);
-    color: #d946ef;
+    background: var(--accent-purple-muted);
+    color: var(--accent-purple);
 }
 
 .role-badge.user {
@@ -332,13 +332,13 @@
 }
 
 .provider-badge.provider-ldap {
-    background: rgba(14, 165, 233, 0.15);
-    color: #0ea5e9;
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
 }
 
 .provider-badge.provider-oidc {
-    background: rgba(168, 85, 247, 0.15);
-    color: #a855f7;
+    background: var(--accent-purple-muted);
+    color: var(--accent-purple);
 }
 
 /* Inline org badges in the users table column */
@@ -392,11 +392,11 @@
     min-width: 200px;
     max-height: calc(100vh - 32px);
     overflow-y: auto;
-    background: var(--bg-elevated, #2d333b);
-    border: 1px solid var(--border-primary, var(--border-color));
+    background: var(--bg-elevated);
+    border: 1px solid var(--border-primary);
     border-radius: var(--radius-md, 8px);
     padding: 4px 0;
-    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+    box-shadow: var(--shadow-lg);
 }
 
 .users-context-menu.open {
@@ -544,14 +544,14 @@
     border: 2px solid transparent;
     border-radius: 50%;
     background: transparent;
-    color: #cbd1db;
+    color: var(--text-secondary);
     cursor: pointer;
     transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
 }
 
 .access-policy-choice:hover,
 .access-policy-choice:focus-visible {
-    border-color: var(--border-secondary, #aeb7c5);
+    border-color: var(--border-hover);
     outline: none;
 }
 
@@ -560,21 +560,21 @@
 }
 
 .access-policy-choice.is-selected {
-    border-color: var(--accent-green, #00d477);
-    background: color-mix(in srgb, var(--accent-green, #00d477) 14%, transparent);
-    color: var(--accent-green, #00b96b);
+    border-color: var(--accent-green);
+    background: var(--accent-green-muted);
+    color: var(--accent-green);
 }
 
 .access-policy-choice.is-selected[data-policy-level="none"] {
-    border-color: var(--text-secondary, #98a2b3);
-    background: color-mix(in srgb, var(--text-secondary, #98a2b3) 16%, transparent);
-    color: var(--text-secondary, #344054);
+    border-color: var(--text-secondary);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
 }
 
 .access-policy-choice.is-selected[data-policy-level="read"] {
-    border-color: var(--accent-blue, #246bfe);
-    background: color-mix(in srgb, var(--accent-blue, #246bfe) 12%, transparent);
-    color: var(--accent-blue, #246bfe);
+    border-color: var(--accent-blue);
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
 }
 
 .access-policy-choice.is-inherited {
@@ -777,7 +777,7 @@
 }
 
 .strength-fill.medium {
-    background: var(--accent-orange, #ff9800);
+    background: var(--accent-yellow);
 }
 
 .strength-fill.strong {
@@ -794,7 +794,7 @@
 }
 
 .strength-label.medium {
-    color: var(--accent-orange, #ff9800);
+    color: var(--accent-yellow);
 }
 
 .strength-label.strong {

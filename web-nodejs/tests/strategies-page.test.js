@@ -118,18 +118,21 @@ describe('Access control strategies page', () => {
             'the strategies block is rendered above the header again');
     });
 
-    it('is reachable from the sidebar in both shells', () => {
-        const section = SECTIONS.find((s) => s.id === 'settings');
+    it('is reachable from the navigation model in both shells', () => {
+        const section = SECTIONS.find((s) => s.id === 'people');
         const entry = section.pages.find((p) => p.page === 'strategies');
         assert.ok(entry, 'strategies entry missing from the navigation model');
         assert.strictEqual(entry.href, '/strategies');
         assert.strictEqual(entry.section, 'strategies');
-        // It belongs with the other security rules, not with the device list.
-        assert.strictEqual(entry.group, 'nav.group_rules');
+        assert.ok(!entry.core, 'strategies lives under People > More');
+
+        const nav = buildNav({ t: translate, allows: () => true, can: () => true, role: 'admin', currentPage: 'strategies' });
+        assert.strictEqual(nav.activeSection.id, 'people');
+        assert.strictEqual(nav.activePage.page, 'strategies');
 
         const stableSidebar = read('views', 'partials', 'ux35-sidebar.ejs');
-        assert.match(stableSidebar, /href="\/strategies"/);
-        assert.match(stableSidebar, /hasSectionAccess\('strategies'\)/);
+        assert.match(stableSidebar, /buildConsoleNav\(/);
+        assert.doesNotMatch(stableSidebar, /href="\/strategies"/);
     });
 
     it('serves the page through an authenticated route', () => {

@@ -110,7 +110,7 @@ describe('helpdesk operator views', () => {
         const html = renderView('tickets.ejs', { pageLocals: { helpdeskTab: 'tickets', helpdeskView: 'all' } })
             + renderView('helpdesk-overview.ejs', { pageLocals: { helpdeskTab: 'overview' } });
         const icons = Array.from(html.matchAll(/class="[^"]*\bmaterial-icons\b[^"]*"[^>]*>\s*([a-z][a-z0-9_]+)\s*</g), (match) => match[1]);
-        assert.ok(icons.includes('space_dashboard'), 'helpdesk overview icon must be checked');
+        assert.ok(icons.includes('support_agent'), 'helpdesk navigation icon must be checked');
         for (const directory of ['public/fonts', '../betterdesk-server/web/assets/fonts']) {
             const version = fs.readFileSync(path.join(root, directory, 'MATERIAL_SYMBOLS_VERSION.txt'), 'utf8');
             const shipped = new Set(version.split('Icons (alphabetical):')[1].trim().split(','));
@@ -152,12 +152,12 @@ describe('helpdesk operator views', () => {
         assert.match(html, /id="hd-sla-percent"/);
         assert.match(html, /id="hd-resolved-bars"/);
         assert.match(html, /id="hd-team-body"/);
-        assert.match(html, /href="\/helpdesk"[^>]*class="tab-btn active"/);
+        assert.match(html, /href="\/helpdesk"[^>]*class="ui-tab is-active"/);
         assert.match(html, /\/js\/helpdesk-overview\.js/);
         assert.match(html, /\/css\/helpdesk\.css/);
     });
 
-    test('helpdesk navigation entry is part of the support section', () => {
+    test('helpdesk navigation entry is the Support hub of Operations', () => {
         const nav = buildNav({
             t: translate,
             allows: () => true,
@@ -165,10 +165,20 @@ describe('helpdesk operator views', () => {
             role: 'admin',
             currentPage: 'helpdesk',
         });
-        const support = nav.sections.find((section) => section.id === 'support');
-        assert.ok(support, 'support section must exist');
-        const helpdesk = support.pages.find((entry) => entry.href === '/helpdesk');
+        const operations = nav.sections.find((section) => section.id === 'operations');
+        assert.ok(operations, 'operations section must exist');
+        const helpdesk = operations.pages.find((entry) => entry.href === '/helpdesk');
         assert.ok(helpdesk, 'helpdesk nav entry must exist');
-        assert.strictEqual(helpdesk.label, 'Helpdesk');
+        assert.strictEqual(helpdesk.label, 'Support');
+        for (const page of ['tickets', 'help-requests']) {
+            const scoped = buildNav({
+                t: translate,
+                allows: () => true,
+                can: () => true,
+                role: 'admin',
+                currentPage: page,
+            });
+            assert.strictEqual(scoped.activePage.href, '/helpdesk', page);
+        }
     });
 });

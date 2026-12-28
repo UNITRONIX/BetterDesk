@@ -15,9 +15,10 @@
                 <button type="button" class="btn btn-secondary btn-sm" id="browser-agent-enroll-btn"
                         title="${_('browser_agent.enroll_title') || 'Create browser support link'}">
                     <span class="material-icons" aria-hidden="true">support_agent</span>
-                    ${_('browser_agent.enroll_button') || 'Browser support link'}
+                    ${_('browser_agent.enroll_button')}
                 </button>
             </div>
+            ${include('partials/devices-hub-tabs', { activeHubTab: 'devices' })}
             <div id="address-book-alias-warning" class="form-hint" role="status" hidden></div>
 
             <!-- Folder & group tiles (chip bars sticky on tablet; strategies scroll away) -->
@@ -214,16 +215,11 @@
                 <div class="form-group">
                     <label>${_('folders.color')}</label>
                     <div class="color-picker" id="folder-color-picker">
-                        <button type="button" class="color-option active" data-color="#6366f1" style="background:#6366f1"></button>
-                        <button type="button" class="color-option" data-color="#22c55e" style="background:#22c55e"></button>
-                        <button type="button" class="color-option" data-color="#f59e0b" style="background:#f59e0b"></button>
-                        <button type="button" class="color-option" data-color="#ef4444" style="background:#ef4444"></button>
-                        <button type="button" class="color-option" data-color="#8b5cf6" style="background:#8b5cf6"></button>
-                        <button type="button" class="color-option" data-color="#06b6d4" style="background:#06b6d4"></button>
-                        <button type="button" class="color-option" data-color="#ec4899" style="background:#ec4899"></button>
-                        <button type="button" class="color-option" data-color="#64748b" style="background:#64748b"></button>
+                        <button type="button" class="color-option active" data-color="#64748b" style="background:#64748b" aria-label="Slate"></button>
+                        <button type="button" class="color-option" data-color="#3b82f6" style="background:#3b82f6" aria-label="Blue"></button>
+                        <button type="button" class="color-option" data-color="#2ea44f" style="background:#2ea44f" aria-label="Green"></button>
                     </div>
-                    <input type="hidden" id="folder-color" name="color" value="#6366f1">
+                    <input type="hidden" id="folder-color" name="color" value="#64748b">
                 </div>
                 <div class="form-group">
                     <label for="folder-allowed-users">${_('devices.group_allowed_users')}</label>

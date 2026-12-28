@@ -1267,7 +1267,7 @@
         list.querySelectorAll('.cdap-unlink-btn').forEach(btn => {
             btn.addEventListener('click', async () => {
                 const peerId = btn.dataset.peerId;
-                if (!confirm(t('cdap.unlink_confirm'))) return;
+                if (!(await window.Modal.confirm({ message: t('cdap.unlink_confirm'), danger: true, confirmIcon: 'link_off' }))) return;
                 try {
                     const res = await fetch(`/api/cdap/devices/${encodeURIComponent(peerId)}/link`, {
                         method: 'POST',
@@ -1289,7 +1289,7 @@
         const btn = document.getElementById('cdap-link-btn');
         if (!btn) return;
         btn.addEventListener('click', async () => {
-            const peerId = prompt(t('cdap.link_prompt'));
+            const peerId = await window.Modal.prompt({ title: t('cdap.link_prompt'), label: t('cdap.link_prompt') });
             if (!peerId || !peerId.trim()) return;
             try {
                 const res = await fetch(`/api/cdap/devices/${encodeURIComponent(peerId.trim())}/link`, {

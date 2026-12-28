@@ -16,6 +16,8 @@
     "check:provenance": "node scripts/check-cleanroom-provenance.js",
     "protocols:check": "node scripts/sync-protocol-schemas.js",
     "protocols:sync": "node scripts/sync-protocol-schemas.js --write",
+    "kit:check": "node scripts/sync-console-kit.js --check",
+    "kit:sync": "node scripts/sync-console-kit.js",
     "protocols:rdclient": "node scripts/build-rdclient-protos.js",
     "i18n:check": "node scripts/i18n-check.js --system web-nodejs",
     "i18n:check:all": "node scripts/i18n-check.js",

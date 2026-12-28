@@ -19,7 +19,7 @@
     <link rel="stylesheet" href="/css/theme.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/branding.css?v=<%= typeof brandingRevision !== 'undefined' ? brandingRevision : cacheVersion %>">
     <link rel="stylesheet" href="/css/login.css?v=<%= cacheVersion %>">
-    <link rel="stylesheet" href="/css/server-attestation.css?v=<%= cacheVersion %>">
+    <link rel="stylesheet" href="/css/console-kit.css?v=<%= cacheVersion %>">
 </head>
 <%
     var promoMode = (branding && branding.loginPromoMode) || 'classic';
@@ -112,7 +112,6 @@
                 <form class="login-form" id="login-form">
                     <div class="form-group">
                         <label class="form-label" for="username">
-                            <span class="material-icons" style="font-size: 16px;">person</span>
                             <%= _('auth.username') %>
                         </label>
                         <input 
@@ -129,7 +128,6 @@
                     
                     <div class="form-group">
                         <label class="form-label" for="password">
-                            <span class="material-icons" style="font-size: 16px;">lock</span>
                             <%= _('auth.password') %>
                         </label>
                         <div class="password-wrapper">
@@ -153,9 +151,9 @@
                             <input type="checkbox" name="remember" id="remember">
                             <span><%= _('auth.remember_me') %></span>
                         </label>
-                        <div class="login-language-picker" title="<%= _('settings.language') %>">
-                            <span class="material-icons" aria-hidden="true">language</span>
-                            <select id="login-language-select" data-language-select aria-label="<%= _('settings.language') %>">
+                        <div class="login-language-picker">
+                            <label class="sr-only" for="login-language-select"><%= _('settings.language') %></label>
+                            <select id="login-language-select" class="form-select form-input-sm" data-language-select aria-label="<%= _('settings.language') %>">
                                 <% (availableLanguageList || Object.values(availableLanguages || {})).forEach(function(language) { %>
                                     <option value="<%= language.code %>" <%= lang === language.code ? 'selected' : '' %>><%= language.native || language.name || language.code %></option>
                                 <% }); %>
@@ -182,7 +180,6 @@
                     </div>
                     <div class="form-group">
                         <label class="form-label" for="forgot-email">
-                            <span class="material-icons" style="font-size: 16px;">alternate_email</span>
                             <%= _('auth.email') %>
                         </label>
                         <input
@@ -218,7 +215,6 @@
 
                     <div class="form-group">
                         <label class="form-label" for="email-code">
-                            <span class="material-icons" style="font-size: 16px;">pin</span>
                             <%= _('auth.email_code_label') %>
                         </label>
                         <input
@@ -274,7 +270,6 @@
                     
                     <div class="form-group" id="totp-code-group">
                         <label class="form-label" for="totp-code">
-                            <span class="material-icons" style="font-size: 16px;">pin</span>
                             <%= _('auth.totp_code') %>
                         </label>
                         <input 
@@ -308,7 +303,6 @@
                     <!-- Recovery code input (hidden) -->
                     <div class="form-group hidden" id="recovery-group">
                         <label class="form-label" for="recovery-code">
-                            <span class="material-icons" style="font-size: 16px;">vpn_key</span>
                             <%= _('auth.totp_recovery_code') %>
                         </label>
                         <input 
@@ -342,20 +336,6 @@
         </div>
     </div>
 
-    <% if (typeof attestationBadge !== 'undefined' && attestationBadge && attestationBadge.valid && attestationBadge.tier) { %>
-    <div class="login-attestation-badge">
-        <%- include('partials/server-attestation-badge', {
-            tier: attestationBadge.tier,
-            size: 'small',
-            showConnections: false,
-            maxConnections: attestationBadge.maxConnections,
-            brandName: attestationBadge.brand,
-            badgeTitle: attestationBadge.badgeTitle,
-            tierLabel: attestationBadge.tierLabel
-        }) %>
-    </div>
-    <% } %>
-    
     <script nonce="<%= cspNonce %>">
         window.BetterDesk = {
             csrfToken: '<%= csrfToken || "" %>',

@@ -201,8 +201,8 @@
 }
 
 .group-chip.active {
-    border-inline-start-color: var(--accent-purple, #a855f7);
-    background: var(--accent-purple-muted, rgba(168, 85, 247, 0.12));
+    border-inline-start-color: var(--accent-blue, #58a6ff);
+    background: var(--accent-blue-muted, rgba(88, 166, 255, 0.12));
 }
 
 .folder-chip.drag-over {
@@ -818,7 +818,6 @@ td.column-hidden {
 
 .device-status-dot.online {
     background: var(--accent-green, #2ea44f);
-    box-shadow: 0 0 4px var(--accent-green);
 }
 
 .device-status-dot.offline {

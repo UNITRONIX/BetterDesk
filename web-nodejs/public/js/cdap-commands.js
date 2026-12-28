@@ -77,10 +77,12 @@
         const title = __?.cdap?.confirm_command || 'Confirm Command';
 
         if (!window.BetterDeskModal) {
-            if (confirm(confirmMsg || title)) {
-                return send(deviceId, widgetId, action, value);
-            }
-            return Promise.resolve(null);
+            if (!window.Modal) return Promise.resolve(null);
+            return window.Modal.confirm({
+                title: __?.common?.confirm || 'Confirm',
+                message: confirmMsg || `${action} → ${widgetId}?`,
+                danger: true
+            }).then((ok) => (ok ? send(deviceId, widgetId, action, value) : null));
         }
 
         return new Promise((resolve) => {
@@ -164,9 +166,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDeskNotifications?.show) {
-            window.BetterDeskNotifications.show(message, type);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
         }
+        return null;
     }
 
     // ── Public API ───────────────────────────────────────────────────────

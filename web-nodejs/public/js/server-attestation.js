@@ -53,24 +53,16 @@
     }
 
     function updateBadge(tier, maxConnections) {
-        const hero = document.querySelector('.sa-hero .bd-attest-badge');
-        if (!hero) return;
-        hero.className = 'bd-attest-badge bd-attest-badge--large ' + (tier ? ('bd-attest-tier-' + tier) : 'bd-attest-tier-none');
-        hero.title = badgePresentation.badgeTitle || tr('server_attestation.badge_tooltip', 'BetterDesk Server Attestation');
-        const brandEl = hero.querySelector('.bd-attest-brand');
-        if (brandEl) brandEl.textContent = badgePresentation.brand || 'BetterDesk';
-        const tierEl = hero.querySelector('.bd-attest-tier');
-        if (tierEl) tierEl.textContent = tierLabel(tier);
-        let connEl = hero.querySelector('.bd-attest-conn');
-        if (maxConnections) {
-            if (!connEl) {
-                connEl = document.createElement('div');
-                connEl.className = 'bd-attest-conn';
-                hero.appendChild(connEl);
+        const label = document.getElementById('sa-tier-label');
+        if (label) label.textContent = tierLabel(tier);
+        const conn = document.getElementById('sa-tier-conn');
+        if (conn) {
+            if (maxConnections) {
+                conn.textContent = maxConnections + ' ' + tr('server_attestation.connections_short', 'conn.');
+                conn.hidden = false;
+            } else {
+                conn.hidden = true;
             }
-            connEl.textContent = maxConnections + ' ' + tr('server_attestation.connections_short', 'conn.');
-        } else if (connEl) {
-            connEl.remove();
         }
     }
 
@@ -81,23 +73,12 @@
         });
         if (lastResult) {
             updateBadge(lastResult.tier, lastResult.maxConnections);
-        } else {
-            const hero = document.querySelector('.sa-hero .bd-attest-badge');
-            if (hero) {
-                hero.title = badgePresentation.badgeTitle || tr('server_attestation.badge_tooltip', 'BetterDesk Server Attestation');
-                const brandEl = hero.querySelector('.bd-attest-brand');
-                if (brandEl) brandEl.textContent = badgePresentation.brand || 'BetterDesk';
-            }
         }
-
-        const guideLabels = document.querySelectorAll('.sa-tier-guide .bd-attest-tier');
-        const tiers = ['bronze', 'iron', 'platinum', 'titanium', 'obsidian'];
-        guideLabels.forEach((element, index) => {
-            const label = badgePresentation.tierLabels[tiers[index]];
+        document.querySelectorAll('.sa-tier-guide-label').forEach((element) => {
+            const tier = element.getAttribute('data-tier');
+            const label = badgePresentation.tierLabels && badgePresentation.tierLabels[tier];
             if (label) element.textContent = label;
-        });
-        document.querySelectorAll('.sa-tier-guide .bd-attest-brand').forEach((element) => {
-            element.textContent = badgePresentation.brand || 'BetterDesk';
+            else if (tier) element.textContent = tierLabel(tier);
         });
     }
 
@@ -244,7 +225,11 @@
     }
 
     async function runBenchmark() {
-        const confirmed = window.confirm(tr('server_attestation.confirm_run', 'This will load-test the server. Continue?'));
+        const confirmed = await Modal.confirm({
+            message: tr('server_attestation.confirm_run', 'This will load-test the server. Continue?'),
+            danger: true,
+            confirmIcon: 'bolt'
+        });
         if (!confirmed) return;
 
         setRunning(true);

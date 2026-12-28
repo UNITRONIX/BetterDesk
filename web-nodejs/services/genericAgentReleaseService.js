@@ -21,6 +21,9 @@ const DEFAULT_REPO = 'UNITRONIX/BetterDesk-Client';
 const RELEASE_PREFIX = 'support-v';
 const CONFIGURED_RELEASE_PREFIX = 'support-qs-v';
 const MAX_RELEASE_BYTES = 2 * 1024 * 1024 * 1024;
+// The console lists and serves only the three newest imported releases. Every
+// import removes older cached versions so the disk footprint stays bounded.
+const MAX_CACHED_RELEASES = 3;
 // Public half of the protected GitHub Actions release-signing key.
 // An environment override is supported for rotation and staged migration.
 const DEFAULT_RELEASE_PUBLIC_KEY = 'eXGPOvUvFfz1FGGbYogKfYEEWVWzeJEKpmI1ngAU490=';
@@ -367,7 +370,10 @@ async function importLatest(options = {}) {
     const destination = path.join(root(), releaseTag);
     if (!force) {
         const cached = await reuseCachedRelease(release);
-        if (cached) return cached;
+        if (cached) {
+            const pruned = await pruneCachedReleases();
+            return { ...cached, pruned };
+        }
     }
 
     const manifestFile = await downloadAsset(manifestAsset);
@@ -486,7 +492,33 @@ async function importLatest(options = {}) {
         // Only ever the staging path - never `destination`.
         await fsp.rm(staging, { recursive: true, force: true }).catch(() => {});
     }
-    return { tag: releaseTag, manifest, path: destination, alreadyImported: false };
+    const pruned = await pruneCachedReleases();
+    return { tag: releaseTag, manifest, path: destination, alreadyImported: false, pruned };
+}
+
+function sortCachedReleases(releases) {
+    return releases.sort((a, b) => b.tag.localeCompare(a.tag, undefined, { numeric: true }));
+}
+
+/**
+ * Keep only the newest MAX_CACHED_RELEASES validated release directories.
+ * Temporary staging/backup directories and unrelated files are left alone.
+ */
+async function pruneCachedReleases() {
+    const cached = await listCached();
+    const keep = new Set(cached.slice(0, MAX_CACHED_RELEASES).map((release) => release.tag));
+    const removed = [];
+    for (const release of cached) {
+        if (keep.has(release.tag)) continue;
+        const target = path.join(root(), release.tag);
+        const relative = path.relative(root(), target);
+        if (!release.tag || relative.startsWith('..') || path.isAbsolute(relative)) continue;
+        try {
+            await fsp.rm(target, { recursive: true, force: true });
+            removed.push(release.tag);
+        } catch (_) { /* best effort cleanup; retried on the next import */ }
+    }
+    return removed;
 }
 
 async function listCached() {
@@ -505,8 +537,7 @@ async function listCached() {
                 releases.push({ tag: entry.name, imported_at: manifest.imported_at, manifest });
             } catch (_) { /* ignore incomplete cache entries */ }
         }
-        const sortOptions = configuredWindowsMode() ? { numeric: true } : undefined;
-        return releases.sort((a, b) => b.tag.localeCompare(a.tag, undefined, sortOptions));
+        return sortCachedReleases(releases);
     } catch (_) {
         return [];
     }
@@ -553,6 +584,8 @@ module.exports = {
     selectLatestRelease,
     followsDevelopmentChannel,
     listCached,
+    pruneCachedReleases,
+    MAX_CACHED_RELEASES,
     resolveAsset,
     resolveManifest,
     resolveAllowedGithubHost,

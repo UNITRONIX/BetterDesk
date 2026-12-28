@@ -51,6 +51,7 @@ const DEFAULT_ROLE_PERMISSIONS = {
         'enrollment.manage', 'enrollment.approve',
         'branding.edit',
         'billing.view', 'billing.manage', 'billing.reports', 'billing.export',
+        'report.manage',
     ]),
 
     operator: new Set([

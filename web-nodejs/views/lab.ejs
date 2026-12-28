@@ -1,0 +1,87 @@
+<%
+    const _labCan = (section) => {
+        if (typeof hasSectionAccess !== 'function') return true;
+        return hasSectionAccess(section);
+    };
+    const _labItem = (key, titleKey, descKey, sourceKey, status, statusClass, href, section) => ({
+        key,
+        title: _(titleKey),
+        desc: _(descKey),
+        source: sourceKey ? _(sourceKey) : '',
+        status: _(status),
+        statusClass,
+        href: href && (!section || _labCan(section)) ? href : '',
+    });
+    const labSections = [
+        {
+            id: 'experimental',
+            title: _('lab.section_experimental'),
+            items: [
+                _labItem('cdap-studio', 'lab.cdap_studio_title', 'lab.cdap_studio_desc', 'lab.source_lab', 'lab.status_experimental', 'experimental', '/cdap-studio', 'cdap'),
+                _labItem('chat', 'lab.chat_title', 'lab.chat_desc', 'lab.source_lab', 'lab.status_experimental', 'experimental', '/chat', 'chat'),
+                _labItem('fleet', 'lab.fleet_title', 'lab.fleet_desc', 'lab.source_lab', 'lab.status_experimental', 'experimental', '/fleet', 'fleet'),
+                _labItem('cross-platform', 'lab.cross_platform_title', 'lab.cross_platform_desc', 'lab.source_hidden', 'lab.status_experimental', 'experimental', '/cross-platform', 'cross-platform'),
+            ],
+        },
+        {
+            id: 'connection',
+            title: _('lab.section_connection'),
+            items: [
+                _labItem('smb-backup', 'lab.smb_title', 'lab.smb_desc', 'lab.source_settings_backup', 'lab.status_needs_connection', 'needs', '', ''),
+                _labItem('mesh-name', 'lab.mesh_name_title', 'lab.mesh_name_desc', 'lab.source_settings_general', 'lab.status_needs_connection', 'needs', '', ''),
+                _labItem('attestation', 'lab.attestation_title', 'lab.attestation_desc', 'lab.source_system', 'lab.status_needs_connection', 'needs', '', ''),
+                _labItem('resource-control', 'lab.resource_control_title', 'lab.resource_control_desc', 'lab.source_lab', 'lab.status_needs_connection', 'needs', '', ''),
+                _labItem('hardening', 'lab.hardening_title', 'lab.hardening_desc', 'lab.source_security_audit', 'lab.status_needs_connection', 'needs', '', ''),
+                _labItem('vuln-scan', 'lab.vuln_title', 'lab.vuln_desc', 'lab.source_security_audit', 'lab.status_needs_connection', 'needs', '', ''),
+            ],
+        },
+        {
+            id: 'scale',
+            title: _('lab.section_scale'),
+            items: [
+                _labItem('scaling', 'lab.scaling_title', 'lab.scaling_desc', 'lab.source_lab', 'lab.status_needs_connection', 'needs', '/scaling', 'scaling'),
+            ],
+        },
+        {
+            id: 'diagnostics',
+            title: _('lab.section_diagnostics'),
+            items: [
+                _labItem('toolkit', 'lab.toolkit_title', 'lab.toolkit_desc', 'lab.source_lab', 'lab.status_works', 'works', '/toolkit', 'toolkit'),
+            ],
+        },
+    ];
+%>
+<%- include('layouts/main', {
+    title: _('nav.lab'),
+    pageStyles: ['lab'],
+    currentPage: 'lab',
+    breadcrumb: [{ label: _('nav.lab') }],
+    body: `
+        <div class="lab-page">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-header-title">${_('nav.lab')}</h1>
+                    <p class="page-header-desc">${_('lab.intro_title')}</p>
+                </div>
+            </div>
+            <p class="lab-intro">${_('lab.intro_body')}</p>
+
+            ${labSections.map((section) => `
+            <section class="lab-section" aria-labelledby="lab-${section.id}">
+                <h2 class="lab-section-title" id="lab-${section.id}">${section.title}</h2>
+                <div class="lab-list">
+                    ${section.items.map((item) => `
+                    <article class="lab-item${item.href ? '' : ' is-static'}">
+                        <div>
+                            <h3 class="lab-item-title">${item.title}</h3>
+                            <p class="lab-item-desc">${item.desc}</p>
+                            ${item.source ? `<span class="lab-item-source">${item.source}</span>` : ''}
+                        </div>
+                        <span class="lab-status lab-status--${item.statusClass}">${item.status}</span>
+                        ${item.href ? `<a class="btn btn-secondary btn-sm lab-item-action" href="${item.href}">${_('lab.open')}</a>` : ''}
+                    </article>`).join('')}
+                </div>
+            </section>`).join('')}
+        </div>
+    `
+}) %>

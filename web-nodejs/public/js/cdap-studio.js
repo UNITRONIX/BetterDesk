@@ -1183,7 +1183,7 @@
         for (const btn of container.querySelectorAll('.flow-action-delete')) {
             btn.addEventListener('click', async (e) => {
                 e.stopPropagation();
-                if (!confirm(_('sdk_studio.confirm_delete'))) return;
+                if (!(await Modal.confirm({ message: _('sdk_studio.confirm_delete'), danger: true, confirmIcon: 'delete' }))) return;
                 try {
                     await fetch(`/api/cdap-studio/flows/${encodeURIComponent(btn.dataset.id)}`, {
                         method: 'DELETE',

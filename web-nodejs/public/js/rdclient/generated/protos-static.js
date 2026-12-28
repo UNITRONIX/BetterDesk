@@ -40151,6 +40151,2810 @@ $root.hbb = (function() {
         return Misc;
     })();
 
+    hbb.OpenTerminal = (function() {
+
+        /**
+         * Properties of an OpenTerminal.
+         * @memberof hbb
+         * @interface IOpenTerminal
+         * @property {number|null} [terminalId] OpenTerminal terminalId
+         * @property {number|null} [rows] OpenTerminal rows
+         * @property {number|null} [cols] OpenTerminal cols
+         */
+
+        /**
+         * Constructs a new OpenTerminal.
+         * @memberof hbb
+         * @classdesc Represents an OpenTerminal.
+         * @implements IOpenTerminal
+         * @constructor
+         * @param {hbb.IOpenTerminal=} [properties] Properties to set
+         */
+        function OpenTerminal(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * OpenTerminal terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.OpenTerminal
+         * @instance
+         */
+        OpenTerminal.prototype.terminalId = 0;
+
+        /**
+         * OpenTerminal rows.
+         * @member {number} rows
+         * @memberof hbb.OpenTerminal
+         * @instance
+         */
+        OpenTerminal.prototype.rows = 0;
+
+        /**
+         * OpenTerminal cols.
+         * @member {number} cols
+         * @memberof hbb.OpenTerminal
+         * @instance
+         */
+        OpenTerminal.prototype.cols = 0;
+
+        /**
+         * Creates a new OpenTerminal instance using the specified properties.
+         * @function create
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {hbb.IOpenTerminal=} [properties] Properties to set
+         * @returns {hbb.OpenTerminal} OpenTerminal instance
+         */
+        OpenTerminal.create = function create(properties) {
+            return new OpenTerminal(properties);
+        };
+
+        /**
+         * Encodes the specified OpenTerminal message. Does not implicitly {@link hbb.OpenTerminal.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {hbb.IOpenTerminal} message OpenTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OpenTerminal.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.rows);
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.cols);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified OpenTerminal message, length delimited. Does not implicitly {@link hbb.OpenTerminal.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {hbb.IOpenTerminal} message OpenTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OpenTerminal.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes an OpenTerminal message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.OpenTerminal} OpenTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OpenTerminal.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.OpenTerminal();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.rows = reader.uint32();
+                        break;
+                    }
+                case 3: {
+                        message.cols = reader.uint32();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes an OpenTerminal message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.OpenTerminal} OpenTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OpenTerminal.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies an OpenTerminal message.
+         * @function verify
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        OpenTerminal.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                if (!$util.isInteger(message.rows))
+                    return "rows: integer expected";
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                if (!$util.isInteger(message.cols))
+                    return "cols: integer expected";
+            return null;
+        };
+
+        /**
+         * Creates an OpenTerminal message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.OpenTerminal} OpenTerminal
+         */
+        OpenTerminal.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.OpenTerminal)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.OpenTerminal: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.OpenTerminal();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.rows != null)
+                message.rows = object.rows >>> 0;
+            if (object.cols != null)
+                message.cols = object.cols >>> 0;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from an OpenTerminal message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {hbb.OpenTerminal} message OpenTerminal
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        OpenTerminal.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults) {
+                object.terminalId = 0;
+                object.rows = 0;
+                object.cols = 0;
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                object.rows = message.rows;
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                object.cols = message.cols;
+            return object;
+        };
+
+        /**
+         * Converts this OpenTerminal to JSON.
+         * @function toJSON
+         * @memberof hbb.OpenTerminal
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        OpenTerminal.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for OpenTerminal
+         * @function getTypeUrl
+         * @memberof hbb.OpenTerminal
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        OpenTerminal.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.OpenTerminal";
+        };
+
+        return OpenTerminal;
+    })();
+
+    hbb.ResizeTerminal = (function() {
+
+        /**
+         * Properties of a ResizeTerminal.
+         * @memberof hbb
+         * @interface IResizeTerminal
+         * @property {number|null} [terminalId] ResizeTerminal terminalId
+         * @property {number|null} [rows] ResizeTerminal rows
+         * @property {number|null} [cols] ResizeTerminal cols
+         */
+
+        /**
+         * Constructs a new ResizeTerminal.
+         * @memberof hbb
+         * @classdesc Represents a ResizeTerminal.
+         * @implements IResizeTerminal
+         * @constructor
+         * @param {hbb.IResizeTerminal=} [properties] Properties to set
+         */
+        function ResizeTerminal(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * ResizeTerminal terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.ResizeTerminal
+         * @instance
+         */
+        ResizeTerminal.prototype.terminalId = 0;
+
+        /**
+         * ResizeTerminal rows.
+         * @member {number} rows
+         * @memberof hbb.ResizeTerminal
+         * @instance
+         */
+        ResizeTerminal.prototype.rows = 0;
+
+        /**
+         * ResizeTerminal cols.
+         * @member {number} cols
+         * @memberof hbb.ResizeTerminal
+         * @instance
+         */
+        ResizeTerminal.prototype.cols = 0;
+
+        /**
+         * Creates a new ResizeTerminal instance using the specified properties.
+         * @function create
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {hbb.IResizeTerminal=} [properties] Properties to set
+         * @returns {hbb.ResizeTerminal} ResizeTerminal instance
+         */
+        ResizeTerminal.create = function create(properties) {
+            return new ResizeTerminal(properties);
+        };
+
+        /**
+         * Encodes the specified ResizeTerminal message. Does not implicitly {@link hbb.ResizeTerminal.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {hbb.IResizeTerminal} message ResizeTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ResizeTerminal.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.rows);
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint32(message.cols);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified ResizeTerminal message, length delimited. Does not implicitly {@link hbb.ResizeTerminal.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {hbb.IResizeTerminal} message ResizeTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ResizeTerminal.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a ResizeTerminal message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.ResizeTerminal} ResizeTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ResizeTerminal.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.ResizeTerminal();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.rows = reader.uint32();
+                        break;
+                    }
+                case 3: {
+                        message.cols = reader.uint32();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a ResizeTerminal message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.ResizeTerminal} ResizeTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ResizeTerminal.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a ResizeTerminal message.
+         * @function verify
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        ResizeTerminal.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                if (!$util.isInteger(message.rows))
+                    return "rows: integer expected";
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                if (!$util.isInteger(message.cols))
+                    return "cols: integer expected";
+            return null;
+        };
+
+        /**
+         * Creates a ResizeTerminal message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.ResizeTerminal} ResizeTerminal
+         */
+        ResizeTerminal.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.ResizeTerminal)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.ResizeTerminal: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.ResizeTerminal();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.rows != null)
+                message.rows = object.rows >>> 0;
+            if (object.cols != null)
+                message.cols = object.cols >>> 0;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a ResizeTerminal message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {hbb.ResizeTerminal} message ResizeTerminal
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        ResizeTerminal.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults) {
+                object.terminalId = 0;
+                object.rows = 0;
+                object.cols = 0;
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.rows != null && Object.hasOwnProperty.call(message, "rows"))
+                object.rows = message.rows;
+            if (message.cols != null && Object.hasOwnProperty.call(message, "cols"))
+                object.cols = message.cols;
+            return object;
+        };
+
+        /**
+         * Converts this ResizeTerminal to JSON.
+         * @function toJSON
+         * @memberof hbb.ResizeTerminal
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        ResizeTerminal.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for ResizeTerminal
+         * @function getTypeUrl
+         * @memberof hbb.ResizeTerminal
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        ResizeTerminal.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.ResizeTerminal";
+        };
+
+        return ResizeTerminal;
+    })();
+
+    hbb.TerminalData = (function() {
+
+        /**
+         * Properties of a TerminalData.
+         * @memberof hbb
+         * @interface ITerminalData
+         * @property {number|null} [terminalId] TerminalData terminalId
+         * @property {Uint8Array|null} [data] TerminalData data
+         * @property {boolean|null} [compressed] TerminalData compressed
+         */
+
+        /**
+         * Constructs a new TerminalData.
+         * @memberof hbb
+         * @classdesc Represents a TerminalData.
+         * @implements ITerminalData
+         * @constructor
+         * @param {hbb.ITerminalData=} [properties] Properties to set
+         */
+        function TerminalData(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalData terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.TerminalData
+         * @instance
+         */
+        TerminalData.prototype.terminalId = 0;
+
+        /**
+         * TerminalData data.
+         * @member {Uint8Array} data
+         * @memberof hbb.TerminalData
+         * @instance
+         */
+        TerminalData.prototype.data = $util.newBuffer([]);
+
+        /**
+         * TerminalData compressed.
+         * @member {boolean} compressed
+         * @memberof hbb.TerminalData
+         * @instance
+         */
+        TerminalData.prototype.compressed = false;
+
+        /**
+         * Creates a new TerminalData instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {hbb.ITerminalData=} [properties] Properties to set
+         * @returns {hbb.TerminalData} TerminalData instance
+         */
+        TerminalData.create = function create(properties) {
+            return new TerminalData(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalData message. Does not implicitly {@link hbb.TerminalData.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {hbb.ITerminalData} message TerminalData message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalData.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.data != null && Object.hasOwnProperty.call(message, "data"))
+                writer.uint32(/* id 2, wireType 2 =*/18).bytes(message.data);
+            if (message.compressed != null && Object.hasOwnProperty.call(message, "compressed"))
+                writer.uint32(/* id 3, wireType 0 =*/24).bool(message.compressed);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalData message, length delimited. Does not implicitly {@link hbb.TerminalData.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {hbb.ITerminalData} message TerminalData message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalData.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalData message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalData} TerminalData
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalData.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalData();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.data = reader.bytes();
+                        break;
+                    }
+                case 3: {
+                        message.compressed = reader.bool();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalData message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalData} TerminalData
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalData.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalData message.
+         * @function verify
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalData.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.data != null && Object.hasOwnProperty.call(message, "data"))
+                if (!(message.data && typeof message.data.length === "number" || $util.isString(message.data)))
+                    return "data: buffer expected";
+            if (message.compressed != null && Object.hasOwnProperty.call(message, "compressed"))
+                if (typeof message.compressed !== "boolean")
+                    return "compressed: boolean expected";
+            return null;
+        };
+
+        /**
+         * Creates a TerminalData message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalData} TerminalData
+         */
+        TerminalData.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalData)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalData: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalData();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.data != null)
+                if (typeof object.data === "string")
+                    $util.base64.decode(object.data, message.data = $util.newBuffer($util.base64.length(object.data)), 0);
+                else if (object.data.length >= 0)
+                    message.data = object.data;
+            if (object.compressed != null)
+                message.compressed = Boolean(object.compressed);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalData message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {hbb.TerminalData} message TerminalData
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalData.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults) {
+                object.terminalId = 0;
+                if (options.bytes === String)
+                    object.data = "";
+                else {
+                    object.data = [];
+                    if (options.bytes !== Array)
+                        object.data = $util.newBuffer(object.data);
+                }
+                object.compressed = false;
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.data != null && Object.hasOwnProperty.call(message, "data"))
+                object.data = options.bytes === String ? $util.base64.encode(message.data, 0, message.data.length) : options.bytes === Array ? Array.prototype.slice.call(message.data) : message.data;
+            if (message.compressed != null && Object.hasOwnProperty.call(message, "compressed"))
+                object.compressed = message.compressed;
+            return object;
+        };
+
+        /**
+         * Converts this TerminalData to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalData
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalData.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalData
+         * @function getTypeUrl
+         * @memberof hbb.TerminalData
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalData.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalData";
+        };
+
+        return TerminalData;
+    })();
+
+    hbb.CloseTerminal = (function() {
+
+        /**
+         * Properties of a CloseTerminal.
+         * @memberof hbb
+         * @interface ICloseTerminal
+         * @property {number|null} [terminalId] CloseTerminal terminalId
+         */
+
+        /**
+         * Constructs a new CloseTerminal.
+         * @memberof hbb
+         * @classdesc Represents a CloseTerminal.
+         * @implements ICloseTerminal
+         * @constructor
+         * @param {hbb.ICloseTerminal=} [properties] Properties to set
+         */
+        function CloseTerminal(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * CloseTerminal terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.CloseTerminal
+         * @instance
+         */
+        CloseTerminal.prototype.terminalId = 0;
+
+        /**
+         * Creates a new CloseTerminal instance using the specified properties.
+         * @function create
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {hbb.ICloseTerminal=} [properties] Properties to set
+         * @returns {hbb.CloseTerminal} CloseTerminal instance
+         */
+        CloseTerminal.create = function create(properties) {
+            return new CloseTerminal(properties);
+        };
+
+        /**
+         * Encodes the specified CloseTerminal message. Does not implicitly {@link hbb.CloseTerminal.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {hbb.ICloseTerminal} message CloseTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CloseTerminal.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified CloseTerminal message, length delimited. Does not implicitly {@link hbb.CloseTerminal.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {hbb.ICloseTerminal} message CloseTerminal message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CloseTerminal.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a CloseTerminal message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.CloseTerminal} CloseTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CloseTerminal.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.CloseTerminal();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a CloseTerminal message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.CloseTerminal} CloseTerminal
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CloseTerminal.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a CloseTerminal message.
+         * @function verify
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        CloseTerminal.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            return null;
+        };
+
+        /**
+         * Creates a CloseTerminal message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.CloseTerminal} CloseTerminal
+         */
+        CloseTerminal.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.CloseTerminal)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.CloseTerminal: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.CloseTerminal();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a CloseTerminal message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {hbb.CloseTerminal} message CloseTerminal
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        CloseTerminal.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults)
+                object.terminalId = 0;
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            return object;
+        };
+
+        /**
+         * Converts this CloseTerminal to JSON.
+         * @function toJSON
+         * @memberof hbb.CloseTerminal
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        CloseTerminal.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for CloseTerminal
+         * @function getTypeUrl
+         * @memberof hbb.CloseTerminal
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        CloseTerminal.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.CloseTerminal";
+        };
+
+        return CloseTerminal;
+    })();
+
+    hbb.TerminalAction = (function() {
+
+        /**
+         * Properties of a TerminalAction.
+         * @memberof hbb
+         * @interface ITerminalAction
+         * @property {hbb.IOpenTerminal|null} [open] TerminalAction open
+         * @property {hbb.ITerminalData|null} [data] TerminalAction data
+         * @property {hbb.IResizeTerminal|null} [resize] TerminalAction resize
+         * @property {hbb.ICloseTerminal|null} [close] TerminalAction close
+         */
+
+        /**
+         * Constructs a new TerminalAction.
+         * @memberof hbb
+         * @classdesc Represents a TerminalAction.
+         * @implements ITerminalAction
+         * @constructor
+         * @param {hbb.ITerminalAction=} [properties] Properties to set
+         */
+        function TerminalAction(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalAction open.
+         * @member {hbb.IOpenTerminal|null|undefined} open
+         * @memberof hbb.TerminalAction
+         * @instance
+         */
+        TerminalAction.prototype.open = null;
+
+        /**
+         * TerminalAction data.
+         * @member {hbb.ITerminalData|null|undefined} data
+         * @memberof hbb.TerminalAction
+         * @instance
+         */
+        TerminalAction.prototype.data = null;
+
+        /**
+         * TerminalAction resize.
+         * @member {hbb.IResizeTerminal|null|undefined} resize
+         * @memberof hbb.TerminalAction
+         * @instance
+         */
+        TerminalAction.prototype.resize = null;
+
+        /**
+         * TerminalAction close.
+         * @member {hbb.ICloseTerminal|null|undefined} close
+         * @memberof hbb.TerminalAction
+         * @instance
+         */
+        TerminalAction.prototype.close = null;
+
+        // OneOf field names bound to virtual getters and setters
+        var $oneOfFields;
+
+        /**
+         * TerminalAction union.
+         * @member {"open"|"data"|"resize"|"close"|undefined} union
+         * @memberof hbb.TerminalAction
+         * @instance
+         */
+        Object.defineProperty(TerminalAction.prototype, "union", {
+            get: $util.oneOfGetter($oneOfFields = ["open", "data", "resize", "close"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        /**
+         * Creates a new TerminalAction instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {hbb.ITerminalAction=} [properties] Properties to set
+         * @returns {hbb.TerminalAction} TerminalAction instance
+         */
+        TerminalAction.create = function create(properties) {
+            return new TerminalAction(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalAction message. Does not implicitly {@link hbb.TerminalAction.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {hbb.ITerminalAction} message TerminalAction message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalAction.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.open != null && Object.hasOwnProperty.call(message, "open"))
+                $root.hbb.OpenTerminal.encode(message.open, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+            if (message.data != null && Object.hasOwnProperty.call(message, "data"))
+                $root.hbb.TerminalData.encode(message.data, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+            if (message.resize != null && Object.hasOwnProperty.call(message, "resize"))
+                $root.hbb.ResizeTerminal.encode(message.resize, writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+            if (message.close != null && Object.hasOwnProperty.call(message, "close"))
+                $root.hbb.CloseTerminal.encode(message.close, writer.uint32(/* id 4, wireType 2 =*/34).fork(), q + 1).ldelim();
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalAction message, length delimited. Does not implicitly {@link hbb.TerminalAction.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {hbb.ITerminalAction} message TerminalAction message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalAction.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalAction message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalAction} TerminalAction
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalAction.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalAction();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.open = $root.hbb.OpenTerminal.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 2: {
+                        message.data = $root.hbb.TerminalData.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 3: {
+                        message.resize = $root.hbb.ResizeTerminal.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 4: {
+                        message.close = $root.hbb.CloseTerminal.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalAction message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalAction} TerminalAction
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalAction.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalAction message.
+         * @function verify
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalAction.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            var properties = {};
+            if (message.open != null && Object.hasOwnProperty.call(message, "open")) {
+                properties.union = 1;
+                {
+                    var error = $root.hbb.OpenTerminal.verify(message.open, long + 1);
+                    if (error)
+                        return "open." + error;
+                }
+            }
+            if (message.data != null && Object.hasOwnProperty.call(message, "data")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalData.verify(message.data, long + 1);
+                    if (error)
+                        return "data." + error;
+                }
+            }
+            if (message.resize != null && Object.hasOwnProperty.call(message, "resize")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.ResizeTerminal.verify(message.resize, long + 1);
+                    if (error)
+                        return "resize." + error;
+                }
+            }
+            if (message.close != null && Object.hasOwnProperty.call(message, "close")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.CloseTerminal.verify(message.close, long + 1);
+                    if (error)
+                        return "close." + error;
+                }
+            }
+            return null;
+        };
+
+        /**
+         * Creates a TerminalAction message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalAction} TerminalAction
+         */
+        TerminalAction.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalAction)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalAction: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalAction();
+            if (object.open != null) {
+                if (!$util.isObject(object.open))
+                    throw TypeError(".hbb.TerminalAction.open: object expected");
+                message.open = $root.hbb.OpenTerminal.fromObject(object.open, long + 1);
+            }
+            if (object.data != null) {
+                if (!$util.isObject(object.data))
+                    throw TypeError(".hbb.TerminalAction.data: object expected");
+                message.data = $root.hbb.TerminalData.fromObject(object.data, long + 1);
+            }
+            if (object.resize != null) {
+                if (!$util.isObject(object.resize))
+                    throw TypeError(".hbb.TerminalAction.resize: object expected");
+                message.resize = $root.hbb.ResizeTerminal.fromObject(object.resize, long + 1);
+            }
+            if (object.close != null) {
+                if (!$util.isObject(object.close))
+                    throw TypeError(".hbb.TerminalAction.close: object expected");
+                message.close = $root.hbb.CloseTerminal.fromObject(object.close, long + 1);
+            }
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalAction message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {hbb.TerminalAction} message TerminalAction
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalAction.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (message.open != null && Object.hasOwnProperty.call(message, "open")) {
+                object.open = $root.hbb.OpenTerminal.toObject(message.open, options, q + 1);
+                if (options.oneofs)
+                    object.union = "open";
+            }
+            if (message.data != null && Object.hasOwnProperty.call(message, "data")) {
+                object.data = $root.hbb.TerminalData.toObject(message.data, options, q + 1);
+                if (options.oneofs)
+                    object.union = "data";
+            }
+            if (message.resize != null && Object.hasOwnProperty.call(message, "resize")) {
+                object.resize = $root.hbb.ResizeTerminal.toObject(message.resize, options, q + 1);
+                if (options.oneofs)
+                    object.union = "resize";
+            }
+            if (message.close != null && Object.hasOwnProperty.call(message, "close")) {
+                object.close = $root.hbb.CloseTerminal.toObject(message.close, options, q + 1);
+                if (options.oneofs)
+                    object.union = "close";
+            }
+            return object;
+        };
+
+        /**
+         * Converts this TerminalAction to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalAction
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalAction.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalAction
+         * @function getTypeUrl
+         * @memberof hbb.TerminalAction
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalAction.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalAction";
+        };
+
+        return TerminalAction;
+    })();
+
+    hbb.TerminalOpened = (function() {
+
+        /**
+         * Properties of a TerminalOpened.
+         * @memberof hbb
+         * @interface ITerminalOpened
+         * @property {number|null} [terminalId] TerminalOpened terminalId
+         * @property {boolean|null} [success] TerminalOpened success
+         * @property {string|null} [message] TerminalOpened message
+         * @property {number|null} [pid] TerminalOpened pid
+         * @property {string|null} [serviceId] TerminalOpened serviceId
+         * @property {Array.<number>|null} [persistentSessions] TerminalOpened persistentSessions
+         * @property {boolean|null} [replayTerminalOutput] TerminalOpened replayTerminalOutput
+         */
+
+        /**
+         * Constructs a new TerminalOpened.
+         * @memberof hbb
+         * @classdesc Represents a TerminalOpened.
+         * @implements ITerminalOpened
+         * @constructor
+         * @param {hbb.ITerminalOpened=} [properties] Properties to set
+         */
+        function TerminalOpened(properties) {
+            this.persistentSessions = [];
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalOpened terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.terminalId = 0;
+
+        /**
+         * TerminalOpened success.
+         * @member {boolean} success
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.success = false;
+
+        /**
+         * TerminalOpened message.
+         * @member {string} message
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.message = "";
+
+        /**
+         * TerminalOpened pid.
+         * @member {number} pid
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.pid = 0;
+
+        /**
+         * TerminalOpened serviceId.
+         * @member {string} serviceId
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.serviceId = "";
+
+        /**
+         * TerminalOpened persistentSessions.
+         * @member {Array.<number>} persistentSessions
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.persistentSessions = $util.emptyArray;
+
+        /**
+         * TerminalOpened replayTerminalOutput.
+         * @member {boolean} replayTerminalOutput
+         * @memberof hbb.TerminalOpened
+         * @instance
+         */
+        TerminalOpened.prototype.replayTerminalOutput = false;
+
+        /**
+         * Creates a new TerminalOpened instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {hbb.ITerminalOpened=} [properties] Properties to set
+         * @returns {hbb.TerminalOpened} TerminalOpened instance
+         */
+        TerminalOpened.create = function create(properties) {
+            return new TerminalOpened(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalOpened message. Does not implicitly {@link hbb.TerminalOpened.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {hbb.ITerminalOpened} message TerminalOpened message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalOpened.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.success != null && Object.hasOwnProperty.call(message, "success"))
+                writer.uint32(/* id 2, wireType 0 =*/16).bool(message.success);
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                writer.uint32(/* id 3, wireType 2 =*/26).string(message.message);
+            if (message.pid != null && Object.hasOwnProperty.call(message, "pid"))
+                writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.pid);
+            if (message.serviceId != null && Object.hasOwnProperty.call(message, "serviceId"))
+                writer.uint32(/* id 5, wireType 2 =*/42).string(message.serviceId);
+            if (message.persistentSessions != null && message.persistentSessions.length) {
+                writer.uint32(/* id 6, wireType 2 =*/50).fork();
+                for (var i = 0; i < message.persistentSessions.length; ++i)
+                    writer.int32(message.persistentSessions[i]);
+                writer.ldelim();
+            }
+            if (message.replayTerminalOutput != null && Object.hasOwnProperty.call(message, "replayTerminalOutput"))
+                writer.uint32(/* id 7, wireType 0 =*/56).bool(message.replayTerminalOutput);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalOpened message, length delimited. Does not implicitly {@link hbb.TerminalOpened.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {hbb.ITerminalOpened} message TerminalOpened message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalOpened.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalOpened message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalOpened} TerminalOpened
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalOpened.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalOpened();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.success = reader.bool();
+                        break;
+                    }
+                case 3: {
+                        message.message = reader.string();
+                        break;
+                    }
+                case 4: {
+                        message.pid = reader.uint32();
+                        break;
+                    }
+                case 5: {
+                        message.serviceId = reader.string();
+                        break;
+                    }
+                case 6: {
+                        if (!(message.persistentSessions && message.persistentSessions.length))
+                            message.persistentSessions = [];
+                        if ((tag & 7) === 2) {
+                            var end2 = reader.uint32() + reader.pos;
+                            if (end2 > reader.len)
+                                throw RangeError("index out of range");
+                            reader.len = end2;
+                            while (reader.pos < end2)
+                                message.persistentSessions.push(reader.int32());
+                            if (reader.pos !== end2)
+                                throw RangeError("index out of range");
+                            reader.len = end;
+                        } else
+                            message.persistentSessions.push(reader.int32());
+                        break;
+                    }
+                case 7: {
+                        message.replayTerminalOutput = reader.bool();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalOpened message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalOpened} TerminalOpened
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalOpened.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalOpened message.
+         * @function verify
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalOpened.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.success != null && Object.hasOwnProperty.call(message, "success"))
+                if (typeof message.success !== "boolean")
+                    return "success: boolean expected";
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                if (!$util.isString(message.message))
+                    return "message: string expected";
+            if (message.pid != null && Object.hasOwnProperty.call(message, "pid"))
+                if (!$util.isInteger(message.pid))
+                    return "pid: integer expected";
+            if (message.serviceId != null && Object.hasOwnProperty.call(message, "serviceId"))
+                if (!$util.isString(message.serviceId))
+                    return "serviceId: string expected";
+            if (message.persistentSessions != null && Object.hasOwnProperty.call(message, "persistentSessions")) {
+                if (!Array.isArray(message.persistentSessions))
+                    return "persistentSessions: array expected";
+                for (var i = 0; i < message.persistentSessions.length; ++i)
+                    if (!$util.isInteger(message.persistentSessions[i]))
+                        return "persistentSessions: integer[] expected";
+            }
+            if (message.replayTerminalOutput != null && Object.hasOwnProperty.call(message, "replayTerminalOutput"))
+                if (typeof message.replayTerminalOutput !== "boolean")
+                    return "replayTerminalOutput: boolean expected";
+            return null;
+        };
+
+        /**
+         * Creates a TerminalOpened message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalOpened} TerminalOpened
+         */
+        TerminalOpened.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalOpened)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalOpened: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalOpened();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.success != null)
+                message.success = Boolean(object.success);
+            if (object.message != null)
+                message.message = String(object.message);
+            if (object.pid != null)
+                message.pid = object.pid >>> 0;
+            if (object.serviceId != null)
+                message.serviceId = String(object.serviceId);
+            if (object.persistentSessions) {
+                if (!Array.isArray(object.persistentSessions))
+                    throw TypeError(".hbb.TerminalOpened.persistentSessions: array expected");
+                message.persistentSessions = [];
+                for (var i = 0; i < object.persistentSessions.length; ++i)
+                    message.persistentSessions[i] = object.persistentSessions[i] | 0;
+            }
+            if (object.replayTerminalOutput != null)
+                message.replayTerminalOutput = Boolean(object.replayTerminalOutput);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalOpened message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {hbb.TerminalOpened} message TerminalOpened
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalOpened.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.arrays || options.defaults)
+                object.persistentSessions = [];
+            if (options.defaults) {
+                object.terminalId = 0;
+                object.success = false;
+                object.message = "";
+                object.pid = 0;
+                object.serviceId = "";
+                object.replayTerminalOutput = false;
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.success != null && Object.hasOwnProperty.call(message, "success"))
+                object.success = message.success;
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                object.message = message.message;
+            if (message.pid != null && Object.hasOwnProperty.call(message, "pid"))
+                object.pid = message.pid;
+            if (message.serviceId != null && Object.hasOwnProperty.call(message, "serviceId"))
+                object.serviceId = message.serviceId;
+            if (message.persistentSessions && message.persistentSessions.length) {
+                object.persistentSessions = [];
+                for (var j = 0; j < message.persistentSessions.length; ++j)
+                    object.persistentSessions[j] = message.persistentSessions[j];
+            }
+            if (message.replayTerminalOutput != null && Object.hasOwnProperty.call(message, "replayTerminalOutput"))
+                object.replayTerminalOutput = message.replayTerminalOutput;
+            return object;
+        };
+
+        /**
+         * Converts this TerminalOpened to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalOpened
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalOpened.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalOpened
+         * @function getTypeUrl
+         * @memberof hbb.TerminalOpened
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalOpened.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalOpened";
+        };
+
+        return TerminalOpened;
+    })();
+
+    hbb.TerminalClosed = (function() {
+
+        /**
+         * Properties of a TerminalClosed.
+         * @memberof hbb
+         * @interface ITerminalClosed
+         * @property {number|null} [terminalId] TerminalClosed terminalId
+         * @property {number|null} [exitCode] TerminalClosed exitCode
+         */
+
+        /**
+         * Constructs a new TerminalClosed.
+         * @memberof hbb
+         * @classdesc Represents a TerminalClosed.
+         * @implements ITerminalClosed
+         * @constructor
+         * @param {hbb.ITerminalClosed=} [properties] Properties to set
+         */
+        function TerminalClosed(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalClosed terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.TerminalClosed
+         * @instance
+         */
+        TerminalClosed.prototype.terminalId = 0;
+
+        /**
+         * TerminalClosed exitCode.
+         * @member {number} exitCode
+         * @memberof hbb.TerminalClosed
+         * @instance
+         */
+        TerminalClosed.prototype.exitCode = 0;
+
+        /**
+         * Creates a new TerminalClosed instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {hbb.ITerminalClosed=} [properties] Properties to set
+         * @returns {hbb.TerminalClosed} TerminalClosed instance
+         */
+        TerminalClosed.create = function create(properties) {
+            return new TerminalClosed(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalClosed message. Does not implicitly {@link hbb.TerminalClosed.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {hbb.ITerminalClosed} message TerminalClosed message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalClosed.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.exitCode != null && Object.hasOwnProperty.call(message, "exitCode"))
+                writer.uint32(/* id 2, wireType 0 =*/16).int32(message.exitCode);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalClosed message, length delimited. Does not implicitly {@link hbb.TerminalClosed.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {hbb.ITerminalClosed} message TerminalClosed message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalClosed.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalClosed message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalClosed} TerminalClosed
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalClosed.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalClosed();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.exitCode = reader.int32();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalClosed message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalClosed} TerminalClosed
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalClosed.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalClosed message.
+         * @function verify
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalClosed.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.exitCode != null && Object.hasOwnProperty.call(message, "exitCode"))
+                if (!$util.isInteger(message.exitCode))
+                    return "exitCode: integer expected";
+            return null;
+        };
+
+        /**
+         * Creates a TerminalClosed message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalClosed} TerminalClosed
+         */
+        TerminalClosed.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalClosed)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalClosed: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalClosed();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.exitCode != null)
+                message.exitCode = object.exitCode | 0;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalClosed message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {hbb.TerminalClosed} message TerminalClosed
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalClosed.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults) {
+                object.terminalId = 0;
+                object.exitCode = 0;
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.exitCode != null && Object.hasOwnProperty.call(message, "exitCode"))
+                object.exitCode = message.exitCode;
+            return object;
+        };
+
+        /**
+         * Converts this TerminalClosed to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalClosed
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalClosed.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalClosed
+         * @function getTypeUrl
+         * @memberof hbb.TerminalClosed
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalClosed.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalClosed";
+        };
+
+        return TerminalClosed;
+    })();
+
+    hbb.TerminalError = (function() {
+
+        /**
+         * Properties of a TerminalError.
+         * @memberof hbb
+         * @interface ITerminalError
+         * @property {number|null} [terminalId] TerminalError terminalId
+         * @property {string|null} [message] TerminalError message
+         */
+
+        /**
+         * Constructs a new TerminalError.
+         * @memberof hbb
+         * @classdesc Represents a TerminalError.
+         * @implements ITerminalError
+         * @constructor
+         * @param {hbb.ITerminalError=} [properties] Properties to set
+         */
+        function TerminalError(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalError terminalId.
+         * @member {number} terminalId
+         * @memberof hbb.TerminalError
+         * @instance
+         */
+        TerminalError.prototype.terminalId = 0;
+
+        /**
+         * TerminalError message.
+         * @member {string} message
+         * @memberof hbb.TerminalError
+         * @instance
+         */
+        TerminalError.prototype.message = "";
+
+        /**
+         * Creates a new TerminalError instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {hbb.ITerminalError=} [properties] Properties to set
+         * @returns {hbb.TerminalError} TerminalError instance
+         */
+        TerminalError.create = function create(properties) {
+            return new TerminalError(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalError message. Does not implicitly {@link hbb.TerminalError.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {hbb.ITerminalError} message TerminalError message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalError.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                writer.uint32(/* id 1, wireType 0 =*/8).int32(message.terminalId);
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                writer.uint32(/* id 2, wireType 2 =*/18).string(message.message);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalError message, length delimited. Does not implicitly {@link hbb.TerminalError.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {hbb.ITerminalError} message TerminalError message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalError.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalError message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalError} TerminalError
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalError.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalError();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.terminalId = reader.int32();
+                        break;
+                    }
+                case 2: {
+                        message.message = reader.string();
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalError message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalError} TerminalError
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalError.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalError message.
+         * @function verify
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalError.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                if (!$util.isInteger(message.terminalId))
+                    return "terminalId: integer expected";
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                if (!$util.isString(message.message))
+                    return "message: string expected";
+            return null;
+        };
+
+        /**
+         * Creates a TerminalError message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalError} TerminalError
+         */
+        TerminalError.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalError)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalError: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalError();
+            if (object.terminalId != null)
+                message.terminalId = object.terminalId | 0;
+            if (object.message != null)
+                message.message = String(object.message);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalError message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {hbb.TerminalError} message TerminalError
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalError.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (options.defaults) {
+                object.terminalId = 0;
+                object.message = "";
+            }
+            if (message.terminalId != null && Object.hasOwnProperty.call(message, "terminalId"))
+                object.terminalId = message.terminalId;
+            if (message.message != null && Object.hasOwnProperty.call(message, "message"))
+                object.message = message.message;
+            return object;
+        };
+
+        /**
+         * Converts this TerminalError to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalError
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalError.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalError
+         * @function getTypeUrl
+         * @memberof hbb.TerminalError
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalError.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalError";
+        };
+
+        return TerminalError;
+    })();
+
+    hbb.TerminalResponse = (function() {
+
+        /**
+         * Properties of a TerminalResponse.
+         * @memberof hbb
+         * @interface ITerminalResponse
+         * @property {hbb.ITerminalOpened|null} [opened] TerminalResponse opened
+         * @property {hbb.ITerminalData|null} [data] TerminalResponse data
+         * @property {hbb.ITerminalClosed|null} [closed] TerminalResponse closed
+         * @property {hbb.ITerminalError|null} [error] TerminalResponse error
+         */
+
+        /**
+         * Constructs a new TerminalResponse.
+         * @memberof hbb
+         * @classdesc Represents a TerminalResponse.
+         * @implements ITerminalResponse
+         * @constructor
+         * @param {hbb.ITerminalResponse=} [properties] Properties to set
+         */
+        function TerminalResponse(properties) {
+            if (properties)
+                for (var keys = Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        }
+
+        /**
+         * TerminalResponse opened.
+         * @member {hbb.ITerminalOpened|null|undefined} opened
+         * @memberof hbb.TerminalResponse
+         * @instance
+         */
+        TerminalResponse.prototype.opened = null;
+
+        /**
+         * TerminalResponse data.
+         * @member {hbb.ITerminalData|null|undefined} data
+         * @memberof hbb.TerminalResponse
+         * @instance
+         */
+        TerminalResponse.prototype.data = null;
+
+        /**
+         * TerminalResponse closed.
+         * @member {hbb.ITerminalClosed|null|undefined} closed
+         * @memberof hbb.TerminalResponse
+         * @instance
+         */
+        TerminalResponse.prototype.closed = null;
+
+        /**
+         * TerminalResponse error.
+         * @member {hbb.ITerminalError|null|undefined} error
+         * @memberof hbb.TerminalResponse
+         * @instance
+         */
+        TerminalResponse.prototype.error = null;
+
+        // OneOf field names bound to virtual getters and setters
+        var $oneOfFields;
+
+        /**
+         * TerminalResponse union.
+         * @member {"opened"|"data"|"closed"|"error"|undefined} union
+         * @memberof hbb.TerminalResponse
+         * @instance
+         */
+        Object.defineProperty(TerminalResponse.prototype, "union", {
+            get: $util.oneOfGetter($oneOfFields = ["opened", "data", "closed", "error"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        /**
+         * Creates a new TerminalResponse instance using the specified properties.
+         * @function create
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {hbb.ITerminalResponse=} [properties] Properties to set
+         * @returns {hbb.TerminalResponse} TerminalResponse instance
+         */
+        TerminalResponse.create = function create(properties) {
+            return new TerminalResponse(properties);
+        };
+
+        /**
+         * Encodes the specified TerminalResponse message. Does not implicitly {@link hbb.TerminalResponse.verify|verify} messages.
+         * @function encode
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {hbb.ITerminalResponse} message TerminalResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalResponse.encode = function encode(message, writer, q) {
+            if (!writer)
+                writer = $Writer.create();
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            if (message.opened != null && Object.hasOwnProperty.call(message, "opened"))
+                $root.hbb.TerminalOpened.encode(message.opened, writer.uint32(/* id 1, wireType 2 =*/10).fork(), q + 1).ldelim();
+            if (message.data != null && Object.hasOwnProperty.call(message, "data"))
+                $root.hbb.TerminalData.encode(message.data, writer.uint32(/* id 2, wireType 2 =*/18).fork(), q + 1).ldelim();
+            if (message.closed != null && Object.hasOwnProperty.call(message, "closed"))
+                $root.hbb.TerminalClosed.encode(message.closed, writer.uint32(/* id 3, wireType 2 =*/26).fork(), q + 1).ldelim();
+            if (message.error != null && Object.hasOwnProperty.call(message, "error"))
+                $root.hbb.TerminalError.encode(message.error, writer.uint32(/* id 4, wireType 2 =*/34).fork(), q + 1).ldelim();
+            return writer;
+        };
+
+        /**
+         * Encodes the specified TerminalResponse message, length delimited. Does not implicitly {@link hbb.TerminalResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {hbb.ITerminalResponse} message TerminalResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        TerminalResponse.encodeDelimited = function encodeDelimited(message, writer) {
+            return this.encode(message, writer && writer.len ? writer.fork() : writer).ldelim();
+        };
+
+        /**
+         * Decodes a TerminalResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {hbb.TerminalResponse} TerminalResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalResponse.decode = function decode(reader, length, error, long) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (long === undefined)
+                long = 0;
+            if (long > $Reader.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var end, message;
+            if (length === undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = new $root.hbb.TerminalResponse();
+            while (reader.pos < end) {
+                var tag = reader.uint32();
+                if (tag === error)
+                    break;
+                switch (tag >>> 3) {
+                case 1: {
+                        message.opened = $root.hbb.TerminalOpened.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 2: {
+                        message.data = $root.hbb.TerminalData.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 3: {
+                        message.closed = $root.hbb.TerminalClosed.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 4: {
+                        message.error = $root.hbb.TerminalError.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                default:
+                    reader.skipType(tag & 7, long);
+                    break;
+                }
+            }
+            if (length !== undefined) {
+                if (reader.pos !== end)
+                    throw RangeError("index out of range");
+                reader.len = length;
+            }
+            return message;
+        };
+
+        /**
+         * Decodes a TerminalResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {hbb.TerminalResponse} TerminalResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        TerminalResponse.decodeDelimited = function decodeDelimited(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.uint32());
+        };
+
+        /**
+         * Verifies a TerminalResponse message.
+         * @function verify
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        TerminalResponse.verify = function verify(message, long) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                return "maximum nesting depth exceeded";
+            var properties = {};
+            if (message.opened != null && Object.hasOwnProperty.call(message, "opened")) {
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalOpened.verify(message.opened, long + 1);
+                    if (error)
+                        return "opened." + error;
+                }
+            }
+            if (message.data != null && Object.hasOwnProperty.call(message, "data")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalData.verify(message.data, long + 1);
+                    if (error)
+                        return "data." + error;
+                }
+            }
+            if (message.closed != null && Object.hasOwnProperty.call(message, "closed")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalClosed.verify(message.closed, long + 1);
+                    if (error)
+                        return "closed." + error;
+                }
+            }
+            if (message.error != null && Object.hasOwnProperty.call(message, "error")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalError.verify(message.error, long + 1);
+                    if (error)
+                        return "error." + error;
+                }
+            }
+            return null;
+        };
+
+        /**
+         * Creates a TerminalResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {hbb.TerminalResponse} TerminalResponse
+         */
+        TerminalResponse.fromObject = function fromObject(object, long) {
+            if (object instanceof $root.hbb.TerminalResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw TypeError(".hbb.TerminalResponse: object expected");
+            if (long === undefined)
+                long = 0;
+            if (long > $util.recursionLimit)
+                throw Error("maximum nesting depth exceeded");
+            var message = new $root.hbb.TerminalResponse();
+            if (object.opened != null) {
+                if (!$util.isObject(object.opened))
+                    throw TypeError(".hbb.TerminalResponse.opened: object expected");
+                message.opened = $root.hbb.TerminalOpened.fromObject(object.opened, long + 1);
+            }
+            if (object.data != null) {
+                if (!$util.isObject(object.data))
+                    throw TypeError(".hbb.TerminalResponse.data: object expected");
+                message.data = $root.hbb.TerminalData.fromObject(object.data, long + 1);
+            }
+            if (object.closed != null) {
+                if (!$util.isObject(object.closed))
+                    throw TypeError(".hbb.TerminalResponse.closed: object expected");
+                message.closed = $root.hbb.TerminalClosed.fromObject(object.closed, long + 1);
+            }
+            if (object.error != null) {
+                if (!$util.isObject(object.error))
+                    throw TypeError(".hbb.TerminalResponse.error: object expected");
+                message.error = $root.hbb.TerminalError.fromObject(object.error, long + 1);
+            }
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a TerminalResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {hbb.TerminalResponse} message TerminalResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        TerminalResponse.toObject = function toObject(message, options, q) {
+            if (!options)
+                options = {};
+            if (q === undefined)
+                q = 0;
+            if (q > $util.recursionLimit)
+                throw Error("max depth exceeded");
+            var object = {};
+            if (message.opened != null && Object.hasOwnProperty.call(message, "opened")) {
+                object.opened = $root.hbb.TerminalOpened.toObject(message.opened, options, q + 1);
+                if (options.oneofs)
+                    object.union = "opened";
+            }
+            if (message.data != null && Object.hasOwnProperty.call(message, "data")) {
+                object.data = $root.hbb.TerminalData.toObject(message.data, options, q + 1);
+                if (options.oneofs)
+                    object.union = "data";
+            }
+            if (message.closed != null && Object.hasOwnProperty.call(message, "closed")) {
+                object.closed = $root.hbb.TerminalClosed.toObject(message.closed, options, q + 1);
+                if (options.oneofs)
+                    object.union = "closed";
+            }
+            if (message.error != null && Object.hasOwnProperty.call(message, "error")) {
+                object.error = $root.hbb.TerminalError.toObject(message.error, options, q + 1);
+                if (options.oneofs)
+                    object.union = "error";
+            }
+            return object;
+        };
+
+        /**
+         * Converts this TerminalResponse to JSON.
+         * @function toJSON
+         * @memberof hbb.TerminalResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        TerminalResponse.prototype.toJSON = function toJSON() {
+            return this.constructor.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the default type url for TerminalResponse
+         * @function getTypeUrl
+         * @memberof hbb.TerminalResponse
+         * @static
+         * @param {string} [typeUrlPrefix] your custom typeUrlPrefix(default "type.googleapis.com")
+         * @returns {string} The default type url
+         */
+        TerminalResponse.getTypeUrl = function getTypeUrl(typeUrlPrefix) {
+            if (typeUrlPrefix === undefined) {
+                typeUrlPrefix = "type.googleapis.com";
+            }
+            return typeUrlPrefix + "/hbb.TerminalResponse";
+        };
+
+        return TerminalResponse;
+    })();
+
     hbb.Message = (function() {
 
         /**
@@ -40185,6 +42989,8 @@ $root.hbb = (function() {
          * @property {hbb.IMultiClipboards|null} [multiClipboards] Message multiClipboards
          * @property {hbb.IScreenshotRequest|null} [screenshotRequest] Message screenshotRequest
          * @property {hbb.IScreenshotResponse|null} [screenshotResponse] Message screenshotResponse
+         * @property {hbb.ITerminalAction|null} [terminalAction] Message terminalAction
+         * @property {hbb.ITerminalResponse|null} [terminalResponse] Message terminalResponse
          */
 
         /**
@@ -40426,17 +43232,33 @@ $root.hbb = (function() {
          */
         Message.prototype.screenshotResponse = null;
 
+        /**
+         * Message terminalAction.
+         * @member {hbb.ITerminalAction|null|undefined} terminalAction
+         * @memberof hbb.Message
+         * @instance
+         */
+        Message.prototype.terminalAction = null;
+
+        /**
+         * Message terminalResponse.
+         * @member {hbb.ITerminalResponse|null|undefined} terminalResponse
+         * @memberof hbb.Message
+         * @instance
+         */
+        Message.prototype.terminalResponse = null;
+
         // OneOf field names bound to virtual getters and setters
         var $oneOfFields;
 
         /**
          * Message union.
-         * @member {"signedId"|"publicKey"|"testDelay"|"videoFrame"|"loginRequest"|"loginResponse"|"hash"|"mouseEvent"|"audioFrame"|"cursorData"|"cursorPosition"|"cursorId"|"keyEvent"|"clipboard"|"fileAction"|"fileResponse"|"misc"|"cliprdr"|"messageBox"|"switchSidesResponse"|"voiceCallRequest"|"voiceCallResponse"|"peerInfo"|"pointerDeviceEvent"|"auth_2fa"|"multiClipboards"|"screenshotRequest"|"screenshotResponse"|undefined} union
+         * @member {"signedId"|"publicKey"|"testDelay"|"videoFrame"|"loginRequest"|"loginResponse"|"hash"|"mouseEvent"|"audioFrame"|"cursorData"|"cursorPosition"|"cursorId"|"keyEvent"|"clipboard"|"fileAction"|"fileResponse"|"misc"|"cliprdr"|"messageBox"|"switchSidesResponse"|"voiceCallRequest"|"voiceCallResponse"|"peerInfo"|"pointerDeviceEvent"|"auth_2fa"|"multiClipboards"|"screenshotRequest"|"screenshotResponse"|"terminalAction"|"terminalResponse"|undefined} union
          * @memberof hbb.Message
          * @instance
          */
         Object.defineProperty(Message.prototype, "union", {
-            get: $util.oneOfGetter($oneOfFields = ["signedId", "publicKey", "testDelay", "videoFrame", "loginRequest", "loginResponse", "hash", "mouseEvent", "audioFrame", "cursorData", "cursorPosition", "cursorId", "keyEvent", "clipboard", "fileAction", "fileResponse", "misc", "cliprdr", "messageBox", "switchSidesResponse", "voiceCallRequest", "voiceCallResponse", "peerInfo", "pointerDeviceEvent", "auth_2fa", "multiClipboards", "screenshotRequest", "screenshotResponse"]),
+            get: $util.oneOfGetter($oneOfFields = ["signedId", "publicKey", "testDelay", "videoFrame", "loginRequest", "loginResponse", "hash", "mouseEvent", "audioFrame", "cursorData", "cursorPosition", "cursorId", "keyEvent", "clipboard", "fileAction", "fileResponse", "misc", "cliprdr", "messageBox", "switchSidesResponse", "voiceCallRequest", "voiceCallResponse", "peerInfo", "pointerDeviceEvent", "auth_2fa", "multiClipboards", "screenshotRequest", "screenshotResponse", "terminalAction", "terminalResponse"]),
             set: $util.oneOfSetter($oneOfFields)
         });
 
@@ -40524,6 +43346,10 @@ $root.hbb = (function() {
                 $root.hbb.ScreenshotRequest.encode(message.screenshotRequest, writer.uint32(/* id 29, wireType 2 =*/234).fork(), q + 1).ldelim();
             if (message.screenshotResponse != null && Object.hasOwnProperty.call(message, "screenshotResponse"))
                 $root.hbb.ScreenshotResponse.encode(message.screenshotResponse, writer.uint32(/* id 30, wireType 2 =*/242).fork(), q + 1).ldelim();
+            if (message.terminalAction != null && Object.hasOwnProperty.call(message, "terminalAction"))
+                $root.hbb.TerminalAction.encode(message.terminalAction, writer.uint32(/* id 31, wireType 2 =*/250).fork(), q + 1).ldelim();
+            if (message.terminalResponse != null && Object.hasOwnProperty.call(message, "terminalResponse"))
+                $root.hbb.TerminalResponse.encode(message.terminalResponse, writer.uint32(/* id 32, wireType 2 =*/258).fork(), q + 1).ldelim();
             return writer;
         };
 
@@ -40684,6 +43510,14 @@ $root.hbb = (function() {
                     }
                 case 30: {
                         message.screenshotResponse = $root.hbb.ScreenshotResponse.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 31: {
+                        message.terminalAction = $root.hbb.TerminalAction.decode(reader, reader.uint32(), undefined, long + 1);
+                        break;
+                    }
+                case 32: {
+                        message.terminalResponse = $root.hbb.TerminalResponse.decode(reader, reader.uint32(), undefined, long + 1);
                         break;
                     }
                 default:
@@ -41006,6 +43840,26 @@ $root.hbb = (function() {
                         return "screenshotResponse." + error;
                 }
             }
+            if (message.terminalAction != null && Object.hasOwnProperty.call(message, "terminalAction")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalAction.verify(message.terminalAction, long + 1);
+                    if (error)
+                        return "terminalAction." + error;
+                }
+            }
+            if (message.terminalResponse != null && Object.hasOwnProperty.call(message, "terminalResponse")) {
+                if (properties.union === 1)
+                    return "union: multiple values";
+                properties.union = 1;
+                {
+                    var error = $root.hbb.TerminalResponse.verify(message.terminalResponse, long + 1);
+                    if (error)
+                        return "terminalResponse." + error;
+                }
+            }
             return null;
         };
 
@@ -41171,6 +44025,16 @@ $root.hbb = (function() {
                     throw TypeError(".hbb.Message.screenshotResponse: object expected");
                 message.screenshotResponse = $root.hbb.ScreenshotResponse.fromObject(object.screenshotResponse, long + 1);
             }
+            if (object.terminalAction != null) {
+                if (!$util.isObject(object.terminalAction))
+                    throw TypeError(".hbb.Message.terminalAction: object expected");
+                message.terminalAction = $root.hbb.TerminalAction.fromObject(object.terminalAction, long + 1);
+            }
+            if (object.terminalResponse != null) {
+                if (!$util.isObject(object.terminalResponse))
+                    throw TypeError(".hbb.Message.terminalResponse: object expected");
+                message.terminalResponse = $root.hbb.TerminalResponse.fromObject(object.terminalResponse, long + 1);
+            }
             return message;
         };
 
@@ -41335,6 +44199,16 @@ $root.hbb = (function() {
                 object.screenshotResponse = $root.hbb.ScreenshotResponse.toObject(message.screenshotResponse, options, q + 1);
                 if (options.oneofs)
                     object.union = "screenshotResponse";
+            }
+            if (message.terminalAction != null && Object.hasOwnProperty.call(message, "terminalAction")) {
+                object.terminalAction = $root.hbb.TerminalAction.toObject(message.terminalAction, options, q + 1);
+                if (options.oneofs)
+                    object.union = "terminalAction";
+            }
+            if (message.terminalResponse != null && Object.hasOwnProperty.call(message, "terminalResponse")) {
+                object.terminalResponse = $root.hbb.TerminalResponse.toObject(message.terminalResponse, options, q + 1);
+                if (options.oneofs)
+                    object.union = "terminalResponse";
             }
             return object;
         };

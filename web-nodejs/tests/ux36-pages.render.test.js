@@ -84,7 +84,7 @@ describe('Console pages render on UX 3.5 only (UX 3.6 disconnected)', () => {
                 assert.doesNotMatch(html, /\/css\/ux36\/(tokens|base|components|palette|shell|pages)\.css/);
                 assert.doesNotMatch(html, /class="ux35-sidebar ux36-sidebar"/);
                 assert.doesNotMatch(html, /class="ux35-shell ux36-shell/);
-                assert.match(html, /data-panel="management"/);
+                assert.match(html, /data-panel="operations"/);
             });
         });
     });

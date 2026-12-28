@@ -1,0 +1,97 @@
+<%# Audit M11 (2026-11-13): data embedded in inline script blocks must not be
+    able to close the block. Uses the server helper when present, with an
+    equivalent fallback for standalone template rendering (tests/previews). %>
+<% var bdJson = (typeof safeJsonScript === 'function') ? safeJsonScript : function (v) {
+    return JSON.stringify(v === undefined ? null : v)
+        .replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026');
+}; %>
+<%- include('layouts/viewer', {
+    title: title || _('remote.terminal_title'),
+    pageScripts: ['rdclient/terminal-client', 'remote-terminal'],
+    body: `
+<header class="rd-terminal-topbar">
+    <a href="/remote" class="btn btn-ghost btn-sm rd-terminal-back" id="rd-terminal-back">
+        <span class="material-icons" aria-hidden="true">arrow_back</span>
+        <span>${_('remote.back_to_devices')}</span>
+    </a>
+    <div class="rd-terminal-title">
+        <span class="material-icons" aria-hidden="true">terminal</span>
+        <span class="rd-terminal-device-id">${deviceId}</span>
+        <span class="rd-terminal-device-name">${(device && (device.hostname || device.display_name)) || ''}</span>
+    </div>
+    <div class="rd-terminal-actions">
+        <span class="rd-terminal-status" id="rd-terminal-status" data-state="connecting">
+            <span class="rd-terminal-status-dot" aria-hidden="true"></span>
+            <span id="rd-terminal-status-text">${_('remote.terminal_connecting')}</span>
+        </span>
+        <a href="/remote/${encodeURIComponent(deviceId)}" class="btn btn-secondary btn-sm" id="rd-terminal-desktop">
+            <span class="material-icons" aria-hidden="true">desktop_windows</span>
+            <span>${_('remote.terminal_open_desktop')}</span>
+        </a>
+        <button type="button" class="btn btn-secondary btn-sm" id="rd-terminal-reconnect">
+            <span class="material-icons" aria-hidden="true">refresh</span>
+            <span>${_('remote.reconnect')}</span>
+        </button>
+    </div>
+</header>
+
+<main class="rd-terminal-main">
+    <div class="rd-terminal-host" id="rd-terminal-host" aria-label="${_('remote.terminal_title')}"></div>
+
+    <div class="rd-terminal-overlay" id="rd-terminal-state-overlay">
+        <div class="rd-terminal-card">
+            <span class="material-icons rd-terminal-card-icon" id="rd-terminal-state-icon" aria-hidden="true">terminal</span>
+            <h1 id="rd-terminal-state-title">${_('remote.terminal_connecting')}</h1>
+            <p id="rd-terminal-state-message">${deviceId}</p>
+            <div class="rd-terminal-card-actions">
+                <button type="button" class="btn btn-primary" id="rd-terminal-retry-btn">
+                    <span class="material-icons" aria-hidden="true">refresh</span>
+                    <span>${_('remote.terminal_reconnect')}</span>
+                </button>
+                <a href="/remote" class="btn btn-secondary">${_('remote.back_to_devices')}</a>
+            </div>
+        </div>
+    </div>
+
+    <div class="rd-terminal-overlay" id="rd-terminal-password-overlay" hidden>
+        <form class="rd-terminal-card" id="rd-terminal-password-form" autocomplete="off">
+            <span class="material-icons rd-terminal-card-icon" aria-hidden="true">lock</span>
+            <h1>${_('remote.password_required')}</h1>
+            <p class="rd-terminal-card-subtitle">${_('remote.enter_password_for')} <strong id="rd-terminal-password-device">${deviceId}</strong></p>
+            <div class="form-group">
+                <input type="password" class="form-input" id="rd-terminal-password-input"
+                       placeholder="${_('remote.password_placeholder')}" autocomplete="off">
+            </div>
+            <p class="form-error" id="rd-terminal-password-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-primary btn-block" id="rd-terminal-password-submit">
+                <span class="material-icons" aria-hidden="true">login</span>
+                <span>${_('remote.connect')}</span>
+            </button>
+        </form>
+    </div>
+
+    <div class="rd-terminal-overlay" id="rd-terminal-2fa-overlay" hidden>
+        <form class="rd-terminal-card" id="rd-terminal-2fa-form" autocomplete="off">
+            <span class="material-icons rd-terminal-card-icon" aria-hidden="true">verified_user</span>
+            <h1>${_('remote.2fa_required') || '2FA Verification'}</h1>
+            <p class="rd-terminal-card-subtitle">${_('remote.2fa_hint') || 'Enter the 6-digit code from your authenticator app'}</p>
+            <div class="form-group">
+                <input type="text" class="form-input rd-terminal-2fa-input" id="rd-terminal-2fa-input"
+                       placeholder="000000" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code">
+            </div>
+            <p class="form-error" id="rd-terminal-2fa-error" role="alert" hidden></p>
+            <button type="submit" class="btn btn-primary btn-block" id="rd-terminal-2fa-submit">
+                <span class="material-icons" aria-hidden="true">verified</span>
+                <span>${_('remote.verify') || 'Verify'}</span>
+            </button>
+        </form>
+    </div>
+</main>
+
+<script nonce="${cspNonce}">
+    window.__initialDeviceId = ${bdJson(deviceId)};
+    window.__initialDeviceName = ${bdJson((device && (device.hostname || device.display_name)) || '')};
+    window.__capabilities = ${bdJson(capabilities || { transport: 'rd', terminal: true })};
+</script>
+`
+}) %>

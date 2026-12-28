@@ -48,14 +48,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk?.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     // ---- Tab switching ----
@@ -134,7 +130,10 @@
 
     document.getElementById('save-report-btn').addEventListener('click', async () => {
         if (!selectedType) return;
-        const title = prompt(_('reports.report_name'));
+        const title = await Modal.prompt({
+            title: _('reports.report_name'),
+            label: _('reports.report_name')
+        });
         if (!title) return;
         try {
             const resp = await apiFetch('/api/reports/save', {
@@ -209,7 +208,7 @@
     }
 
     async function deleteSaved(id) {
-        if (!confirm(_('reports.delete_saved') + '?')) return;
+        if (!(await Modal.confirm({ message: _('reports.delete_saved') + '?', danger: true, confirmIcon: 'delete' }))) return;
         try {
             await apiFetch(`/api/reports/saved/${id}`, { method: 'DELETE' });
             showToast(_('common.success'), 'success');

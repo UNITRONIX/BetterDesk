@@ -7056,6 +7056,655 @@ func (*Misc_MessageQuery) isMisc_Union() {}
 
 func (*Misc_FollowCurrentDisplay) isMisc_Union() {}
 
+// Terminal messages - standalone feature like FileAction
+type OpenTerminal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Rows          uint32                 `protobuf:"varint,2,opt,name=rows,proto3" json:"rows,omitempty"`
+	Cols          uint32                 `protobuf:"varint,3,opt,name=cols,proto3" json:"cols,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *OpenTerminal) Reset() {
+	*x = OpenTerminal{}
+	mi := &file_message_proto_msgTypes[81]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *OpenTerminal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*OpenTerminal) ProtoMessage() {}
+
+func (x *OpenTerminal) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[81]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use OpenTerminal.ProtoReflect.Descriptor instead.
+func (*OpenTerminal) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{81}
+}
+
+func (x *OpenTerminal) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *OpenTerminal) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+func (x *OpenTerminal) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+type ResizeTerminal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Rows          uint32                 `protobuf:"varint,2,opt,name=rows,proto3" json:"rows,omitempty"`
+	Cols          uint32                 `protobuf:"varint,3,opt,name=cols,proto3" json:"cols,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResizeTerminal) Reset() {
+	*x = ResizeTerminal{}
+	mi := &file_message_proto_msgTypes[82]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResizeTerminal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResizeTerminal) ProtoMessage() {}
+
+func (x *ResizeTerminal) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[82]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResizeTerminal.ProtoReflect.Descriptor instead.
+func (*ResizeTerminal) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{82}
+}
+
+func (x *ResizeTerminal) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *ResizeTerminal) GetRows() uint32 {
+	if x != nil {
+		return x.Rows
+	}
+	return 0
+}
+
+func (x *ResizeTerminal) GetCols() uint32 {
+	if x != nil {
+		return x.Cols
+	}
+	return 0
+}
+
+type TerminalData struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Data          []byte                 `protobuf:"bytes,2,opt,name=data,proto3" json:"data,omitempty"`
+	Compressed    bool                   `protobuf:"varint,3,opt,name=compressed,proto3" json:"compressed,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalData) Reset() {
+	*x = TerminalData{}
+	mi := &file_message_proto_msgTypes[83]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalData) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalData) ProtoMessage() {}
+
+func (x *TerminalData) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[83]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalData.ProtoReflect.Descriptor instead.
+func (*TerminalData) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{83}
+}
+
+func (x *TerminalData) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *TerminalData) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
+func (x *TerminalData) GetCompressed() bool {
+	if x != nil {
+		return x.Compressed
+	}
+	return false
+}
+
+type CloseTerminal struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CloseTerminal) Reset() {
+	*x = CloseTerminal{}
+	mi := &file_message_proto_msgTypes[84]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CloseTerminal) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CloseTerminal) ProtoMessage() {}
+
+func (x *CloseTerminal) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[84]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CloseTerminal.ProtoReflect.Descriptor instead.
+func (*CloseTerminal) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{84}
+}
+
+func (x *CloseTerminal) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+type TerminalAction struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Union:
+	//
+	//	*TerminalAction_Open
+	//	*TerminalAction_Data
+	//	*TerminalAction_Resize
+	//	*TerminalAction_Close
+	Union         isTerminalAction_Union `protobuf_oneof:"union"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalAction) Reset() {
+	*x = TerminalAction{}
+	mi := &file_message_proto_msgTypes[85]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalAction) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalAction) ProtoMessage() {}
+
+func (x *TerminalAction) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[85]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalAction.ProtoReflect.Descriptor instead.
+func (*TerminalAction) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{85}
+}
+
+func (x *TerminalAction) GetUnion() isTerminalAction_Union {
+	if x != nil {
+		return x.Union
+	}
+	return nil
+}
+
+func (x *TerminalAction) GetOpen() *OpenTerminal {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalAction_Open); ok {
+			return x.Open
+		}
+	}
+	return nil
+}
+
+func (x *TerminalAction) GetData() *TerminalData {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalAction_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *TerminalAction) GetResize() *ResizeTerminal {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalAction_Resize); ok {
+			return x.Resize
+		}
+	}
+	return nil
+}
+
+func (x *TerminalAction) GetClose() *CloseTerminal {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalAction_Close); ok {
+			return x.Close
+		}
+	}
+	return nil
+}
+
+type isTerminalAction_Union interface {
+	isTerminalAction_Union()
+}
+
+type TerminalAction_Open struct {
+	Open *OpenTerminal `protobuf:"bytes,1,opt,name=open,proto3,oneof"`
+}
+
+type TerminalAction_Data struct {
+	Data *TerminalData `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
+}
+
+type TerminalAction_Resize struct {
+	Resize *ResizeTerminal `protobuf:"bytes,3,opt,name=resize,proto3,oneof"`
+}
+
+type TerminalAction_Close struct {
+	Close *CloseTerminal `protobuf:"bytes,4,opt,name=close,proto3,oneof"`
+}
+
+func (*TerminalAction_Open) isTerminalAction_Union() {}
+
+func (*TerminalAction_Data) isTerminalAction_Union() {}
+
+func (*TerminalAction_Resize) isTerminalAction_Union() {}
+
+func (*TerminalAction_Close) isTerminalAction_Union() {}
+
+type TerminalOpened struct {
+	state                protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId           int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Success              bool                   `protobuf:"varint,2,opt,name=success,proto3" json:"success,omitempty"`
+	Message              string                 `protobuf:"bytes,3,opt,name=message,proto3" json:"message,omitempty"`
+	Pid                  uint32                 `protobuf:"varint,4,opt,name=pid,proto3" json:"pid,omitempty"`
+	ServiceId            string                 `protobuf:"bytes,5,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"`
+	PersistentSessions   []int32                `protobuf:"varint,6,rep,packed,name=persistent_sessions,json=persistentSessions,proto3" json:"persistent_sessions,omitempty"`
+	ReplayTerminalOutput bool                   `protobuf:"varint,7,opt,name=replay_terminal_output,json=replayTerminalOutput,proto3" json:"replay_terminal_output,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
+}
+
+func (x *TerminalOpened) Reset() {
+	*x = TerminalOpened{}
+	mi := &file_message_proto_msgTypes[86]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalOpened) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalOpened) ProtoMessage() {}
+
+func (x *TerminalOpened) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[86]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalOpened.ProtoReflect.Descriptor instead.
+func (*TerminalOpened) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{86}
+}
+
+func (x *TerminalOpened) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *TerminalOpened) GetSuccess() bool {
+	if x != nil {
+		return x.Success
+	}
+	return false
+}
+
+func (x *TerminalOpened) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *TerminalOpened) GetPid() uint32 {
+	if x != nil {
+		return x.Pid
+	}
+	return 0
+}
+
+func (x *TerminalOpened) GetServiceId() string {
+	if x != nil {
+		return x.ServiceId
+	}
+	return ""
+}
+
+func (x *TerminalOpened) GetPersistentSessions() []int32 {
+	if x != nil {
+		return x.PersistentSessions
+	}
+	return nil
+}
+
+func (x *TerminalOpened) GetReplayTerminalOutput() bool {
+	if x != nil {
+		return x.ReplayTerminalOutput
+	}
+	return false
+}
+
+type TerminalClosed struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	ExitCode      int32                  `protobuf:"varint,2,opt,name=exit_code,json=exitCode,proto3" json:"exit_code,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalClosed) Reset() {
+	*x = TerminalClosed{}
+	mi := &file_message_proto_msgTypes[87]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalClosed) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalClosed) ProtoMessage() {}
+
+func (x *TerminalClosed) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[87]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalClosed.ProtoReflect.Descriptor instead.
+func (*TerminalClosed) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{87}
+}
+
+func (x *TerminalClosed) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *TerminalClosed) GetExitCode() int32 {
+	if x != nil {
+		return x.ExitCode
+	}
+	return 0
+}
+
+type TerminalError struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TerminalId    int32                  `protobuf:"varint,1,opt,name=terminal_id,json=terminalId,proto3" json:"terminal_id,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalError) Reset() {
+	*x = TerminalError{}
+	mi := &file_message_proto_msgTypes[88]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalError) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalError) ProtoMessage() {}
+
+func (x *TerminalError) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[88]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalError.ProtoReflect.Descriptor instead.
+func (*TerminalError) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{88}
+}
+
+func (x *TerminalError) GetTerminalId() int32 {
+	if x != nil {
+		return x.TerminalId
+	}
+	return 0
+}
+
+func (x *TerminalError) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+type TerminalResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Types that are valid to be assigned to Union:
+	//
+	//	*TerminalResponse_Opened
+	//	*TerminalResponse_Data
+	//	*TerminalResponse_Closed
+	//	*TerminalResponse_Error
+	Union         isTerminalResponse_Union `protobuf_oneof:"union"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *TerminalResponse) Reset() {
+	*x = TerminalResponse{}
+	mi := &file_message_proto_msgTypes[89]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *TerminalResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*TerminalResponse) ProtoMessage() {}
+
+func (x *TerminalResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_message_proto_msgTypes[89]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use TerminalResponse.ProtoReflect.Descriptor instead.
+func (*TerminalResponse) Descriptor() ([]byte, []int) {
+	return file_message_proto_rawDescGZIP(), []int{89}
+}
+
+func (x *TerminalResponse) GetUnion() isTerminalResponse_Union {
+	if x != nil {
+		return x.Union
+	}
+	return nil
+}
+
+func (x *TerminalResponse) GetOpened() *TerminalOpened {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalResponse_Opened); ok {
+			return x.Opened
+		}
+	}
+	return nil
+}
+
+func (x *TerminalResponse) GetData() *TerminalData {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalResponse_Data); ok {
+			return x.Data
+		}
+	}
+	return nil
+}
+
+func (x *TerminalResponse) GetClosed() *TerminalClosed {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalResponse_Closed); ok {
+			return x.Closed
+		}
+	}
+	return nil
+}
+
+func (x *TerminalResponse) GetError() *TerminalError {
+	if x != nil {
+		if x, ok := x.Union.(*TerminalResponse_Error); ok {
+			return x.Error
+		}
+	}
+	return nil
+}
+
+type isTerminalResponse_Union interface {
+	isTerminalResponse_Union()
+}
+
+type TerminalResponse_Opened struct {
+	Opened *TerminalOpened `protobuf:"bytes,1,opt,name=opened,proto3,oneof"`
+}
+
+type TerminalResponse_Data struct {
+	Data *TerminalData `protobuf:"bytes,2,opt,name=data,proto3,oneof"`
+}
+
+type TerminalResponse_Closed struct {
+	Closed *TerminalClosed `protobuf:"bytes,3,opt,name=closed,proto3,oneof"`
+}
+
+type TerminalResponse_Error struct {
+	Error *TerminalError `protobuf:"bytes,4,opt,name=error,proto3,oneof"`
+}
+
+func (*TerminalResponse_Opened) isTerminalResponse_Union() {}
+
+func (*TerminalResponse_Data) isTerminalResponse_Union() {}
+
+func (*TerminalResponse_Closed) isTerminalResponse_Union() {}
+
+func (*TerminalResponse_Error) isTerminalResponse_Union() {}
+
 type Message struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Union:
@@ -7088,6 +7737,8 @@ type Message struct {
 	//	*Message_MultiClipboards
 	//	*Message_ScreenshotRequest
 	//	*Message_ScreenshotResponse
+	//	*Message_TerminalAction
+	//	*Message_TerminalResponse
 	Union         isMessage_Union `protobuf_oneof:"union"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7095,7 +7746,7 @@ type Message struct {
 
 func (x *Message) Reset() {
 	*x = Message{}
-	mi := &file_message_proto_msgTypes[81]
+	mi := &file_message_proto_msgTypes[90]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7107,7 +7758,7 @@ func (x *Message) String() string {
 func (*Message) ProtoMessage() {}
 
 func (x *Message) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[81]
+	mi := &file_message_proto_msgTypes[90]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7120,7 +7771,7 @@ func (x *Message) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Message.ProtoReflect.Descriptor instead.
 func (*Message) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{81}
+	return file_message_proto_rawDescGZIP(), []int{90}
 }
 
 func (x *Message) GetUnion() isMessage_Union {
@@ -7382,6 +8033,24 @@ func (x *Message) GetScreenshotResponse() *ScreenshotResponse {
 	return nil
 }
 
+func (x *Message) GetTerminalAction() *TerminalAction {
+	if x != nil {
+		if x, ok := x.Union.(*Message_TerminalAction); ok {
+			return x.TerminalAction
+		}
+	}
+	return nil
+}
+
+func (x *Message) GetTerminalResponse() *TerminalResponse {
+	if x != nil {
+		if x, ok := x.Union.(*Message_TerminalResponse); ok {
+			return x.TerminalResponse
+		}
+	}
+	return nil
+}
+
 type isMessage_Union interface {
 	isMessage_Union()
 }
@@ -7498,6 +8167,14 @@ type Message_ScreenshotResponse struct {
 	ScreenshotResponse *ScreenshotResponse `protobuf:"bytes,30,opt,name=screenshot_response,json=screenshotResponse,proto3,oneof"`
 }
 
+type Message_TerminalAction struct {
+	TerminalAction *TerminalAction `protobuf:"bytes,31,opt,name=terminal_action,json=terminalAction,proto3,oneof"`
+}
+
+type Message_TerminalResponse struct {
+	TerminalResponse *TerminalResponse `protobuf:"bytes,32,opt,name=terminal_response,json=terminalResponse,proto3,oneof"`
+}
+
 func (*Message_SignedId) isMessage_Union() {}
 
 func (*Message_PublicKey) isMessage_Union() {}
@@ -7554,6 +8231,10 @@ func (*Message_ScreenshotRequest) isMessage_Union() {}
 
 func (*Message_ScreenshotResponse) isMessage_Union() {}
 
+func (*Message_TerminalAction) isMessage_Union() {}
+
+func (*Message_TerminalResponse) isMessage_Union() {}
+
 type Cliprdr struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Union:
@@ -7574,7 +8255,7 @@ type Cliprdr struct {
 
 func (x *Cliprdr) Reset() {
 	*x = Cliprdr{}
-	mi := &file_message_proto_msgTypes[82]
+	mi := &file_message_proto_msgTypes[91]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7586,7 +8267,7 @@ func (x *Cliprdr) String() string {
 func (*Cliprdr) ProtoMessage() {}
 
 func (x *Cliprdr) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[82]
+	mi := &file_message_proto_msgTypes[91]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7599,7 +8280,7 @@ func (x *Cliprdr) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Cliprdr.ProtoReflect.Descriptor instead.
 func (*Cliprdr) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{82}
+	return file_message_proto_rawDescGZIP(), []int{91}
 }
 
 func (x *Cliprdr) GetUnion() isCliprdr_Union {
@@ -7756,7 +8437,7 @@ type CliprdrMonitorReady struct {
 
 func (x *CliprdrMonitorReady) Reset() {
 	*x = CliprdrMonitorReady{}
-	mi := &file_message_proto_msgTypes[83]
+	mi := &file_message_proto_msgTypes[92]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7768,7 +8449,7 @@ func (x *CliprdrMonitorReady) String() string {
 func (*CliprdrMonitorReady) ProtoMessage() {}
 
 func (x *CliprdrMonitorReady) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[83]
+	mi := &file_message_proto_msgTypes[92]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7781,7 +8462,7 @@ func (x *CliprdrMonitorReady) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrMonitorReady.ProtoReflect.Descriptor instead.
 func (*CliprdrMonitorReady) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{83}
+	return file_message_proto_rawDescGZIP(), []int{92}
 }
 
 type CliprdrFormat struct {
@@ -7794,7 +8475,7 @@ type CliprdrFormat struct {
 
 func (x *CliprdrFormat) Reset() {
 	*x = CliprdrFormat{}
-	mi := &file_message_proto_msgTypes[84]
+	mi := &file_message_proto_msgTypes[93]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7806,7 +8487,7 @@ func (x *CliprdrFormat) String() string {
 func (*CliprdrFormat) ProtoMessage() {}
 
 func (x *CliprdrFormat) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[84]
+	mi := &file_message_proto_msgTypes[93]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7819,7 +8500,7 @@ func (x *CliprdrFormat) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrFormat.ProtoReflect.Descriptor instead.
 func (*CliprdrFormat) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{84}
+	return file_message_proto_rawDescGZIP(), []int{93}
 }
 
 func (x *CliprdrFormat) GetId() int32 {
@@ -7845,7 +8526,7 @@ type CliprdrServerFormatList struct {
 
 func (x *CliprdrServerFormatList) Reset() {
 	*x = CliprdrServerFormatList{}
-	mi := &file_message_proto_msgTypes[85]
+	mi := &file_message_proto_msgTypes[94]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7857,7 +8538,7 @@ func (x *CliprdrServerFormatList) String() string {
 func (*CliprdrServerFormatList) ProtoMessage() {}
 
 func (x *CliprdrServerFormatList) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[85]
+	mi := &file_message_proto_msgTypes[94]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7870,7 +8551,7 @@ func (x *CliprdrServerFormatList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrServerFormatList.ProtoReflect.Descriptor instead.
 func (*CliprdrServerFormatList) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{85}
+	return file_message_proto_rawDescGZIP(), []int{94}
 }
 
 func (x *CliprdrServerFormatList) GetFormats() []*CliprdrFormat {
@@ -7889,7 +8570,7 @@ type CliprdrServerFormatListResponse struct {
 
 func (x *CliprdrServerFormatListResponse) Reset() {
 	*x = CliprdrServerFormatListResponse{}
-	mi := &file_message_proto_msgTypes[86]
+	mi := &file_message_proto_msgTypes[95]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7901,7 +8582,7 @@ func (x *CliprdrServerFormatListResponse) String() string {
 func (*CliprdrServerFormatListResponse) ProtoMessage() {}
 
 func (x *CliprdrServerFormatListResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[86]
+	mi := &file_message_proto_msgTypes[95]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7914,7 +8595,7 @@ func (x *CliprdrServerFormatListResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrServerFormatListResponse.ProtoReflect.Descriptor instead.
 func (*CliprdrServerFormatListResponse) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{86}
+	return file_message_proto_rawDescGZIP(), []int{95}
 }
 
 func (x *CliprdrServerFormatListResponse) GetMsgFlags() int32 {
@@ -7933,7 +8614,7 @@ type CliprdrServerFormatDataRequest struct {
 
 func (x *CliprdrServerFormatDataRequest) Reset() {
 	*x = CliprdrServerFormatDataRequest{}
-	mi := &file_message_proto_msgTypes[87]
+	mi := &file_message_proto_msgTypes[96]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7945,7 +8626,7 @@ func (x *CliprdrServerFormatDataRequest) String() string {
 func (*CliprdrServerFormatDataRequest) ProtoMessage() {}
 
 func (x *CliprdrServerFormatDataRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[87]
+	mi := &file_message_proto_msgTypes[96]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7958,7 +8639,7 @@ func (x *CliprdrServerFormatDataRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrServerFormatDataRequest.ProtoReflect.Descriptor instead.
 func (*CliprdrServerFormatDataRequest) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{87}
+	return file_message_proto_rawDescGZIP(), []int{96}
 }
 
 func (x *CliprdrServerFormatDataRequest) GetRequestedFormatId() int32 {
@@ -7978,7 +8659,7 @@ type CliprdrServerFormatDataResponse struct {
 
 func (x *CliprdrServerFormatDataResponse) Reset() {
 	*x = CliprdrServerFormatDataResponse{}
-	mi := &file_message_proto_msgTypes[88]
+	mi := &file_message_proto_msgTypes[97]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7990,7 +8671,7 @@ func (x *CliprdrServerFormatDataResponse) String() string {
 func (*CliprdrServerFormatDataResponse) ProtoMessage() {}
 
 func (x *CliprdrServerFormatDataResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[88]
+	mi := &file_message_proto_msgTypes[97]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8003,7 +8684,7 @@ func (x *CliprdrServerFormatDataResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrServerFormatDataResponse.ProtoReflect.Descriptor instead.
 func (*CliprdrServerFormatDataResponse) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{88}
+	return file_message_proto_rawDescGZIP(), []int{97}
 }
 
 func (x *CliprdrServerFormatDataResponse) GetMsgFlags() int32 {
@@ -8036,7 +8717,7 @@ type CliprdrFileContentsRequest struct {
 
 func (x *CliprdrFileContentsRequest) Reset() {
 	*x = CliprdrFileContentsRequest{}
-	mi := &file_message_proto_msgTypes[89]
+	mi := &file_message_proto_msgTypes[98]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8048,7 +8729,7 @@ func (x *CliprdrFileContentsRequest) String() string {
 func (*CliprdrFileContentsRequest) ProtoMessage() {}
 
 func (x *CliprdrFileContentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[89]
+	mi := &file_message_proto_msgTypes[98]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8061,7 +8742,7 @@ func (x *CliprdrFileContentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrFileContentsRequest.ProtoReflect.Descriptor instead.
 func (*CliprdrFileContentsRequest) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{89}
+	return file_message_proto_rawDescGZIP(), []int{98}
 }
 
 func (x *CliprdrFileContentsRequest) GetStreamId() int32 {
@@ -8131,7 +8812,7 @@ type CliprdrFileContentsResponse struct {
 
 func (x *CliprdrFileContentsResponse) Reset() {
 	*x = CliprdrFileContentsResponse{}
-	mi := &file_message_proto_msgTypes[90]
+	mi := &file_message_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8143,7 +8824,7 @@ func (x *CliprdrFileContentsResponse) String() string {
 func (*CliprdrFileContentsResponse) ProtoMessage() {}
 
 func (x *CliprdrFileContentsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[90]
+	mi := &file_message_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8156,7 +8837,7 @@ func (x *CliprdrFileContentsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrFileContentsResponse.ProtoReflect.Descriptor instead.
 func (*CliprdrFileContentsResponse) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{90}
+	return file_message_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *CliprdrFileContentsResponse) GetMsgFlags() int32 {
@@ -8188,7 +8869,7 @@ type CliprdrTryEmpty struct {
 
 func (x *CliprdrTryEmpty) Reset() {
 	*x = CliprdrTryEmpty{}
-	mi := &file_message_proto_msgTypes[91]
+	mi := &file_message_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8200,7 +8881,7 @@ func (x *CliprdrTryEmpty) String() string {
 func (*CliprdrTryEmpty) ProtoMessage() {}
 
 func (x *CliprdrTryEmpty) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[91]
+	mi := &file_message_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8213,7 +8894,7 @@ func (x *CliprdrTryEmpty) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrTryEmpty.ProtoReflect.Descriptor instead.
 func (*CliprdrTryEmpty) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{91}
+	return file_message_proto_rawDescGZIP(), []int{100}
 }
 
 type CliprdrFile struct {
@@ -8226,7 +8907,7 @@ type CliprdrFile struct {
 
 func (x *CliprdrFile) Reset() {
 	*x = CliprdrFile{}
-	mi := &file_message_proto_msgTypes[92]
+	mi := &file_message_proto_msgTypes[101]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8238,7 +8919,7 @@ func (x *CliprdrFile) String() string {
 func (*CliprdrFile) ProtoMessage() {}
 
 func (x *CliprdrFile) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[92]
+	mi := &file_message_proto_msgTypes[101]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8251,7 +8932,7 @@ func (x *CliprdrFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrFile.ProtoReflect.Descriptor instead.
 func (*CliprdrFile) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{92}
+	return file_message_proto_rawDescGZIP(), []int{101}
 }
 
 func (x *CliprdrFile) GetName() string {
@@ -8277,7 +8958,7 @@ type CliprdrFiles struct {
 
 func (x *CliprdrFiles) Reset() {
 	*x = CliprdrFiles{}
-	mi := &file_message_proto_msgTypes[93]
+	mi := &file_message_proto_msgTypes[102]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -8289,7 +8970,7 @@ func (x *CliprdrFiles) String() string {
 func (*CliprdrFiles) ProtoMessage() {}
 
 func (x *CliprdrFiles) ProtoReflect() protoreflect.Message {
-	mi := &file_message_proto_msgTypes[93]
+	mi := &file_message_proto_msgTypes[102]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -8302,7 +8983,7 @@ func (x *CliprdrFiles) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CliprdrFiles.ProtoReflect.Descriptor instead.
 func (*CliprdrFiles) Descriptor() ([]byte, []int) {
-	return file_message_proto_rawDescGZIP(), []int{93}
+	return file_message_proto_rawDescGZIP(), []int{102}
 }
 
 func (x *CliprdrFiles) GetFiles() []*CliprdrFile {
@@ -8814,7 +9495,57 @@ const file_message_proto_rawDesc = "" +
 	"\x19change_display_resolution\x18$ \x01(\v2\x16.hbb.DisplayResolutionH\x00R\x17changeDisplayResolution\x128\n" +
 	"\rmessage_query\x18% \x01(\v2\x11.hbb.MessageQueryH\x00R\fmessageQuery\x126\n" +
 	"\x16follow_current_display\x18& \x01(\x05H\x00R\x14followCurrentDisplayB\a\n" +
-	"\x05union\"\x93\f\n" +
+	"\x05union\"W\n" +
+	"\fOpenTerminal\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x12\n" +
+	"\x04rows\x18\x02 \x01(\rR\x04rows\x12\x12\n" +
+	"\x04cols\x18\x03 \x01(\rR\x04cols\"Y\n" +
+	"\x0eResizeTerminal\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x12\n" +
+	"\x04rows\x18\x02 \x01(\rR\x04rows\x12\x12\n" +
+	"\x04cols\x18\x03 \x01(\rR\x04cols\"c\n" +
+	"\fTerminalData\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x12\n" +
+	"\x04data\x18\x02 \x01(\fR\x04data\x12\x1e\n" +
+	"\n" +
+	"compressed\x18\x03 \x01(\bR\n" +
+	"compressed\"0\n" +
+	"\rCloseTerminal\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\"\xc6\x01\n" +
+	"\x0eTerminalAction\x12'\n" +
+	"\x04open\x18\x01 \x01(\v2\x11.hbb.OpenTerminalH\x00R\x04open\x12'\n" +
+	"\x04data\x18\x02 \x01(\v2\x11.hbb.TerminalDataH\x00R\x04data\x12-\n" +
+	"\x06resize\x18\x03 \x01(\v2\x13.hbb.ResizeTerminalH\x00R\x06resize\x12*\n" +
+	"\x05close\x18\x04 \x01(\v2\x12.hbb.CloseTerminalH\x00R\x05closeB\a\n" +
+	"\x05union\"\xfd\x01\n" +
+	"\x0eTerminalOpened\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x18\n" +
+	"\asuccess\x18\x02 \x01(\bR\asuccess\x12\x18\n" +
+	"\amessage\x18\x03 \x01(\tR\amessage\x12\x10\n" +
+	"\x03pid\x18\x04 \x01(\rR\x03pid\x12\x1d\n" +
+	"\n" +
+	"service_id\x18\x05 \x01(\tR\tserviceId\x12/\n" +
+	"\x13persistent_sessions\x18\x06 \x03(\x05R\x12persistentSessions\x124\n" +
+	"\x16replay_terminal_output\x18\a \x01(\bR\x14replayTerminalOutput\"N\n" +
+	"\x0eTerminalClosed\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x1b\n" +
+	"\texit_code\x18\x02 \x01(\x05R\bexitCode\"J\n" +
+	"\rTerminalError\x12\x1f\n" +
+	"\vterminal_id\x18\x01 \x01(\x05R\n" +
+	"terminalId\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\xce\x01\n" +
+	"\x10TerminalResponse\x12-\n" +
+	"\x06opened\x18\x01 \x01(\v2\x13.hbb.TerminalOpenedH\x00R\x06opened\x12'\n" +
+	"\x04data\x18\x02 \x01(\v2\x11.hbb.TerminalDataH\x00R\x04data\x12-\n" +
+	"\x06closed\x18\x03 \x01(\v2\x13.hbb.TerminalClosedH\x00R\x06closed\x12*\n" +
+	"\x05error\x18\x04 \x01(\v2\x12.hbb.TerminalErrorH\x00R\x05errorB\a\n" +
+	"\x05union\"\x99\r\n" +
 	"\aMessage\x12,\n" +
 	"\tsigned_id\x18\x03 \x01(\v2\r.hbb.SignedIdH\x00R\bsignedId\x12/\n" +
 	"\n" +
@@ -8852,7 +9583,9 @@ const file_message_proto_rawDesc = "" +
 	"\bauth_2fa\x18\x1b \x01(\v2\f.hbb.Auth2FAH\x00R\aauth2fa\x12A\n" +
 	"\x10multi_clipboards\x18\x1c \x01(\v2\x14.hbb.MultiClipboardsH\x00R\x0fmultiClipboards\x12G\n" +
 	"\x12screenshot_request\x18\x1d \x01(\v2\x16.hbb.ScreenshotRequestH\x00R\x11screenshotRequest\x12J\n" +
-	"\x13screenshot_response\x18\x1e \x01(\v2\x17.hbb.ScreenshotResponseH\x00R\x12screenshotResponseB\a\n" +
+	"\x13screenshot_response\x18\x1e \x01(\v2\x17.hbb.ScreenshotResponseH\x00R\x12screenshotResponse\x12>\n" +
+	"\x0fterminal_action\x18\x1f \x01(\v2\x13.hbb.TerminalActionH\x00R\x0eterminalAction\x12D\n" +
+	"\x11terminal_response\x18  \x01(\v2\x15.hbb.TerminalResponseH\x00R\x10terminalResponseB\a\n" +
 	"\x05union\"\xa1\x05\n" +
 	"\aCliprdr\x120\n" +
 	"\x05ready\x18\x01 \x01(\v2\x18.hbb.CliprdrMonitorReadyH\x00R\x05ready\x12?\n" +
@@ -9047,7 +9780,7 @@ func file_message_proto_rawDescGZIP() []byte {
 }
 
 var file_message_proto_enumTypes = make([]protoimpl.EnumInfo, 11)
-var file_message_proto_msgTypes = make([]protoimpl.MessageInfo, 94)
+var file_message_proto_msgTypes = make([]protoimpl.MessageInfo, 103)
 var file_message_proto_goTypes = []any{
 	(Chroma)(0),                             // 0: hbb.Chroma
 	(KeyboardMode)(0),                       // 1: hbb.KeyboardMode
@@ -9141,19 +9874,28 @@ var file_message_proto_goTypes = []any{
 	(*ScreenshotRequest)(nil),               // 89: hbb.ScreenshotRequest
 	(*ScreenshotResponse)(nil),              // 90: hbb.ScreenshotResponse
 	(*Misc)(nil),                            // 91: hbb.Misc
-	(*Message)(nil),                         // 92: hbb.Message
-	(*Cliprdr)(nil),                         // 93: hbb.Cliprdr
-	(*CliprdrMonitorReady)(nil),             // 94: hbb.CliprdrMonitorReady
-	(*CliprdrFormat)(nil),                   // 95: hbb.CliprdrFormat
-	(*CliprdrServerFormatList)(nil),         // 96: hbb.CliprdrServerFormatList
-	(*CliprdrServerFormatListResponse)(nil), // 97: hbb.CliprdrServerFormatListResponse
-	(*CliprdrServerFormatDataRequest)(nil),  // 98: hbb.CliprdrServerFormatDataRequest
-	(*CliprdrServerFormatDataResponse)(nil), // 99: hbb.CliprdrServerFormatDataResponse
-	(*CliprdrFileContentsRequest)(nil),      // 100: hbb.CliprdrFileContentsRequest
-	(*CliprdrFileContentsResponse)(nil),     // 101: hbb.CliprdrFileContentsResponse
-	(*CliprdrTryEmpty)(nil),                 // 102: hbb.CliprdrTryEmpty
-	(*CliprdrFile)(nil),                     // 103: hbb.CliprdrFile
-	(*CliprdrFiles)(nil),                    // 104: hbb.CliprdrFiles
+	(*OpenTerminal)(nil),                    // 92: hbb.OpenTerminal
+	(*ResizeTerminal)(nil),                  // 93: hbb.ResizeTerminal
+	(*TerminalData)(nil),                    // 94: hbb.TerminalData
+	(*CloseTerminal)(nil),                   // 95: hbb.CloseTerminal
+	(*TerminalAction)(nil),                  // 96: hbb.TerminalAction
+	(*TerminalOpened)(nil),                  // 97: hbb.TerminalOpened
+	(*TerminalClosed)(nil),                  // 98: hbb.TerminalClosed
+	(*TerminalError)(nil),                   // 99: hbb.TerminalError
+	(*TerminalResponse)(nil),                // 100: hbb.TerminalResponse
+	(*Message)(nil),                         // 101: hbb.Message
+	(*Cliprdr)(nil),                         // 102: hbb.Cliprdr
+	(*CliprdrMonitorReady)(nil),             // 103: hbb.CliprdrMonitorReady
+	(*CliprdrFormat)(nil),                   // 104: hbb.CliprdrFormat
+	(*CliprdrServerFormatList)(nil),         // 105: hbb.CliprdrServerFormatList
+	(*CliprdrServerFormatListResponse)(nil), // 106: hbb.CliprdrServerFormatListResponse
+	(*CliprdrServerFormatDataRequest)(nil),  // 107: hbb.CliprdrServerFormatDataRequest
+	(*CliprdrServerFormatDataResponse)(nil), // 108: hbb.CliprdrServerFormatDataResponse
+	(*CliprdrFileContentsRequest)(nil),      // 109: hbb.CliprdrFileContentsRequest
+	(*CliprdrFileContentsResponse)(nil),     // 110: hbb.CliprdrFileContentsResponse
+	(*CliprdrTryEmpty)(nil),                 // 111: hbb.CliprdrTryEmpty
+	(*CliprdrFile)(nil),                     // 112: hbb.CliprdrFile
+	(*CliprdrFiles)(nil),                    // 113: hbb.CliprdrFiles
 }
 var file_message_proto_depIdxs = []int32{
 	11,  // 0: hbb.EncodedVideoFrames.frames:type_name -> hbb.EncodedVideoFrame
@@ -9252,49 +9994,59 @@ var file_message_proto_depIdxs = []int32{
 	28,  // 93: hbb.Misc.supported_encoding:type_name -> hbb.SupportedEncoding
 	64,  // 94: hbb.Misc.change_display_resolution:type_name -> hbb.DisplayResolution
 	86,  // 95: hbb.Misc.message_query:type_name -> hbb.MessageQuery
-	75,  // 96: hbb.Message.signed_id:type_name -> hbb.SignedId
-	74,  // 97: hbb.Message.public_key:type_name -> hbb.PublicKey
-	73,  // 98: hbb.Message.test_delay:type_name -> hbb.TestDelay
-	15,  // 99: hbb.Message.video_frame:type_name -> hbb.VideoFrame
-	22,  // 100: hbb.Message.login_request:type_name -> hbb.LoginRequest
-	31,  // 101: hbb.Message.login_response:type_name -> hbb.LoginResponse
-	42,  // 102: hbb.Message.hash:type_name -> hbb.Hash
-	38,  // 103: hbb.Message.mouse_event:type_name -> hbb.MouseEvent
-	77,  // 104: hbb.Message.audio_frame:type_name -> hbb.AudioFrame
-	40,  // 105: hbb.Message.cursor_data:type_name -> hbb.CursorData
-	41,  // 106: hbb.Message.cursor_position:type_name -> hbb.CursorPosition
-	39,  // 107: hbb.Message.key_event:type_name -> hbb.KeyEvent
-	43,  // 108: hbb.Message.clipboard:type_name -> hbb.Clipboard
-	50,  // 109: hbb.Message.file_action:type_name -> hbb.FileAction
-	52,  // 110: hbb.Message.file_response:type_name -> hbb.FileResponse
-	91,  // 111: hbb.Message.misc:type_name -> hbb.Misc
-	93,  // 112: hbb.Message.cliprdr:type_name -> hbb.Cliprdr
-	78,  // 113: hbb.Message.message_box:type_name -> hbb.MessageBox
-	83,  // 114: hbb.Message.switch_sides_response:type_name -> hbb.SwitchSidesResponse
-	87,  // 115: hbb.Message.voice_call_request:type_name -> hbb.VoiceCallRequest
-	88,  // 116: hbb.Message.voice_call_response:type_name -> hbb.VoiceCallResponse
-	29,  // 117: hbb.Message.peer_info:type_name -> hbb.PeerInfo
-	37,  // 118: hbb.Message.pointer_device_event:type_name -> hbb.PointerDeviceEvent
-	24,  // 119: hbb.Message.auth_2fa:type_name -> hbb.Auth2FA
-	44,  // 120: hbb.Message.multi_clipboards:type_name -> hbb.MultiClipboards
-	89,  // 121: hbb.Message.screenshot_request:type_name -> hbb.ScreenshotRequest
-	90,  // 122: hbb.Message.screenshot_response:type_name -> hbb.ScreenshotResponse
-	94,  // 123: hbb.Cliprdr.ready:type_name -> hbb.CliprdrMonitorReady
-	96,  // 124: hbb.Cliprdr.format_list:type_name -> hbb.CliprdrServerFormatList
-	97,  // 125: hbb.Cliprdr.format_list_response:type_name -> hbb.CliprdrServerFormatListResponse
-	98,  // 126: hbb.Cliprdr.format_data_request:type_name -> hbb.CliprdrServerFormatDataRequest
-	99,  // 127: hbb.Cliprdr.format_data_response:type_name -> hbb.CliprdrServerFormatDataResponse
-	100, // 128: hbb.Cliprdr.file_contents_request:type_name -> hbb.CliprdrFileContentsRequest
-	101, // 129: hbb.Cliprdr.file_contents_response:type_name -> hbb.CliprdrFileContentsResponse
-	102, // 130: hbb.Cliprdr.try_empty:type_name -> hbb.CliprdrTryEmpty
-	104, // 131: hbb.Cliprdr.files:type_name -> hbb.CliprdrFiles
-	95,  // 132: hbb.CliprdrServerFormatList.formats:type_name -> hbb.CliprdrFormat
-	103, // 133: hbb.CliprdrFiles.files:type_name -> hbb.CliprdrFile
-	134, // [134:134] is the sub-list for method output_type
-	134, // [134:134] is the sub-list for method input_type
-	134, // [134:134] is the sub-list for extension type_name
-	134, // [134:134] is the sub-list for extension extendee
-	0,   // [0:134] is the sub-list for field type_name
+	92,  // 96: hbb.TerminalAction.open:type_name -> hbb.OpenTerminal
+	94,  // 97: hbb.TerminalAction.data:type_name -> hbb.TerminalData
+	93,  // 98: hbb.TerminalAction.resize:type_name -> hbb.ResizeTerminal
+	95,  // 99: hbb.TerminalAction.close:type_name -> hbb.CloseTerminal
+	97,  // 100: hbb.TerminalResponse.opened:type_name -> hbb.TerminalOpened
+	94,  // 101: hbb.TerminalResponse.data:type_name -> hbb.TerminalData
+	98,  // 102: hbb.TerminalResponse.closed:type_name -> hbb.TerminalClosed
+	99,  // 103: hbb.TerminalResponse.error:type_name -> hbb.TerminalError
+	75,  // 104: hbb.Message.signed_id:type_name -> hbb.SignedId
+	74,  // 105: hbb.Message.public_key:type_name -> hbb.PublicKey
+	73,  // 106: hbb.Message.test_delay:type_name -> hbb.TestDelay
+	15,  // 107: hbb.Message.video_frame:type_name -> hbb.VideoFrame
+	22,  // 108: hbb.Message.login_request:type_name -> hbb.LoginRequest
+	31,  // 109: hbb.Message.login_response:type_name -> hbb.LoginResponse
+	42,  // 110: hbb.Message.hash:type_name -> hbb.Hash
+	38,  // 111: hbb.Message.mouse_event:type_name -> hbb.MouseEvent
+	77,  // 112: hbb.Message.audio_frame:type_name -> hbb.AudioFrame
+	40,  // 113: hbb.Message.cursor_data:type_name -> hbb.CursorData
+	41,  // 114: hbb.Message.cursor_position:type_name -> hbb.CursorPosition
+	39,  // 115: hbb.Message.key_event:type_name -> hbb.KeyEvent
+	43,  // 116: hbb.Message.clipboard:type_name -> hbb.Clipboard
+	50,  // 117: hbb.Message.file_action:type_name -> hbb.FileAction
+	52,  // 118: hbb.Message.file_response:type_name -> hbb.FileResponse
+	91,  // 119: hbb.Message.misc:type_name -> hbb.Misc
+	102, // 120: hbb.Message.cliprdr:type_name -> hbb.Cliprdr
+	78,  // 121: hbb.Message.message_box:type_name -> hbb.MessageBox
+	83,  // 122: hbb.Message.switch_sides_response:type_name -> hbb.SwitchSidesResponse
+	87,  // 123: hbb.Message.voice_call_request:type_name -> hbb.VoiceCallRequest
+	88,  // 124: hbb.Message.voice_call_response:type_name -> hbb.VoiceCallResponse
+	29,  // 125: hbb.Message.peer_info:type_name -> hbb.PeerInfo
+	37,  // 126: hbb.Message.pointer_device_event:type_name -> hbb.PointerDeviceEvent
+	24,  // 127: hbb.Message.auth_2fa:type_name -> hbb.Auth2FA
+	44,  // 128: hbb.Message.multi_clipboards:type_name -> hbb.MultiClipboards
+	89,  // 129: hbb.Message.screenshot_request:type_name -> hbb.ScreenshotRequest
+	90,  // 130: hbb.Message.screenshot_response:type_name -> hbb.ScreenshotResponse
+	96,  // 131: hbb.Message.terminal_action:type_name -> hbb.TerminalAction
+	100, // 132: hbb.Message.terminal_response:type_name -> hbb.TerminalResponse
+	103, // 133: hbb.Cliprdr.ready:type_name -> hbb.CliprdrMonitorReady
+	105, // 134: hbb.Cliprdr.format_list:type_name -> hbb.CliprdrServerFormatList
+	106, // 135: hbb.Cliprdr.format_list_response:type_name -> hbb.CliprdrServerFormatListResponse
+	107, // 136: hbb.Cliprdr.format_data_request:type_name -> hbb.CliprdrServerFormatDataRequest
+	108, // 137: hbb.Cliprdr.format_data_response:type_name -> hbb.CliprdrServerFormatDataResponse
+	109, // 138: hbb.Cliprdr.file_contents_request:type_name -> hbb.CliprdrFileContentsRequest
+	110, // 139: hbb.Cliprdr.file_contents_response:type_name -> hbb.CliprdrFileContentsResponse
+	111, // 140: hbb.Cliprdr.try_empty:type_name -> hbb.CliprdrTryEmpty
+	113, // 141: hbb.Cliprdr.files:type_name -> hbb.CliprdrFiles
+	104, // 142: hbb.CliprdrServerFormatList.formats:type_name -> hbb.CliprdrFormat
+	112, // 143: hbb.CliprdrFiles.files:type_name -> hbb.CliprdrFile
+	144, // [144:144] is the sub-list for method output_type
+	144, // [144:144] is the sub-list for method input_type
+	144, // [144:144] is the sub-list for extension type_name
+	144, // [144:144] is the sub-list for extension extendee
+	0,   // [0:144] is the sub-list for field type_name
 }
 
 func init() { file_message_proto_init() }
@@ -9401,7 +10153,19 @@ func file_message_proto_init() {
 		(*Misc_MessageQuery)(nil),
 		(*Misc_FollowCurrentDisplay)(nil),
 	}
-	file_message_proto_msgTypes[81].OneofWrappers = []any{
+	file_message_proto_msgTypes[85].OneofWrappers = []any{
+		(*TerminalAction_Open)(nil),
+		(*TerminalAction_Data)(nil),
+		(*TerminalAction_Resize)(nil),
+		(*TerminalAction_Close)(nil),
+	}
+	file_message_proto_msgTypes[89].OneofWrappers = []any{
+		(*TerminalResponse_Opened)(nil),
+		(*TerminalResponse_Data)(nil),
+		(*TerminalResponse_Closed)(nil),
+		(*TerminalResponse_Error)(nil),
+	}
+	file_message_proto_msgTypes[90].OneofWrappers = []any{
 		(*Message_SignedId)(nil),
 		(*Message_PublicKey)(nil),
 		(*Message_TestDelay)(nil),
@@ -9430,8 +10194,10 @@ func file_message_proto_init() {
 		(*Message_MultiClipboards)(nil),
 		(*Message_ScreenshotRequest)(nil),
 		(*Message_ScreenshotResponse)(nil),
+		(*Message_TerminalAction)(nil),
+		(*Message_TerminalResponse)(nil),
 	}
-	file_message_proto_msgTypes[82].OneofWrappers = []any{
+	file_message_proto_msgTypes[91].OneofWrappers = []any{
 		(*Cliprdr_Ready)(nil),
 		(*Cliprdr_FormatList)(nil),
 		(*Cliprdr_FormatListResponse)(nil),
@@ -9448,7 +10214,7 @@ func file_message_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_message_proto_rawDesc), len(file_message_proto_rawDesc)),
 			NumEnums:      11,
-			NumMessages:   94,
+			NumMessages:   103,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

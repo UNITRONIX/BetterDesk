@@ -286,8 +286,27 @@ html.rd-desk-desktop {
     letter-spacing: 0.03em;
 }
 
+.rd-desk-quick-mode {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: 150px;
+}
+
 .rd-desk-quick-connect-inner .btn {
     flex-shrink: 0;
+}
+
+.rd-desk-choose-device {
+    margin: 0 0 4px;
+    font-weight: 600;
+    color: var(--text);
+    overflow-wrap: anywhere;
+}
+
+.rd-desk-choose-hint {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-muted);
 }
 
 .rd-desk-quick-input.rd-desk-input-error {
@@ -1055,6 +1074,11 @@ html.rd-desk-desktop {
 
     .rd-desk-quick-label {
         display: none;
+    }
+
+    .rd-desk-quick-mode {
+        min-width: 0;
+        width: 140px;
     }
 
     .rd-desk-open-console span:not(.material-icons) {

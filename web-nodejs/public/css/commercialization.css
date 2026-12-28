@@ -8,8 +8,9 @@
     font-size: 11px;
     font-weight: 700;
     letter-spacing: 0.05em;
-    background: linear-gradient(135deg, #a371f7, #58a6ff);
-    color: #fff;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-primary);
     vertical-align: middle;
 }
 .commercialization-page .page-subtitle { margin: 0; color: var(--text-secondary); font-size: 0.9375rem; }

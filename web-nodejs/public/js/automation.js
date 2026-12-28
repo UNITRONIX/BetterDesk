@@ -437,7 +437,7 @@
     }
 
     async function deleteRule(id) {
-        if (!confirm(_('automation.delete_rule') + '?')) return;
+        if (!(await Modal.confirm({ message: _('automation.delete_rule') + '?', danger: true, confirmIcon: 'delete' }))) return;
         try {
             await apiFetch(`/api/automation/rules/${id}`, { method: 'DELETE' });
             showToast(_('common.success'), 'success');
@@ -622,14 +622,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk?.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     // ---- Modal close ----

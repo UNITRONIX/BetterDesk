@@ -565,7 +565,9 @@ body.app-page.ux35-page {
     flex-shrink: 0;
 }
 .ux35-sidebar .badge-sidebar--alpha {
-    background: linear-gradient(135deg, #a371f7, #58a6ff);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-primary);
 }
 
 .ux35-sidebar-footer {
@@ -1109,3 +1111,13 @@ body.ux35-is-resizing {
 .ux35-sidebar-heading {
     color: var(--text-secondary);
 }
+
+/* Model-driven sidebar: section heading and "More" rows */
+.ux35-sidebar-heading-label { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.ux35-sidebar-heading-icon { font-size: 16px; line-height: 1; opacity: 0.85; }
+.ux35-sidebar-item-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ux35-sidebar-item.is-sub { padding-left: 28px; }
+.ux35-sidebar-item.nav-more-toggle { color: var(--ux35-muted, var(--text-secondary)); }
+.ux35-sidebar-item.nav-more-toggle .nav-more-chevron { font-size: 16px; line-height: 1; opacity: 0.75; }
+.nav-more-list[hidden] { display: none !important; }
+.nav-more.is-current > .nav-more-toggle { color: var(--ux35-text, var(--text-primary)); }

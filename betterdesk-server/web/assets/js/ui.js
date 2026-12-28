@@ -140,7 +140,7 @@
     function openModal (options) {
         options = options || {};
         var overlay = document.createElement('div');
-        overlay.className = 'modal-overlay ui-modal-overlay';
+        overlay.className = 'modal-overlay ui-modal-overlay open';
 
         var dialog = document.createElement('div');
         dialog.className = 'modal ui-modal';

@@ -249,6 +249,7 @@ router.post('/api/agent-releases/sync', requireAuth, requirePermission('enrollme
             tag: imported.tag,
             manifest: imported.manifest,
             already_imported: imported.alreadyImported === true,
+            pruned: Array.isArray(imported.pruned) ? imported.pruned : [],
         });
     } catch (e) {
         res.status(502).json({ success: false, error: e.message });

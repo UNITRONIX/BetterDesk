@@ -73,7 +73,7 @@
                 message: typeof global.t === 'function' ? global.t('remote.phone_unsupported_body') : ''
             });
         } else {
-            alert(msg);
+            console.warn(msg);
         }
     }
 

@@ -1007,6 +1007,29 @@
     /**
      * Submit user form
      */
+    function passwordStrengthScore(password) {
+        let score = 0;
+        if (password.length >= 8) score++;
+        if (password.length >= 12) score++;
+        if (/[a-z]/.test(password)) score++;
+        if (/[A-Z]/.test(password)) score++;
+        if (/[0-9]/.test(password)) score++;
+        if (/[^a-zA-Z0-9]/.test(password)) score++;
+        return score;
+    }
+
+    function validateNewPassword(password) {
+        if (password.length < 8) {
+            Notifications.error(_('users.password_too_short'));
+            return false;
+        }
+        if (passwordStrengthScore(password) <= 2) {
+            Notifications.error(_('users.weak_password'));
+            return false;
+        }
+        return true;
+    }
+
     async function submitUserForm() {
         const form = document.getElementById('user-form');
         if (!form) return;
@@ -1035,10 +1058,7 @@
                 return;
             }
             
-            if (!inviteMode && password.length < 8) {
-                Notifications.error(_('users.password_too_short'));
-                return;
-            }
+            if (!inviteMode && !validateNewPassword(password)) return;
         }
         
         const saveAccess = canManageAccess && role === 'user';
@@ -1056,7 +1076,8 @@
                     data.role = role;
                 }
                 if (provider === 'local' && password) {
-                    if (password) data.password = password;
+                    if (!validateNewPassword(password)) return;
+                    data.password = password;
                 }
                 // Issue #498: send the name only when the operator actually changed
                 // it, so an unmodified form cannot accidentally trigger a rename.
@@ -1136,11 +1157,7 @@
         });
         
         if (!newPassword) return;
-        
-        if (newPassword.length < 8) {
-            Notifications.error(_('users.password_too_short'));
-            return;
-        }
+        if (!validateNewPassword(newPassword)) return;
         
         try {
             await Utils.api(`/api/users/${userId}/reset-password`, {

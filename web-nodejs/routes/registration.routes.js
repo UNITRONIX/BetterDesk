@@ -607,14 +607,15 @@ router.post('/api/enrollment/reject/:id', requirePermission('enrollment.approve'
     try {
         const deviceId = req.params.id;
         const ban = !!(req.body && req.body.ban);
-        const result = await betterdeskApi.rejectEnrollment(deviceId, ban);
+        const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim().slice(0, 500) : '';
+        const result = await betterdeskApi.rejectEnrollment(deviceId, ban, reason);
 
         if (result.success) {
             try {
                 await db.logAction(
                     req.session?.user?.id || 0,
                     'enrollment_rejected',
-                    `Rejected enrollment for device ${deviceId}${ban ? ' (banned)' : ''}`,
+                    `Rejected enrollment for device ${deviceId}${ban ? ' (banned)' : ''}${reason ? ` (reason: ${reason})` : ''}`,
                     getClientIp(req)
                 );
             } catch (_) { /* audit log optional */ }

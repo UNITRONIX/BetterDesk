@@ -71,6 +71,11 @@
             <label class="rd-desk-quick-label" for="rd-desk-quick-id">${_('remote_dashboard.quick_connect')}</label>
             <input type="text" id="rd-desk-quick-id" class="form-input rd-desk-quick-input"
                 placeholder="${_('remote_dashboard.quick_connect_placeholder')}" autocomplete="off" spellcheck="false">
+            <label class="sr-only" for="rd-desk-quick-mode">${_('remote_dashboard.connection_type')}</label>
+            <select id="rd-desk-quick-mode" class="form-select rd-desk-quick-mode" title="${_('remote_dashboard.connection_type')}">
+                <option value="desktop">${_('remote_dashboard.remote_desktop')}</option>
+                <option value="terminal">${_('remote_dashboard.terminal')}</option>
+            </select>
             <button type="button" class="btn btn-primary" id="rd-desk-quick-btn">
                 <span class="material-icons" aria-hidden="true">play_arrow</span>
                 ${_('remote_dashboard.connect')}

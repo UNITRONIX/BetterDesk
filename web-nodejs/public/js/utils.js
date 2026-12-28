@@ -2,11 +2,301 @@
  * BetterDesk Console - Utility Functions
  */
 
+/**
+ * Human-readable audit-log helpers. Audit details are stored as technical
+ * messages ("Session replaced ...; newIp=...") — these helpers turn them into
+ * plain sentences that answer who/what/where/how in the current language.
+ */
+const AUDIT_TECH_TOKENS = new Set([
+    '2FA', 'OIDC', 'LDAP', 'TOTP', 'API', 'URL', 'ID', 'IP', 'SMTP', 'TLS',
+    'SSH', 'CDAP', 'SDK', 'DNS', 'SSL', 'HTTP', 'HTTPS', 'MFA', 'RDP', 'VNC',
+    'UI', 'OS', 'JSON', 'JWT', 'CSV', 'PDF', 'QR', 'NTP', 'UDP', 'TCP'
+]);
+
+const AUDIT_FIELD_FALLBACKS = {
+    ip: 'IP address',
+    ip_address: 'IP address',
+    ipaddress: 'IP address',
+    newip: 'New IP',
+    oldip: 'Previous IP',
+    loginip: 'Login IP',
+    currentip: 'Current IP',
+    ua: 'Browser',
+    user_agent: 'Browser',
+    useragent: 'Browser',
+    fingerprint: 'Client fingerprint',
+    client_fingerprint: 'Client fingerprint',
+    client: 'Client',
+    clientid: 'Client',
+    user: 'User',
+    username: 'Username',
+    userid: 'User',
+    operator: 'Operator',
+    device: 'Device',
+    device_id: 'Device',
+    deviceid: 'Device',
+    hostname: 'Hostname',
+    platform: 'Platform',
+    version: 'Version',
+    mode: 'Mode',
+    method: 'Method',
+    reason: 'Reason',
+    status: 'Status',
+    role: 'Role',
+    email: 'Email',
+    name: 'Name',
+    tag: 'Tag',
+    tags: 'Tags',
+    count: 'Count',
+    from: 'From',
+    to: 'To',
+    target: 'Target',
+    resource: 'Target',
+    source: 'Source',
+    action: 'Action',
+    replaced: 'Earlier sessions',
+    error: 'Error',
+    message: 'Message',
+    release: 'Release',
+    folder: 'Folder',
+    group: 'Group',
+    ticket: 'Ticket',
+    rule: 'Rule',
+    strategy: 'Strategy',
+    policy: 'Policy',
+    url: 'URL',
+    port: 'Port',
+    address: 'Address',
+    key: 'Key',
+    key_id: 'Key ID',
+    reason_code: 'Reason',
+    expires: 'Expires',
+    revoke: 'Revoke',
+    deleted: 'Deleted'
+};
+
+const AUDIT_PHRASE_KEYS = {
+    'user logged in': ['audit.detail_logged_in', 'User logged in'],
+    'user logged out': ['audit.detail_logged_out', 'User logged out'],
+    'password changed': ['audit.detail_password_changed', 'Password changed'],
+    '2fa enabled': ['audit.detail_2fa_enabled', 'Two-factor authentication enabled'],
+    '2fa disabled': ['audit.detail_2fa_disabled', 'Two-factor authentication disabled'],
+    'updated branding configuration': ['audit.detail_branding_updated', 'Updated branding configuration'],
+    'updated ldap configuration': ['audit.detail_ldap_updated', 'Updated LDAP configuration'],
+    'updated oidc configuration': ['audit.detail_oidc_updated', 'Updated OIDC configuration'],
+    'updated operator profile': ['audit.detail_profile_updated', 'Updated operator profile'],
+    'reset branding to defaults': ['audit.detail_branding_reset', 'Reset branding to defaults'],
+    'imported branding preset': ['audit.detail_branding_imported', 'Imported branding preset'],
+    'no matching account': ['audit.detail_no_account', 'No matching account'],
+    'go server rejected totp': ['audit.detail_totp_rejected', 'The server rejected the two-factor code']
+};
+
+function auditTranslate(key, fallback, vars) {
+    let text = fallback || key;
+    if (typeof _ === 'function') {
+        const translated = _(key);
+        if (typeof translated === 'string' && translated && translated !== key) text = translated;
+    }
+    if (vars) {
+        Object.keys(vars).forEach((name) => {
+            text = text.split('{' + name + '}').join(String(vars[name] == null ? '' : vars[name]));
+        });
+    }
+    return text;
+}
+
+function auditHumanizeCode(raw) {
+    return String(raw || '')
+        .split(/[._\-\s]+/)
+        .filter(Boolean)
+        .map((word, index) => {
+            const upper = word.toUpperCase();
+            if (AUDIT_TECH_TOKENS.has(upper)) return upper;
+            const lower = word.toLowerCase();
+            return index === 0 ? lower.charAt(0).toUpperCase() + lower.slice(1) : lower;
+        })
+        .join(' ');
+}
+
+function auditSummarizeUa(value) {
+    const ua = String(value || '').trim();
+    if (!ua) return '';
+    let browser = '';
+    if (/Edg\//.test(ua)) browser = 'Edge';
+    else if (/Chrome\//.test(ua) && !/Chromium\//.test(ua)) browser = 'Chrome';
+    else if (/Firefox\//.test(ua)) browser = 'Firefox';
+    else if (/Safari\//.test(ua) && !/Chrome/.test(ua)) browser = 'Safari';
+    let os = '';
+    if (/Windows NT|Windows/i.test(ua)) os = 'Windows';
+    else if (/Android/i.test(ua)) os = 'Android';
+    else if (/iPhone|iPad|iPod/i.test(ua)) os = 'iOS';
+    else if (/Mac OS X|Macintosh/i.test(ua)) os = 'macOS';
+    else if (/Linux/i.test(ua)) os = 'Linux';
+    if (browser && os) return browser + ' (' + os + ')';
+    if (browser) return browser;
+    if (os) return os;
+    return ua.length > 60 ? ua.slice(0, 57) + '...' : ua;
+}
+
+function auditFieldLabel(key) {
+    const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    const fallback = AUDIT_FIELD_FALLBACKS[normalized] || AUDIT_FIELD_FALLBACKS[normalized.replace(/_/g, '')] || auditHumanizeCode(key);
+    return auditTranslate('audit.field_' + normalized, fallback);
+}
+
+function auditFormatValue(key, value) {
+    const normalized = String(key || '').toLowerCase().replace(/[^a-z0-9]+/g, '_');
+    const raw = String(value == null ? '' : value).trim();
+    if (normalized === 'ua' || normalized === 'user_agent' || normalized === 'useragent') {
+        return auditSummarizeUa(raw);
+    }
+    const lower = raw.toLowerCase();
+    if (normalized === 'mode' && ['open', 'managed', 'locked'].includes(lower)) {
+        return auditTranslate('audit.value_' + lower, auditHumanizeCode(lower));
+    }
+    if (normalized === 'replaced') {
+        const match = raw.match(/^(\d+)\s+prior\s+session/i);
+        if (match) {
+            return auditTranslate('audit.detail_previous_sessions', '{count} earlier session(s) ended', { count: match[1] });
+        }
+    }
+    if (lower === 'true' || lower === 'false') {
+        return auditTranslate('audit.value_' + lower, lower === 'true' ? 'yes' : 'no');
+    }
+    if (lower === 'none') {
+        return auditTranslate('audit.value_none', 'not set');
+    }
+    if (raw.length > 80) return raw.slice(0, 77) + '...';
+    return raw;
+}
+
+function auditFormatPair(key, value) {
+    const formatted = auditFormatValue(key, value);
+    if (!formatted) return '';
+    return auditFieldLabel(key) + ': ' + formatted;
+}
+
+/**
+ * Turn an audit detail string/object into a short human-readable sentence.
+ */
+function auditFormatDetails(action, details, options) {
+    const opts = options || {};
+    if (details && typeof details === 'object') {
+        const parts = Object.keys(details).map((key) => auditFormatPair(key, details[key])).filter(Boolean);
+        return parts.join(' · ');
+    }
+    let text = String(details == null ? '' : details).trim();
+    if (text.startsWith('{') || text.startsWith('[')) {
+        try {
+            const parsed = JSON.parse(text);
+            if (parsed && typeof parsed === 'object') return auditFormatDetails(action, parsed, opts);
+        } catch (_) { /* keep plain text */ }
+    }
+    if (!text) {
+        return opts.ip ? auditFormatPair('ip', opts.ip) : '';
+    }
+
+    const sessionReplace = text.match(/^(New|OIDC 2FA|OIDC|2FA)\s+login\s+replaced\s+(\d+)\s+prior\s+session\(s\)(?:\s*;\s*newIp=(.+))?$/i);
+    if (sessionReplace || action === 'session_replaced') {
+        const match = sessionReplace || text.match(/(\d+)\s+prior\s+session/i);
+        const methodKey = sessionReplace ? sessionReplace[1].toLowerCase().replace(/\s+/g, '_') : 'new';
+        const method = auditTranslate(
+            'audit.method_' + methodKey,
+            methodKey === '2fa' ? '2FA' : (methodKey === 'oidc' ? 'OIDC' : (methodKey === 'oidc_2fa' ? 'OIDC + 2FA' : 'login'))
+        );
+        const count = sessionReplace ? sessionReplace[2] : (match ? match[1] : '0');
+        const ipMatch = sessionReplace && sessionReplace[3] ? sessionReplace[3].trim() : (text.match(/newIp=([^;\s]+)/i) || [])[1];
+        const ip = ipMatch || opts.ip || '';
+        return auditTranslate(
+            'audit.detail_session_replaced',
+            'Signed in from {ip} ({method}); ended earlier sessions: {count}.',
+            { ip: ip || auditTranslate('audit.value_unknown', 'unknown address'), method, count }
+        );
+    }
+
+    const ipChange = text.match(/^IP change during session:\s*(.*)$/i);
+    if (action === 'session_ip_change' || ipChange) {
+        const body = ipChange ? ipChange[1] : text;
+        const loginIp = (body.match(/loginIp=([^;\s]+)/i) || [])[1] || '';
+        const currentIp = (body.match(/currentIp=([^;\s]+)/i) || [])[1] || opts.ip || '';
+        const ua = (body.match(/ua=([\s\S]+)$/i) || [])[1] || '';
+        const uaPart = ua ? ' · ' + auditFormatPair('ua', ua) : '';
+        return auditTranslate(
+            'audit.detail_session_ip_change',
+            'Session IP changed from {from} to {to}{ua}.',
+            { from: loginIp || auditTranslate('audit.value_unknown', 'unknown'), to: currentIp || auditTranslate('audit.value_unknown', 'unknown'), ua: uaPart }
+        );
+    }
+
+    const connectionMode = text.match(/^Device\s+(\S+)\s+connection mode\s+(\S+)\s*->\s*(\S+)/i);
+    if (connectionMode) {
+        const reasonMatch = text.match(/;\s*reason:\s*(.*?)(?:\s*;\s*revision:|$)/i);
+        const reason = reasonMatch ? reasonMatch[1].trim() : '';
+        return auditTranslate(
+            'audit.detail_connection_mode',
+            'Connection mode for {device} changed from {from} to {to}{reason}.',
+            {
+                device: opts.deviceName || connectionMode[1],
+                from: connectionMode[2],
+                to: connectionMode[3],
+                reason: reason ? ' (' + reason + ')' : ''
+            }
+        );
+    }
+
+    const device = text.match(/^Device\s+(\S+)\s+(banned|unbanned|updated|restored)(?::\s*(.*))?$/i);
+    if (device) {
+        const state = device[2].toLowerCase();
+        const key = state === 'banned' ? 'audit.detail_device_banned'
+            : state === 'unbanned' ? 'audit.detail_device_unbanned'
+            : state === 'restored' ? 'audit.detail_device_restored' : 'audit.detail_device_updated';
+        const reason = device[3] ? ' (' + device[3].trim() + ')' : '';
+        const fallback = {
+            banned: 'Device {device} was banned{reason}.',
+            unbanned: 'Device {device} was unbanned.',
+            updated: 'Device {device} was updated.',
+            restored: 'Device {device} was restored.'
+        }[state];
+        return auditTranslate(key, fallback, { device: opts.deviceName || device[1], reason });
+    }
+
+    const segments = text
+        .split(/\s*;\s*|\s*,\s*(?=[A-Za-z][A-Za-z0-9 _.-]{0,28}\s*[:=])/)
+        .map((part) => part.trim())
+        .filter(Boolean);
+    const out = [];
+    for (const segment of segments) {
+        const pair = segment.match(/^([A-Za-z0-9_.-]+)\s*=\s*(.*)$/)
+            || segment.match(/^([A-Za-z][A-Za-z0-9 _./-]{0,28}):\s+(.+)$/);
+        if (pair) {
+            const key = pair[1].trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+            const value = pair[2].trim();
+            if (key === 'replaced' && /prior\s+session/i.test(value)) {
+                out.push(auditFormatPair('replaced', value));
+            } else {
+                out.push(auditFormatPair(key, value));
+            }
+            continue;
+        }
+        const phrase = AUDIT_PHRASE_KEYS[segment.toLowerCase().replace(/[.!]+$/, '')];
+        if (phrase) {
+            out.push(auditTranslate(phrase[0], phrase[1]));
+            continue;
+        }
+        const priorSessions = segment.match(/^(\d+)\s+prior\s+session\(s\)$/i);
+        if (priorSessions) {
+            out.push(auditTranslate('audit.detail_previous_sessions', '{count} earlier session(s) ended', { count: priorSessions[1] }));
+            continue;
+        }
+        out.push(segment);
+    }
+    return out.filter(Boolean).join(' · ');
+}
+
 const Utils = {
     /**
      * Format date to locale string
-     */
-    formatDate(dateStr, options = {}) {
+     */    formatDate(dateStr, options = {}) {
         if (!dateStr) return '-';
         const date = new Date(dateStr);
         if (isNaN(date.getTime())) return '-';
@@ -355,9 +645,68 @@ const Utils = {
         const key = 'audit.action_' + raw.replace(/[^a-z0-9_]/gi, '_');
         if (typeof _ === 'function') {
             const label = _(key);
-            if (label && label !== key) return label;
+            if (typeof label === 'string' && label && label !== key) return label;
         }
-        return fallback || raw;
+        return fallback && fallback !== raw ? fallback : auditHumanizeCode(raw);
+    },
+
+    /**
+     * Translate audit details into a plain-language description.
+     * @param {string} action - raw action code (session_replaced, login_failed, …)
+     * @param {string|object} details - stored details text or object
+     * @param {{ ip?: string, deviceName?: string, username?: string }} [options]
+     */
+    formatAuditDetails(action, details, options = {}) {
+        return auditFormatDetails(action, details, options);
+    },
+
+    /**
+     * Format an audit/activity event with a translated action and readable details.
+     */
+    formatAuditEvent(event, options = {}) {
+        const ev = event || {};
+        const action = String(ev.action || ev.event || '').trim();
+        const actionLabel = this.formatAuditAction(action, ev.action_label);
+        const opts = Object.assign({
+            ip: ev.ip_address || ev.ip || '',
+            deviceName: ev.device_name || '',
+            username: ev.username || ev.actor || ''
+        }, options || {});
+        let details;
+        if (ev.kind === 'connection_mode') {
+            details = auditTranslate(
+                'audit.detail_connection_mode',
+                'Connection mode for {device} changed from {from} to {to}{reason}.',
+                {
+                    device: opts.deviceName || ev.device_id || '',
+                    from: ev.from_mode || '',
+                    to: ev.to_mode || '',
+                    reason: ev.reason ? ' (' + ev.reason + ')' : ''
+                }
+            );
+        } else if (ev.kind === 'banned' || ev.kind === 'unbanned' || ev.kind === 'updated' || ev.kind === 'restored') {
+            const device = opts.deviceName || ev.device_id || '';
+            const key = 'audit.detail_device_' + (ev.kind === 'unbanned' ? 'unbanned' : ev.kind);
+            const fallbacks = {
+                banned: 'Device {device} was banned{reason}.',
+                unbanned: 'Device {device} was unbanned.',
+                updated: 'Device {device} was updated.',
+                restored: 'Device {device} was restored.'
+            };
+            details = auditTranslate(key, fallbacks[ev.kind], {
+                device,
+                reason: ev.reason ? ' (' + ev.reason + ')' : ''
+            });
+        } else {
+            details = this.formatAuditDetails(action, ev.details, opts);
+        }
+        return {
+            action,
+            actionLabel,
+            details,
+            actor: opts.username,
+            ip: opts.ip
+        };
     }
 };
 

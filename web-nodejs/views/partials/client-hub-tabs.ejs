@@ -1,0 +1,17 @@
+<%#
+  Client hub: Pairing | Agent Generator | Brand | Keys.
+  Expects `activeHubTab` ('pairing' | 'client-builds' | 'client-branding' | 'keys' | 'agents').
+%>
+<%
+    const _clientCanPairing = typeof hasSectionAccess === 'function' ? hasSectionAccess('registrations') : true;
+    const _clientCanBuilds = typeof hasPermission === 'function' ? hasPermission('device.view') : true;
+    const _clientCanSettings = typeof hasSectionAccess === 'function' ? hasSectionAccess('settings') : true;
+    const _clientActive = (typeof activeHubTab !== 'undefined' && activeHubTab) ? activeHubTab : 'client-builds';
+    const clientHubTabs = [
+        { href: '/pairing', label: _('pairing.title'), active: _clientActive === 'pairing', hidden: !_clientCanPairing },
+        { href: '/client-builds', label: _('nav.generator_agents'), active: _clientActive === 'client-builds' || _clientActive === 'agents', hidden: !_clientCanBuilds },
+        { href: '/client-branding', label: _('nav.client_branding'), active: _clientActive === 'client-branding', hidden: !_clientCanSettings },
+        { href: '/keys', label: _('nav.keys'), active: _clientActive === 'keys', hidden: !_clientCanSettings },
+    ];
+%>
+<%- include('hub-tabs', { hubTabs: clientHubTabs, hubLabel: _('nav.client') }) %>

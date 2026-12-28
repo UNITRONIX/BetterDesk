@@ -161,7 +161,7 @@
     }
 
     async function deleteResource(id) {
-        if (!confirm(_('fleet.confirm_delete'))) return;
+        if (!(await Modal.confirm({ message: _('fleet.confirm_delete'), danger: true, confirmIcon: 'delete' }))) return;
         const orgId = document.getElementById('res-org-select')?.value;
         if (!orgId) return;
         try {
@@ -279,7 +279,7 @@
     }
 
     async function deleteTask(id) {
-        if (!confirm(_('fleet.confirm_delete'))) return;
+        if (!(await Modal.confirm({ message: _('fleet.confirm_delete'), danger: true, confirmIcon: 'delete' }))) return;
         try {
             await fetch(`/api/panel/fleet/tasks/${encodeURIComponent(id)}`, { method: 'DELETE' });
             loadTasks();
@@ -386,7 +386,7 @@
     }
 
     async function remediate(deviceId) {
-        if (!confirm(_('fleet.confirm_remediate'))) return;
+        if (!(await Modal.confirm({ message: _('fleet.confirm_remediate'), danger: true, confirmIcon: 'build' }))) return;
         try {
             await fetch(`/api/panel/fleet/compliance/${encodeURIComponent(deviceId)}/remediate`, {
                 method: 'POST',

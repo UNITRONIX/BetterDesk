@@ -28,8 +28,9 @@
     min-width: 28px;
     height: 28px;
     padding: 0 8px;
-    background: var(--bd-accent, #4f6ef7);
-    color: #fff;
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
+    border: 1px solid var(--border-primary);
     border-radius: 14px;
     font-size: 0.8rem;
     font-weight: 600;
@@ -49,8 +50,8 @@
     transition: border-color 0.15s, box-shadow 0.15s;
 }
 .org-card:hover {
-    border-color: var(--bd-accent, #4f6ef7);
-    box-shadow: 0 2px 8px rgba(79, 110, 247, 0.08);
+    border-color: var(--accent-blue);
+    box-shadow: var(--shadow-sm);
 }
 
 .org-card-info { display: flex; align-items: center; gap: 12px; flex: 1; }
@@ -61,8 +62,9 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--bd-accent, #4f6ef7);
-    color: #fff;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-primary);
     border-radius: 10px;
     font-size: 1.2rem;
 }
@@ -84,22 +86,22 @@
 .org-card-actions { display: flex; gap: 4px; }
 .org-card-actions .btn-icon {
     background: transparent;
-    border: 1px solid var(--border-primary, #30363d);
-    color: var(--text-secondary, #8b949e);
+    border: 1px solid var(--border-primary);
+    color: var(--text-secondary);
     border-radius: 6px;
     transition: background 0.15s, color 0.15s;
 }
 .org-card-actions .btn-icon:hover {
-    background: var(--bg-tertiary, #21262d);
-    color: var(--text-primary, #e6edf3);
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
 }
 .org-card-actions .btn-danger {
-    color: var(--accent-red, #f85149);
-    border-color: var(--accent-red, #f85149);
+    color: var(--accent-red);
+    border-color: var(--accent-red);
 }
 .org-card-actions .btn-danger:hover {
-    background: rgba(248, 81, 73, 0.15);
-    color: var(--accent-red, #f85149);
+    background: var(--accent-red-muted);
+    color: var(--accent-red);
 }
 
 /* Organization detail page */
@@ -134,6 +136,7 @@
     margin-bottom: 24px;
     border-bottom: 1px solid var(--border-primary);
     padding-bottom: 0;
+    flex-wrap: wrap;
 }
 
 .org-tab {
@@ -145,14 +148,14 @@
     border: none;
     border-bottom: 2px solid transparent;
     cursor: pointer;
-    color: var(--text-secondary, #6b7280);
+    color: var(--text-secondary);
     font-size: 0.9rem;
     transition: color 0.15s, border-color 0.15s;
 }
 .org-tab:hover { color: var(--text-primary); }
 .org-tab.active {
-    color: var(--bd-accent, #4f6ef7);
-    border-bottom-color: var(--bd-accent, #4f6ef7);
+    color: var(--accent-blue);
+    border-bottom-color: var(--accent-blue);
     font-weight: 600;
 }
 
@@ -170,8 +173,8 @@
 }
 
 .org-tab.active .tab-count {
-    background: var(--bd-accent, #4f6ef7);
-    color: #fff;
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
 }
 
 /* Section header */
@@ -232,10 +235,10 @@
     text-transform: uppercase;
     letter-spacing: 0.02em;
 }
-.role-owner { background: #f59e0b20; color: #d97706; }
-.role-admin { background: #ef444420; color: #dc2626; }
-.role-operator { background: #4f6ef720; color: #4f6ef7; }
-.role-user { background: #10b98120; color: #059669; }
+.role-owner { background: var(--accent-yellow-muted); color: var(--accent-yellow); }
+.role-admin { background: var(--accent-red-muted); color: var(--accent-red); }
+.role-operator { background: var(--accent-blue-muted); color: var(--accent-blue); }
+.role-user { background: var(--accent-green-muted); color: var(--accent-green); }
 
 /* Settings */
 .org-settings-form {
@@ -368,8 +371,8 @@
 }
 
 .modal-tab.active {
-    color: var(--bd-accent, #4f6ef7);
-    border-bottom-color: var(--bd-accent, #4f6ef7);
+    color: var(--accent-blue);
+    border-bottom-color: var(--accent-blue);
 }
 
 .modal-tab-content {
@@ -378,4 +381,129 @@
 
 .text-sm {
     font-size: 0.85rem;
+}
+
+
+/* Company / helpdesk accounts tab */
+.org-section-header .org-section-actions {
+    margin: 0;
+    justify-content: flex-end;
+}
+
+.org-accounts-seats {
+    margin: 0 0 16px;
+    color: var(--text-secondary);
+    font-size: 0.85rem;
+}
+
+.org-accounts-empty {
+    padding: 20px;
+    margin: 0;
+}
+
+.org-accounts-table-wrap {
+    overflow-x: auto;
+}
+
+.org-accounts-table {
+    width: 100%;
+}
+
+.org-accounts-actions-col {
+    width: 1%;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.org-accounts-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+}
+
+.org-accounts-actions .btn-icon {
+    border: 1px solid var(--border-primary);
+    color: var(--text-secondary);
+    background: transparent;
+}
+
+.org-accounts-actions .btn-icon:hover {
+    background: var(--bg-tertiary);
+    color: var(--text-primary);
+}
+
+.org-accounts-actions .org-account-danger {
+    border-color: var(--accent-red);
+    color: var(--accent-red);
+}
+
+.org-accounts-actions .org-account-danger:hover {
+    background: var(--accent-red-muted);
+    color: var(--accent-red);
+}
+
+.org-account-role {
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+}
+
+.org-account-role.is-manager {
+    background: var(--accent-blue-muted);
+    color: var(--accent-blue);
+}
+
+.org-account-password-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.org-account-password-row .form-input {
+    flex: 1;
+    min-width: 0;
+}
+
+.org-account-edit-username {
+    margin: 0 0 12px;
+    font-family: var(--font-mono, monospace);
+}
+
+.org-import-result {
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-primary);
+    max-height: 260px;
+    overflow: auto;
+}
+
+.org-import-summary {
+    margin: 0 0 8px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+
+.org-import-status {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+}
+
+.org-import-status.is-created {
+    background: var(--accent-green-muted);
+    color: var(--accent-green);
+}
+
+.org-import-status.is-skipped {
+    background: var(--accent-yellow-muted);
+    color: var(--accent-yellow);
+}
+
+.org-import-status.is-failed {
+    background: var(--accent-red-muted);
+    color: var(--accent-red);
 }

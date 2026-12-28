@@ -469,7 +469,11 @@
     }
 
     async function saveWorkflow() {
-        const name = prompt(_('fleet.workflow_name') || 'Workflow name:', _workflowName);
+        const name = await window.Modal.prompt({
+            title: _('fleet.workflow_name') || 'Workflow name',
+            label: _('fleet.workflow_name') || 'Workflow name',
+            value: _workflowName
+        });
         if (!name) return;
         _workflowName = name;
         const payload = {
@@ -534,7 +538,10 @@
             });
             const data = await resp.json();
             if (data.output || data.log) {
-                alert((dryRun ? '[DRY RUN]\n' : '') + (data.output || data.log || 'Workflow executed'));
+                await window.Modal.alert({
+                    title: dryRun ? 'Dry run' : 'Workflow',
+                    message: (dryRun ? '[DRY RUN]\n' : '') + (data.output || data.log || 'Workflow executed')
+                });
             }
         } catch (e) { console.error('execute', e); }
     }

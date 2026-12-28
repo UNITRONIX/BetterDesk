@@ -2,6 +2,7 @@
 
 const { getAdapter } = require('../services/dbAdapter');
 const emailService = require('../services/emailService');
+const nodemailer = require('nodemailer');
 
 const MASKED_PASS = '********';
 
@@ -85,11 +86,48 @@ async function putSmtpSettings(req, res) {
 
 async function testSmtpSettings(req, res) {
     try {
-        const result = await emailService.testConnection();
-        res.json(result);
+        const body = req.body || {};
+        const wantsOverride = typeof body.host === 'string' && body.host.trim().length > 0;
+        if (!wantsOverride) {
+            const result = await emailService.testConnection();
+            res.json(result);
+            return;
+        }
+        const existing = await loadStoredSmtpConfig();
+        let pass = body.pass || '';
+        if (!pass || pass === MASKED_PASS) {
+            pass = existing && existing.pass ? existing.pass : '';
+        }
+        const cfg = {
+            host: body.host.trim(),
+            port: parseInt(body.port, 10) || 587,
+            secure: !!body.secure,
+            user: body.user || '',
+            pass,
+            from: body.from || 'betterdesk@localhost',
+            tlsVerify: body.tlsVerify !== undefined ? !!body.tlsVerify : undefined,
+        };
+        const transporter = nodemailer.createTransport({
+            host: cfg.host,
+            port: cfg.port,
+            secure: cfg.secure,
+            auth: (cfg.user && cfg.pass) ? { user: cfg.user, pass: cfg.pass } : undefined,
+            tls: { rejectUnauthorized: cfg.tlsVerify !== false },
+        });
+        await transporter.verify();
+        const testTo = String(body.test_to || '').trim();
+        if (testTo) {
+            await transporter.sendMail({
+                from: cfg.from,
+                to: testTo,
+                subject: 'BetterDesk SMTP test',
+                text: 'This is a test message from BetterDesk. SMTP configuration works.'
+            });
+        }
+        res.json({ success: true });
     } catch (err) {
         console.error('[Settings] SMTP test error:', err.message);
-        res.status(500).json({ error: 'Internal server error' });
+        res.status(200).json({ success: false, error: err.message });
     }
 }
 

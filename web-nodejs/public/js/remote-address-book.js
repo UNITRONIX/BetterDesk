@@ -117,6 +117,24 @@
         return { className: 'offline', label: t('status.offline', 'Offline') };
     }
 
+    /**
+     * True only for BetterDesk/RustDesk desktop peers, which expose the
+     * RustDesk terminal (CMD/shell) service. BetterRDP and remote targets
+     * (RDP/VNC) are remote-desktop only.
+     */
+    function supportsTerminalConnection(d) {
+        if (!d || typeof d !== 'object') return false;
+        if (d.remote_target || d.is_remote_target) return false;
+        var remoteProto = String(d.remote_protocol || d.protocol || '').toLowerCase();
+        if (remoteProto === 'rdp' || remoteProto === 'vnc') return false;
+        var type = String(d.device_type || d.client_type || 'rustdesk').trim().toLowerCase();
+        if (!type) return true;
+        return type === 'rustdesk'
+            || type === 'betterdesk'
+            || type === 'betterdesk-desktop'
+            || type === 'desktop';
+    }
+
     function displayName(d) {
         return d.display_name || d.hostname || d.note || d.id || '—';
     }
@@ -584,7 +602,11 @@
                 if (!btn || btn.disabled) return;
                 e.preventDefault();
                 e.stopPropagation();
-                onConnect(btn.getAttribute('data-id'), btn.getAttribute('data-name'));
+                var connectId = btn.getAttribute('data-id');
+                var connectDevice = devices.find(function (item) {
+                    return String(item.id) === String(connectId);
+                }) || null;
+                onConnect(connectId, btn.getAttribute('data-name'), { device: connectDevice });
             });
 
             var gridBtn = el(ids.viewGrid);
@@ -609,7 +631,7 @@
             }
         }
 
-        function quickConnect(inputId) {
+        function quickConnect(inputId, mode) {
             var input = el(inputId || ids.quickId);
             if (!input) return false;
             var id = (input.value || '').trim().replace(/\s/g, '');
@@ -619,7 +641,13 @@
                 setTimeout(function () { input.classList.remove(c('-input-error')); }, 1200);
                 return false;
             }
-            onConnect(id, id);
+            var connectDevice = devices.find(function (item) {
+                return String(item.id) === String(id);
+            }) || null;
+            onConnect(id, id, {
+                mode: mode === 'terminal' ? 'terminal' : 'desktop',
+                device: connectDevice
+            });
             return true;
         }
 
@@ -638,6 +666,7 @@
         platformIcon: platformIcon,
         displayName: displayName,
         cardColorForId: cardColorForId,
-        deviceStatusInfo: deviceStatusInfo
+        deviceStatusInfo: deviceStatusInfo,
+        supportsTerminalConnection: supportsTerminalConnection
     };
 }(typeof window !== 'undefined' ? window : this));

@@ -1,0 +1,15 @@
+<%#
+  Devices hub: List | Pending | Inventory. Expects `activeHubTab`
+  ('devices' | 'registrations' | 'inventory').
+%>
+<%
+    const _devicesCanRegistrations = typeof hasSectionAccess === 'function' ? hasSectionAccess('registrations') : true;
+    const _devicesCanInventory = typeof hasPermission === 'function' ? hasPermission('device.view') : true;
+    const _devicesActive = (typeof activeHubTab !== 'undefined' && activeHubTab) ? activeHubTab : 'devices';
+    const devicesHubTabs = [
+        { href: '/devices', label: _('nav.devices'), active: _devicesActive === 'devices' },
+        { href: '/registrations', label: _('nav.registrations'), active: _devicesActive === 'registrations', hidden: !_devicesCanRegistrations },
+        { href: '/inventory', label: _('nav.inventory'), active: _devicesActive === 'inventory', hidden: !_devicesCanInventory },
+    ];
+%>
+<%- include('hub-tabs', { hubTabs: devicesHubTabs, hubLabel: _('nav.devices') }) %>

@@ -1,73 +1,198 @@
-/* BetterDesk Agents info page */
+/* BetterDesk Console — Agent Generator page layout (controls come from console-kit.css). */
 
-.agents-page {
+.generator-agents-page {
+    max-width: 1120px;
+}
+
+.generator-agents-page .page-header-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.generator-agents-page .page-header-title .material-icons {
+    font-size: 22px;
+    color: var(--kit-muted);
+}
+
+.ga-config-note {
+    align-items: center;
+}
+
+.ga-config-copy {
+    flex: 1;
+    min-width: 0;
+}
+
+.ga-config-copy strong {
+    display: block;
+    margin-bottom: 2px;
+}
+
+.ga-config-copy .form-hint {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+.ga-release-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ga-release-item {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px 16px;
+    padding: 12px 14px;
+    border: 1px solid var(--kit-border);
+    border-radius: var(--kit-radius);
+    background: var(--kit-surface-alt);
+}
+
+.ga-release-main {
+    min-width: 0;
+}
+
+.ga-release-title {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+
+.ga-release-meta {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: 12px;
+    color: var(--kit-muted);
+}
+
+.ga-asset-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    max-width: 460px;
+}
+
+.ga-asset-link {
+    font-size: 12px;
+}
+
+.ga-build-toolbar .form-check {
+    align-items: center;
+    white-space: nowrap;
+}
+
+.ga-input-compact {
+    max-width: 220px;
+}
+
+.ga-summary-grid {
     display: grid;
-    gap: 16px;
-    max-width: 920px;
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+    gap: 12px;
+    margin-bottom: 16px;
 }
 
-.agents-info-card .card-body p {
-    margin: 0 0 12px;
-    line-height: 1.55;
+.ga-summary-block {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid var(--kit-border);
+    border-radius: var(--kit-radius);
+    background: var(--kit-surface-alt);
 }
 
-.agents-info-card .card-body p:last-child {
+.ga-summary-block .summary-list {
+    margin: 0;
+    background: var(--kit-surface);
+}
+
+.ga-block-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--kit-text);
+}
+
+.ga-subsection {
+    margin: 0 0 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--kit-border);
+}
+
+.ga-subsection:last-child {
     margin-bottom: 0;
 }
 
-.agents-note {
-    margin-top: 4px !important;
-    padding: 10px 12px;
-    border-radius: 8px;
-    background: var(--color-bg-elevated, rgba(255, 255, 255, 0.04));
-}
-
-.agents-actions {
+.ga-subsection-head {
     display: flex;
+    align-items: center;
+    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 10px;
-    margin: 12px 0;
+    gap: 8px 12px;
+    margin-bottom: 10px;
 }
 
-.agents-steps {
-    margin: 0 0 16px;
+.ga-subsection-head .ga-block-title {
+    margin: 0;
+}
+
+.ga-build-form {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.ga-build-form .form-input {
+    width: 200px;
+}
+
+.ga-target-grid {
+    margin-bottom: 12px;
+}
+
+.ga-target-grid .choice-card {
+    padding: 8px 12px;
+}
+
+.ga-steps {
+    margin: 0 0 14px;
     padding-left: 1.25rem;
+    font-size: 13px;
     line-height: 1.55;
 }
 
-.agents-steps li + li {
-    margin-top: 8px;
+.ga-steps li + li {
+    margin-top: 6px;
 }
 
-.agents-installer-input {
-    align-items: center;
+.ga-steps-note {
+    margin-top: 10px;
 }
 
-.agents-installer-input input {
-    flex: 1 1 14rem;
-    width: auto;
-}
+@media (max-width: 720px) {
+    .ga-input-compact,
+    .ga-build-form .form-input {
+        max-width: none;
+        width: 100%;
+    }
 
-.agents-release-list {
-    display: grid;
-    gap: 8px;
-    margin: 12px 0 8px;
-}
+    .ga-build-form {
+        width: 100%;
+    }
 
-.agents-release-item {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px 14px;
-    padding: 10px 12px;
-    border: 1px solid var(--color-border, rgba(255, 255, 255, 0.1));
-    border-radius: 8px;
-    background: var(--color-bg-elevated, rgba(255, 255, 255, 0.03));
-}
-
-@media (max-width: 640px) {
-    .agents-release-item {
+    .ga-release-item {
         flex-direction: column;
-        align-items: flex-start;
+    }
+
+    .ga-asset-list {
+        max-width: none;
     }
 }

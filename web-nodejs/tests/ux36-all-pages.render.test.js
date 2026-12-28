@@ -128,7 +128,7 @@ describe('UX 3.6 beta — every main-layout page', () => {
                 assert.match(html, /data-ui-shell="ux35"/);
                 assert.doesNotMatch(html, /ux36-sidebar/);
                 assert.doesNotMatch(html, /\/css\/ux36\/(tokens|base|components|palette|shell|pages)\.css/);
-                assert.doesNotMatch(html, /nav-more-toggle/);
+                assert.doesNotMatch(html, /ux36-shell/);
                 assert.match(html, /\/css\/ux35\.css/);
                 assert.match(html, /\/js\/ux35-shell\.js/);
                 assert.match(html, /\/js\/ui-search\.js/);

@@ -1,0 +1,22 @@
+<%#
+  Shared hub tab strip. Expects `hubTabs` = [{ href, label, active, hidden? }]
+  and optional `hubLabel` for the aria-label.
+%>
+<%
+    const _hubTabs = (typeof hubTabs !== 'undefined' && Array.isArray(hubTabs))
+        ? hubTabs.filter(function (tab) { return tab && tab.href && !tab.hidden; })
+        : [];
+%>
+<% if (_hubTabs.length > 1) { %>
+<nav class="ui-tabs hub-tabs" role="tablist" aria-label="<%= typeof hubLabel !== 'undefined' && hubLabel ? hubLabel : '' %>">
+    <% _hubTabs.forEach(function (tab) { %>
+    <a href="<%= tab.href %>"
+       role="tab"
+       class="ui-tab<%= tab.active ? ' is-active' : '' %>"
+       aria-selected="<%= tab.active ? 'true' : 'false' %>"
+       <% if (tab.active) { %>aria-current="page"<% } %>>
+        <%= tab.label %>
+    </a>
+    <% }); %>
+</nav>
+<% } %>

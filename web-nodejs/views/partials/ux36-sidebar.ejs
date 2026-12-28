@@ -112,7 +112,6 @@
                             aria-controls="nav-more-<%= section.id %>">
                         <span class="material-icons" aria-hidden="true">more_horiz</span>
                         <span class="nav-label"><%= moreOpen ? _('nav.fewer') : _('nav.more') %></span>
-                        <span class="nav-note"><%= split.more.length %></span>
                         <span class="material-icons nav-more-chevron" aria-hidden="true"><%= moreOpen ? 'expand_less' : 'expand_more' %></span>
                     </button>
                     <ul class="nav-list nav-more-list" id="nav-more-<%= section.id %>"<%= moreOpen ? '' : ' hidden' %>>

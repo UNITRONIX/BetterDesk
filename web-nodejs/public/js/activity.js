@@ -52,14 +52,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk?.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     // ---- Modal close ----
@@ -147,13 +143,17 @@
             if (!sesList.length) {
                 sessionsList.innerHTML = `<p class="text-muted">${_('activity.no_sessions')}</p>`;
             } else {
-                sessionsList.innerHTML = sesList.map(s => `
+                sessionsList.innerHTML = sesList.map(s => {
+                    const startedAt = s.started_at || s.session_start;
+                    const label = s.app_name || s.window_title || s.user || '—';
+                    const duration = s.duration_secs ?? s.duration_seconds ?? 0;
+                    return `
                     <div class="session-item">
-                        <span class="session-time">${formatTimeAgo(s.session_start)}</span>
-                        <span class="session-user">${escapeHtml(s.user || '—')}</span>
-                        <span class="session-dur">${formatDuration(s.duration_seconds)}</span>
-                    </div>
-                `).join('');
+                        <span class="session-time">${formatTimeAgo(startedAt)}</span>
+                        <span class="session-user">${escapeHtml(label)}</span>
+                        <span class="session-dur">${formatDuration(duration)}</span>
+                    </div>`;
+                }).join('');
             }
 
             // Top apps
@@ -161,15 +161,17 @@
             if (!appList.length) {
                 appsList.innerHTML = `<p class="text-muted">${_('activity.no_apps')}</p>`;
             } else {
-                const maxTime = Math.max(...appList.map(a => a.total_seconds || 0), 1);
+                const appSeconds = (a) => a.total_secs ?? a.total_seconds ?? 0;
+                const maxTime = Math.max(...appList.map(appSeconds), 1);
                 appsList.innerHTML = appList.map(a => {
-                    const pct = Math.round(((a.total_seconds || 0) / maxTime) * 100);
+                    const seconds = appSeconds(a);
+                    const pct = Math.round((seconds / maxTime) * 100);
                     return `
                     <div class="app-item">
-                        <span class="app-name">${escapeHtml(a.name)}</span>
+                        <span class="app-name">${escapeHtml(a.app_name || a.name || '—')}</span>
                         <div class="app-bar-wrapper">
                             <div class="app-bar"><div class="app-bar-fill" style="width:${pct}%"></div></div>
-                            <span class="app-time">${formatDuration(a.total_seconds)}</span>
+                            <span class="app-time">${formatDuration(seconds)}</span>
                         </div>
                     </div>`;
                 }).join('');

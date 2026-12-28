@@ -15,25 +15,31 @@
                     <h1>
                         <span class="material-icons">dns</span>
                         ${_('server_mgmt.title')}
-                        <span class="beta-badge" title="${_('server_mgmt.beta_tooltip')}">BETA</span>
+                        <span class="badge" title="${_('server_mgmt.beta_tooltip')}">BETA</span>
                     </h1>
                 </div>
                 <p class="page-subtitle">${_('server_mgmt.subtitle')}</p>
             </div>
 
-            <!-- Beta notice -->
-            <div class="server-mgmt-notice">
-                <span class="material-icons">info</span>
+            <div class="inline-note">
+                <span class="material-icons" aria-hidden="true">info</span>
                 <div>
                     <strong>${_('server_mgmt.notice_title')}</strong>
-                    <p>${_('server_mgmt.notice_body')}</p>
+                    <span>${_('server_mgmt.notice_body')}</span>
                 </div>
             </div>
+
+            <nav class="ui-tabs" id="sm-tabs" role="tablist" aria-label="${_('server_mgmt.title')}">
+                <button type="button" class="ui-tab${initialTab === 'overview' ? ' is-active' : ''}" role="tab" data-tab="overview" aria-selected="${initialTab === 'overview' ? 'true' : 'false'}" aria-controls="sm-panel-overview">${_('server_mgmt.tab_overview')}</button>
+                <button type="button" class="ui-tab${initialTab === 'terminal' ? ' is-active' : ''}" role="tab" data-tab="terminal" aria-selected="${initialTab === 'terminal' ? 'true' : 'false'}" aria-controls="sm-panel-terminal">${_('server_mgmt.tab_terminal')}</button>
+                <button type="button" class="ui-tab${initialTab === 'files' ? ' is-active' : ''}" role="tab" data-tab="files" aria-selected="${initialTab === 'files' ? 'true' : 'false'}" aria-controls="sm-panel-files">${_('server_mgmt.tab_files')}</button>
+                <button type="button" class="ui-tab${initialTab === 'services' ? ' is-active' : ''}" role="tab" data-tab="services" aria-selected="${initialTab === 'services' ? 'true' : 'false'}" aria-controls="sm-panel-services">${_('server_mgmt.tab_services')}</button>
+            </nav>
 
             <div class="server-mgmt-layout">
                 <div class="server-mgmt-content">
                     <!-- Overview tab -->
-                    <section class="sm-tab-panel active" id="sm-panel-overview" role="tabpanel">
+                    <section class="sm-tab-panel${initialTab === 'overview' ? ' active' : ''}" id="sm-panel-overview" role="tabpanel"${initialTab === 'overview' ? '' : ' hidden'}>
                         <div class="sm-overview-grid">
                             <div class="sm-card">
                                 <div class="sm-card-header">
@@ -105,7 +111,7 @@
                     </section>
 
                     <!-- Terminal tab -->
-                    <section class="sm-tab-panel" id="sm-panel-terminal" role="tabpanel" hidden>
+                    <section class="sm-tab-panel${initialTab === 'terminal' ? ' active' : ''}" id="sm-panel-terminal" role="tabpanel"${initialTab === 'terminal' ? '' : ' hidden'}>
                         <div class="sm-terminal-toolbar">
                             <button class="btn btn-primary" id="sm-term-connect">
                                 <span class="material-icons">play_arrow</span>
@@ -115,7 +121,7 @@
                                 <span class="material-icons">stop</span>
                                 ${_('server_mgmt.term_disconnect')}
                             </button>
-                            <button class="btn btn-tertiary" id="sm-term-clear" disabled>
+                            <button class="btn btn-secondary btn-sm" id="sm-term-clear" disabled>
                                 <span class="material-icons">delete_sweep</span>
                                 ${_('server_mgmt.term_clear')}
                             </button>
@@ -130,18 +136,18 @@
                     </section>
 
                     <!-- Files tab -->
-                    <section class="sm-tab-panel" id="sm-panel-files" role="tabpanel" hidden>
+                    <section class="sm-tab-panel${initialTab === 'files' ? ' active' : ''}" id="sm-panel-files" role="tabpanel"${initialTab === 'files' ? '' : ' hidden'}>
                         <div class="sm-files-toolbar">
-                            <button class="btn btn-tertiary" id="sm-files-up" title="${_('server_mgmt.files_up')}">
+                            <button class="btn btn-secondary btn-sm" id="sm-files-up" title="${_('server_mgmt.files_up')}">
                                 <span class="material-icons">arrow_upward</span>
                             </button>
-                            <button class="btn btn-tertiary" id="sm-files-refresh" title="${_('common.refresh')}">
+                            <button class="btn btn-secondary btn-sm" id="sm-files-refresh" title="${_('common.refresh')}">
                                 <span class="material-icons">refresh</span>
                             </button>
                             <input type="text" class="form-input sm-files-path" id="sm-files-path" value="/" spellcheck="false">
                             <button class="btn btn-secondary" id="sm-files-go">${_('server_mgmt.files_go')}</button>
                             <span class="spacer"></span>
-                            <button class="btn btn-tertiary" id="sm-files-mkdir">
+                            <button class="btn btn-secondary btn-sm" id="sm-files-mkdir">
                                 <span class="material-icons">create_new_folder</span>
                                 ${_('server_mgmt.files_mkdir')}
                             </button>
@@ -173,7 +179,7 @@
                                 <button class="btn btn-primary" id="sm-file-save">
                                     <span class="material-icons">save</span>${_('common.save')}
                                 </button>
-                                <button class="btn btn-tertiary" id="sm-file-close">
+                                <button class="btn btn-secondary btn-sm" id="sm-file-close">
                                     <span class="material-icons">close</span>${_('common.cancel')}
                                 </button>
                             </div>
@@ -183,10 +189,10 @@
                     </section>
 
                     <!-- Services tab -->
-                    <section class="sm-tab-panel" id="sm-panel-services" role="tabpanel" hidden>
+                    <section class="sm-tab-panel${initialTab === 'services' ? ' active' : ''}" id="sm-panel-services" role="tabpanel"${initialTab === 'services' ? '' : ' hidden'}>
                         <div class="sm-services-toolbar">
                             <input type="search" class="form-input sm-services-search" id="sm-services-search" placeholder="${_('server_mgmt.svc_search_placeholder')}">
-                            <button class="btn btn-tertiary" id="sm-services-refresh">
+                            <button class="btn btn-secondary btn-sm" id="sm-services-refresh">
                                 <span class="material-icons">refresh</span>${_('common.refresh')}
                             </button>
                             <span class="sm-services-count" id="sm-services-count"></span>

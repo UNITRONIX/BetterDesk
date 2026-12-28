@@ -583,43 +583,148 @@ func TestBetterDeskSupportEnrollmentBindsApprovedInstallationKey(t *testing.T) {
 	if pending, err := database.GetConfig(pendingDevicePrefix + id); err != nil || pending != "" {
 		t.Fatalf("unsigned registration created a pending request: %q, %v", pending, err)
 	}
-	if rec := register(pk, sk, serverKey); rec.Code != http.StatusAccepted {
-		t.Fatalf("signed registration = %d: %s", rec.Code, rec.Body.String())
-	}
-	otherPK, otherSK, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec := register(otherPK, otherSK, serverKey); rec.Code != http.StatusForbidden {
-		t.Fatalf("replacement of pending key = %d: %s", rec.Code, rec.Body.String())
-	}
-
-	approve := httptest.NewRequest(http.MethodPost, "/api/enrollment/approve/"+id, bytes.NewBufferString(`{"sync_mode":"standard"}`))
-	approve.SetPathValue("id", id)
-	approved := httptest.NewRecorder()
-	srv.handleApproveDevice(approved, approve)
-	if approved.Code != http.StatusOK {
-		t.Fatalf("approval = %d: %s", approved.Code, approved.Body.String())
-	}
-	row, err := database.GetPeer(id)
-	if err != nil || row == nil || !bytes.Equal(row.PK, pk) {
-		t.Fatalf("approval did not store the signaling key: %v", err)
-	}
-	if rec := register(otherPK, otherSK, serverKey); rec.Code != http.StatusForbidden {
-		t.Fatalf("registration using another installation key = %d: %s", rec.Code, rec.Body.String())
-	}
 	rec := register(pk, sk, serverKey)
 	var response EnrollmentResponse
 	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Code != http.StatusOK || response.Status != "approved" || response.DeviceToken == "" || response.ServerKey != serverKey {
-		t.Fatalf("approved installation did not receive a token: HTTP %d, status %q", rec.Code, response.Status)
+		t.Fatalf("instance-bound registration did not approve immediately: HTTP %d, status %q", rec.Code, response.Status)
+	}
+	if pending, err := database.GetConfig(pendingDevicePrefix + id); err != nil || pending != "" {
+		t.Fatalf("instance-bound approval left a pending request: %q, %v", pending, err)
+	}
+	row, err := database.GetPeer(id)
+	if err != nil || row == nil || !bytes.Equal(row.PK, pk) {
+		t.Fatalf("instance-bound approval did not store the signaling key: %v", err)
 	}
 	proof, err := base64.StdEncoding.DecodeString(response.ServerProof)
 	payload := fmt.Appendf(nil, "bd-enrollment-approval-v1\n%s\n%s\n%s", id, requestNonce, response.DeviceToken)
 	if err != nil || !ed25519.Verify(instance.PublicKey, payload, proof) {
 		t.Fatal("approval proof did not match the issuing instance")
+	}
+	otherPK, otherSK, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := register(otherPK, otherSK, serverKey); rec.Code != http.StatusForbidden {
+		t.Fatalf("registration using another installation key = %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func instanceEnrollmentBodyRequest(t *testing.T, deviceID, requestBase, signedBase, timestamp string, publicKey ed25519.PublicKey, privateKey ed25519.PrivateKey) *http.Request {
+	t.Helper()
+	signature := ed25519.Sign(privateKey, fmt.Appendf(nil, "instance-enroll\x00%s\x00%s\x00%s", deviceID, signedBase, timestamp))
+	body, err := json.Marshal(map[string]any{
+		"device_id":           deviceID,
+		"uuid":                "instance-enroll-uuid",
+		"hostname":            "ENROLL-HOST",
+		"platform":            "windows",
+		"version":             "1.5.2",
+		"device_type":         "betterdesk-desktop",
+		"tags":                "betterdesk-support,incoming-only",
+		"instance_enrollment": true,
+		"timestamp":           timestamp,
+		"device_public_key":   base64.StdEncoding.EncodeToString(publicKey),
+		"signature":           base64.StdEncoding.EncodeToString(signature),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	req := httptest.NewRequest(http.MethodPost, requestBase+"/api/devices/register", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	return req
+}
+
+func TestInstanceEnrollmentBodyProofBypassesManagedQueue(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	cfg := config.DefaultConfig()
+	cfg.EnrollmentMode = config.EnrollmentModeManaged
+	srv := New(cfg, database, peer.NewMap(), nil, "test")
+
+	pk, sk, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deviceID = "BD-INSTANCE-BODY"
+	const apiBase = "http://desk.example.test"
+	timestamp := fmt.Sprintf("%d", time.Now().Unix())
+
+	// A signature made for a different API base must be rejected and never queued.
+	foreign := instanceEnrollmentBodyRequest(t, deviceID, apiBase, "https://other.example.test", timestamp, pk, sk)
+	foreignRec := httptest.NewRecorder()
+	srv.handleDeviceRegister(foreignRec, foreign)
+	if foreignRec.Code != http.StatusForbidden {
+		t.Fatalf("foreign API base registration = %d: %s", foreignRec.Code, foreignRec.Body.String())
+	}
+	if pending, err := database.GetConfig(pendingDevicePrefix + deviceID); err != nil || pending != "" {
+		t.Fatalf("invalid instance proof created a pending request: %q, %v", pending, err)
+	}
+	if existing, err := database.GetPeer(deviceID); err != nil || existing != nil {
+		t.Fatalf("invalid instance proof created a peer: %+v, %v", existing, err)
+	}
+
+	timestamp = fmt.Sprintf("%d", time.Now().Unix())
+	valid := instanceEnrollmentBodyRequest(t, deviceID, apiBase, apiBase, timestamp, pk, sk)
+	validRec := httptest.NewRecorder()
+	srv.handleDeviceRegister(validRec, valid)
+	if validRec.Code != http.StatusOK {
+		t.Fatalf("instance-bound registration = %d: %s", validRec.Code, validRec.Body.String())
+	}
+	var response EnrollmentResponse
+	if err := json.NewDecoder(validRec.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Status != "approved" || response.DeviceToken == "" {
+		t.Fatalf("instance-bound registration was not auto-approved: %+v", response)
+	}
+	row, err := database.GetPeer(deviceID)
+	if err != nil || row == nil {
+		t.Fatalf("instance-bound peer missing: %+v, %v", row, err)
+	}
+	boundKey, err := srv.loadBdMgmtPublicKey(deviceID)
+	if err != nil || !bytes.Equal(boundKey, pk) {
+		t.Fatalf("instance-bound device key was not bound: %v, %v", boundKey, err)
+	}
+	if pending, err := database.GetConfig(pendingDevicePrefix + deviceID); err != nil || pending != "" {
+		t.Fatalf("instance-bound registration left pending metadata: %q, %v", pending, err)
+	}
+
+	// The exact same signed request (replay) must not mint another credential.
+	replay := instanceEnrollmentBodyRequest(t, deviceID, apiBase, apiBase, timestamp, pk, sk)
+	replayRec := httptest.NewRecorder()
+	srv.handleDeviceRegister(replayRec, replay)
+	if replayRec.Code != http.StatusForbidden {
+		t.Fatalf("replayed instance proof = %d: %s", replayRec.Code, replayRec.Body.String())
+	}
+}
+
+func TestInstanceEnrollmentBodyProofBypassesLockedMode(t *testing.T) {
+	database := testSetupDB(t)
+	defer database.Close()
+	cfg := config.DefaultConfig()
+	cfg.EnrollmentMode = config.EnrollmentModeLocked
+	srv := New(cfg, database, peer.NewMap(), nil, "test")
+
+	pk, sk, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const deviceID = "BD-INSTANCE-LOCKED"
+	const apiBase = "https://desk.example.test"
+	req := instanceEnrollmentBodyRequest(t, deviceID, apiBase, apiBase, fmt.Sprintf("%d", time.Now().Unix()), pk, sk)
+	rec := httptest.NewRecorder()
+	srv.handleDeviceRegister(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("locked instance-bound registration = %d: %s", rec.Code, rec.Body.String())
+	}
+	var response EnrollmentResponse
+	if err := json.NewDecoder(rec.Body).Decode(&response); err != nil {
+		t.Fatal(err)
+	}
+	if response.Status != "approved" || response.DeviceToken == "" {
+		t.Fatalf("locked instance-bound registration was not approved: %+v", response)
 	}
 }
 

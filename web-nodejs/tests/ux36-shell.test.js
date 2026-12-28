@@ -51,9 +51,22 @@ describe('UX 3.6 beta shell contract', () => {
             activateAgentNav: false,
         });
 
-        it('groups every entry into the five redesign sections', () => {
+        it('groups every entry into the six simplified sections', () => {
             const nav = buildNav(full());
-            assert.deepStrictEqual(nav.sections.map((s) => s.id), ['devices', 'support', 'people', 'activity', 'settings']);
+            assert.deepStrictEqual(nav.sections.map((s) => s.id), [
+                'operations', 'people', 'deploy', 'monitor', 'system', 'lab',
+            ]);
+        });
+
+        it('keeps enrollment approvals visible in the operations sidebar', () => {
+            const nav = buildNav(full());
+            const operations = nav.sections.find((s) => s.id === 'operations');
+            const registrations = operations.pages.find((p) => p.page === 'registrations');
+            assert.ok(registrations, 'registrations entry missing from operations');
+            assert.strictEqual(registrations.href, '/registrations');
+            assert.strictEqual(registrations.core, true);
+            assert.strictEqual(registrations.sidebarHidden, false);
+            assert.strictEqual(registrations.badgeId, 'reg-sidebar-badge');
         });
 
         it('never widens access: an empty panel policy hides everything', () => {
@@ -66,33 +79,40 @@ describe('UX 3.6 beta shell contract', () => {
             const limited = buildNav({ ...full(), can: () => false, allows: (p) => p.section === 'devices' });
             const pages = limited.sections.flatMap((s) => s.pages.map((p) => p.page));
             assert.ok(pages.includes('devices'));
-            // server.config-only pages are permission gated
-            assert.ok(!pages.includes('settings:backup'));
+            // pages behind other panel sections stay out
+            assert.ok(!pages.includes('settings'));
+            assert.ok(!pages.includes('setup'));
         });
 
         it('marks the active page for tab-scoped entries', () => {
             const nav = buildNav({ ...full(), currentPage: 'settings', currentTab: 'branding' });
-            assert.strictEqual(nav.activeSection.id, 'settings');
-            assert.strictEqual(nav.activePage.page, 'settings:branding');
+            assert.strictEqual(nav.activeSection.id, 'system');
+            assert.strictEqual(nav.activePage.page, 'settings');
+            assert.strictEqual(nav.activePage.href, '/settings');
             assert.strictEqual(pageKey('settings', 'branding', false), 'settings:branding');
+
+            const server = buildNav({ ...full(), currentPage: 'server-management', currentTab: 'files' });
+            assert.strictEqual(server.activeSection.id, 'system');
+            assert.strictEqual(server.activePage.page, 'server-management');
+            assert.strictEqual(pageKey('server-management', 'files', false), 'server-management:files');
         });
 
-        it('treats the pairing page as its own active entry and retires the generator link', () => {
-            // Pairing has one entry, pointing at its own page. It used to be a
-            // dashboard deep link with a dialog on top, so it needed an alias.
+        it('treats the pairing and client pages as tabs of the Client hub', () => {
             assert.strictEqual(pageKey('pairing', '', false), 'pairing');
-            const pairingNav = buildNav({ ...full(), currentPage: 'pairing' });
-            assert.strictEqual(pairingNav.activePage.page, 'pairing');
-            assert.strictEqual(pairingNav.activePage.href, '/pairing');
-
-            // The in-panel generator and its "agents" landing page are retired;
-            // Quick Support is the single entry that replaces both.
-            const nav = buildNav({ ...full(), currentPage: 'quick-support' });
-            assert.strictEqual(nav.activePage.page, 'quick-support');
+            for (const page of ['pairing', 'client-branding', 'keys', 'agents', 'quick-support']) {
+                const nav = buildNav({ ...full(), currentPage: page });
+                assert.strictEqual(nav.activeSection.id, 'deploy', page);
+                assert.strictEqual(nav.activePage.page, 'client-builds', page);
+                assert.strictEqual(nav.activePage.href, '/client-builds', page);
+            }
+            const nav = buildNav(full());
             const pages = nav.sections.flatMap((s) => s.pages.map((p) => p.page));
+            assert.ok(pages.includes('pairing'));
+            assert.ok(pages.includes('client-builds'));
             assert.ok(pages.includes('quick-support'));
-            assert.ok(!pages.includes('agents'));
+            // The legacy generator and agents pages collapse into Agent Generator.
             assert.ok(!pages.includes('generator'));
+            assert.ok(!pages.includes('agents'));
         });
 
         it('only points at translation keys that exist in English', () => {
@@ -131,7 +151,8 @@ describe('UX 3.6 beta shell contract', () => {
 
             const restricted = buildSearchPages({ ...ctx, can: () => false, allows: () => true });
             const hrefs = restricted.map((p) => p.href);
-            assert.ok(!hrefs.includes('/settings?tab=backup'));
+            assert.ok(!hrefs.includes('/setup'));
+            assert.ok(!hrefs.includes('/client-builds'));
             // Panel access still gates the index: nothing passes when it denies.
             assert.strictEqual(buildSearchPages({ ...ctx, allows: () => false }).length, 0);
         });
@@ -176,32 +197,30 @@ describe('UX 3.6 beta shell contract', () => {
         });
 
         it('keeps the sidebar partial accessible and permission-driven', () => {
-            const sidebar = read('views', 'partials', 'ux36-sidebar.ejs');
+            const sidebar = read('views', 'partials', 'ux35-sidebar.ejs');
             assert.match(sidebar, /buildConsoleNav\(_navPage, _navTab, _navActivate\)/);
             assert.match(sidebar, /aria-expanded=/);
             assert.match(sidebar, /aria-current="page"/);
             assert.match(sidebar, /role="separator"/);
-            // The contributor's structure: a <ul> per section.
-            assert.match(sidebar, /<ul class="nav-list"/);
-            assert.match(sidebar, /nav-section-icon/);
+            assert.match(sidebar, /ux35-sidebar-heading-icon/);
             // Visibility is decided server-side in the nav model, not in the view.
             assert.doesNotMatch(sidebar, /hasSectionAccess\(/);
         });
 
-        it('renders the menu filter, the More row and the pre-paint restore', () => {
-            const sidebar = read('views', 'partials', 'ux36-sidebar.ejs');
-            // The filter input ux35-shell.js already binds to lives in the beta sidebar too.
+        it('renders the menu filter and the More row from the navigation model', () => {
+            const sidebar = read('views', 'partials', 'ux35-sidebar.ejs');
+            const shellJs = read('public', 'js', 'ux35-shell.js');
             assert.match(sidebar, /id="ux35-sidebar-filter-input"/);
-            // Sections split into core links plus their own "More" row.
+            assert.match(sidebar, /id="ux35-sidebar-search-results"/);
             assert.match(sidebar, /nav-more-toggle/);
             assert.match(sidebar, /nav-more-list/);
-            assert.match(sidebar, /_splitPages\(section\.pages\)/);
-            // Restored before the first paint, with the keys ux35-shell.js writes.
-            assert.match(sidebar, /<script nonce=/);
-            assert.match(sidebar, /bd_ux35_sidebar_collapsed/);
-            assert.match(sidebar, /bd_ux36_nav_more_open/);
-            assert.match(sidebar, /bd_ux35_sidebar_width/);
-            assert.match(sidebar, /bd_ux35_sidebar_scroll/);
+            assert.match(sidebar, /ux35-more-<%= section.id %>/);
+            assert.match(sidebar, /data-more-label=/);
+            assert.doesNotMatch(sidebar, /ux35-sidebar-item-badge"><%= more\.length %>/);
+            assert.match(sidebar, /id="<%= page\.badgeId %>" style="display: none;"/);
+            assert.match(shellJs, /function initMoreRows/);
+            assert.match(shellJs, /nav-more-list/);
+            assert.match(shellJs, /bd_ux36_nav_more_open/);
         });
 
         it('loads global search on UX 3.5 and keeps retired UX 3.6 search chrome on disk', () => {
@@ -270,7 +289,7 @@ describe('UX 3.6 beta shell contract', () => {
                 role: 'admin',
                 currentPage,
             });
-            return ejs.render(read('views', 'partials', 'ux36-sidebar.ejs'), {
+            return ejs.render(read('views', 'partials', 'ux35-sidebar.ejs'), {
                 _: (key) => key,
                 currentPage,
                 consoleTab: '',
@@ -278,14 +297,14 @@ describe('UX 3.6 beta shell contract', () => {
                 user: { username: 'admin', role: 'admin' },
                 branding: {},
                 cspNonce: 'nonce',
-            }, { filename: path.join(root, 'views', 'partials', 'ux36-sidebar.ejs') });
+            }, { filename: path.join(root, 'views', 'partials', 'ux35-sidebar.ejs') });
         };
 
         it('renders grouped sections from the navigation model', () => {
             const html = renderSidebar();
 
-            assert.match(html, /data-panel="devices"/);
-            assert.match(html, /data-panel="settings"/);
+            assert.match(html, /data-panel="operations"/);
+            assert.match(html, /data-panel="system"/);
             assert.match(html, /href="\/devices"/);
             assert.match(html, /id="reg-sidebar-badge"/);
             // The active item is the only one flagged for assistive tech.
@@ -293,17 +312,22 @@ describe('UX 3.6 beta shell contract', () => {
             assert.strictEqual(current.length, 1);
         });
 
-        it('hides long sections behind their own More row', () => {
+        it('hides secondary links behind each section More row', () => {
             const html = renderSidebar('devices');
-            // Devices has ten entries: dashboard, devices and registrations stay
-            // visible, the rest sit in the More list.
-            assert.match(html, /data-more="devices"/);
-            assert.match(html, /id="nav-more-devices"/);
-            // The Devices page itself is a core link, not a hidden one.
-            assert.match(html, /class="ux35-sidebar-item active"[\s\S]{0,200}href="\/devices"|href="\/devices"[\s\S]{0,200}class="ux35-sidebar-item active"/);
-            // A section with a single extra page prints it directly.
-            const support = html.slice(html.indexOf('data-panel="support"'), html.indexOf('data-panel="people"'));
-            assert.doesNotMatch(support, /nav-more-toggle/);
+            assert.match(html, /data-more="operations"/);
+            assert.match(html, /id="ux35-more-operations"/);
+            assert.match(html, /data-more="people"/);
+            assert.match(html, /data-more="monitor"/);
+        });
+
+        it('renders every Lab tool under the Lab section with no duplicate Lab link', () => {
+            const html = renderSidebar('devices');
+            const lab = html.slice(html.indexOf('data-panel="lab"'), html.indexOf('data-panel="help"') > 0 ? html.indexOf('data-panel="help"') : html.length);
+            for (const href of ['/scaling', '/chat', '/toolkit', '/fleet', '/cross-platform', '/resource-control']) {
+                assert.match(lab, new RegExp(`href="${href.replace(/[.?]/g, '\\$&')}"`));
+            }
+            assert.doesNotMatch(lab, /href="\/lab"/);
+            assert.ok((lab.match(/>lab<|>nav\.lab</g) || []).length <= 1);
         });
     });
 });

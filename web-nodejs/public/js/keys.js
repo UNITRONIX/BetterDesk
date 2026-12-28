@@ -188,7 +188,8 @@
      */
     async function downloadKey() {
         try {
-            const response = await fetch('/api/keys/download');
+            const response = await fetch('/api/keys/public/download');
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
             const blob = await response.blob();
 
             const url = window.URL.createObjectURL(blob);

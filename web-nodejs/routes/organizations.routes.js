@@ -33,7 +33,9 @@
 
 const express = require('express');
 const router = express.Router();
+const multer = require('multer');
 const { apiClient } = require('../services/betterdeskApi');
+const { parseAccountImport, MAX_IMPORT_ROWS } = require('../lib/companyAccountImport');
 const { assertSafeApiId } = require('../lib/goApiPath');
 const { requireAuth, requirePermission, isSuperAdminRole } = require('../middleware/auth');
 const panelTrust = require('../services/panelTrust');
@@ -147,6 +149,83 @@ function orgMemberApiPath(orgId, userId) {
 async function resolveGoMemberId(userId) {
     const resolved = await userSync.resolveGoUserId(userId);
     return resolved || userId;
+}
+
+// ---------------------------------------------------------------------------
+//  Organization-scoped company (helpdesk) account helpers
+// ---------------------------------------------------------------------------
+
+const helpdeskImportUpload = multer({
+    storage: multer.memoryStorage(),
+    limits: { fileSize: 2 * 1024 * 1024, files: 1 },
+});
+
+function routeError(httpStatus, code, message) {
+    const err = new Error(message);
+    err.httpStatus = httpStatus;
+    err.code = code;
+    return err;
+}
+
+function uploadHelpdeskImport(req, res, next) {
+    helpdeskImportUpload.single('file')(req, res, (err) => {
+        if (!err) return next();
+        if (err.code === 'LIMIT_FILE_SIZE') {
+            return res.status(400).json({ success: false, code: 'file_too_large', error: 'File is too large (maximum 2 MB)' });
+        }
+        return res.status(400).json({ success: false, code: 'upload_failed', error: 'Could not upload the import file' });
+    });
+}
+
+async function signedGoRequest(req, method, url, options = {}) {
+    const trust = panelTrustOptions(req, method, url);
+    if (!trust) throw routeError(503, 'panel_trust_unavailable', 'Panel trust bridge is not configured');
+    const call = { method, url, ...trust };
+    if (options.data !== undefined) call.data = options.data;
+    if (options.params) call.params = options.params;
+    return apiClient(call);
+}
+
+function sendOrgAccountsError(res, err) {
+    if (err && err.httpStatus) {
+        return res.status(err.httpStatus).json({ success: false, code: err.code, error: err.message });
+    }
+    const status = err?.response?.status || 502;
+    const data = err?.response?.data || {};
+    if (res.headersSent) return undefined;
+    return res.status(status).json({
+        success: false,
+        code: data.code || err?.code || 'go_unavailable',
+        error: data.error || err?.message || 'Go server unavailable',
+    });
+}
+
+async function resolveOrgCompanyGroup(req, orgId) {
+    const resp = await signedGoRequest(req, 'get', '/panel/company-groups');
+    const groups = Array.isArray(resp.data?.groups) ? resp.data.groups : [];
+    return groups.find((group) => String(group.organization_id || '') === orgId) || null;
+}
+
+async function getOrgCompanyAccounts(req, orgId) {
+    const group = await resolveOrgCompanyGroup(req, orgId);
+    if (!group) throw routeError(409, 'company_group_missing', 'This organization has no company group yet.');
+    const resp = await signedGoRequest(req, 'get', '/panel/helpdesk-accounts', { params: { company_guid: group.guid } });
+    return { group, accounts: Array.isArray(resp.data?.accounts) ? resp.data.accounts : [] };
+}
+
+function assertNumericAccountId(value) {
+    const id = String(value || '');
+    if (!/^\d+$/.test(id) || Number(id) < 1) throw routeError(400, 'invalid_account_id', 'Invalid account id');
+    return id;
+}
+
+async function ensureAccountInOrg(req, orgId, accountId) {
+    const id = assertNumericAccountId(accountId);
+    const { group, accounts } = await getOrgCompanyAccounts(req, orgId);
+    if (!accounts.some((account) => String(account.user_id) === id)) {
+        throw routeError(404, 'account_not_found', 'Account not found');
+    }
+    return { group, id };
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +366,198 @@ router.put('/api/panel/org/:id/peer-credentials/:peerId', requireAuth, requirePe
     goApiProxy(req, res, 'put', () => orgApiPath(req.params.id, `/peer-credentials/${encodeURIComponent(req.params.peerId)}`), req.body));
 router.delete('/api/panel/org/:id/peer-credentials/:peerId', requireAuth, requirePermission('org.edit'), (req, res) =>
     goApiProxy(req, res, 'delete', () => orgApiPath(req.params.id, `/peer-credentials/${encodeURIComponent(req.params.peerId)}`)));
+
+// ---------------------------------------------------------------------------
+//  Organization company (helpdesk) accounts
+// ---------------------------------------------------------------------------
+
+router.get(
+    '/api/panel/org/:id/helpdesk-accounts',
+    requireAuth,
+    requirePermission('user.view'),
+    requireOrgMembership,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            const { group, accounts } = await getOrgCompanyAccounts(req, orgId);
+            res.json({ success: true, company: group, accounts });
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
+
+router.post(
+    '/api/panel/org/:id/helpdesk-accounts',
+    requireAuth,
+    requirePermission('user.create'),
+    requireOrgMembership,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            const group = await resolveOrgCompanyGroup(req, orgId);
+            if (!group) throw routeError(409, 'company_group_missing', 'This organization has no company group yet.');
+            const source = req.body && typeof req.body === 'object' ? req.body : {};
+            const payload = { company_guid: group.guid };
+            for (const key of ['username', 'first_name', 'last_name', 'email', 'password', 'company_role', 'must_change_password', 'allow_over_limit']) {
+                if (Object.prototype.hasOwnProperty.call(source, key)) payload[key] = source[key];
+            }
+            const resp = await signedGoRequest(req, 'post', '/panel/helpdesk-accounts', { data: payload });
+            res.status(resp.status || 201).json(resp.data);
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
+
+router.put(
+    '/api/panel/org/:id/helpdesk-accounts/:accountId',
+    requireAuth,
+    requirePermission('user.edit'),
+    requireOrgMembership,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            const { id } = await ensureAccountInOrg(req, orgId, req.params.accountId);
+            const source = req.body && typeof req.body === 'object' ? req.body : {};
+            const payload = {};
+            for (const key of ['first_name', 'last_name', 'email', 'company_role', 'allow_over_limit']) {
+                if (Object.prototype.hasOwnProperty.call(source, key)) payload[key] = source[key];
+            }
+            const resp = await signedGoRequest(req, 'put', `/panel/helpdesk-accounts/${id}`, { data: payload });
+            res.status(resp.status || 200).json(resp.data);
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
+
+router.post(
+    '/api/panel/org/:id/helpdesk-accounts/:accountId/reset-password',
+    requireAuth,
+    requirePermission('user.edit'),
+    requireOrgMembership,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            const { id } = await ensureAccountInOrg(req, orgId, req.params.accountId);
+            const payload = { password: req.body && typeof req.body === 'object' ? req.body.password : '' };
+            const resp = await signedGoRequest(req, 'post', `/panel/helpdesk-accounts/${id}/reset-password`, { data: payload });
+            res.status(resp.status || 200).json(resp.data);
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
+
+router.post(
+    '/api/panel/org/:id/helpdesk-accounts/:accountId/disable',
+    requireAuth,
+    requirePermission('user.delete'),
+    requireOrgMembership,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            const { id } = await ensureAccountInOrg(req, orgId, req.params.accountId);
+            const resp = await signedGoRequest(req, 'post', `/panel/helpdesk-accounts/${id}/disable`, { data: {} });
+            res.status(resp.status || 200).json(resp.data);
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
+
+router.post(
+    '/api/panel/org/:id/helpdesk-accounts/import',
+    requireAuth,
+    requirePermission('user.create'),
+    requireOrgMembership,
+    uploadHelpdeskImport,
+    async (req, res) => {
+        try {
+            const orgId = assertSafeApiId(req.params.id, 'orgId');
+            if (!req.file || !req.file.buffer) {
+                throw routeError(400, 'file_required', 'Choose a CSV or XLSX file first.');
+            }
+            let parsed;
+            try {
+                parsed = parseAccountImport(req.file.buffer, req.file.originalname || 'import.csv');
+            } catch (parseErr) {
+                throw routeError(400, 'import_parse_failed', parseErr.message || 'Could not read the import file');
+            }
+            const totalRows = parsed.records.length + parsed.errors.length;
+            if (totalRows > MAX_IMPORT_ROWS) {
+                throw routeError(400, 'too_many_rows', `The file has too many rows (maximum ${MAX_IMPORT_ROWS}).`);
+            }
+            if (totalRows === 0) {
+                throw routeError(400, 'import_empty', 'The file contains no account rows.');
+            }
+
+            const { group, accounts } = await getOrgCompanyAccounts(req, orgId);
+            const existingUsernames = new Set(accounts.map((account) => String(account.username || '').trim().toLowerCase()).filter(Boolean));
+            const existingEmails = new Set(accounts.map((account) => String(account.email || '').trim().toLowerCase()).filter(Boolean));
+            const seenUsernames = new Set();
+            const seenEmails = new Set();
+            const allowOverrideRaw = req.body && req.body.allow_over_limit;
+            const allowOverLimit = allowOverrideRaw === true || ['true', '1', 'on', 'yes'].includes(String(allowOverrideRaw || '').toLowerCase());
+
+            const results = parsed.errors.map((entry) => ({
+                row: entry.row,
+                username: entry.username || '',
+                email: '',
+                status: 'failed',
+                message: entry.message,
+            }));
+
+            for (const record of parsed.records) {
+                const usernameKey = record.username.toLowerCase();
+                const emailKey = record.email.toLowerCase();
+                let skipReason = '';
+                if (existingUsernames.has(usernameKey)) skipReason = 'Username already exists';
+                else if (existingEmails.has(emailKey)) skipReason = 'Email already exists';
+                else if (seenUsernames.has(usernameKey)) skipReason = 'Duplicate username in file';
+                else if (seenEmails.has(emailKey)) skipReason = 'Duplicate email in file';
+                if (skipReason) {
+                    results.push({ row: record.row, username: record.username, email: record.email, status: 'skipped', message: skipReason });
+                    continue;
+                }
+                try {
+                    await signedGoRequest(req, 'post', '/panel/helpdesk-accounts', {
+                        data: {
+                            company_guid: group.guid,
+                            username: record.username,
+                            first_name: record.first_name,
+                            last_name: record.last_name,
+                            email: record.email,
+                            password: record.password,
+                            company_role: record.company_role,
+                            must_change_password: true,
+                            allow_over_limit: allowOverLimit,
+                        },
+                    });
+                    seenUsernames.add(usernameKey);
+                    seenEmails.add(emailKey);
+                    results.push({ row: record.row, username: record.username, email: record.email, status: 'created' });
+                } catch (rowErr) {
+                    if (rowErr && rowErr.httpStatus === 503) throw rowErr;
+                    const upstream = rowErr?.response;
+                    const data = upstream?.data || {};
+                    let message = data.error || rowErr?.message || 'Could not create account';
+                    if (data.code === 'seat_limit_exceeded') message = 'Account seat limit exceeded';
+                    results.push({ row: record.row, username: record.username, email: record.email, status: 'failed', message });
+                }
+            }
+
+            results.sort((a, b) => a.row - b.row);
+            const created = results.filter((entry) => entry.status === 'created').length;
+            const skipped = results.filter((entry) => entry.status === 'skipped').length;
+            const failed = results.filter((entry) => entry.status === 'failed').length;
+            res.json({ success: true, created, skipped, failed, rows: results });
+        } catch (err) {
+            sendOrgAccountsError(res, err);
+        }
+    }
+);
 
 /**
  * GET /api/panel/org/:id/device-groups

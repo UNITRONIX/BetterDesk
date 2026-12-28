@@ -21,6 +21,7 @@
     <link rel="stylesheet" href="/css/ui.css?v={{.AssetV}}">
     {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
     {{end}}
+    <link rel="stylesheet" href="/css/console-kit.css?v={{.AssetV}}">
     {{range .PluginStyles}}<link rel="stylesheet" href="{{.}}">
     {{end}}
     {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}

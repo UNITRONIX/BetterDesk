@@ -1,0 +1,25 @@
+<%- include('layouts/main', {
+    title: _('setup.title'),
+    pageStyles: ['setup'],
+    pageScripts: ['wizard', 'setup'],
+    currentPage: 'setup',
+    breadcrumb: [{ label: _('nav.setup') }],
+    body: `
+        <div class="setup-page">
+            <div class="page-header">
+                <div>
+                    <h1 class="page-header-title">${_('setup.title')}</h1>
+                    <p class="page-header-desc">${_('setup.subtitle')}</p>
+                </div>
+                <div class="page-header-actions setup-header-actions">
+                    <a class="btn btn-secondary btn-sm" href="/">${_('setup.back_overview')}</a>
+                </div>
+            </div>
+            <div id="setup-wizard" class="setup-wizard" aria-live="polite"></div>
+        </div>
+        <script nonce="${typeof cspNonce !== 'undefined' ? cspNonce : ''}">
+            window.BetterDesk = window.BetterDesk || {};
+            window.BetterDesk.setupData = ${(typeof safeJsonScript === 'function' ? safeJsonScript : JSON.stringify)(typeof setupData !== 'undefined' ? setupData : {})};
+        </script>
+    `
+}) %>

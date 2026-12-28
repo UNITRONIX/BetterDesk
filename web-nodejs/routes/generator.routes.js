@@ -14,7 +14,7 @@ const router = express.Router();
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
-const { requireAuth, requireAdmin } = require('../middleware/auth');
+const { requireAuth, requireAdmin, requirePermission } = require('../middleware/auth');
 const keyService = require('../services/keyService');
 const conn = require('../services/agentBundleConnection');
 const bundleService = require('../services/agentBundleService');
@@ -54,6 +54,104 @@ router.use(['/api/generator/bundles', '/api/generator/preview'], largeJson);
 // =========================================================================
 //  Helpers
 // =========================================================================
+
+const GENERATOR_SETTINGS_KEY = 'generator_agents_settings';
+
+function defaultGeneratorSettings(req) {
+    const endpoints = clientConfigHost.resolveRustDeskEndpoints(req);
+    return {
+        agent_name_suffix: '',
+        app_name: 'BetterDesk Support Agent',
+        server_url: endpoints.host,
+        relay_url: endpoints.relay,
+        api_url: endpoints.api,
+        rendezvous_server: endpoints.host,
+        client_release: '',
+        incoming_only: true,
+        use_https: /^https:/i.test(endpoints.api || ''),
+    };
+}
+
+async function loadSavedGeneratorSettings() {
+    try {
+        const raw = await db.getSetting(GENERATOR_SETTINGS_KEY);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+async function readGeneratorSettings(req) {
+    const defaults = defaultGeneratorSettings(req);
+    const saved = await loadSavedGeneratorSettings();
+    const merged = Object.assign({}, defaults, saved);
+    if (typeof saved.app_name !== 'string' || !saved.app_name.trim()) {
+        merged.app_name = generatorAppName(merged.agent_name_suffix);
+    }
+    merged.use_https = /^https:/i.test(String(merged.api_url || ''));
+    return merged;
+}
+
+function generatorAppName(suffix) {
+    const clean = String(suffix || '').trim();
+    return clean ? `BetterDesk - ${clean}` : 'BetterDesk Support Agent';
+}
+
+function normalizeGeneratorSettings(input, fallback) {
+    const source = input && typeof input === 'object' && !Array.isArray(input) ? input : {};
+    const base = fallback || {};
+    const pick = (key, max) => {
+        const value = source[key] !== undefined ? source[key] : base[key];
+        return String(value == null ? '' : value).trim().slice(0, max);
+    };
+    const errors = [];
+    const suffix = pick('agent_name_suffix', 30);
+    if (/[^A-Za-z0-9_ -]/.test(suffix)) errors.push('agent_name_suffix_invalid');
+    const serverUrl = pick('server_url', 253);
+    if (!serverUrl) errors.push('server_url_required');
+    if (/\s/.test(serverUrl) || /[\x00-\x1f\x7f]/.test(serverUrl)) errors.push('server_url_invalid');
+    const apiUrl = pick('api_url', 500);
+    if (!apiUrl) errors.push('api_url_required');
+    if (!/^https?:\/\/[^\s]+$/i.test(apiUrl) || /[\x00-\x1f\x7f]/.test(apiUrl)) errors.push('api_url_invalid');
+    const relayUrl = pick('relay_url', 300);
+    const rendezvousServer = source.rendezvous_server === undefined && source.server_url !== undefined
+        ? serverUrl
+        : pick('rendezvous_server', 253);
+    if (/[\x00-\x1f\x7f]/.test(relayUrl) || /[\x00-\x1f\x7f]/.test(rendezvousServer)) errors.push('connection_field_invalid');
+    const clientRelease = pick('client_release', 80);
+    if (/\s/.test(clientRelease)) errors.push('client_release_invalid');
+    if (errors.length) {
+        const primary = errors[0];
+        const errorKey = {
+            agent_name_suffix_invalid: 'agents.installer_invalid_name',
+            server_url_required: 'generator.errors.server_host_required',
+            server_url_invalid: 'generator.errors.server_host_invalid',
+            api_url_required: 'generator.errors.validation_failed',
+            api_url_invalid: 'generator.errors.validation_failed',
+            connection_field_invalid: 'generator.errors.validation_failed',
+            client_release_invalid: 'generator.errors.validation_failed'
+        }[primary] || 'generator.errors.validation_failed';
+        return { valid: false, errorKey, errors };
+    }
+    const appName = generatorAppName(suffix);
+    return {
+        valid: true,
+        settings: {
+            agent_name_suffix: suffix,
+            app_name: appName,
+            server_url: serverUrl,
+            relay_url: relayUrl,
+            api_url: apiUrl,
+            rendezvous_server: rendezvousServer || serverUrl,
+            client_release: clientRelease,
+            incoming_only: source.incoming_only === undefined ? (base.incoming_only !== false) : source.incoming_only !== false,
+            use_https: /^https:/i.test(apiUrl),
+            updated_at: new Date().toISOString(),
+        }
+    };
+}
 
 function parseBranding(raw) {
     if (!raw) return bundleService.defaultBranding();
@@ -258,16 +356,12 @@ function filterAvailableBuilds(builds) {
 //  Agents info page (replaces the confusing in-panel client Generator UI)
 // =========================================================================
 
-router.get('/agents', requireAuth, requireAdmin, (req, res) => {
-    res.render('agents', {
-        title: req.t('nav.agents'),
-        activePage: 'agents',
-        releasePageUrl: genericAgentReleases.releasePageUrl(),
-    });
+router.get('/agents', requireAuth, (_req, res) => {
+    res.redirect(301, '/client-builds');
 });
 
-router.get('/generator', requireAuth, requireAdmin, (_req, res) => {
-    res.redirect(301, '/agents');
+router.get('/generator', requireAuth, (_req, res) => {
+    res.redirect(301, '/client-builds');
 });
 
 // =========================================================================
@@ -410,18 +504,67 @@ router.get('/api/generator/bundles/:bundleId', requireAuth, requireAdmin, async 
 });
 
 router.get('/api/generator/defaults', requireAuth, requireAdmin, async (req, res) => {
+    const settings = await readGeneratorSettings(req);
     const host = clientConfigHost.resolveClientFacingHost(req) || conn.defaultServerHost();
     res.json({
         success: true,
         data: {
             server_host: host,
-            relay_host: host,
-            use_https: conn.defaultUseHttps(),
+            relay_host: settings.relay_url || host,
+            use_https: settings.use_https,
             api_port: conn.defaultApiPort(),
             public_key: (await keyService.resolvePublicKey()) || '',
-            app_name: 'BetterDesk Support Agent',
+            app_name: settings.app_name || 'BetterDesk Support Agent',
+            settings,
         },
     });
+});
+
+router.get('/api/generator/settings', requireAuth, requirePermission('enrollment.manage'), async (req, res) => {
+    try {
+        const defaults = defaultGeneratorSettings(req);
+        const settings = await readGeneratorSettings(req);
+        const saved = await loadSavedGeneratorSettings();
+        res.json({
+            success: true,
+            data: {
+                settings,
+                defaults,
+                configured: Object.keys(saved).length > 0,
+            },
+        });
+    } catch (err) {
+        console.error('[generator] read settings error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
+});
+
+router.put('/api/generator/settings', requireAuth, requirePermission('enrollment.manage'), async (req, res) => {
+    try {
+        const defaults = defaultGeneratorSettings(req);
+        const saved = await loadSavedGeneratorSettings();
+        const normalized = normalizeGeneratorSettings(req.body, Object.assign({}, defaults, saved));
+        if (!normalized.valid) {
+            return res.status(400).json({
+                success: false,
+                error: req.t(normalized.errorKey || 'generator.errors.validation_failed'),
+                errors: normalized.errors || [],
+            });
+        }
+        await db.setSetting(GENERATOR_SETTINGS_KEY, JSON.stringify(normalized.settings));
+        try {
+            await db.logAction(
+                req.session?.userId || null,
+                'generator_settings_updated',
+                `Updated Generator Agent settings (${normalized.settings.app_name})`,
+                req.ip
+            );
+        } catch (_) { /* audit is best effort */ }
+        res.json({ success: true, data: { settings: normalized.settings } });
+    } catch (err) {
+        console.error('[generator] save settings error:', err);
+        res.status(500).json({ success: false, error: req.t('errors.server_error') });
+    }
 });
 
 router.post('/api/generator/bundles', requireAuth, requireAdmin, async (req, res) => {

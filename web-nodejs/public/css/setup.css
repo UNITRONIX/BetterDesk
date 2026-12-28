@@ -1,0 +1,22 @@
+/* Setup page layout (wizard controls come from console-kit.css). */
+.setup-page { max-width: 980px; }
+.setup-header-actions { display: inline-flex; gap: 8px; flex-wrap: wrap; }
+.setup-wizard { margin-top: 16px; }
+.setup-step-links { display: grid; gap: 8px; }
+.setup-code-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+}
+.setup-code-value {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 26px;
+    letter-spacing: 0.12em;
+    font-weight: 600;
+}
+.setup-next-steps { margin: 0; padding-left: 18px; color: var(--text-secondary); font-size: 13px; line-height: 1.6; }

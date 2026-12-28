@@ -1,5 +1,5 @@
 <%#
-  Shared Helpdesk module tab strip: Overview | Tickets | Help requests.
+  Shared Support hub tab strip: Overview | Tickets | Help requests.
   Expects: helpdeskTab ('overview' | 'tickets' | 'help-requests'), hasSectionAccess, _, currentPage
 %>
 <%
@@ -9,33 +9,10 @@
             (typeof currentPage !== 'undefined' && currentPage === 'helpdesk')) ? 'overview' : 'tickets');
     const _showTicketsTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('tickets');
     const _showHelpTab = typeof hasSectionAccess !== 'function' || hasSectionAccess('help-requests');
+    const helpdeskTabs = [
+        { href: '/helpdesk', label: _('helpdesk.overview_tab') || 'Overview', active: _hdTab === 'overview', hidden: !_showTicketsTab },
+        { href: '/tickets', label: _('nav.tickets'), active: _hdTab === 'tickets', hidden: !_showTicketsTab },
+        { href: '/tickets?tab=help-requests', label: _('nav.help_requests'), active: _hdTab === 'help-requests', hidden: !_showHelpTab },
+    ];
 %>
-<% if (_showTicketsTab || _showHelpTab) { %>
-<nav class="helpdesk-tabs hd-module-tabs" role="tablist" aria-label="<%= _('nav.tickets') %>">
-    <% if (_showTicketsTab) { %>
-    <a href="/helpdesk"
-       role="tab"
-       class="tab-btn <%= _hdTab === 'overview' ? 'active' : '' %>"
-       aria-selected="<%= _hdTab === 'overview' ? 'true' : 'false' %>">
-        <span class="material-icons" aria-hidden="true">space_dashboard</span>
-        <span><%= _('helpdesk.overview_tab') || 'Overview' %></span>
-    </a>
-    <a href="/tickets"
-       role="tab"
-       class="tab-btn <%= _hdTab === 'tickets' ? 'active' : '' %>"
-       aria-selected="<%= _hdTab === 'tickets' ? 'true' : 'false' %>">
-        <span class="material-icons" aria-hidden="true">confirmation_number</span>
-        <span><%= _('nav.tickets') %></span>
-    </a>
-    <% } %>
-    <% if (_showHelpTab) { %>
-    <a href="/tickets?tab=help-requests"
-       role="tab"
-       class="tab-btn <%= _hdTab === 'help-requests' ? 'active' : '' %>"
-       aria-selected="<%= _hdTab === 'help-requests' ? 'true' : 'false' %>">
-        <span class="material-icons" aria-hidden="true">support_agent</span>
-        <span><%= _('nav.help_requests') %></span>
-    </a>
-    <% } %>
-</nav>
-<% } %>
+<%- include('hub-tabs', { hubTabs: helpdeskTabs, hubLabel: _('nav.support') }) %>

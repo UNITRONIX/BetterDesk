@@ -30,16 +30,16 @@
     function notifySuccess(msg) {
         if (typeof Notifications !== 'undefined' && Notifications.success) {
             Notifications.success(msg);
-        } else {
-            alert(msg);
+        } else if (window.Modal) {
+            window.Modal.alert({ message: msg });
         }
     }
 
     function notifyError(msg) {
         if (typeof Notifications !== 'undefined' && Notifications.error) {
             Notifications.error(msg);
-        } else {
-            alert(msg);
+        } else if (window.Modal) {
+            window.Modal.alert({ title: _('common.error') || 'Error', message: msg });
         }
     }
 
@@ -353,7 +353,11 @@
 
     async function deletePackage(id) {
         if (!id) return;
-        const ok = window.confirm(t('commercialization.packages.delete_confirm', 'Delete this package?'));
+        const ok = await window.Modal.confirm({
+            message: t('commercialization.packages.delete_confirm', 'Delete this package?'),
+            danger: true,
+            confirmIcon: 'delete'
+        });
         if (!ok) return;
         try {
             await api(`/api/panel/billing/packages/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -436,7 +440,11 @@
 
     async function deleteContract(id) {
         if (!id) return;
-        const ok = window.confirm(t('commercialization.contracts.delete_confirm', 'Remove this package assignment?'));
+        const ok = await window.Modal.confirm({
+            message: t('commercialization.contracts.delete_confirm', 'Remove this package assignment?'),
+            danger: true,
+            confirmIcon: 'delete'
+        });
         if (!ok) return;
         try {
             await api(`/api/panel/billing/contracts/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -459,7 +467,10 @@
     }
 
     async function completePendingReport(sessionId) {
-        const summary = window.prompt(t('commercialization.report.summary', 'Work performed'));
+        const summary = await window.Modal.prompt({
+            title: t('commercialization.report.summary', 'Work performed'),
+            label: t('commercialization.report.summary', 'Work performed')
+        });
         if (summary == null) return;
         const trimmed = summary.trim();
         if (!trimmed) {

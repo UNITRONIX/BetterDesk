@@ -155,7 +155,6 @@
     height: 3px;
     background: var(--accent-blue, #58a6ff);
     border-radius: 0 0 4px 4px;
-    animation: toastShrink var(--toast-duration, 5s) linear forwards;
 }
 
 @keyframes toastShrink {

@@ -13,6 +13,8 @@ const {
     GITHUB_FETCH_HOSTS,
     importLatest,
     listCached,
+    pruneCachedReleases,
+    MAX_CACHED_RELEASES,
     resolveAsset,
     selectLatestRelease,
     followsDevelopmentChannel,
@@ -131,6 +133,51 @@ describe('configured Windows Support releases', () => {
         setupRelease([portable]);
         await expect(importLatest()).rejects.toThrow('generic_agent_release_manifest_invalid');
         expect(await listCached()).toEqual([]);
+    });
+});
+
+describe('genericAgentReleaseService cache retention', () => {
+    it('keeps only the three newest imported releases when pruning', async () => {
+        const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bd-release-prune-'));
+        const previousDataDir = config.dataDir;
+        const previousKind = process.env.BETTERDESK_SUPPORT_RELEASE_KIND;
+        config.dataDir = dataDir;
+        delete process.env.BETTERDESK_SUPPORT_RELEASE_KIND;
+        try {
+            const service = require('../services/genericAgentReleaseService');
+            const cacheRoot = service.root();
+            const tags = ['support-v1.2.3', 'support-v1.10.0', 'support-v1.9.0', 'support-v1.11.0', 'support-v2.0.0'];
+            for (const tag of tags) {
+                const dir = path.join(cacheRoot, tag);
+                await fs.mkdir(dir, { recursive: true });
+                await fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify({
+                    release_tag: tag,
+                    imported_at: new Date().toISOString(),
+                    generic: true,
+                    assets: [],
+                }));
+            }
+            expect(service.MAX_CACHED_RELEASES).toBe(3);
+            const removed = await service.pruneCachedReleases();
+            expect(removed.sort()).toEqual(['support-v1.2.3', 'support-v1.9.0']);
+            const cached = await service.listCached();
+            expect(cached.map((release) => release.tag)).toEqual([
+                'support-v2.0.0',
+                'support-v1.11.0',
+                'support-v1.10.0',
+            ]);
+        } finally {
+            if (previousKind === undefined) delete process.env.BETTERDESK_SUPPORT_RELEASE_KIND;
+            else process.env.BETTERDESK_SUPPORT_RELEASE_KIND = previousKind;
+            config.dataDir = previousDataDir;
+            await fs.rm(dataDir, { recursive: true, force: true });
+        }
+    });
+
+    it('limits the imported release list to the newest three', () => {
+        const script = require('fs').readFileSync(
+            path.join(__dirname, '..', 'public', 'js', 'agents.js'), 'utf8');
+        expect(script).toContain('slice(0, 3)');
     });
 });
 

@@ -175,7 +175,7 @@
 
     async function deleteLanguage(code) {
         const msg = (_('languages.confirm_delete', 'Delete custom language {code}?')).replace('{code}', code);
-        if (!window.confirm(msg)) return;
+        if (!(await window.Modal.confirm({ message: msg, danger: true, confirmIcon: 'delete' }))) return;
 
         try {
             const resp = await fetch(`/api/panel/languages/${encodeURIComponent(code)}`, {

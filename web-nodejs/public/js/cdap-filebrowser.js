@@ -228,10 +228,10 @@
             // Delete button
             const deleteBtn = el.querySelector('.cdap-file-delete');
             if (deleteBtn) {
-                deleteBtn.addEventListener('click', (e) => {
+                deleteBtn.addEventListener('click', async (e) => {
                     e.stopPropagation();
                     const confirmMsg = `Delete "${name}"?`;
-                    if (confirm(confirmMsg)) {
+                    if (await window.Modal.confirm({ message: confirmMsg, danger: true, confirmIcon: 'delete' })) {
                         deleteFile(session, name);
                     }
                 });

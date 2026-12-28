@@ -1971,12 +1971,13 @@ async function approveEnrollment(deviceId, displayName, syncMode, tags) {
  * Reject a pending enrollment request on Go server.
  * @param {string} deviceId - Device ID to reject
  * @param {boolean} ban - Also ban the device so it cannot retry
+ * @param {string} [reason] - Optional operator-visible rejection reason
  */
-async function rejectEnrollment(deviceId, ban) {
+async function rejectEnrollment(deviceId, ban, reason = '') {
     try {
-        const { data } = await apiClient.post(`/enrollment/reject/${encodeURIComponent(deviceId)}`, {
-            ban: !!ban
-        });
+        const body = { ban: !!ban };
+        if (reason) body.reason = String(reason);
+        const { data } = await apiClient.post(`/enrollment/reject/${encodeURIComponent(deviceId)}`, body);
         return wrap(data);
     } catch (e) {
         return { success: false, error: e.message };

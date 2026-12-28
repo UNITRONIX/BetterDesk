@@ -24,6 +24,12 @@
     <link rel="stylesheet" href="/css/branding.css?v=<%= typeof brandingRevision !== 'undefined' ? brandingRevision : cacheVersion %>">
     <link rel="stylesheet" href="/css/mobile-shell.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/remote.css?v=<%= cacheVersion %>">
+    <link rel="stylesheet" href="/css/console-kit.css?v=<%= cacheVersion %>">
+    <% if (typeof pageStyles !== 'undefined' && pageStyles) { %>
+        <% (Array.isArray(pageStyles) ? pageStyles : [pageStyles]).forEach(function(style) { %>
+    <link rel="stylesheet" href="/css/<%= style %>.css?v=<%= cacheVersion %>">
+        <% }); %>
+    <% } %>
 </head>
 <body class="viewer-body">
     <!-- Scripts -->
@@ -47,6 +53,8 @@
     <script src="/js/i18n-client.js?v=<%= cacheVersion %>"></script>
     <script src="/js/device-capabilities.js?v=<%= cacheVersion %>"></script>
     <script src="/js/utils.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/notifications.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/modal.js?v=<%= cacheVersion %>"></script>
     <script src="/js/remote-address-book.js?v=<%= cacheVersion %>"></script>
     <script src="/js/rdclientSecureStore.js?v=<%= cacheVersion %>"></script>
     

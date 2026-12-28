@@ -58,10 +58,16 @@ const locals = {
 };
 
 describe('Client builds page view', () => {
-    it('renders every control with a nonced inline script and no shared assets', () => {
+    it('renders the unified Agent Generator page controls', () => {
         const file = path.join(views, 'client-builds.ejs');
         const html = ejs.render(fs.readFileSync(file, 'utf8'), locals, { filename: file, root: views, _with: true });
 
+        assert.match(html, /id="generator-agents-page"/, 'generator page wrapper missing');
+        assert.match(html, /id="ga-open-wizard"/, 'configuration wizard button missing');
+        assert.match(html, /id="ga-config-summary"/, 'configuration summary missing');
+        assert.match(html, /id="agents-sync-card"/, 'imported releases tile missing');
+        assert.match(html, /id="agents-release-list"/, 'imported release list missing');
+        assert.match(html, /id="agents-sync-release"/, 'release sync button missing');
         assert.match(html, /id="cb-sync-btn"/, 'sync button missing');
         assert.match(html, /id="cb-build-btn"/, 'build button missing');
         assert.match(html, /id="cb-refresh-btn"/, 'refresh-tokens button missing');
@@ -70,17 +76,26 @@ describe('Client builds page view', () => {
         assert.match(html, /id="cb-toolchain"/, 'toolchain panel missing');
         assert.match(html, /id="cb-base-releases"/, 'base releases table missing');
         assert.match(html, /id="cb-packages"/, 'packages table missing');
-        assert.match(html, /<script nonce="test-nonce">/, 'inline script lost its nonce');
-        assert.doesNotMatch(html, /\/js\/client-builds/, 'page must not load a shared script');
         assert.doesNotMatch(html, /onclick=/, 'CSP forbids inline event handlers');
-        assert.match(html, /\/api\/panel\/client-builds/, 'the page must call the proxy routes');
+        assert.doesNotMatch(html, /Public portal provides generic signed builds/i, 'outdated distribution block must be gone');
+
+        const script = fs.readFileSync(path.join(root, 'public', 'js', 'agents.js'), 'utf8');
+        assert.match(script, /api\/panel\/client-builds/, 'the page must call the build proxy routes');
+        assert.match(script, /api\/generator\/settings/, 'the wizard must load and save generator settings');
+        assert.match(script, /api\/agent-releases\/sync/, 'the page must sync GitHub agent releases');
+        assert.doesNotMatch(script, /(^|[^.\w])(alert|confirm|prompt)\s*\(/, 'native browser dialogs are forbidden');
+        assert.ok(script.length > 1000, 'page script missing');
     });
 
-    it('keeps the client_builds namespace complete in the EN baseline', () => {
+    it('keeps the client_builds and generator_agents namespaces complete in the EN baseline', () => {
         const ns = en.client_builds;
         assert.ok(ns && typeof ns === 'object', 'client_builds namespace missing');
         ['title', 'hint', 'sync', 'build', 'publish', 'refresh_tokens', 'token_epoch', 'toolchain']
             .forEach((key) => assert.ok(typeof ns[key] === 'string' && ns[key], `client_builds.${key} missing`));
-        assert.strictEqual(en.nav.client_builds, 'Client Builds');
+        const gen = en.generator_agents;
+        assert.ok(gen && typeof gen === 'object', 'generator_agents namespace missing');
+        ['title', 'subtitle', 'configure', 'edit', 'imported_title', 'imported_hint', 'build_title']
+            .forEach((key) => assert.ok(typeof gen[key] === 'string' && gen[key], `generator_agents.${key} missing`));
+        assert.strictEqual(en.nav.generator_agents, 'Agent Generator');
     });
 });

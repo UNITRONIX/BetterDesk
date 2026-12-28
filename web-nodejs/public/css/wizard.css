@@ -1,0 +1,87 @@
+/* Wizard layout — controls come from console-kit.css only. */
+.wizard {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 260px;
+    gap: 24px;
+    align-items: start;
+}
+
+.wizard-main { min-width: 0; }
+.wizard-content { max-width: 640px; }
+.wizard-aside {
+    position: sticky;
+    top: 16px;
+    border: 1px solid var(--border-primary);
+    border-radius: 8px;
+    background: var(--bg-secondary);
+    padding: 14px;
+}
+.wizard-aside-title {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-secondary);
+}
+.wizard-heading {
+    margin: 0 0 4px;
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.wizard-desc {
+    margin: 0 0 16px;
+    font-size: 13px;
+    color: var(--text-secondary);
+}
+.wizard-step-title { margin: 0 0 12px; font-size: 14px; font-weight: 600; }
+.wizard-fields { display: flex; flex-direction: column; gap: 12px; }
+.wizard-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-top: 20px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-primary);
+}
+.wizard-actions-right { display: inline-flex; gap: 8px; align-items: center; margin-left: auto; }
+.wizard-error { margin-top: 10px; }
+.wizard-done { display: flex; flex-direction: column; gap: 12px; }
+.wizard-done-title { margin: 0; font-size: 18px; font-weight: 600; }
+.wizard-done-text { margin: 0; color: var(--text-secondary); font-size: 13px; }
+.wizard-result { border: 1px solid var(--border-primary); border-radius: 8px; background: var(--bg-secondary); padding: 14px; }
+.wizard-result-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 24px;
+    letter-spacing: 0.12em;
+    font-weight: 600;
+    color: var(--text-primary);
+}
+.wizard-done-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.wizard-help { margin: 8px 0 0; font-size: 12px; color: var(--text-secondary); }
+.wizard-check-list { display: flex; flex-direction: column; gap: 8px; }
+.wizard-check-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--border-primary);
+    border-radius: 6px;
+    background: var(--bg-secondary);
+    font-size: 13px;
+}
+.wizard-modal { width: min(920px, 100%); }
+.wizard-modal .modal-body { padding: 18px 20px; }
+.wizard-progress-text { font-size: 12px; color: var(--text-secondary); }
+.wizard-inline-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.wizard-test-result { font-size: 12px; margin-top: 6px; }
+.wizard-test-result.is-ok { color: var(--accent-green, #3fb950); }
+.wizard-test-result.is-error { color: var(--accent-red, #f85149); }
+
+@media (max-width: 860px) {
+    .wizard { grid-template-columns: 1fr; }
+    .wizard-aside { position: static; order: -1; }
+}

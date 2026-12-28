@@ -1080,10 +1080,13 @@
         this._session.client?.fileTransfer?.browseDir('');
     };
 
-    FileTransferModal.prototype._remoteNewFolder = function () {
+    FileTransferModal.prototype._remoteNewFolder = async function () {
         var ft = this._session.client?.fileTransfer;
         if (!ft) return;
-        var name = window.prompt(t('remote.file_new_folder_prompt', 'Enter folder name:'));
+        var name = await window.Modal.prompt({
+            title: t('remote.file_new_folder_prompt', 'Enter folder name:'),
+            label: t('remote.file_new_folder_prompt', 'Enter folder name:')
+        });
         if (!name || !name.trim()) return;
         var sep = (ft.currentPath || '').includes('\\') ? '\\' : '/';
         var base = ft.currentPath || '';
@@ -1152,18 +1155,26 @@
         this._contextMenu = menu;
     };
 
-    FileTransferModal.prototype._remoteRename = function (entry) {
+    FileTransferModal.prototype._remoteRename = async function (entry) {
         var ft = this._session.client?.fileTransfer;
         if (!ft) return;
-        var newName = window.prompt(t('remote.file_rename_prompt', 'Enter new name:'), entry.name);
+        var newName = await window.Modal.prompt({
+            title: t('remote.file_rename_prompt', 'Enter new name:'),
+            label: t('remote.file_rename_prompt', 'Enter new name:'),
+            value: entry.name
+        });
         if (!newName || !newName.trim() || newName.trim() === entry.name) return;
         ft.rename(this._buildRemoteFullPath(entry), newName.trim());
     };
 
-    FileTransferModal.prototype._remoteDelete = function (entry) {
+    FileTransferModal.prototype._remoteDelete = async function (entry) {
         var ft = this._session.client?.fileTransfer;
         if (!ft) return;
-        if (!window.confirm(t('remote.file_delete_confirm', 'Are you sure you want to delete this item?'))) return;
+        if (!(await window.Modal.confirm({
+            message: t('remote.file_delete_confirm', 'Are you sure you want to delete this item?'),
+            danger: true,
+            confirmIcon: 'delete'
+        }))) return;
         var path = this._buildRemoteFullPath(entry);
         if (entry.isDir) ft.removeDir(path, true);
         else ft.removeFile(path);
@@ -1356,12 +1367,16 @@
                 }
             } else if (this._local.hasRoot && this._local._mode === 'fsa') {
                 // Browser FSA folder download streams via per-file save hooks; not supported as tree yet.
-                window.alert(t('remote.file_folder_download_desktop_only',
-                    'Folder download requires RdClient desktop. Download files individually, or use RdClient desktop.'));
+                await window.Modal.alert({
+                    message: t('remote.file_folder_download_desktop_only',
+                        'Folder download requires RdClient desktop. Download files individually, or use RdClient desktop.')
+                });
                 return;
             } else {
-                window.alert(t('remote.file_folder_download_desktop_only',
-                    'Folder download requires RdClient desktop. Download files individually, or use RdClient desktop.'));
+                await window.Modal.alert({
+                    message: t('remote.file_folder_download_desktop_only',
+                        'Folder download requires RdClient desktop. Download files individually, or use RdClient desktop.')
+                });
                 return;
             }
             ft.downloadFolder(ft.currentPath || '', entry, localRoot);

@@ -9,17 +9,36 @@
   const PAGE_SIZE = 25;
 
   /* ── Tab switching ── */
-  function switchTab(tab) {
-    activeTab = tab;
-    document.querySelectorAll('.secaudit-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
+  function showTabPanels(tab) {
     document.querySelectorAll('.secaudit-panel').forEach(p => {
-      p.style.display = p.id === 'panel-' + tab ? 'block' : 'none';
+      const match = p.id === 'panel-' + tab;
+      p.hidden = !match;
     });
-    history.replaceState(null, '', '?tab=' + tab);
+  }
+
+  function scrollToAuditLog() {
+    const panel = document.getElementById('panel-events');
+    if (!panel || panel.hidden) return;
+    requestAnimationFrame(() => {
+      panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (typeof panel.focus === 'function') panel.focus({ preventScroll: true });
+    });
+  }
+
+  function switchTab(tab, options) {
+    activeTab = tab;
+    document.querySelectorAll('#secaudit-tabs .ui-tab').forEach(t => {
+      const active = t.dataset.tab === tab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    showTabPanels(tab);
+    const hash = tab === 'events' && (options && options.scroll || window.location.hash === '#audit-log') ? '#audit-log' : '';
+    history.replaceState(null, '', '?tab=' + tab + hash);
     if (tab === 'overview') loadOverview();
-    else if (tab === 'events') loadEvents();
-    else if (tab === 'hardening') loadHardening();
-    else if (tab === 'vulnerabilities') loadVulnerabilities();
+    else if (tab === 'events') loadEvents().then(() => {
+      if (hash) scrollToAuditLog();
+    });
     else if (tab === 'sessions') loadSessions();
   }
 
@@ -30,14 +49,14 @@
       const json = await res.json();
       const d = json.data || json;
 
-      // Score ring
       const score = typeof d.score === 'number' ? d.score : 0;
-      const circle = document.getElementById('score-circle');
-      const circumference = 2 * Math.PI * 52;
-      const offset = circumference - (score / 100) * circumference;
-      circle.style.strokeDashoffset = offset;
-      circle.style.stroke = score >= 80 ? '#3fb950' : score >= 50 ? '#d29922' : '#f85149';
-      document.getElementById('score-value').textContent = score;
+      const scoreEl = document.getElementById('score-value');
+      if (scoreEl) {
+        scoreEl.textContent = score;
+        scoreEl.classList.toggle('is-ok', score >= 80);
+        scoreEl.classList.toggle('is-warn', score >= 50 && score < 80);
+        scoreEl.classList.toggle('is-bad', score < 50);
+      }
 
       // Stats
       const stats = d.stats || {};
@@ -53,13 +72,11 @@
       checksGrid.innerHTML = checks.map((c, index) => {
         const passed = c.pass ?? c.passed;
         const cls = passed ? 'pass' : (c.warn ? 'warn' : 'fail');
-        const icon = passed ? 'check_circle' : (c.warn ? 'warning' : 'error');
         const badge = passed ? _('security_audit.pass') : (c.warn ? _('security_audit.warning') : _('security_audit.fail'));
         const name = checkLabel(c);
         return `<button type="button" class="secaudit-check" data-check-index="${index}" data-bd-call="SecurityAudit.openCheckDetail" data-bd-args="[${index}]" aria-label="${esc(name)}">
-          <span class="material-icons secaudit-check-icon ${cls}" aria-hidden="true">${icon}</span>
           <span class="secaudit-check-name">${esc(name)}</span>
-          <span class="secaudit-check-badge ${cls}">${badge}</span>
+          <span class="badge badge-${passed ? 'success' : (c.warn ? 'warning' : 'danger')}">${badge}</span>
         </button>`;
       }).join('');
 
@@ -111,7 +128,7 @@
             <td>${esc(ev.actor || ev.user || '—')}</td>
             <td>${esc(ev.target || ev.resource || '—')}</td>
             <td>${esc(ev.ip || '—')}</td>
-            <td>${esc(formatDetails(ev.details || ev.detail || '—'))}</td>
+            <td>${esc(formatDetails(ev.action, ev.details || ev.detail, ev.ip))}</td>
           </tr>`;
         }).join('');
       }
@@ -122,7 +139,7 @@
       if (totalPages <= 1) { pag.innerHTML = ''; return; }
       let html = '';
       for (let i = 0; i < totalPages && i < 10; i++) {
-        html += `<button class="secaudit-page-btn ${i === eventsPage ? 'active' : ''}" data-bd-call="SecurityAudit.goPage" data-bd-args='[${i}]'>${i + 1}</button>`;
+        html += `<button type="button" class="btn btn-secondary btn-sm${i === eventsPage ? ' is-active' : ''}" data-bd-call="SecurityAudit.goPage" data-bd-args='[${i}]'>${i + 1}</button>`;
       }
       pag.innerHTML = html;
     } catch (e) {
@@ -132,78 +149,6 @@
 
   function filterEvents() { eventsPage = 0; loadEvents(); }
   function goPage(p) { eventsPage = p; loadEvents(); }
-
-  /* ── Hardening ── */
-  async function loadHardening() {
-    try {
-      const res = await fetch('/api/panel/security-audit/hardening');
-      const json = await res.json();
-      const items = json.data || json.items || json.priorities || json;
-      const list = document.getElementById('hardening-list');
-      if (!Array.isArray(items) || !items.length) {
-        list.innerHTML = `<div class="secaudit-empty"><span class="material-icons">shield</span>${_('security_audit.no_hardening')}</div>`;
-        return;
-      }
-      list.innerHTML = items.map(h => `
-        <div class="secaudit-harden-card">
-          <div class="secaudit-harden-status">
-            <span class="material-icons ${h.implemented ? 'done' : 'pending'}">${h.implemented ? 'check_circle' : 'radio_button_unchecked'}</span>
-          </div>
-          <div class="secaudit-harden-body">
-            <div class="secaudit-harden-header">
-              <span class="secaudit-harden-name">${esc(h.name)}</span>
-              <span class="secaudit-harden-severity ${h.severity || 'medium'}">${esc((h.severity || 'medium').toUpperCase())}</span>
-              <span class="secaudit-harden-category">${esc(h.category || '')}</span>
-            </div>
-            <div class="secaudit-harden-desc">${esc(h.description || '')}</div>
-          </div>
-        </div>
-      `).join('');
-    } catch (e) {
-      console.error('SecurityAudit hardening error:', e);
-    }
-  }
-
-  /* ── Vulnerabilities ── */
-  async function loadVulnerabilities() {
-    try {
-      const res = await fetch('/api/panel/security-audit/vulnerabilities');
-      const json = await res.json();
-      const d = json.data || json;
-
-      const summary = document.getElementById('vuln-summary');
-      const counts = d.counts || {};
-      summary.innerHTML = [
-        { label: 'Critical', key: 'critical' },
-        { label: 'High', key: 'high' },
-        { label: 'Medium', key: 'medium' },
-        { label: 'Low', key: 'low' },
-        { label: 'Total', key: 'total' }
-      ].map(s => `
-        <div class="secaudit-vuln-card">
-          <div class="vuln-count ${s.key}">${counts[s.key] ?? 0}</div>
-          <div class="vuln-label">${s.label}</div>
-        </div>
-      `).join('');
-
-      const vulns = d.vulnerabilities || [];
-      const list = document.getElementById('vuln-list');
-      if (d.scan_available === false) {
-        list.innerHTML = `<div class="secaudit-empty"><span class="material-icons">hourglass_empty</span>${_('security_audit.vuln_hint')}</div>`;
-      } else if (!vulns.length) {
-        list.innerHTML = `<div class="secaudit-empty"><span class="material-icons">verified</span>${_('security_audit.no_vulns')}</div>`;
-      } else {
-        list.innerHTML = vulns.map(v => `
-          <div class="secaudit-vuln-item">
-            <div class="vuln-pkg">${esc(v.package || v.name)} <span class="secaudit-harden-severity ${v.severity || 'medium'}">${esc((v.severity || '').toUpperCase())}</span></div>
-            <div class="vuln-detail">${esc(v.title || v.description || '')}</div>
-          </div>
-        `).join('');
-      }
-    } catch (e) {
-      console.error('SecurityAudit vulnerabilities error:', e);
-    }
-  }
 
   /* ── Panel sessions ── */
   async function loadSessions() {
@@ -331,7 +276,9 @@
       });
       return;
     }
-    window.alert(`${name}\n\n${status}\n${result}\n\n${fix}`);
+    if (window.Modal && typeof Modal.alert === 'function') {
+      Modal.alert({ title: name, message: `${status}\n${result}\n\n${fix}` });
+    }
   }
 
   /* ── Helpers ── */
@@ -341,8 +288,13 @@
     if (!t) return '—';
     try { return new Date(t).toLocaleString(); } catch { return t; }
   }
-  function formatDetails(details) {
-    if (!details || typeof details !== 'object') return details;
+  function formatDetails(action, details, ip) {
+    if (window.Utils && typeof window.Utils.formatAuditDetails === 'function') {
+      const formatted = window.Utils.formatAuditDetails(action, details, { ip: ip || '' });
+      if (formatted) return formatted;
+    }
+    if (!details) return ip || '—';
+    if (typeof details !== 'object') return details;
     return Object.entries(details).map(([key, value]) => `${key}=${value}`).join(', ');
   }
   function actionClass(a) {
@@ -357,19 +309,20 @@
   function init() {
     const params = new URLSearchParams(window.location.search);
     const tab = params.get('tab');
-    if (tab && ['overview', 'events', 'hardening', 'vulnerabilities', 'sessions'].includes(tab)) {
+    if (tab && ['overview', 'events', 'sessions'].includes(tab)) {
       activeTab = tab;
     }
-    // Activate correct tab on load
-    document.querySelectorAll('.secaudit-tab').forEach(t => t.classList.toggle('active', t.dataset.tab === activeTab));
-    document.querySelectorAll('.secaudit-panel').forEach(p => {
-      p.style.display = p.id === 'panel-' + activeTab ? 'block' : 'none';
+    document.querySelectorAll('#secaudit-tabs .ui-tab').forEach(t => {
+      const active = t.dataset.tab === activeTab;
+      t.classList.toggle('is-active', active);
+      t.setAttribute('aria-selected', active ? 'true' : 'false');
     });
+    showTabPanels(activeTab);
 
     if (activeTab === 'overview') loadOverview();
-    else if (activeTab === 'events') loadEvents();
-    else if (activeTab === 'hardening') loadHardening();
-    else if (activeTab === 'vulnerabilities') loadVulnerabilities();
+    else if (activeTab === 'events') loadEvents().then(() => {
+      if (window.location.hash === '#audit-log') scrollToAuditLog();
+    });
     else if (activeTab === 'sessions') loadSessions();
   }
 

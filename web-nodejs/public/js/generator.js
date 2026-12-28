@@ -837,7 +837,7 @@
         const confirmDef = revoked
             ? 'Revoke this bundle? The download link will stop working.'
             : 'Re-enable this bundle?';
-        if (!window.confirm(t(confirmKey, confirmDef))) return;
+        if (!(await window.Modal.confirm({ message: t(confirmKey, confirmDef), danger: true }))) return;
         try {
             await api('POST', `/api/generator/bundles/${id}/revoke`, { revoked });
             notify.success(revoked
@@ -852,7 +852,7 @@
 
     async function deleteBundle(id) {
         if (!id) return;
-        if (!window.confirm(t('generator.confirm_delete', 'Delete this bundle permanently? This cannot be undone.'))) return;
+        if (!(await window.Modal.confirm({ message: t('generator.confirm_delete', 'Delete this bundle permanently? This cannot be undone.'), danger: true, confirmIcon: 'delete' }))) return;
         try {
             await api('DELETE', `/api/generator/bundles/${id}`);
             notify.success(t('generator.deleted', 'Bundle deleted'));

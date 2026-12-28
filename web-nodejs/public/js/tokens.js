@@ -27,14 +27,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk?.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 3000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     async function apiFetch(url, opts = {}) {
@@ -245,7 +241,7 @@
     }
 
     async function revokeToken(id) {
-        if (!confirm(_('tokens.revoke_confirm'))) return;
+        if (!(await Modal.confirm({ message: _('tokens.revoke_confirm'), danger: true, confirmIcon: 'link_off' }))) return;
         try {
             await apiFetch(`/api/panel/tokens/${id}`, { method: 'DELETE' });
             showToast(_('tokens.revoked_success'), 'success');

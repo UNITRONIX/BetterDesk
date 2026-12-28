@@ -2053,7 +2053,11 @@
     async function meshPowerAction(deviceId, action) {
         const labels = { sleep: _('mesh.power_sleep') || 'Sleep', reset: _('mesh.power_reset') || 'Reset' };
         const label = labels[action] || action;
-        if (!confirm((_('mesh.power_confirm') || 'Send power action') + ': ' + label + '?')) return;
+        if (!(await Modal.confirm({
+            message: (_('mesh.power_confirm') || 'Send power action') + ': ' + label + '?',
+            danger: true,
+            confirmIcon: 'power_settings_new'
+        }))) return;
         try {
             await Utils.api('/api/mesh/devices/' + encodeURIComponent(deviceId) + '/power', {
                 method: 'POST',
@@ -2586,7 +2590,7 @@
 
         return new Promise((resolve) => {
             const modalHtml = `
-                <div class="modal-overlay delete-confirm-modal" id="delete-modal-${deviceId}">
+                <div class="modal-overlay delete-confirm-modal open" id="delete-modal-${deviceId}">
                     <div class="modal-container modal-danger">
                         <div class="modal-header">
                             <h3 class="modal-title">

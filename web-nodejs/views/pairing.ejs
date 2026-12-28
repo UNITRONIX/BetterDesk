@@ -27,6 +27,8 @@
             <p class="page-subtitle">${_('pairing.subtitle')}</p>
         </div>
 
+            ${include('partials/client-hub-tabs', { activeHubTab: 'pairing' })}
+
         <section class="card">
             <div class="card-body">
                 <p class="settings-row-hint">${_('pairing.legacy_notice')}</p>

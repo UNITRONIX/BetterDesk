@@ -32,14 +32,10 @@
     }
 
     function showToast(message, type) {
-        if (window.BetterDesk && window.BetterDesk.notify) { window.BetterDesk.notify(message, type); return; }
-        const container = document.getElementById('toast-container');
-        if (!container) return;
-        const toast = document.createElement('div');
-        toast.className = `toast toast-${type || 'info'}`;
-        toast.textContent = message;
-        container.appendChild(toast);
-        setTimeout(() => toast.remove(), 4000);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
+        }
+        return null;
     }
 
     function parseDate(value) {
@@ -941,7 +937,7 @@
         const current = state.currentTicket;
         if (!current) return;
         const message = (t('tickets.delete_confirm') || 'Delete ticket #{id}?').replace('{id}', String(current.id));
-        if (!window.confirm(message)) return;
+        if (!(await window.Modal.confirm({ message, danger: true, confirmIcon: 'delete' }))) return;
         try {
             await apiFetch(`/api/tickets/${encodeURIComponent(current.id)}`, { method: 'DELETE' });
             showToast(t('tickets.delete_success') || 'Ticket deleted', 'success');

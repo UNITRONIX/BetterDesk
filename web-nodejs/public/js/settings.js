@@ -335,7 +335,7 @@
                 danger: options.danger
             });
         }
-        return confirm(options.message || options.title || '');
+        return false;
     }
 
     function scheduleSettingsSave(key, saveFn, debounceMs = 400) {
@@ -391,8 +391,28 @@
     
     // ==================== Tab Navigation ====================
     
+    const SETTINGS_TAB_PANELS = {
+        general: ['general'],
+        auth: ['auth'],
+        email: ['email'],
+        updates: ['updates', 'backup'],
+        branding: ['branding'],
+        advanced: ['advanced', 'time']
+    };
+
+    function settingsTabs() {
+        return Array.from(document.querySelectorAll('.settings-shell-nav .ui-tab'));
+    }
+
+    function activateSettingsPanels(tabName) {
+        const ids = SETTINGS_TAB_PANELS[tabName] || [tabName];
+        document.querySelectorAll('.settings-tab-content').forEach((panel) => {
+            panel.classList.toggle('active', ids.includes(panel.id.replace(/^tab-/, '')));
+        });
+    }
+
     function initTabs() {
-        const tabs = document.querySelectorAll('.settings-shell-tab, .settings-tab');
+        const tabs = settingsTabs();
         tabs.forEach(tab => {
             tab.addEventListener('click', async (event) => {
                 if (!(await canNavigateAwayFromRestartSettings())) {
@@ -400,15 +420,13 @@
                     return;
                 }
                 tabs.forEach(t => {
-                    t.classList.remove('active');
+                    t.classList.remove('active', 'is-active');
                     t.setAttribute('aria-selected', 'false');
                 });
-                document.querySelectorAll('.settings-tab-content').forEach(c => c.classList.remove('active'));
-                
-                tab.classList.add('active');
+
+                tab.classList.add('active', 'is-active');
                 tab.setAttribute('aria-selected', 'true');
-                const target = document.getElementById('tab-' + tab.dataset.tab);
-                if (target) target.classList.add('active');
+                activateSettingsPanels(tab.dataset.tab);
                 window.history.replaceState(null, '', '#' + tab.dataset.tab);
                 if (typeof tab.scrollIntoView === 'function') {
                     tab.scrollIntoView({ inline: 'nearest', block: 'nearest' });
@@ -417,20 +435,19 @@
                 onSettingsTabChanged(tab.dataset.tab);
             });
         });
-        
-        // Deep links: UX 3.6 navigation points at ?tab=<name>, older links and
-        // in-page state use the #hash form. Both map to the same tab.
-        const requestedTab = new URLSearchParams(window.location.search).get('tab');
+
+        // Deep links: ?tab=<name> and legacy #hash names map to one of the six tabs.
+        const requestedTab = new URLSearchParams(window.location.search).get('tab') || '';
         const rawHash = window.location.hash.replace(/^#/, '');
         const sectionHashes = new Set(['public-endpoints', 'public-endpoints-section']);
+        const aliases = { server: 'general', security: 'auth', backup: 'updates', time: 'advanced' };
+        const known = new Set(['general', 'branding', 'backup', 'updates', 'auth', 'advanced', 'email', 'time', 'server', 'security']);
         const hash = requestedTab || (sectionHashes.has(rawHash) ? 'general' : rawHash);
-        if (['general', 'branding', 'server', 'backup', 'updates', 'auth', 'advanced', 'email', 'time'].includes(hash)) {
-            const tabName = hash === 'server' ? 'general' : hash;
-            const tab = document.querySelector(`.settings-shell-tab[data-tab="${tabName}"], .settings-tab[data-tab="${tabName}"]`);
+        if (known.has(hash)) {
+            const tabName = aliases[hash] || hash;
+            const tab = tabs.find(t => t.dataset.tab === tabName);
             if (tab) {
                 tab.click();
-                // Clear ?tab= once applied so later hash navigation still works
-                // and switching tabs does not keep stale query state.
                 if (requestedTab && !sectionHashes.has(rawHash)) {
                     window.history.replaceState(null, '', window.location.pathname + '#' + tab.dataset.tab);
                 }
@@ -444,43 +461,8 @@
         }
     }
 
-    function isRestartSensitiveDirty() {
-        if (_connectionModeSnapshot) {
-            const current = getConnectionModePayload();
-            if (JSON.stringify(current) !== JSON.stringify(_connectionModeSnapshot)) return true;
-        }
-        return typeof advancedState !== 'undefined' && !!advancedState?.dirty;
-    }
-
-    async function canNavigateAwayFromRestartSettings() {
-        if (_restartPending?.phase === 'pending') {
-            showRestartPrompt(_restartPending);
-            return false;
-        }
-        if (_restartPending?.phase === 'failed') {
-            showRestartFailure(_restartPending, _restartPending.error);
-            return false;
-        }
-        if (!isRestartSensitiveDirty()) return true;
-
-        const save = await settingsConfirmCritical({
-            title: tSettings('unsaved_restart_title', 'Unsaved restart-required changes'),
-            message: tSettings('unsaved_restart_message', 'This section contains changes that need a service restart. Save them before leaving this tab?'),
-            confirmLabel: tSettings('unsaved_restart_save', 'Save changes'),
-            cancelLabel: tSettings('unsaved_restart_stay', 'Stay here'),
-            icon: 'save'
-        });
-        if (!save) return false;
-        if (typeof advancedState !== 'undefined' && advancedState?.dirty) {
-            await saveAdvancedFile();
-        } else {
-            await saveConnectionMode();
-        }
-        return false;
-    }
-
     function onSettingsTabChanged(tabName) {
-        if (tabName === 'time') {
+        if (tabName === 'time' || tabName === 'advanced') {
             loadTimeSettingsTab();
         }
     }
@@ -708,18 +690,18 @@
         const query = (input?.value || '').trim().toLowerCase();
         if (clear) clear.hidden = !query;
 
-        const activeTab = document.querySelector('.settings-tab-content.active');
-        if (!activeTab) return;
+        const activeTabs = Array.from(document.querySelectorAll('.settings-tab-content.active'));
+        if (!activeTabs.length) return;
 
         // Topics are settings pages in their own right: when the typed words
-        // match a topic name and nothing on this one, say which topic has it.
-        const tabs = Array.from(document.querySelectorAll('.settings-shell-tab, .settings-tab'));
+        // match a topic name and nothing here, say which topic has it.
+        const tabs = Array.from(document.querySelectorAll('.settings-shell-nav .ui-tab'));
         const otherTopic = query ? tabs.find(tab => {
             if (tab.classList.contains('active')) return false;
             return (tab.textContent || '').toLowerCase().includes(query);
         }) : null;
 
-        const panels = activeTab.querySelectorAll('.settings-panel, .settings-auth-panel.active .settings-panel');
+        const panels = activeTabs.flatMap(tc => Array.from(tc.querySelectorAll('.settings-panel, .settings-auth-panel.active .settings-panel')));
         let visible = 0;
         panels.forEach(panel => {
             if (!query) {
@@ -853,12 +835,15 @@
             tbody.innerHTML = logs.map(log => {
                 var actionLabel = Utils.formatAuditAction(log.action);
                 var actionClass = String(log.action || '').replace(/[^a-z0-9_-]/gi, '');
+                var detailsText = Utils.formatAuditDetails
+                    ? Utils.formatAuditDetails(log.action, log.details, { ip: log.ip_address })
+                    : (log.details || '-');
                 return `
                 <tr>
                     <td>${Utils.formatDate(log.created_at)}</td>
                     <td>${Utils.escapeHtml(log.username || '-')}</td>
                     <td><span class="audit-action ${actionClass}">${Utils.escapeHtml(actionLabel)}</span></td>
-                    <td>${Utils.escapeHtml(log.details || '-')}</td>
+                    <td>${Utils.escapeHtml(detailsText || '-')}</td>
                 </tr>
             `;
             }).join('');
@@ -1112,9 +1097,9 @@
             }
         });
 
-        if (downloadBtn && nameInput) {
+        if (downloadBtn) {
             downloadBtn.addEventListener('click', () => {
-                const name = encodeURIComponent(nameInput.value.trim() || 'BetterDesk Mesh');
+                const name = encodeURIComponent((nameInput && nameInput.value.trim()) || 'BetterDesk Mesh');
                 const group = meshGroups.find((g) => g.id === 'default') || meshGroups[0];
                 const meshId = (group && group.mesh_id) ? String(group.mesh_id).trim() : '';
                 let href = `/api/mesh/download.msh?name=${name}`;
@@ -1230,7 +1215,7 @@
         };
     }
 
-    async function saveConnectionMode() {
+    async function saveConnectionMode(restartAfterSave = false) {
         const saveBtn = document.getElementById('connection-mode-save');
         const saveRestartBtn = document.getElementById('connection-mode-save-restart');
         [saveBtn, saveRestartBtn].forEach((b) => { if (b) b.disabled = true; });
@@ -1247,7 +1232,14 @@
             }
             await loadConnectionMode();
             const result = resp.data || resp;
-            if (result.restartRequired) showRestartPrompt(result.restartRequired);
+            if (result.restartRequired) {
+                if (restartAfterSave) {
+                    _restartPending = result.restartRequired;
+                    await confirmPendingRestart();
+                } else {
+                    showRestartPrompt(result.restartRequired);
+                }
+            }
         } catch (err) {
             console.error('Save connection mode failed:', err);
             if (typeof Notifications !== 'undefined') {
@@ -1804,7 +1796,7 @@
                 confirmLabel: options.confirmLabel || _('actions.save')
             });
         }
-        return prompt(message);
+        return null;
     }
 
     async function brandingConfirm(message, options = {}) {
@@ -1816,7 +1808,7 @@
                 confirmLabel: options.confirmLabel || _('actions.confirm')
             });
         }
-        return confirm(message);
+        return false;
     }
 
     async function initBrandingProfiles() {
@@ -3586,7 +3578,25 @@
         loadUpdateBackups();
         loadBackupRetention();
         loadLastUpdateResult();
+        loadUpdateBackupPreference();
         renderUpdateHeroStatus('idle');
+    }
+
+    async function loadUpdateBackupPreference() {
+        const toggle = document.getElementById('update-backup-toggle');
+        if (!toggle) return;
+        try {
+            const data = await Utils.api('/api/settings/updates/backup-before');
+            toggle.checked = !data || data.enabled !== false;
+        } catch (_) { /* keep the default checked state */ }
+        toggle.addEventListener('change', async () => {
+            try {
+                await Utils.api('/api/settings/updates/backup-before', {
+                    method: 'PUT',
+                    body: { enabled: !!toggle.checked }
+                });
+            } catch (_) { /* non-fatal preference */ }
+        });
     }
 
     function renderUpdateChannelBadge(data) {
@@ -5312,7 +5322,11 @@
             Notifications.error(_('updates.retention_required_for_prune'));
             return;
         }
-        if (!confirm(_('updates.prune_confirm').replace('{n}', String(count)))) return;
+        if (!(await Modal.confirm({
+            message: _('updates.prune_confirm').replace('{n}', String(count)),
+            danger: true,
+            confirmIcon: 'delete_sweep'
+        }))) return;
         try {
             const data = await Utils.api('/api/settings/updates/backups/prune', {
                 method: 'POST',
@@ -5327,7 +5341,11 @@
     }
 
     async function deleteBackup(name, btn) {
-        if (!confirm(_('updates.delete_confirm').replace('{name}', name))) return;
+        if (!(await Modal.confirm({
+            message: _('updates.delete_confirm').replace('{name}', name),
+            danger: true,
+            confirmIcon: 'delete'
+        }))) return;
         if (btn) btn.disabled = true;
         try {
             await Utils.api(`/api/settings/updates/backups/${encodeURIComponent(name)}`, {
@@ -5388,7 +5406,11 @@
             listEl.querySelectorAll('[data-backup-restore]').forEach(btn => {
                 btn.addEventListener('click', async () => {
                     const name = btn.dataset.backupRestore;
-                    if (!confirm(_('updates.restore_confirm'))) return;
+                    if (!(await Modal.confirm({
+                        message: _('updates.restore_confirm'),
+                        danger: true,
+                        confirmIcon: 'restore'
+                    }))) return;
                     
                     btn.disabled = true;
                     try {
@@ -6194,8 +6216,9 @@
     function updateAdvancedRestartButton(catalogOrData) {
         const restartBtn = document.getElementById('advanced-config-restart');
         if (!restartBtn) return;
-        const canRestart = catalogOrData && catalogOrData.requiresRestart !== 'none';
-        const show = canRestart && (catalogOrData.exists || catalogOrData.canCreate);
+        const hasPendingRestart = _restartPending?.phase === 'pending';
+        const requiresRestart = catalogOrData && catalogOrData.requiresRestart !== 'none';
+        const show = hasPendingRestart && requiresRestart && (catalogOrData.exists || catalogOrData.canCreate);
         restartBtn.hidden = !show;
     }
 

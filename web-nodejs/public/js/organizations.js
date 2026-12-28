@@ -57,9 +57,10 @@
     }
 
     function showToast(msg, type = 'info') {
-        if (typeof Notifications !== 'undefined' && Notifications[type]) Notifications[type](msg);
-        else if (window.showToast) window.showToast(msg, type);
-        else console.log(`[${type}]`, msg);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(msg == null ? '' : msg) });
+        }
+        return null;
     }
 
     function formatDate(d) {

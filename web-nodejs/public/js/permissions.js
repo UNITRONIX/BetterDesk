@@ -350,7 +350,7 @@
         const roleOverrides = overrides.filter(o => o.role === selectedRole);
         if (roleOverrides.length === 0) return;
 
-        if (!confirm(_('permissions.confirm_reset'))) return;
+        if (!(await Modal.confirm({ message: _('permissions.confirm_reset'), danger: true, confirmIcon: 'restart_alt' }))) return;
 
         try {
             for (const o of roleOverrides) {
@@ -371,9 +371,10 @@
     }
 
     function showToast(message, type) {
-        if (window.Toast && typeof window.Toast[type] === 'function') {
-            window.Toast[type]('', message);
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            return window.Notifications.show({ type: type || 'info', message: String(message == null ? '' : message) });
         }
+        return null;
     }
 
     // ── Init ───────────────────────────────────────────────────────────

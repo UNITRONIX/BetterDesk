@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="/css/ux36/base.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/ux36/components.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/ux36/legacy-bridge.css?v=<%= cacheVersion %>">
+    <link rel="stylesheet" href="/css/console-kit.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/mobile-shell.css?v=<%= cacheVersion %>">
     <% if (typeof pageStyles !== 'undefined' && pageStyles) { %>
         <% (Array.isArray(pageStyles) ? pageStyles : [pageStyles]).forEach(function(style) { %>
@@ -51,6 +52,8 @@
     <script src="/js/device-capabilities.js?v=<%= cacheVersion %>"></script>
     <script src="/js/rdclient-mobile-shell.js?v=<%= cacheVersion %>"></script>
     <script src="/js/utils.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/notifications.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/modal.js?v=<%= cacheVersion %>"></script>
     <script src="/js/remote-address-book.js?v=<%= cacheVersion %>"></script>
     <% if (typeof pageScripts !== 'undefined' && pageScripts) { %>
         <% (Array.isArray(pageScripts) ? pageScripts : [pageScripts]).forEach(function(script) { %>

@@ -21,10 +21,9 @@
             .replace(/'/g, '&#39;');
     };
     var saHeroBadge = ''
-        + '<div class="bd-attest-badge bd-attest-badge--large ' + saTierClass + '" title="' + saEsc(saBadgeTitle) + '">'
-        + '<div class="bd-attest-brand">' + saEsc(saBrandName) + '</div>'
-        + '<div class="bd-attest-tier">' + saEsc(saTierLabel) + '</div>'
-        + (saMaxConn ? ('<div class="bd-attest-conn">' + saMaxConn + ' ' + (_('server_attestation.connections_short') || 'conn.') + '</div>') : '')
+        + '<div class="sa-tier-line">'
+        + '<span class="sa-tier-label" id="sa-tier-label">' + saEsc(saTierLabel) + '</span>'
+        + (saMaxConn ? ('<span class="sa-tier-conn" id="sa-tier-conn">' + saEsc(saMaxConn) + ' ' + saEsc(_('server_attestation.connections_short') || 'conn.') + '</span>') : '')
         + '</div>';
 %>
 <%- include('layouts/main', {
@@ -46,11 +45,11 @@
         <p class="page-subtitle">${_('server_attestation.subtitle')}</p>
     </div>
 
-    <div class="sa-notice">
-        <span class="material-icons">warning</span>
+    <div class="inline-note inline-note-warning">
+        <span class="material-icons" aria-hidden="true">warning</span>
         <div>
             <strong>${_('server_attestation.warning_title')}</strong>
-            <p>${_('server_attestation.warning_body')}</p>
+            <span>${_('server_attestation.warning_body')}</span>
         </div>
     </div>
 
@@ -170,23 +169,23 @@
                 </div>
                 <div class="sa-tier-guide">
                     <div class="sa-tier-row">
-                        <div class="bd-attest-badge bd-attest-badge--sm bd-attest-tier-bronze"><div class="bd-attest-brand">${saEsc(saBrandName)}</div><div class="bd-attest-tier">${saEsc(saTierLabels.bronze || _('server_attestation.tier_bronze'))}</div></div>
+                        <span class="sa-tier-guide-label" data-tier="bronze">${saEsc(saTierLabels.bronze || _('server_attestation.tier_bronze'))}</span>
                         <p>${_('server_attestation.tier_bronze_desc')}</p>
                     </div>
                     <div class="sa-tier-row">
-                        <div class="bd-attest-badge bd-attest-badge--sm bd-attest-tier-iron"><div class="bd-attest-brand">${saEsc(saBrandName)}</div><div class="bd-attest-tier">${saEsc(saTierLabels.iron || _('server_attestation.tier_iron'))}</div></div>
+                        <span class="sa-tier-guide-label" data-tier="iron">${saEsc(saTierLabels.iron || _('server_attestation.tier_iron'))}</span>
                         <p>${_('server_attestation.tier_iron_desc')}</p>
                     </div>
                     <div class="sa-tier-row">
-                        <div class="bd-attest-badge bd-attest-badge--sm bd-attest-tier-platinum"><div class="bd-attest-brand">${saEsc(saBrandName)}</div><div class="bd-attest-tier">${saEsc(saTierLabels.platinum || _('server_attestation.tier_platinum'))}</div></div>
+                        <span class="sa-tier-guide-label" data-tier="platinum">${saEsc(saTierLabels.platinum || _('server_attestation.tier_platinum'))}</span>
                         <p>${_('server_attestation.tier_platinum_desc')}</p>
                     </div>
                     <div class="sa-tier-row">
-                        <div class="bd-attest-badge bd-attest-badge--sm bd-attest-tier-titanium"><div class="bd-attest-brand">${saEsc(saBrandName)}</div><div class="bd-attest-tier">${saEsc(saTierLabels.titanium || _('server_attestation.tier_titanium'))}</div></div>
+                        <span class="sa-tier-guide-label" data-tier="titanium">${saEsc(saTierLabels.titanium || _('server_attestation.tier_titanium'))}</span>
                         <p>${_('server_attestation.tier_titanium_desc')}</p>
                     </div>
                     <div class="sa-tier-row">
-                        <div class="bd-attest-badge bd-attest-badge--sm bd-attest-tier-obsidian"><div class="bd-attest-brand">${saEsc(saBrandName)}</div><div class="bd-attest-tier">${saEsc(saTierLabels.obsidian || _('server_attestation.tier_obsidian'))}</div></div>
+                        <span class="sa-tier-guide-label" data-tier="obsidian">${saEsc(saTierLabels.obsidian || _('server_attestation.tier_obsidian'))}</span>
                         <p>${_('server_attestation.tier_obsidian_desc')}</p>
                     </div>
                 </div>

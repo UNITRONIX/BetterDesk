@@ -1,7 +1,7 @@
 <%- include('layouts/main', {
     title: _('organizations.detail') || 'Organization Details',
     pageStyles: ['organizations'],
-    pageScripts: ['organizationDetail'],
+    pageScripts: ['organizationDetail', 'organizationHelpdeskAccounts'],
     currentPage: 'organizations',
     breadcrumb: [
         { label: _('nav.organizations') || 'Organizations', href: '/organizations' },
@@ -47,6 +47,10 @@
                 </button>
                 <button class="org-tab" data-tab="device-groups">
                     <span class="material-icons">workspaces</span> ${_('organizations.device_groups_tab') || 'Device Groups'}
+                </button>
+                <button class="org-tab" data-tab="company-accounts">
+                    <span class="material-icons">support_agent</span> ${_('organizations.accounts_tab') || 'Company accounts'}
+                    <span class="tab-count" id="company-accounts-count">0</span>
                 </button>
             </div>
 
@@ -111,6 +115,34 @@
                     </a>
                 </div>
                 <div class="org-settings-container" id="device-groups-container"></div>
+            </div>
+
+            <div class="org-tab-content" id="tab-company-accounts" style="display:none;"
+                 data-can-create="${typeof hasPermission === 'function' && hasPermission('user.create')}"
+                 data-can-edit="${typeof hasPermission === 'function' && hasPermission('user.edit')}"
+                 data-can-delete="${typeof hasPermission === 'function' && hasPermission('user.delete')}"
+                 data-is-admin="${user && ['admin', 'super_admin'].includes(user.role) ? 'true' : 'false'}">
+                <div class="org-section-header">
+                    <div>
+                        <h2>${_('organizations.accounts_tab') || 'Company accounts'}</h2>
+                        <p class="form-hint">${_('organizations.accounts_hint') || ''}</p>
+                    </div>
+                    <div class="org-section-actions">
+                        <button class="btn btn-primary btn-sm" id="create-company-account-btn">
+                            <span class="material-icons">person_add</span> ${_('users.company_account_create') || 'Create company account'}
+                        </button>
+                        <button class="btn btn-secondary btn-sm" id="import-company-accounts-btn">
+                            <span class="material-icons">upload_file</span> ${_('organizations.accounts_import') || 'Import CSV / Excel'}
+                        </button>
+                        <button class="btn btn-secondary btn-sm" id="edit-company-seats-btn" hidden>
+                            <span class="material-icons">tune</span> ${_('organizations.accounts_seat_limit_title') || 'Account seat limit'}
+                        </button>
+                    </div>
+                </div>
+                <div class="org-accounts-seats" id="company-accounts-seats" aria-live="polite"></div>
+                <div class="org-table-container" id="company-accounts-table">
+                    <p class="text-muted">${_('common.loading') || 'Loading...'}</p>
+                </div>
             </div>
         </div>
     `

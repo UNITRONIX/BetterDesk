@@ -212,14 +212,90 @@
 
     function showConnectError(message) {
         var text = message || t('remote_dashboard.connect_failed', 'Could not open remote session');
-        if (typeof window.showToast === 'function') {
-            window.showToast(text, 'error');
+        if (window.Notifications && typeof window.Notifications.show === 'function') {
+            window.Notifications.show({ type: 'error', message: text });
             return;
         }
-        window.alert(text);
+        if (window.Modal) {
+            window.Modal.alert({ title: t('common.error', 'Error'), message: text });
+        } else {
+            console.error(text);
+        }
     }
 
-    function openRemoteSession(deviceId, deviceName) {
+    function supportsTerminal(device) {
+        if (window.RemoteAddressBook && typeof window.RemoteAddressBook.supportsTerminalConnection === 'function') {
+            return window.RemoteAddressBook.supportsTerminalConnection(device);
+        }
+        return false;
+    }
+
+    function showConnectionChooser(deviceId, deviceName, device) {
+        if (!window.Modal || typeof window.Modal.show !== 'function') {
+            openRemoteSession(deviceId, deviceName, { mode: 'desktop' });
+            return;
+        }
+        var label = deviceName || deviceId;
+        window.Modal.show({
+            title: t('remote_dashboard.choose_connection_type', 'Choose connection type'),
+            content: '<p class="rd-desk-choose-device">' + esc(label) + '</p>' +
+                '<p class="rd-desk-choose-hint">' +
+                esc(t('remote_dashboard.choose_connection_type_hint', 'Select how you want to connect to this device.')) +
+                '</p>',
+            buttons: [
+                {
+                    label: t('remote_dashboard.remote_desktop', 'Remote desktop'),
+                    class: 'btn-primary',
+                    icon: 'desktop_windows',
+                    onClick: function () {
+                        window.Modal.close();
+                        openRemoteSession(deviceId, deviceName, { mode: 'desktop' });
+                    }
+                },
+                {
+                    label: t('remote_dashboard.terminal', 'Terminal (CMD)'),
+                    class: 'btn-secondary',
+                    icon: 'terminal',
+                    onClick: function () {
+                        window.Modal.close();
+                        openRemoteSession(deviceId, deviceName, { mode: 'terminal' });
+                    }
+                }
+            ],
+            closable: true
+        });
+    }
+
+    function handleConnect(deviceId, deviceName, options) {
+        var opts = options && typeof options === 'object' ? options : {};
+        var device = opts.device || null;
+        var explicit = opts.mode === 'terminal' ? 'terminal' : (opts.mode === 'desktop' ? 'desktop' : '');
+        if (explicit === 'terminal') {
+            if (device && !supportsTerminal(device)) {
+                if (window.Notifications && typeof window.Notifications.show === 'function') {
+                    window.Notifications.show({
+                        type: 'warning',
+                        message: t('remote.terminal_unavailable_message',
+                            'Terminal mode is only available for BetterDesk/RustDesk desktop devices with write access.')
+                    });
+                }
+                return;
+            }
+            openRemoteSession(deviceId, deviceName, { mode: 'terminal' });
+            return;
+        }
+        if (explicit === 'desktop') {
+            openRemoteSession(deviceId, deviceName, { mode: 'desktop' });
+            return;
+        }
+        if (device && supportsTerminal(device)) {
+            showConnectionChooser(deviceId, deviceName, device);
+            return;
+        }
+        openRemoteSession(deviceId, deviceName, { mode: 'desktop' });
+    }
+
+    function openRemoteSession(deviceId, deviceName, options) {
         if (window.DeviceCapabilities && window.DeviceCapabilities.isPhone()) {
             if (window.RdClientMobile && window.RdClientMobile.showPhoneUnsupportedToast) {
                 window.RdClientMobile.showPhoneUnsupportedToast();
@@ -228,10 +304,14 @@
         }
         if (!deviceId) return;
 
+        var opts = options && typeof options === 'object' ? options : {};
+        var mode = opts.mode === 'terminal' ? 'terminal' : 'desktop';
+
         if (isRdClientDesktop()) {
             window.__TAURI__.core.invoke('open_session', {
                 deviceId: deviceId,
-                deviceName: deviceName || ''
+                deviceName: deviceName || '',
+                mode: mode
             }).catch(function (err) {
                 console.error('RdClient desktop session failed:', err);
                 showConnectError(String(err && err.message ? err.message : err));
@@ -244,6 +324,7 @@
         // blocked by Chrome, so the button appeared dead. An already-open
         // viewer is still reused via the BroadcastChannel handshake.
         var viewerUrl = '/remote/' + encodeURIComponent(String(deviceId));
+        if (mode === 'terminal') viewerUrl += '?mode=terminal';
         var viewerWindow = null;
         try {
             viewerWindow = window.open('', 'betterdesk-rdviewer', 'width=1600,height=950');
@@ -262,6 +343,11 @@
 
         if (!viewerWindow) {
             window.open(viewerUrl, '_blank', 'noopener');
+            return;
+        }
+        if (mode === 'terminal') {
+            viewerWindow.location.href = viewerUrl;
+            try { viewerWindow.focus(); } catch (_) { /* ignore */ }
             return;
         }
         if (!viewerLoaded) {
@@ -379,7 +465,7 @@
                 retry: 'rd-desk-retry',
                 quickId: 'rd-desk-quick-id'
             },
-            onConnect: openRemoteSession
+            onConnect: handleConnect
         });
     }
 
@@ -401,12 +487,20 @@
         });
     }
 
+    function quickConnectMode() {
+        var select = document.getElementById('rd-desk-quick-mode');
+        return select && select.value === 'terminal' ? 'terminal' : 'desktop';
+    }
+
+    function runQuickConnect() {
+        if (!addressBook) return;
+        addressBook.quickConnect('rd-desk-quick-id', quickConnectMode());
+    }
+
     function bindQuickConnect() {
-        document.getElementById('rd-desk-quick-btn')?.addEventListener('click', function () {
-            addressBook?.quickConnect('rd-desk-quick-id');
-        });
+        document.getElementById('rd-desk-quick-btn')?.addEventListener('click', runQuickConnect);
         document.getElementById('rd-desk-quick-id')?.addEventListener('keydown', function (e) {
-            if (e.key === 'Enter') { e.preventDefault(); addressBook?.quickConnect('rd-desk-quick-id'); }
+            if (e.key === 'Enter') { e.preventDefault(); runQuickConnect(); }
         });
     }
 

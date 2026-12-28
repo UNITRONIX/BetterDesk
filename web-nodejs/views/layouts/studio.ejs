@@ -25,6 +25,7 @@
     <link rel="stylesheet" href="/css/<%= style %>.css?v=<%= cacheVersion %>">
         <% }); %>
     <% } %>
+    <link rel="stylesheet" href="/css/console-kit.css?v=<%= cacheVersion %>">
     <style>
         html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
         .studio-fullpage { display: flex; flex-direction: column; height: 100vh; }
@@ -47,7 +48,9 @@
         };
     </script>
     <script src="/js/i18n-client.js?v=<%= cacheVersion %>"></script>
-    <script src="/js/toast.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/utils.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/modal.js?v=<%= cacheVersion %>"></script>
+    <script src="/js/notifications.js?v=<%= cacheVersion %>"></script>
     <% if (typeof pageScripts !== 'undefined' && pageScripts.length) { %>
         <% pageScripts.forEach(script => { %>
     <script src="/js/<%= script %>.js?v=<%= cacheVersion %>"></script>

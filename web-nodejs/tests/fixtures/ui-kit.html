@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+    <meta charset="UTF-8">
+    <title>BetterDesk UI kit fixture</title>
+    <link rel="stylesheet" href="../../public/css/main.css">
+    <link rel="stylesheet" href="../../public/css/ux35-tokens.css">
+    <link rel="stylesheet" href="../../public/css/console-kit.css">
+</head>
+<body class="app-page ux35-page">
+    <main class="ux35-content">
+        <header class="page-header">
+            <div>
+                <h1 class="page-header-title">Devices</h1>
+                <p class="page-header-desc">Shared control fixture for light and dark themes.</p>
+            </div>
+            <div class="page-header-actions">
+                <button type="button" class="btn btn-primary"><span class="material-icons" aria-hidden="true">add</span>New device</button>
+                <button type="button" class="btn btn-secondary"><span class="material-icons" aria-hidden="true">content_copy</span>Copy code</button>
+            </div>
+        </header>
+
+        <div class="toolbar">
+            <div class="toolbar-left">
+                <div class="search-field" role="search">
+                    <span class="material-icons" aria-hidden="true">search</span>
+                    <input type="search" class="form-input" placeholder="Search devices…" aria-label="Search devices">
+                    <button type="button" class="search-field-clear" aria-label="Clear search"><span class="material-icons" aria-hidden="true">close</span></button>
+                </div>
+                <div class="segmented" role="group" aria-label="View">
+                    <button type="button" class="segmented-item is-active">List</button>
+                    <button type="button" class="segmented-item">Tiles</button>
+                </div>
+            </div>
+            <div class="toolbar-right">
+                <button type="button" class="btn btn-ghost btn-sm">Refresh</button>
+            </div>
+        </div>
+
+        <div class="ui-tabs" role="tablist">
+            <button type="button" class="ui-tab is-active" role="tab" aria-selected="true">Overview</button>
+            <button type="button" class="ui-tab" role="tab" aria-selected="false">Settings</button>
+        </div>
+
+        <form class="form-group">
+            <div class="form-row">
+                <div class="form-group">
+                    <label class="form-label" for="fixture-host">Server address</label>
+                    <input id="fixture-host" class="form-input" type="text" value="panel.example.com">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="fixture-mode">Mode</label>
+                    <select id="fixture-mode" class="form-select"><option>Standard</option></select>
+                </div>
+            </div>
+            <p class="form-hint">Fields use 40 px controls, 6 px corners and a single focus ring.</p>
+            <p class="form-error">This field needs a valid host name.</p>
+            <label class="form-check"><input type="checkbox" checked>Remember this device</label>
+            <label class="switch"><input type="checkbox" checked><span class="switch-track"></span><span>Enabled</span></label>
+        </form>
+
+        <div class="choice-card-grid">
+            <label class="choice-card is-selected">
+                <input type="radio" name="fixture-choice" checked>
+                <span class="choice-card-body">
+                    <span class="choice-card-title">Recommended</span>
+                    <span class="choice-card-desc">Balanced defaults for most deployments.</span>
+                </span>
+            </label>
+        </div>
+
+        <div class="inline-note"><span class="material-icons" aria-hidden="true">info</span><span>Flat note without glow or gradients.</span></div>
+
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead><tr><th>Device</th><th>Status</th><th class="numeric">Sessions</th></tr></thead>
+                <tbody>
+                    <tr><td class="mono">123 456 789</td><td><span class="badge badge-success">Online</span></td><td class="numeric">12</td></tr>
+                </tbody>
+            </table>
+        </div>
+        <div class="pagination"><button class="btn btn-secondary btn-sm">Previous</button><span>Page 1 of 1</span><button class="btn btn-secondary btn-sm" disabled>Next</button></div>
+
+        <ol class="wizard-steps">
+            <li class="wizard-step is-done"><span class="wizard-step-index">1</span>Server</li>
+            <li class="wizard-step is-active"><span class="wizard-step-index">2</span>Security</li>
+            <li class="wizard-step"><span class="wizard-step-index">3</span>Summary</li>
+        </ol>
+        <div class="summary-list">
+            <div class="summary-list-item"><span class="summary-list-label">Mode</span><span class="summary-list-value">Standard</span></div>
+        </div>
+        <div class="empty-state"><span class="material-icons" aria-hidden="true">devices</span><p>No devices yet.</p></div>
+    </main>
+</body>
+</html>

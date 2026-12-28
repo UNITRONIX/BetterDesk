@@ -14,7 +14,6 @@
 .card,
 .stat-card,
 .modal,
-.toast,
 .settings-section,
 .dropdown-menu,
 .table,
@@ -53,7 +52,6 @@
 .card,
 .stat-card,
 .modal,
-.toast,
 .settings-section,
 .dropdown-menu,
 .table,
@@ -770,7 +768,9 @@ table {
 
 .sidebar-flyout-stage.badge-sidebar {
     margin-left: 0;
-    background: linear-gradient(135deg, #a371f7, #58a6ff);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-primary);
     flex-shrink: 0;
 }
 
@@ -779,7 +779,9 @@ table {
 }
 
 .badge-sidebar--alpha {
-    background: linear-gradient(135deg, #a371f7, #58a6ff);
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
+    border: 1px solid var(--border-primary);
     flex-shrink: 0;
 }
 
@@ -797,8 +799,8 @@ table {
     font-weight: 700;
     letter-spacing: 0.02em;
     line-height: 1.1;
-    background: linear-gradient(135deg, #a371f7, #58a6ff);
-    color: #fff;
+    background: var(--bg-tertiary);
+    color: var(--text-secondary);
     pointer-events: none;
 }
 
@@ -1688,7 +1690,6 @@ table {
     align-items: flex-start;
     gap: var(--space-sm);
     box-shadow: var(--shadow-lg);
-    animation: slideIn 0.3s ease;
 }
 
 .toast.success {

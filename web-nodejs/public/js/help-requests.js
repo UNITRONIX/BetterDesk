@@ -116,7 +116,7 @@
     }
 
     async function deleteRequest(id) {
-        if (!confirm('Delete this help request?')) return;
+        if (!(await Modal.confirm({ message: 'Delete this help request?', danger: true, confirmIcon: 'delete' }))) return;
         try {
             const data = await apiFetch(`/api/help/requests/${encodeURIComponent(id)}/resolve`, {
                 method: 'POST',
