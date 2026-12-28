@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.108] — 2026-12-28
+
 ### Security
 - **Support CLI built against a patched Go standard library:** the `clients/betterdesk-support` module now pins `toolchain go1.26.12`, matching the server module, clearing the `net/http` advisories GO-2026-6603, GO-2026-6611, GO-2026-6612, GO-2026-6613, GO-2026-6617, GO-2026-6859 and GO-2026-7052 that `govulncheck` reported against the previously selected go1.26.4 runtime.
 - **Dependabot coverage extended:** weekly scans now also watch the support CLI Go module, the Node.js SDK, the three protocol bridges and the Python SDK, none of which previously received automated dependency updates.
@@ -7090,3 +7097,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.105]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.104...v3.6.105
 [3.6.106]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.105...v3.6.106
 [3.6.107]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.106...v3.6.107
+[3.6.108]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.107...v3.6.108
