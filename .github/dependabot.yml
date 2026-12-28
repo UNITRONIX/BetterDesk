@@ -30,6 +30,70 @@ updates:
         patterns:
           - "*"
 
+  - package-ecosystem: "npm"
+    directory: "/sdks/nodejs"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      sdks-nodejs-npm:
+        patterns:
+          - "*"
+
+  # The support CLI is a separate Go module that reaches the same networking
+  # stack as the server, so it needs its own advisory coverage.
+  - package-ecosystem: "gomod"
+    directory: "/clients/betterdesk-support"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      betterdesk-support-gomod:
+        patterns:
+          - "*"
+
+  # Reference protocol bridges poll external systems over HTTP/SNMP/Modbus, so
+  # their pinned request-handling libraries are part of the attack surface.
+  - package-ecosystem: "pip"
+    directory: "/bridges/modbus"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      bridges-modbus-pip:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directory: "/bridges/rest-webhook"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      bridges-rest-webhook-pip:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directory: "/bridges/snmp"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      bridges-snmp-pip:
+        patterns:
+          - "*"
+
+  - package-ecosystem: "pip"
+    directory: "/sdks/python"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 2
+    groups:
+      sdks-python-pip:
+        patterns:
+          - "*"
+
   # Docker base images (Dockerfile* live under docker/, build context is the
   # repo root). Keeps pinned distro/node images fresh against new CVEs.
   - package-ecosystem: "docker"
