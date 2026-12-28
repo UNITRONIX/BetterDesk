@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Security
+- **Support CLI built against a patched Go standard library:** the `clients/betterdesk-support` module now pins `toolchain go1.26.12`, matching the server module, clearing the `net/http` advisories GO-2026-6603, GO-2026-6611, GO-2026-6612, GO-2026-6613, GO-2026-6617, GO-2026-6859 and GO-2026-7052 that `govulncheck` reported against the previously selected go1.26.4 runtime.
+
 ### Changed
 - _(none yet)_
 
