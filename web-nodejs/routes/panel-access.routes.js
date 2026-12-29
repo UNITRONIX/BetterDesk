@@ -20,7 +20,26 @@ router.get('/api/panel/access/migration', requireAuth, requirePermission('user.e
             const { data } = await require('../services/betterdeskApi').apiClient.get('/panel/access/migration');
             return res.json(data);
         }
-        res.json({ success: true, data: await db.getAccountMigrationSummary() });
+        const summary = await db.getAccountMigrationSummary();
+        if (summary && Array.isArray(summary.mappings) && summary.mappings.length) {
+            summary.needs_acknowledgement = await db.accountMigrationNoticePending(req.session.userId, summary.version);
+        }
+        res.json({ success: true, data: summary });
+    }
+    catch (error) { sendError(req, res, error); }
+});
+
+router.post('/api/panel/access/migration/ack', requireAuth, requirePermission('user.edit'), async (req, res) => {
+    try {
+        if (require('../services/panelUsers').writesGoToGo()) {
+            await require('../services/betterdeskApi').apiClient.post('/panel/access/migration/ack');
+            return res.json({ success: true });
+        }
+        const summary = await db.getAccountMigrationSummary();
+        if (summary && summary.version) {
+            await db.acknowledgeAccountMigration(summary.version, req.session.userId);
+        }
+        res.json({ success: true });
     }
     catch (error) { sendError(req, res, error); }
 });

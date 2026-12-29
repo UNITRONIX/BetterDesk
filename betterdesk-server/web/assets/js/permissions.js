@@ -121,6 +121,7 @@
         if (!select) return;
         while (select.options.length > 1) select.remove(1);
         state.roles.forEach(function (role) {
+            if (['admin', 'super_admin', 'user'].indexOf(role.name) === -1) return;
             var option = document.createElement('option');
             option.value = role.name;
             option.textContent = role.name + ' \u2013 level ' + role.level;

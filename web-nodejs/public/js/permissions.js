@@ -167,6 +167,7 @@
         // Keep the placeholder
         sel.innerHTML = '<option value="" disabled selected>' + _('permissions.select_role_placeholder') + '</option>';
         for (const role of allRoles) {
+            if (!['admin', 'super_admin', 'user'].includes(role.name)) continue;
             const opt = document.createElement('option');
             opt.value = role.name;
             opt.textContent = roleLabel(role.name);

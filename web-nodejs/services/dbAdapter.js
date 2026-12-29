@@ -3514,8 +3514,25 @@ function createSqliteAdapter(config) {
         },
 
         async getAccountMigrationSummary() {
-            const row = openAuth().prepare("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v1' AND status = 'complete'").get();
+            const row = openAuth().prepare("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v2' AND status = 'complete'").get();
             return row ? JSON.parse(row.details) : null;
+        },
+
+        async accountMigrationNoticePending(userId, version) {
+            const row = openAuth().prepare(`
+                SELECT COUNT(*) AS pending FROM users u
+                INNER JOIN betterdesk_migrations m ON m.name = ? AND m.status = 'complete'
+                WHERE u.id = ? AND u.created_at <= m.completed_at
+                AND NOT EXISTS (
+                    SELECT 1 FROM migration_notice_acknowledgements a
+                    WHERE a.version = m.name AND a.user_id = u.id
+                )`).get(version, userId);
+            return !!(row && Number(row.pending) > 0);
+        },
+
+        async acknowledgeAccountMigration(version, userId) {
+            openAuth().prepare(`INSERT INTO migration_notice_acknowledgements (version, user_id)
+                VALUES (?, ?) ON CONFLICT(version, user_id) DO NOTHING`).run(version, userId);
         },
 
         async getPanelAccessPolicies(subjectType, subjectId) {
@@ -7735,8 +7752,25 @@ function createPostgresAdapter() {
         },
 
         async getAccountMigrationSummary() {
-            const row = await one("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v1' AND status = 'complete'");
+            const row = await one("SELECT details FROM betterdesk_migrations WHERE name = 'next_accounts_v2' AND status = 'complete'");
             return row ? JSON.parse(row.details) : null;
+        },
+
+        async accountMigrationNoticePending(userId, version) {
+            const row = await one(`
+                SELECT COUNT(*) AS pending FROM users u
+                INNER JOIN betterdesk_migrations m ON m.name = $1 AND m.status = 'complete'
+                WHERE u.id = $2 AND u.created_at <= m.completed_at
+                AND NOT EXISTS (
+                    SELECT 1 FROM migration_notice_acknowledgements a
+                    WHERE a.version = m.name AND a.user_id = u.id
+                )`, [version, userId]);
+            return !!(row && Number(row.pending) > 0);
+        },
+
+        async acknowledgeAccountMigration(version, userId) {
+            await q(`INSERT INTO migration_notice_acknowledgements (version, user_id)
+                VALUES ($1, $2) ON CONFLICT(version, user_id) DO NOTHING`, [version, userId]);
         },
 
         async getPanelAccessPolicies(subjectType, subjectId) {

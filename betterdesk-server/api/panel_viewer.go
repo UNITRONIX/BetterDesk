@@ -40,6 +40,15 @@ func (s *Server) PanelViewer(r *http.Request) (*web.Viewer, bool) {
 		if err != nil {
 			return nil, false
 		}
+		ceiling, err := s.panelRoleCeiling(user.Role)
+		if err != nil {
+			return nil, false
+		}
+		for key, level := range levels {
+			if level > ceiling[key] {
+				levels[key] = ceiling[key]
+			}
+		}
 		sectionAccess = levels
 		permissions = panelPermissions(levels)
 	} else if auth.IsSuperAdminRole(user.Role) {

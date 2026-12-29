@@ -365,6 +365,7 @@ POST /api/org/{id}/users
 POST /api/pairing/codes
 POST /api/pairing/config
 POST /api/pairing/redeem
+POST /api/panel/access/migration/ack
 POST /api/panel/account/password
 POST /api/panel/account/recovery-codes
 POST /api/panel/account/totp/disable

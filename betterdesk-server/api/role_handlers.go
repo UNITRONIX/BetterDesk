@@ -34,7 +34,7 @@ func (s *Server) handleListRoles(w http.ResponseWriter, r *http.Request) {
 	result := make([]roleInfo, 0, len(roles))
 	for _, role := range roles {
 		perms := make([]string, 0)
-		if auth.IsSuperAdminRole(role) {
+		if auth.IsSuperAdminRole(role) || role == auth.RoleUser {
 			perms = auth.AllPermissions
 		} else {
 			defMap := auth.DefaultRolePermissions[role]
@@ -70,7 +70,7 @@ func (s *Server) handleGetRolePermissions(w http.ResponseWriter, r *http.Request
 
 	// Start with defaults
 	effective := make(map[string]bool)
-	if auth.IsSuperAdminRole(role) {
+	if auth.IsSuperAdminRole(role) || role == auth.RoleUser {
 		for _, p := range auth.AllPermissions {
 			effective[p] = true
 		}

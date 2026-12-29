@@ -133,7 +133,9 @@ func TestPanelUserAccessPolicyEnforcedPerLevel(t *testing.T) {
 		t.Fatalf("put status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 
-	okHandler := func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, map[string]string{"status": "ok"}) }
+	okHandler := func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
 	gate := func(perm string) http.HandlerFunc { return srv.requirePermission(perm, okHandler) }
 
 	type check struct {
@@ -355,5 +357,43 @@ func TestFreshUserStartsWithNoAccess(t *testing.T) {
 	}
 	if otherLevels["devices"] != 0 {
 		t.Fatalf("other account leaked devices level %d", otherLevels["devices"])
+	}
+}
+func TestPanelUserRolePermissionMatrixCapsSectionAccess(t *testing.T) {
+	srv, _ := panelGroupTestServer(t, 19999)
+	target := createIdentityUser(t, srv, "matrix-capped-user", "pw-123456", auth.RoleUser)
+	id := strconv.FormatInt(target.ID, 10)
+	rec := httptest.NewRecorder()
+	srv.handlePanelUserAccessPut(rec, pathRequest(http.MethodPut, "/api/panel/access/users/"+id,
+		"matrix-admin", auth.RoleAdmin, `{"sections":[{"resource_key":"devices","access_level":"write"}]}`, id))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("put status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	okHandler := func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+	}
+	check := func(perm, method, path string) int {
+		req := pathRequest(method, path, "matrix-capped-user", auth.RoleUser, "", "")
+		rec := httptest.NewRecorder()
+		srv.requirePermission(perm, okHandler)(rec, req)
+		return rec.Code
+	}
+	if code := check(auth.PermDeviceEdit, http.MethodPut, "/api/peers/1"); code != http.StatusOK {
+		t.Fatalf("device.edit before denial = %d", code)
+	}
+	if err := srv.db.SetRolePermission(auth.RoleUser, auth.PermDeviceEdit, false); err != nil {
+		t.Fatal(err)
+	}
+	if code := check(auth.PermDeviceEdit, http.MethodPut, "/api/peers/1"); code != http.StatusForbidden {
+		t.Fatalf("device.edit after matrix denial = %d, want 403", code)
+	}
+	if code := check(auth.PermDeviceView, http.MethodGet, "/api/peers"); code != http.StatusOK {
+		t.Fatalf("device.view should remain available, got %d", code)
+	}
+	if err := srv.db.DeleteRolePermission(auth.RoleUser, auth.PermDeviceEdit); err != nil {
+		t.Fatal(err)
+	}
+	if code := check(auth.PermDeviceEdit, http.MethodPut, "/api/peers/1"); code != http.StatusOK {
+		t.Fatalf("device.edit after restoring matrix = %d", code)
 	}
 }

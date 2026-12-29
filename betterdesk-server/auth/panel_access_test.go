@@ -5,8 +5,8 @@ import "testing"
 func TestNextAccountRoleMapping(t *testing.T) {
 	tests := []struct{ from, want string }{
 		{RoleSuperAdmin, RoleAdmin},
-		{RoleServerAdmin, RoleAdmin},
-		{RoleGlobalAdmin, RoleAdmin},
+		{RoleServerAdmin, RoleUser},
+		{RoleGlobalAdmin, RoleUser},
 		{RoleAdmin, RoleAdmin},
 		{RoleOperator, RoleUser},
 		{RoleViewer, RoleUser},

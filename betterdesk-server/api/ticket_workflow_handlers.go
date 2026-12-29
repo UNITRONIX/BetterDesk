@@ -39,7 +39,11 @@ func (s *Server) ticketWriter(user *db.User) (bool, error) {
 	}
 	if user.Role == auth.RoleUser {
 		levels, _, err := s.userPanelAccess(user)
-		return levels["tickets"] >= 2, err
+		if err != nil || levels["tickets"] < 2 {
+			return false, err
+		}
+		granted, err := s.resolvePanelRolePermission(auth.RoleUser, auth.PermHelpdeskWrite)
+		return granted, err
 	}
 	allowed, overridden, err := s.resolvePermission(user.Role, auth.PermHelpdeskWrite)
 	if err != nil || overridden {

@@ -37,7 +37,7 @@ func testNextAccountsMigration(t *testing.T, database Database, exec func(string
 	if err := database.Migrate(); err != nil {
 		t.Fatal(err)
 	}
-	if err := exec("DELETE FROM betterdesk_migrations WHERE name = 'next_accounts_v1'"); err != nil {
+	if err := exec("DELETE FROM betterdesk_migrations WHERE name = 'next_accounts_v2'"); err != nil {
 		t.Fatal(err)
 	}
 	roles := []string{auth.RoleSuperAdmin, auth.RoleAdmin, auth.RoleGlobalAdmin, auth.RoleServerAdmin,
@@ -93,10 +93,27 @@ func testNextAccountsMigration(t *testing.T, database Database, exec func(string
 		}
 		levels := UserSectionLevels(got, policies)
 		if old.Role == auth.RoleOperator {
-			for area, level := range levels {
-				if level != 0 {
-					t.Fatalf("operator gained %s", area)
-				}
+			if levels["devices"] != 2 || levels["tickets"] != 2 {
+				t.Fatalf("operator lost device/ticket access: %v", levels)
+			}
+			if levels["settings"] != 0 || levels["system"] != 0 {
+				t.Fatalf("operator gained server access: %v", levels)
+			}
+		}
+		if old.Role == auth.RoleServerAdmin {
+			if got.Role == auth.RoleAdmin {
+				t.Fatal("server admin was promoted to full admin")
+			}
+			if levels["settings"] != 2 || levels["users"] != 1 {
+				t.Fatalf("server admin access not preserved: %v", levels)
+			}
+		}
+		if old.Role == auth.RoleGlobalAdmin {
+			if got.Role == auth.RoleAdmin {
+				t.Fatal("global admin was promoted to full admin")
+			}
+			if levels["settings"] != 0 || levels["users"] != 2 {
+				t.Fatalf("global admin access not preserved: %v", levels)
 			}
 		}
 		if old.Role == auth.RoleViewer {
@@ -119,7 +136,7 @@ func testNextAccountsMigration(t *testing.T, database Database, exec func(string
 		}
 	}
 	summary, err := store.GetAccountMigrationSummary()
-	if err != nil || summary == nil || len(summary.Mappings) != len(roles) {
+	if err != nil || summary == nil || len(summary.Mappings) != 6 {
 		t.Fatalf("summary: %+v %v", summary, err)
 	}
 	if err := database.Migrate(); err != nil {
@@ -149,7 +166,7 @@ func TestNextAccountsSQLiteRollback(t *testing.T) {
 	if err := database.Migrate(); err != nil {
 		t.Fatal(err)
 	}
-	_, err = database.db.Exec(`DELETE FROM betterdesk_migrations WHERE name = 'next_accounts_v1';
+	_, err = database.db.Exec(`DELETE FROM betterdesk_migrations WHERE name = 'next_accounts_v2';
 		INSERT INTO users (username, password_hash, role) VALUES ('rollback-user', 'unchanged', 'operator');
 		CREATE TRIGGER reject_next_account BEFORE UPDATE OF role ON users WHEN NEW.role = 'user'
 		BEGIN SELECT RAISE(ABORT, 'injected migration failure'); END;`)
@@ -180,5 +197,34 @@ func TestNextAccountsSQLiteRollback(t *testing.T) {
 	user, _ = database.GetUser("rollback-user")
 	if user.Role != auth.RoleUser {
 		t.Fatal("retry did not migrate account")
+	}
+}
+
+func TestAccountMigrationNoticeAcknowledgedPerUser(t *testing.T) {
+	database, err := OpenSQLite(filepath.Join(t.TempDir(), "notice.sqlite3"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { database.Close() })
+	if err := database.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	user := &User{Username: "notice-user", PasswordHash: "hash", Role: auth.RoleAdmin}
+	if err := database.CreateUser(user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.db.Exec(`UPDATE betterdesk_migrations SET completed_at = '2999-01-01 00:00:00' WHERE name = ?`, NextAccountsMigration); err != nil {
+		t.Fatal(err)
+	}
+	pending, err := database.AccountMigrationNoticePending(user.ID, NextAccountsMigration)
+	if err != nil || !pending {
+		t.Fatalf("pending = %v, err = %v", pending, err)
+	}
+	if err := database.AcknowledgeAccountMigration(NextAccountsMigration, user.ID); err != nil {
+		t.Fatal(err)
+	}
+	pending, err = database.AccountMigrationNoticePending(user.ID, NextAccountsMigration)
+	if err != nil || pending {
+		t.Fatalf("pending after ack = %v, err = %v", pending, err)
 	}
 }

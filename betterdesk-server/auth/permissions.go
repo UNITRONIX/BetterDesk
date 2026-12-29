@@ -214,6 +214,24 @@ func RoleHasPermission(role, permission string) bool {
 	return perms[permission]
 }
 
+// PanelRoleAllowsPermission reports the default role-side capability inside
+// the operator console. User accounts are configurable per panel section, so
+// their role ceiling starts open and is narrowed by role_permissions denials;
+// the section policy still has to grant the action.
+func PanelRoleAllowsPermission(role, permission string) bool {
+	if !ValidPermission(permission) {
+		return false
+	}
+	switch role {
+	case RoleUser:
+		return true
+	case RolePro, RoleHelpdesk, RoleDevice:
+		return false
+	default:
+		return RoleHasPermission(role, permission)
+	}
+}
+
 // ValidPermission returns true if the given string is a recognized permission.
 func ValidPermission(p string) bool {
 	for _, v := range AllPermissions {

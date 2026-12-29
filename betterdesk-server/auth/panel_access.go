@@ -48,13 +48,33 @@ var PanelSections = []PanelSection{
 
 func NextAccountRole(role string) string {
 	switch role {
-	case RoleSuperAdmin, RoleServerAdmin, RoleGlobalAdmin, RoleAdmin:
+	case RoleSuperAdmin, RoleAdmin:
 		return RoleAdmin
-	case RoleOperator, RoleViewer, RoleGuestIssuer:
+	case RoleServerAdmin, RoleGlobalAdmin, RoleOperator, RoleViewer, RoleGuestIssuer:
 		return RoleUser
 	default:
 		return role
 	}
+}
+
+// PanelLevelsForPermissions converts a role's permission set into the highest
+// panel level each section can offer. readOnly keeps shared read/write
+// permissions (for example chat.access) at read so legacy viewer accounts do
+// not gain write access during migration.
+func PanelLevelsForPermissions(allowed map[string]bool, readOnly bool) map[string]int {
+	levels := make(map[string]int, len(PanelSections))
+	for _, area := range PanelSections {
+		if area.ReadPermission == "" || !allowed[area.ReadPermission] {
+			continue
+		}
+		level := 1
+		if area.WritePermission != "" && allowed[area.WritePermission] &&
+			(!readOnly || area.WritePermission != area.ReadPermission) {
+			level = 2
+		}
+		levels[area.Key] = level
+	}
+	return levels
 }
 
 func IsPanelAccountRole(role string) bool {

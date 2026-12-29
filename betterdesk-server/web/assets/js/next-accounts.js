@@ -29,8 +29,11 @@
     }).then(function (payload) {
         var summary = payload && payload.data;
         if (!summary || !summary.mappings || !summary.mappings.length) return;
+        if (summary.needs_acknowledgement === false) return;
         var key = 'bd-account-migration:' + user.username + ':' + summary.version;
-        try { if (localStorage.getItem(key)) return; } catch (_) {}
+        if (summary.needs_acknowledgement !== true) {
+            try { if (localStorage.getItem(key)) return; } catch (_) {}
+        }
         var body = document.createElement('div');
         var description = document.createElement('p');
         description.textContent = text('users.next_migration_notice');
@@ -45,7 +48,19 @@
         var hint = document.createElement('p');
         hint.textContent = '0 — ' + text('users.access_none') + '; 1 — ' + text('users.access_read') + '; 2 — ' + text('users.access_write');
         body.appendChild(hint);
-        function acknowledge () { try { localStorage.setItem(key, '1'); } catch (_) {} }
+        var acknowledged = false;
+        function acknowledge () {
+            if (acknowledged) return;
+            acknowledged = true;
+            try { localStorage.setItem(key, '1'); } catch (_) {}
+            var token = (window.BetterDesk && window.BetterDesk.csrfToken) || document.querySelector('meta[name="csrf-token"]')?.content || '';
+            fetch('/api/panel/access/migration/ack', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': token },
+                body: '{}'
+            }).catch(function () {});
+        }
+        acknowledge();
         if (window.UI && window.UI.modal) {
             window.UI.modal.open({
                 title: text('users.title'), body: body,

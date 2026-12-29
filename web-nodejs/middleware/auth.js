@@ -130,6 +130,10 @@ function requestHasPermission(req, permission) {
     if (role === 'helpdesk' || role === 'pro') return false;
     if (role === 'user') {
         if (req.panelAccessPolicyLoadError || !req.panelAccessPolicy) return false;
+        if (req.permissionContextLoaded && req.permissionLoadError) return false;
+        // The role matrix is the global ceiling; the per-user section policy
+        // decides which sections the account may use.
+        if (req.effectivePermissions instanceof Set && !req.effectivePermissions.has(permission)) return false;
         const entry = PANEL_ACCESS_CATALOG.find((item) => item.key === req.panelAccessSection)
             || PANEL_ACCESS_CATALOG.find((item) => item.readPermission === permission || item.writePermission === permission);
         if (!entry) return false;

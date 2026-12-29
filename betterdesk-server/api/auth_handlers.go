@@ -124,6 +124,28 @@ func (s *Server) resolvePermission(role, permission string) (bool, bool, error) 
 	return auth.RoleHasPermission(role, permission), false, nil
 }
 
+// resolvePanelRolePermission resolves the role-side ceiling used by the panel
+// authorization middleware. A User starts from all panel permissions; only an
+// explicit role_permissions denial removes one.
+func (s *Server) resolvePanelRolePermission(role, permission string) (bool, error) {
+	if role != auth.RoleUser {
+		granted, _, err := s.resolvePermission(role, permission)
+		return granted, err
+	}
+	if s.db != nil {
+		overrides, err := s.db.ListRolePermissions(role)
+		if err != nil {
+			return false, err
+		}
+		for _, override := range overrides {
+			if override != nil && override.Permission == permission {
+				return override.Granted, nil
+			}
+		}
+	}
+	return auth.PanelRoleAllowsPermission(role, permission), nil
+}
+
 // requirePermission wraps a handler to enforce a specific granular permission.
 // Checks custom DB overrides first, then falls back to default role permissions.
 func (s *Server) requirePermission(perm string, handler http.HandlerFunc) http.HandlerFunc {
@@ -147,6 +169,13 @@ func (s *Server) requirePermission(perm string, handler http.HandlerFunc) http.H
 			if err != nil {
 				writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Panel access policy unavailable"})
 				return
+			}
+			if allowed {
+				allowed, err = s.resolvePanelRolePermission(userRole, perm)
+				if err != nil {
+					writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Permission service unavailable"})
+					return
+				}
 			}
 			if !allowed {
 				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})

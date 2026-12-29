@@ -23,6 +23,7 @@ func (s *Server) requirePanelPrincipal(next http.HandlerFunc) http.HandlerFunc {
 
 func (s *Server) registerPanelAccessRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/access/migration", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handleAccountMigrationSummary))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/access/migration/ack", "perm:user.edit", s.requirePermission(auth.PermUserEdit, s.handleAcknowledgeAccountMigration))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/access/effective", "none", s.handlePanelAccessEffective)
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/access/users/{id}", "perm:user.view", s.requirePermission(auth.PermUserView, s.handlePanelUserAccessGet))
 	rs.Add(routereg.ClassAdmin, routereg.AudOperator, "PUT /api/panel/access/users/{id}", "panel-admin", s.requirePanelAdmin(s.handlePanelUserAccessPut))
@@ -39,7 +40,43 @@ func (s *Server) handleAccountMigrationSummary(w http.ResponseWriter, r *http.Re
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
 		return
 	}
+	if summary != nil && len(summary.Mappings) > 0 {
+		user, userErr := s.db.GetUser(getUsernameFromCtx(r))
+		if userErr != nil || user == nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
+			return
+		}
+		pending, pendingErr := store.AccountMigrationNoticePending(user.ID, summary.Version)
+		if pendingErr != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
+			return
+		}
+		summary.NeedsAcknowledgement = pending
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": summary})
+}
+
+func (s *Server) handleAcknowledgeAccountMigration(w http.ResponseWriter, r *http.Request) {
+	store, ok := s.db.(db.PanelAccessStore)
+	if !ok {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
+		return
+	}
+	user, err := s.db.GetUser(getUsernameFromCtx(r))
+	if err != nil || user == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
+		return
+	}
+	summary, err := store.GetAccountMigrationSummary()
+	if err != nil || summary == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"success": true})
+		return
+	}
+	if err := store.AcknowledgeAccountMigration(summary.Version, user.ID); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Migration summary unavailable"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"success": true})
 }
 
 func (s *Server) userPanelAccess(user *db.User) (map[string]int, []db.PanelAccessPolicy, error) {
@@ -51,7 +88,45 @@ func (s *Server) userPanelAccess(user *db.User) (map[string]int, []db.PanelAcces
 	if err != nil {
 		return nil, nil, err
 	}
-	return db.UserSectionLevels(user, policies), policies, nil
+	levels := db.UserSectionLevels(user, policies)
+	if user.Role != auth.RoleUser {
+		return levels, policies, nil
+	}
+	groupIDs, err := store.ListUserGroupGUIDsForUser(user.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	direct := map[string]bool{}
+	for _, policy := range policies {
+		direct[policy.ResourceKey] = true
+	}
+	levelNames := map[string]int{"read": 1, "write": 2}
+	for _, groupID := range groupIDs {
+		groupPolicies, err := store.GetPanelAccessPolicies("group", groupID)
+		if err != nil {
+			return nil, nil, err
+		}
+		groupLevels := map[string]int{}
+		for _, area := range auth.PanelSections {
+			for _, policy := range groupPolicies {
+				if policy.ResourceKey != area.Key && policy.ResourceKey != "group:"+area.Group {
+					continue
+				}
+				if rank := levelNames[policy.AccessLevel]; rank > groupLevels[area.Key] {
+					groupLevels[area.Key] = rank
+				}
+			}
+		}
+		for _, area := range auth.PanelSections {
+			if direct[area.Key] || direct["group:"+area.Group] {
+				continue
+			}
+			if groupLevels[area.Key] > levels[area.Key] {
+				levels[area.Key] = groupLevels[area.Key]
+			}
+		}
+	}
+	return levels, policies, nil
 }
 
 func (s *Server) userPanelPermission(r *http.Request, permission string) (bool, error) {
@@ -75,6 +150,31 @@ func (s *Server) userPanelPermission(r *http.Request, permission string) (bool, 
 	return auth.SectionAllowsPermission(section, permission, levels[section], writeRequest), nil
 }
 
+func (s *Server) panelRoleCeiling(role string) (map[string]int, error) {
+	allowed := map[string]bool{}
+	if auth.IsSuperAdminRole(role) || role == auth.RoleAdmin {
+		for _, permission := range auth.AllPermissions {
+			allowed[permission] = true
+		}
+		return auth.PanelLevelsForPermissions(allowed, false), nil
+	}
+	for _, permission := range auth.AllPermissions {
+		allowed[permission] = auth.PanelRoleAllowsPermission(role, permission)
+	}
+	if s.db != nil {
+		overrides, err := s.db.ListRolePermissions(role)
+		if err != nil {
+			return nil, err
+		}
+		for _, override := range overrides {
+			if override != nil && auth.ValidPermission(override.Permission) {
+				allowed[override.Permission] = override.Granted
+			}
+		}
+	}
+	return auth.PanelLevelsForPermissions(allowed, role == auth.RoleViewer), nil
+}
+
 func panelPermissions(levels map[string]int) map[string]bool {
 	permissions := map[string]bool{}
 	for _, area := range auth.PanelSections {
@@ -92,10 +192,18 @@ func (s *Server) panelAccessPayload(user *db.User) (map[string]any, error) {
 	if err != nil {
 		return nil, err
 	}
+	ceiling, err := s.panelRoleCeiling(user.Role)
+	if err != nil {
+		return nil, err
+	}
 	sections := map[string]any{}
 	for _, area := range auth.PanelSections {
+		if levels[area.Key] > ceiling[area.Key] {
+			levels[area.Key] = ceiling[area.Key]
+		}
 		level := []string{"none", "read", "write"}[levels[area.Key]]
-		sections[area.Key] = map[string]any{"access": level, "source": "user", "role_ceiling": "write"}
+		ceilingLabel := []string{"none", "read", "write"}[ceiling[area.Key]]
+		sections[area.Key] = map[string]any{"access": level, "source": "user", "role_ceiling": ceilingLabel}
 	}
 	return map[string]any{
 		"subject_type": "user", "subject_id": db.UserPolicyID(user), "sections": sections,

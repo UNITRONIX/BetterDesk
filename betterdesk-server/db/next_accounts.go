@@ -11,7 +11,24 @@ import (
 	"github.com/unitronix/betterdesk-server/auth"
 )
 
-const NextAccountsMigration = "next_accounts_v1"
+const NextAccountsMigration = "next_accounts_v2"
+
+func legacyRolePermissionAllowed(role, permission string, overrides map[string]map[string]bool) bool {
+	if roleOverrides, ok := overrides[role]; ok {
+		if granted, present := roleOverrides[permission]; present {
+			return granted
+		}
+	}
+	return auth.RoleHasPermission(role, permission)
+}
+
+func legacyRolePanelLevels(role string, overrides map[string]map[string]bool) map[string]int {
+	allowed := make(map[string]bool, len(auth.AllPermissions))
+	for _, permission := range auth.AllPermissions {
+		allowed[permission] = legacyRolePermissionAllowed(role, permission, overrides)
+	}
+	return auth.PanelLevelsForPermissions(allowed, role == auth.RoleViewer)
+}
 
 type PanelAccessPolicy struct {
 	ResourceKey string `json:"resource_key"`
@@ -25,14 +42,18 @@ type AccountMigrationMapping struct {
 }
 
 type AccountMigrationSummary struct {
-	Version  string                    `json:"version"`
-	Mappings []AccountMigrationMapping `json:"mappings"`
+	Version              string                    `json:"version"`
+	Mappings             []AccountMigrationMapping `json:"mappings"`
+	NeedsAcknowledgement bool                      `json:"needs_acknowledgement"`
 }
 
 type PanelAccessStore interface {
 	GetPanelAccessPolicies(subjectType, subjectID string) ([]PanelAccessPolicy, error)
 	SetPanelAccessPolicies(subjectType, subjectID string, policies []PanelAccessPolicy) error
 	GetAccountMigrationSummary() (*AccountMigrationSummary, error)
+	AccountMigrationNoticePending(userID int64, version string) (bool, error)
+	AcknowledgeAccountMigration(version string, userID int64) error
+	ListUserGroupGUIDsForUser(userID int64) ([]string, error)
 }
 
 const nextPanelAccessSchema = `CREATE TABLE IF NOT EXISTS panel_access_policies (
@@ -44,39 +65,47 @@ const nextPanelAccessSchema = `CREATE TABLE IF NOT EXISTS panel_access_policies 
 	PRIMARY KEY (subject_type, subject_id, resource_key)
 )`
 
-func nextAccountStatements() []string {
-	statements := []string{nextPanelAccessSchema}
-	for _, area := range auth.PanelSections {
-		viewer, guest := "none", "none"
-		legacyRead := area.ReadPermission
-		if area.Key == "tickets" || area.Key == "help-requests" {
-			legacyRead = auth.PermDeviceView
+const nextMigrationNoticeSchema = `CREATE TABLE IF NOT EXISTS migration_notice_acknowledgements (
+	version TEXT NOT NULL,
+	user_id INTEGER NOT NULL,
+	acknowledged_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+	PRIMARY KEY (version, user_id)
+)`
+
+func nextAccountStatements(overrides map[string]map[string]bool) []string {
+	statements := []string{nextPanelAccessSchema, nextMigrationNoticeSchema}
+	levelNames := []string{"none", "read", "write"}
+	for _, role := range []string{
+		auth.RoleServerAdmin, auth.RoleGlobalAdmin, auth.RoleOperator,
+		auth.RoleViewer, auth.RoleGuestIssuer,
+	} {
+		levels := legacyRolePanelLevels(role, overrides)
+		for _, area := range auth.PanelSections {
+			level := levels[area.Key]
+			if level < 1 {
+				continue
+			}
+			statements = append(statements, fmt.Sprintf(`
+				INSERT INTO panel_access_policies (subject_type, subject_id, resource_key, access_level, updated_at)
+				SELECT 'user', CAST(u.id AS TEXT), '%s', '%s', CURRENT_TIMESTAMP
+				FROM users u
+				WHERE u.role = '%s'
+				AND NOT EXISTS (
+					SELECT 1 FROM panel_access_policies p
+					WHERE p.subject_type = 'user' AND p.subject_id = CAST(u.id AS TEXT)
+					AND p.resource_key IN ('%s', 'group:%s')
+				)
+				ON CONFLICT (subject_type, subject_id, resource_key) DO NOTHING`,
+				area.Key, levelNames[level], role, area.Key, area.Group))
 		}
-		if auth.RoleHasPermission(auth.RoleViewer, legacyRead) {
-			viewer = "read"
-		}
-		if auth.RoleHasPermission(auth.RoleGuestIssuer, legacyRead) {
-			guest = "read"
-		}
-		if area.Key == "guests" {
-			guest = "write"
-		}
-		statements = append(statements, fmt.Sprintf(`
-			INSERT INTO panel_access_policies (subject_type, subject_id, resource_key, access_level)
-			SELECT 'user', CAST(id AS TEXT), '%s', CASE role
-				WHEN 'viewer' THEN '%s' WHEN 'guest_issuer' THEN '%s' ELSE 'none' END
-			FROM users WHERE role IN ('operator', 'viewer', 'guest_issuer')
-			ON CONFLICT (subject_type, subject_id, resource_key) DO UPDATE SET
-			access_level = CASE WHEN panel_access_policies.access_level = 'none'
-				AND (SELECT role FROM users WHERE CAST(id AS TEXT) = EXCLUDED.subject_id) = 'viewer'
-				THEN 'none' ELSE EXCLUDED.access_level END,
-			updated_at = CURRENT_TIMESTAMP`, area.Key, viewer, guest))
 	}
 	statements = append(statements, `UPDATE users SET role = CASE
-		WHEN role IN ('super_admin', 'global_admin', 'server_admin') THEN 'admin'
-		WHEN role IN ('operator', 'viewer', 'guest_issuer') THEN 'user'
+		WHEN role = 'super_admin' THEN 'admin'
+		WHEN role IN ('server_admin', 'global_admin', 'operator', 'viewer', 'guest_issuer') THEN 'user'
 		ELSE role END
-		WHERE role IN ('super_admin', 'global_admin', 'server_admin', 'operator', 'viewer', 'guest_issuer')`)
+		WHERE role IN ('super_admin', 'server_admin', 'global_admin', 'operator', 'viewer', 'guest_issuer')`)
+	statements = append(statements, `DELETE FROM role_permissions
+		WHERE role IN ('super_admin', 'server_admin', 'global_admin', 'operator', 'viewer', 'guest_issuer')`)
 	return statements
 }
 
@@ -84,7 +113,11 @@ func appendAccountMapping(summary *AccountMigrationSummary, role string, count i
 	switch role {
 	case auth.RoleSuperAdmin, auth.RoleAdmin, auth.RoleServerAdmin, auth.RoleGlobalAdmin,
 		auth.RoleOperator, auth.RoleViewer, auth.RoleGuestIssuer, auth.RolePro:
-		summary.Mappings = append(summary.Mappings, AccountMigrationMapping{role, auth.NextAccountRole(role), count})
+		next := auth.NextAccountRole(role)
+		if next == role {
+			return
+		}
+		summary.Mappings = append(summary.Mappings, AccountMigrationMapping{role, next, count})
 	}
 }
 
@@ -100,6 +133,9 @@ func (s *SQLiteDB) migrateNextAccounts() error {
 	}
 	if complete > 0 {
 		if _, err := tx.Exec(nextPanelAccessSchema); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(nextMigrationNoticeSchema); err != nil {
 			return err
 		}
 		return tx.Commit()
@@ -123,7 +159,29 @@ func (s *SQLiteDB) migrateNextAccounts() error {
 	if err != nil {
 		return err
 	}
-	for _, statement := range nextAccountStatements() {
+	overrides := map[string]map[string]bool{}
+	overrideRows, err := tx.Query(`SELECT role, permission, granted FROM role_permissions`)
+	if err != nil {
+		return err
+	}
+	for overrideRows.Next() {
+		var role, permission string
+		var granted bool
+		if err := overrideRows.Scan(&role, &permission, &granted); err != nil {
+			overrideRows.Close()
+			return err
+		}
+		if overrides[role] == nil {
+			overrides[role] = map[string]bool{}
+		}
+		overrides[role][permission] = granted
+	}
+	err = overrideRows.Err()
+	overrideRows.Close()
+	if err != nil {
+		return err
+	}
+	for _, statement := range nextAccountStatements(overrides) {
 		if _, err := tx.Exec(statement); err != nil {
 			return fmt.Errorf("db: Next account migration: %w", err)
 		}
@@ -158,6 +216,9 @@ func (pg *PostgresDB) migrateNextAccounts() error {
 		if _, err := tx.Exec(ctx, nextPanelAccessSchema); err != nil {
 			return err
 		}
+		if _, err := tx.Exec(ctx, nextMigrationNoticeSchema); err != nil {
+			return err
+		}
 		return tx.Commit(ctx)
 	}
 	summary := AccountMigrationSummary{Version: NextAccountsMigration, Mappings: []AccountMigrationMapping{}}
@@ -179,7 +240,29 @@ func (pg *PostgresDB) migrateNextAccounts() error {
 	if err != nil {
 		return err
 	}
-	for _, statement := range nextAccountStatements() {
+	overrides := map[string]map[string]bool{}
+	overrideRows, err := tx.Query(ctx, `SELECT role, permission, granted FROM role_permissions`)
+	if err != nil {
+		return err
+	}
+	for overrideRows.Next() {
+		var role, permission string
+		var granted bool
+		if err := overrideRows.Scan(&role, &permission, &granted); err != nil {
+			overrideRows.Close()
+			return err
+		}
+		if overrides[role] == nil {
+			overrides[role] = map[string]bool{}
+		}
+		overrides[role][permission] = granted
+	}
+	err = overrideRows.Err()
+	overrideRows.Close()
+	if err != nil {
+		return err
+	}
+	for _, statement := range nextAccountStatements(overrides) {
 		if _, err := tx.Exec(ctx, statement); err != nil {
 			return fmt.Errorf("db: Next account migration: %w", err)
 		}
@@ -305,6 +388,79 @@ func (pg *PostgresDB) GetAccountMigrationSummary() (*AccountMigrationSummary, er
 	return &summary, nil
 }
 
+func (s *SQLiteDB) ListUserGroupGUIDsForUser(userID int64) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	rows, err := s.db.Query(`
+		SELECT ug.guid FROM user_groups ug
+		INNER JOIN user_group_members ugm ON ug.id = ugm.user_group_id
+		WHERE ugm.user_id = ?
+		ORDER BY ug.name ASC`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var guids []string
+	for rows.Next() {
+		var guid string
+		if err := rows.Scan(&guid); err != nil {
+			return nil, err
+		}
+		if guid != "" {
+			guids = append(guids, guid)
+		}
+	}
+	return guids, rows.Err()
+}
+
+func (s *SQLiteDB) AccountMigrationNoticePending(userID int64, version string) (bool, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	var pending int
+	err := s.db.QueryRow(`
+		SELECT COUNT(*) FROM users u
+		INNER JOIN betterdesk_migrations m ON m.name = ? AND m.status = 'complete'
+		WHERE u.id = ?
+		AND u.created_at <= m.completed_at
+		AND NOT EXISTS (
+			SELECT 1 FROM migration_notice_acknowledgements a
+			WHERE a.version = m.name AND a.user_id = u.id
+		)`, version, userID).Scan(&pending)
+	return pending > 0, err
+}
+
+func (s *SQLiteDB) AcknowledgeAccountMigration(version string, userID int64) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := s.db.Exec(`INSERT INTO migration_notice_acknowledgements (version, user_id)
+		VALUES (?, ?) ON CONFLICT(version, user_id) DO NOTHING`, version, userID)
+	return err
+}
+
+func (pg *PostgresDB) AccountMigrationNoticePending(userID int64, version string) (bool, error) {
+	ctx, cancel := pg.opCtx()
+	defer cancel()
+	var pending int
+	err := pg.pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM users u
+		INNER JOIN betterdesk_migrations m ON m.name = $1 AND m.status = 'complete'
+		WHERE u.id = $2
+		AND u.created_at <= m.completed_at
+		AND NOT EXISTS (
+			SELECT 1 FROM migration_notice_acknowledgements a
+			WHERE a.version = m.name AND a.user_id = u.id
+		)`, version, userID).Scan(&pending)
+	return pending > 0, err
+}
+
+func (pg *PostgresDB) AcknowledgeAccountMigration(version string, userID int64) error {
+	ctx, cancel := pg.opCtx()
+	defer cancel()
+	_, err := pg.pool.Exec(ctx, `INSERT INTO migration_notice_acknowledgements (version, user_id)
+		VALUES ($1, $2) ON CONFLICT(version, user_id) DO NOTHING`, version, userID)
+	return err
+}
+
 func UserSectionLevels(user *User, policies []PanelAccessPolicy) map[string]int {
 	levels := make(map[string]int, len(auth.PanelSections))
 	for _, area := range auth.PanelSections {
@@ -320,8 +476,11 @@ func UserSectionLevels(user *User, policies []PanelAccessPolicy) map[string]int 
 		direct[policy.ResourceKey] = auth.AccessRank(policy.AccessLevel)
 	}
 	for _, area := range auth.PanelSections {
-		if level, ok := direct[area.Key]; ok { levels[area.Key] = level
-		} else { levels[area.Key] = direct["group:"+area.Group] }
+		if level, ok := direct[area.Key]; ok {
+			levels[area.Key] = level
+		} else {
+			levels[area.Key] = direct["group:"+area.Group]
+		}
 	}
 	return levels
 }

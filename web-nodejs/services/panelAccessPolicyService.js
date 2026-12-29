@@ -105,9 +105,6 @@ function clampToCeiling(level, ceiling) {
 }
 
 async function getRoleCeiling(role) {
-    if (role === 'user') {
-        return new Map(PANEL_ACCESS_CATALOG.map((entry) => [entry.key, ACCESS_LEVELS.WRITE]));
-    }
     if (role === 'admin' || role === 'super_admin') {
         return new Map(PANEL_ACCESS_CATALOG.map((entry) => [entry.key, ACCESS_LEVELS.WRITE]));
     }
@@ -169,8 +166,10 @@ async function resolveForUser(user) {
             ? normalizeAccessLevel(directSections.get(entry.key))
             : directGroup !== undefined
                 ? normalizeAccessLevel(directGroup)
+            : inherited !== null
+                ? normalizeAccessLevel(inherited)
             : user.role === 'user' ? ACCESS_LEVELS.NONE
-            : inherited || roleCeiling.get(entry.key) || ACCESS_LEVELS.NONE;
+            : roleCeiling.get(entry.key) || ACCESS_LEVELS.NONE;
         // SECURITY (audit H7, 2026-11-13): a stored per-user level must never
         // exceed what the role itself can do. Without the clamp, `global_admin`
         // (no `server.config`) could write `settings: write` for itself and then
