@@ -910,7 +910,11 @@
       "advanced_save_title": "Zapisać plik konfiguracji?",
       "advanced_restart_after_title": "Zrestartować usługę?",
       "advanced_restart_title": "Zrestartować usługę?",
-      "advanced_discard_title": "Odrzucić zmiany?"
+      "advanced_discard_title": "Odrzucić zmiany?",
+      "restart_tab_title": "Niezapisane zmiany wymagające restartu",
+      "restart_tab_message": "Ta sekcja zawiera zmiany wymagające restartu usługi. Zapisać je przed opuszczeniem tej karty?",
+      "restart_tab_save": "Zapisz zmiany",
+      "restart_tab_stay": "Zostań tutaj"
     },
     "public_endpoints_title": "Publiczne endpointy klienta",
     "public_endpoints_desc": "Hostname i URL API używane przez klientów RustDesk. Konfiguracja na pulpicie, kody QR i deploy string.",

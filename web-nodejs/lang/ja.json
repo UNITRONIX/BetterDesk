@@ -910,7 +910,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "未保存の変更（サービスの再起動が必要）",
+      "restart_tab_message": "このセクションにはサービスの再起動が必要な変更があります。このタブを離れる前に保存しますか？",
+      "restart_tab_save": "変更を保存",
+      "restart_tab_stay": "このタブにとどまる"
     },
     "public_endpoints_title": "公開クライアントエンドポイント",
     "public_endpoints_desc": "RustDesk クライアントが使用するホスト名と API URL。ダッシュボード設定、QR、デプロイ文字列に使用。",

@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Perubahan yang belum disimpan dan memerlukan mulai ulang",
+      "restart_tab_message": "Bagian ini memiliki perubahan yang memerlukan mulai ulang layanan. Simpan sebelum meninggalkan tab ini?",
+      "restart_tab_save": "Simpan perubahan",
+      "restart_tab_stay": "Tetap di sini"
     },
     "public_endpoints_title": "Endpoint klien publik",
     "public_endpoints_desc": "Hostname dan URL API untuk klien RustDesk. Digunakan di konfigurasi dashboard, QR, dan deploy string.",

@@ -910,7 +910,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Cambios sin guardar que requieren reinicio",
+      "restart_tab_message": "Esta sección tiene cambios que requieren reiniciar el servicio. ¿Guardarlos antes de salir de esta pestaña?",
+      "restart_tab_save": "Guardar cambios",
+      "restart_tab_stay": "Permanecer aquí"
     },
     "public_endpoints_title": "Endpoints públicos del cliente",
     "public_endpoints_desc": "Hostname y URL API que usan los clientes RustDesk. Para configuración del dashboard, códigos QR y cadenas de despliegue.",

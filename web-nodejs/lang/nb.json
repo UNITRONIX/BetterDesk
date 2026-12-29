@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Ulagrede endringer krever omstart",
+      "restart_tab_message": "Denne delen har endringer som krever at tjenesten startes på nytt. Vil du lagre dem før du forlater denne fanen?",
+      "restart_tab_save": "Lagre endringer",
+      "restart_tab_stay": "Bli værende"
     },
     "public_endpoints_title": "Offentlige klient-endepunkter",
     "public_endpoints_desc": "Vertsnavn og API-URL RustDesk-klienter bruker. Dashboard-konfig, QR og deploy-strenger.",

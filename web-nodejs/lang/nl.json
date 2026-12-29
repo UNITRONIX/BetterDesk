@@ -910,7 +910,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Niet-opgeslagen wijzigingen vereisen herstart",
+      "restart_tab_message": "Deze sectie bevat wijzigingen die een herstart van de service vereisen. Opslaan voordat u dit tabblad verlaat?",
+      "restart_tab_save": "Wijzigingen opslaan",
+      "restart_tab_stay": "Hier blijven"
     },
     "public_endpoints_title": "Openbare client-eindpunten",
     "public_endpoints_desc": "Hostnaam en API-URL voor RustDesk-clients. Dashboard-config, QR-codes en deploy-strings.",

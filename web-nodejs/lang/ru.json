@@ -956,7 +956,11 @@
       "advanced_save_title": "Сохранить файл конфигурации?",
       "advanced_restart_after_title": "Перезапустить службу?",
       "advanced_restart_title": "Перезапустить службу?",
-      "advanced_discard_title": "Отменить изменения?"
+      "advanced_discard_title": "Отменить изменения?",
+      "restart_tab_title": "Несохранённые изменения, требующие перезапуска",
+      "restart_tab_message": "В этом разделе есть изменения, требующие перезапуска службы. Сохранить их перед уходом с этой вкладки?",
+      "restart_tab_save": "Сохранить изменения",
+      "restart_tab_stay": "Остаться здесь"
     },
     "email": {
       "title": "Уведомления по электронной почте",

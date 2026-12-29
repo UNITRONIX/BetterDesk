@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Osparade ändringar kräver omstart",
+      "restart_tab_message": "Det här avsnittet har ändringar som kräver att tjänsten startas om. Vill du spara dem innan du lämnar den här fliken?",
+      "restart_tab_save": "Spara ändringar",
+      "restart_tab_stay": "Stanna här"
     },
     "public_endpoints_title": "Offentliga klientändpunkter",
     "public_endpoints_desc": "Värdnamn och API-URL som RustDesk-klienter använder. Dashboard-konfig, QR och deploy-strängar.",

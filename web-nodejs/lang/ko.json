@@ -910,7 +910,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "저장하지 않은 변경 사항(재시작 필요)",
+      "restart_tab_message": "이 섹션에는 서비스 재시작이 필요한 변경 사항이 있습니다. 이 탭을 떠나기 전에 저장하시겠습니까?",
+      "restart_tab_save": "변경 사항 저장",
+      "restart_tab_stay": "여기에 머물기"
     },
     "public_endpoints_title": "공개 클라이언트 엔드포인트",
     "public_endpoints_desc": "RustDesk 클라이언트가 사용하는 호스트명과 API URL. 대시보드 설정, QR, 배포 문자열에 사용.",

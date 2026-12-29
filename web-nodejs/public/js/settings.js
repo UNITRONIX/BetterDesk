@@ -461,6 +461,41 @@
         }
     }
 
+    function isRestartSensitiveDirty() {
+        if (_connectionModeSnapshot) {
+            const current = getConnectionModePayload();
+            if (JSON.stringify(current) !== JSON.stringify(_connectionModeSnapshot)) return true;
+        }
+        return !!advancedState?.dirty;
+    }
+
+    async function canNavigateAwayFromRestartSettings() {
+        if (_restartPending?.phase === 'pending') {
+            showRestartPrompt(_restartPending);
+            return false;
+        }
+        if (_restartPending?.phase === 'failed') {
+            showRestartFailure(_restartPending, _restartPending.error);
+            return false;
+        }
+        if (!isRestartSensitiveDirty()) return true;
+
+        const save = await settingsConfirmCritical({
+            title: tSettings('confirm.restart_tab_title', 'Unsaved restart-required changes'),
+            message: tSettings('confirm.restart_tab_message', 'This section has changes that need a service restart. Save them before leaving this tab?'),
+            confirmLabel: tSettings('confirm.restart_tab_save', 'Save changes'),
+            cancelLabel: tSettings('confirm.restart_tab_stay', 'Stay here'),
+            icon: 'save'
+        });
+        if (!save) return false;
+        if (advancedState?.dirty) {
+            await saveAdvancedFile();
+        } else {
+            await saveConnectionMode();
+        }
+        return false;
+    }
+
     function onSettingsTabChanged(tabName) {
         if (tabName === 'time' || tabName === 'advanced') {
             loadTimeSettingsTab();

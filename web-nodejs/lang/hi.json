@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "बिना सहेजे गए बदलाव जिन्हें रीस्टार्ट चाहिए",
+      "restart_tab_message": "इस अनुभाग में ऐसे बदलाव हैं जिनके लिए सेवा रीस्टार्ट आवश्यक है। इस टैब से जाने से पहले इन्हें सहेजें?",
+      "restart_tab_save": "बदलाव सहेजें",
+      "restart_tab_stay": "यहाँ रहें"
     },
     "public_endpoints_title": "सार्वजनिक क्लाइंट एंडपॉइंट",
     "public_endpoints_desc": "RustDesk क्लाइंट द्वारा उपयोग किया जाने वाला होस्टनाम और API URL। डैशबोर्ड, QR और deploy स्ट्रिंग के लिए।",

@@ -910,7 +910,11 @@
       "advanced_save_title": "Konfigurationsdatei speichern?",
       "advanced_restart_after_title": "Dienst neu starten?",
       "advanced_restart_title": "Dienst neu starten?",
-      "advanced_discard_title": "Änderungen verwerfen?"
+      "advanced_discard_title": "Änderungen verwerfen?",
+      "restart_tab_title": "Nicht gespeicherte, restartpflichtige Änderungen",
+      "restart_tab_message": "Dieser Bereich enthält Änderungen, die einen Neustart des Dienstes erfordern. Vor dem Verlassen dieses Tabs speichern?",
+      "restart_tab_save": "Änderungen speichern",
+      "restart_tab_stay": "Hier bleiben"
     },
     "public_endpoints_title": "Öffentliche Client-Endpunkte",
     "public_endpoints_desc": "Hostname und API-URL für RustDesk-Clients. Für Dashboard-Konfiguration, QR-Codes und Deploy-Strings.",

@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Ikke-gemte ændringer kræver genstart",
+      "restart_tab_message": "Denne sektion har ændringer, der kræver en genstart af tjenesten. Vil du gemme dem, før du forlader denne fane?",
+      "restart_tab_save": "Gem ændringer",
+      "restart_tab_stay": "Bliv her"
     },
     "public_endpoints_title": "Offentlige klient-endpoints",
     "public_endpoints_desc": "Værtsnavn og API-URL som RustDesk-klienter bruger. Bruges til dashboard-konfiguration, QR-koder og deploy-strenge.",

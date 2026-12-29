@@ -910,7 +910,11 @@
       "advanced_save_title": "Uložit konfigurační soubor?",
       "advanced_restart_after_title": "Restartovat službu?",
       "advanced_restart_title": "Restartovat službu?",
-      "advanced_discard_title": "Zahodit změny?"
+      "advanced_discard_title": "Zahodit změny?",
+      "restart_tab_title": "Neuložené změny vyžadující restart",
+      "restart_tab_message": "Tato sekce obsahuje změny, které vyžadují restart služby. Uložit je před opuštěním této karty?",
+      "restart_tab_save": "Uložit změny",
+      "restart_tab_stay": "Zůstat zde"
     },
     "public_endpoints_title": "Veřejné koncové body klientů",
     "public_endpoints_desc": "Hostname a API URL pro klienty RustDesk. Používá se v konfiguraci klienta na dashboardu, QR kódech a deploy řetězcích.",

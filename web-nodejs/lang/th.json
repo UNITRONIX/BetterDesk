@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "การเปลี่ยนแปลงที่ยังไม่ได้บันทึกและต้องรีสตาร์ท",
+      "restart_tab_message": "ส่วนนี้มีการเปลี่ยนแปลงที่ต้องรีสตาร์ทบริการ บันทึกก่อนออกจากแท็บนี้หรือไม่?",
+      "restart_tab_save": "บันทึกการเปลี่ยนแปลง",
+      "restart_tab_stay": "อยู่หน้านี้"
     },
     "public_endpoints_title": "จุดปลายทางไคลเอนต์สาธารณะ",
     "public_endpoints_desc": "ชื่อโฮสต์และ URL API ที่ไคลเอนต์ RustDesk ใช้ สำหรับการตั้งค่าแดชบอร์ด QR และ deploy string",

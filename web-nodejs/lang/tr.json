@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Yeniden başlatma gerektiren kaydedilmemiş değişiklikler",
+      "restart_tab_message": "Bu bölüm, bir hizmetin yeniden başlatılmasını gerektiren değişiklikler içeriyor. Bu sekmeyi bırakmadan önce kaydedilsin mi?",
+      "restart_tab_save": "Değişiklikleri kaydet",
+      "restart_tab_stay": "Burada kal"
     },
     "public_endpoints_title": "Genel istemci uç noktaları",
     "public_endpoints_desc": "RustDesk istemcilerinin kullandığı hostname ve API URL. Dashboard yapılandırması, QR ve deploy dizeleri.",

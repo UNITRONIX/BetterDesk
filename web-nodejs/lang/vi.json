@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Thay đổi chưa lưu cần khởi động lại",
+      "restart_tab_message": "Phần này có các thay đổi cần khởi động lại dịch vụ. Lưu trước khi rời khỏi tab này?",
+      "restart_tab_save": "Lưu thay đổi",
+      "restart_tab_stay": "Ở lại đây"
     },
     "public_endpoints_title": "Điểm cuối client công khai",
     "public_endpoints_desc": "Hostname và URL API mà client RustDesk dùng. Cấu hình dashboard, QR và chuỗi deploy.",

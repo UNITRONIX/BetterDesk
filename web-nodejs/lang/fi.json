@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Tallentamattomat muutokset vaativat uudelleenkäynnistyksen",
+      "restart_tab_message": "Tässä osiossa on muutoksia, jotka vaativat palvelun uudelleenkäynnistyksen. Tallennetaanko ne ennen tämän välilehden poistumista?",
+      "restart_tab_save": "Tallenna muutokset",
+      "restart_tab_stay": "Pysy tässä"
     },
     "public_endpoints_title": "Julkiset asiakaspäätepisteet",
     "public_endpoints_desc": "Isäntänimi ja API-URL, joita RustDesk-asiakkaat käyttävät. Dashboard-konfiguraatio, QR-koodit ja deploy-merkkijonot.",

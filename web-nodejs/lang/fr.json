@@ -910,7 +910,11 @@
       "advanced_save_title": "Enregistrer le fichier de configuration ?",
       "advanced_restart_after_title": "Redémarrer le service ?",
       "advanced_restart_title": "Redémarrer le service ?",
-      "advanced_discard_title": "Abandonner les modifications ?"
+      "advanced_discard_title": "Abandonner les modifications ?",
+      "restart_tab_title": "Modifications non enregistrées nécessitant un redémarrage",
+      "restart_tab_message": "Cette section contient des modifications qui exigent un redémarrage du service. Enregistrer avant de quitter cet onglet ?",
+      "restart_tab_save": "Enregistrer les modifications",
+      "restart_tab_stay": "Rester ici"
     },
     "public_endpoints_title": "Points de terminaison clients publics",
     "public_endpoints_desc": "Nom d’hôte et URL API utilisés par les clients RustDesk. Configuration du tableau de bord, QR et chaînes de déploiement.",

@@ -949,7 +949,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Unsaved restart-required changes",
+      "restart_tab_message": "This section has changes that need a service restart. Save them before leaving this tab?",
+      "restart_tab_save": "Save changes",
+      "restart_tab_stay": "Stay here"
     },
     "email": {
       "title": "Email notifications",

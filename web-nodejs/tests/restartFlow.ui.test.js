@@ -22,6 +22,25 @@ describe('restart failure recovery UI contract', () => {
     );
 });
 
+describe('settings tab navigation guard', () => {
+    const source = fs.readFileSync(
+        path.join(__dirname, '../public/js/settings.js'),
+        'utf8'
+    );
+
+    test.each([
+        'isRestartSensitiveDirty',
+        'canNavigateAwayFromRestartSettings',
+    ])(
+        'defines %s instead of only calling it, so tab clicks cannot throw',
+        (helper) => {
+            expect(source).toMatch(
+                new RegExp(`function\\s+${helper}\\s*\\(`)
+            );
+        }
+    );
+});
+
 describe('restart completion contract', () => {
     const root = path.join(__dirname, '..');
 

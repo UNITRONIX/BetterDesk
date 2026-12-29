@@ -917,7 +917,11 @@
       "advanced_save_title": "حفظ ملف التكوين؟",
       "advanced_restart_after_title": "إعادة تشغيل الخدمة؟",
       "advanced_restart_title": "إعادة تشغيل الخدمة؟",
-      "advanced_discard_title": "تجاهل التغييرات؟"
+      "advanced_discard_title": "تجاهل التغييرات؟",
+      "restart_tab_title": "تغييرات غير محفوظة تتطلب إعادة تشغيل",
+      "restart_tab_message": "يحتوي هذا القسم على تغييرات تتطلب إعادة تشغيل الخدمة. هل تريد حفظها قبل مغادرة هذا التبويب؟",
+      "restart_tab_save": "حفظ التغييرات",
+      "restart_tab_stay": "البقاء هنا"
     },
     "public_endpoints_title": "نقاط نهاية العملاء العامة",
     "public_endpoints_desc": "اسم المضيف وURL API الذي يستخدمه عملاء RustDesk للوصول إلى هذا الخادم. يُستخدم في إعداد العميل في لوحة التحكم ورمز QR وسلاسل النشر.",

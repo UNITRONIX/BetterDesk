@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Mentetlen, újraindítást igénylő módosítások",
+      "restart_tab_message": "Ez a szakasz szolgáltatás-újraindítást igénylő módosításokat tartalmaz. Mentette a lap elhagyása előtt?",
+      "restart_tab_save": "Módosítások mentése",
+      "restart_tab_stay": "Itt marad"
     },
     "public_endpoints_title": "Nyilvános kliens végpontok",
     "public_endpoints_desc": "A RustDesk kliensek által használt hostname és API URL. Dashboard, QR és deploy stringekhez.",

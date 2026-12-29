@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Незбережені зміни, що потребують перезапуску",
+      "restart_tab_message": "У цьому розділі є зміни, які потребують перезапуску служби. Зберегти їх перед переходом з цієї вкладки?",
+      "restart_tab_save": "Зберегти зміни",
+      "restart_tab_stay": "Залишитися тут"
     },
     "public_endpoints_title": "Публічні кінцеві точки клієнта",
     "public_endpoints_desc": "Ім’я хоста та URL API для клієнтів RustDesk. Конфігурація панелі, QR і deploy-рядки.",

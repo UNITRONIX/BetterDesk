@@ -910,7 +910,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "未儲存的變更需要重新啟動服務",
+      "restart_tab_message": "此區段包含需要重新啟動服務的變更。要在離開此分頁前儲存嗎？",
+      "restart_tab_save": "儲存變更",
+      "restart_tab_stay": "留在此頁"
     },
     "public_endpoints_title": "公共用戶端端點",
     "public_endpoints_desc": "RustDesk 用戶端使用的 hostname 與 API URL。用於儀表板設定、QR 與部署字串。",

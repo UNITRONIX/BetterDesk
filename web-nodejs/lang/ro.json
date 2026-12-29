@@ -916,7 +916,11 @@
       "advanced_save_title": "Save configuration file?",
       "advanced_restart_after_title": "Restart service?",
       "advanced_restart_title": "Restart service?",
-      "advanced_discard_title": "Discard changes?"
+      "advanced_discard_title": "Discard changes?",
+      "restart_tab_title": "Modificări nesalvate care necesită repornire",
+      "restart_tab_message": "Această secțiune conține modificări care necesită repornirea serviciului. Salvați-le înainte de a părăsi această filă?",
+      "restart_tab_save": "Salvează modificările",
+      "restart_tab_stay": "Rămâi aici"
     },
     "public_endpoints_title": "Endpoint-uri publice client",
     "public_endpoints_desc": "Hostname și URL API folosite de clienții RustDesk. Configurare dashboard, QR și șiruri deploy.",

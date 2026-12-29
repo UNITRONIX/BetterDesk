@@ -175,6 +175,9 @@ const PUBLIC_READ_PATTERNS = [
     /^\/api\/d\/[^/]+\/manifest$/,
     /^\/api\/d\/[^/]+\/download\/[^/]+\/[^/]+\/[^/]+$/,
     /^\/favicon\.ico$/,
+    // Mirrors the Go console, which serves the branding favicon without a
+    // panel-access rule so login and error pages can render it anonymously.
+    /^\/branding\/favicon\.svg$/,
 ];
 
 function panelAccessGuard(req, res, next) {
