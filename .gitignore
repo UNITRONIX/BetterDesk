@@ -47,6 +47,8 @@ node_modules/
 .vscode/
 .idea/
 .playwright-mcp/
+# Qoder agent cache: generated repo-wiki knowledge cards, not authored docs
+.qoder/
 *.swp
 *.swo
 *~
