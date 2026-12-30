@@ -1358,6 +1358,9 @@ class RDClient {
         if (misc.switchDisplay) {
             if (typeof misc.switchDisplay.display === 'number') {
                 this._currentDisplay = misc.switchDisplay.display;
+                if (this.renderer && typeof this.renderer.setFocusDisplay === 'function') {
+                    this.renderer.setFocusDisplay(this._currentDisplay);
+                }
             }
             this._emit('switch_display', misc.switchDisplay);
             return;
@@ -2218,10 +2221,13 @@ class RDClient {
         var selected = this.isCombinedView()
             ? this._combinedIndices.slice()
             : null;
-        var monitors = this.getMonitors()
-            .filter(function (m) {
-                return !selected || selected.indexOf(m.idx) !== -1;
-            });
+        var all = this.getMonitors();
+        if (typeof this.renderer.setDisplays === 'function') {
+            this.renderer.setDisplays(all);
+        }
+        var monitors = all.filter(function (m) {
+            return !selected || selected.indexOf(m.idx) !== -1;
+        });
         var layout = RDClient.buildCompactMosaicLayout(monitors);
         this.renderer.setFocusDisplay(this.getCurrentDisplay());
         this.renderer.setMosaicMode(active, layout);
@@ -2555,6 +2561,14 @@ class RDClient {
         if (this.input && info.platform) {
             if (typeof this.input.setPeerPlatform === 'function') {
                 this.input.setPeerPlatform(info.platform);
+            }
+        }
+        if (this.renderer) {
+            if (Array.isArray(info.displays) && typeof this.renderer.setDisplays === 'function') {
+                this.renderer.setDisplays(this.getMonitors());
+            }
+            if (typeof this.renderer.setFocusDisplay === 'function') {
+                this.renderer.setFocusDisplay(this.getCurrentDisplay());
             }
         }
     }

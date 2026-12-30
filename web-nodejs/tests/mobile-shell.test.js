@@ -359,6 +359,8 @@ describe('RDRenderer mosaic compositing', () => {
         expect(pos.displayIdx).toBe(2);
         expect(pos.x).toBe(3940);
         expect(pos.y).toBe(100);
+        expect(pos.localX).toBe(100);
+        expect(pos.localY).toBe(100);
     });
 
     it('does not clear or repaint the composite without new frames', () => {
@@ -401,5 +403,101 @@ describe('RDRenderer mosaic compositing', () => {
             close
         });
         expect(close).toHaveBeenCalled();
+    });
+});
+
+describe('RDRenderer single-display coordinate mapping', () => {
+    function makeRenderer() {
+        const ctx = { drawImage: jest.fn() };
+        const sandbox = {
+            console,
+            window: { devicePixelRatio: 1 },
+            devicePixelRatio: 1,
+            requestAnimationFrame: () => 1,
+            cancelAnimationFrame: () => {},
+            performance: { now: () => 0 },
+            document: {
+                createElement: () => {
+                    const canvas = { width: 0, height: 0 };
+                    canvas.getContext = () => ({ drawImage() {} });
+                    return canvas;
+                }
+            }
+        };
+        sandbox.window = sandbox;
+        const code = fs.readFileSync(
+            path.join(__dirname, '../public/js/rdclient/renderer.js'),
+            'utf8'
+        );
+        vm.runInNewContext(code, sandbox);
+        const canvas = {
+            width: 400,
+            height: 200,
+            style: {},
+            parentElement: null,
+            getContext: () => ctx
+        };
+        const renderer = new sandbox.RDRenderer(canvas);
+        renderer.setRemoteSize(1920, 1080);
+        return renderer;
+    }
+
+    it('adds the focused monitor origin for absolute virtual-desktop input', () => {
+        const renderer = makeRenderer();
+        renderer.setDisplays([
+            { idx: 0, x: 0, y: 0, width: 1920, height: 1080 },
+            { idx: 1, x: -1920, y: 0, width: 1920, height: 1080 }
+        ]);
+        renderer.setFocusDisplay(1);
+        renderer._updateTransform();
+        const { scale, offsetX, offsetY } = renderer.transform;
+        const pos = renderer.canvasToRemote(offsetX + 100 * scale, offsetY + 200 * scale);
+
+        expect(pos.x).toBe(-1820);
+        expect(pos.y).toBe(200);
+        expect(pos.localX).toBe(100);
+        expect(pos.localY).toBe(200);
+    });
+
+    it('scales local coordinates when the frame is resized below display size', () => {
+        const renderer = makeRenderer();
+        renderer.setRemoteSize(1280, 720);
+        renderer.setDisplays([
+            { idx: 0, x: 1920, y: 0, width: 1920, height: 1080 }
+        ]);
+        renderer.setFocusDisplay(0);
+        renderer._updateTransform();
+        const { scale, offsetX, offsetY } = renderer.transform;
+        const pos = renderer.canvasToRemote(offsetX + 640 * scale, offsetY + 360 * scale);
+
+        expect(pos.x).toBe(2880);
+        expect(pos.y).toBe(540);
+        expect(pos.localX).toBe(640);
+        expect(pos.localY).toBe(360);
+    });
+
+    it('draws the cursor overlay only on the focused monitor', () => {
+        const renderer = makeRenderer();
+        renderer.setDisplays([
+            { idx: 0, x: 0, y: 0, width: 1920, height: 1080 },
+            { idx: 1, x: 1920, y: 0, width: 1920, height: 1080 }
+        ]);
+        renderer.setFocusDisplay(1);
+        renderer._updateTransform();
+        renderer.cursorImage = { width: 16, height: 16 };
+        renderer.cursorHotspot = { x: 0, y: 0 };
+        const ctx = { drawImage: jest.fn() };
+
+        renderer.updateCursorPosition({ x: 2020, y: 110 });
+        renderer._drawCursor(ctx);
+
+        const { scale, offsetX, offsetY } = renderer.transform;
+        expect(ctx.drawImage).toHaveBeenCalledTimes(1);
+        expect(ctx.drawImage.mock.calls[0][1]).toBeCloseTo(offsetX + 100 * scale, 5);
+        expect(ctx.drawImage.mock.calls[0][2]).toBeCloseTo(offsetY + 110 * scale, 5);
+
+        renderer.updateCursorPosition({ x: 50, y: 50 });
+        renderer._drawCursor(ctx);
+        expect(ctx.drawImage).toHaveBeenCalledTimes(1);
     });
 });

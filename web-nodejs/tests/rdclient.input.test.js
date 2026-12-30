@@ -694,3 +694,21 @@ describe('RDInput keyboard parity (RustDesk contract)', () => {
         expect(codeToScancode('Pause', 'Linux')).toBe(119);
     });
 });
+
+describe('RDInput multi-monitor coordinate bounds', () => {
+    it('accepts absolute coordinates outside the desktop origin when local coords are valid', () => {
+        const { sandbox } = makeInputHarness({});
+        const canvas = { getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+        const renderer = {
+            remoteWidth: 1920,
+            remoteHeight: 1080,
+            canvasToRemote: (x, y) => ({ x: x - 1920, y, localX: x, localY: y }),
+        };
+        const input = new sandbox.window.RDInput(canvas, renderer, () => {});
+
+        expect(input._getRemotePosition({ clientX: 100, clientY: 50 }))
+            .toEqual({ x: -1820, y: 50, localX: 100, localY: 50 });
+        expect(input._getRemotePosition({ clientX: 2000, clientY: 50 })).toBeNull();
+        expect(input._getRemotePosition({ clientX: 100, clientY: -5 })).toBeNull();
+    });
+});

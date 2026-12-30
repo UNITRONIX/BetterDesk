@@ -61,6 +61,7 @@ function makeClient(sandbox) {
     client.video = { fallbackMode: false, _needKeyframe: false, initialized: true };
     client.renderer = {
         setFocusDisplay: jest.fn(),
+        setDisplays: jest.fn(),
         setMosaicMode: jest.fn(),
         pushFrame: jest.fn(),
         pushMosaicFrame: jest.fn(),
@@ -241,6 +242,37 @@ describe('RDClient monitor overview', () => {
         expect(monitors).toHaveLength(2);
         expect(monitors[0]).toMatchObject({ idx: 0, width: 1920, height: 1080, x: 0, y: 0, primary: true });
         expect(monitors[1]).toMatchObject({ idx: 1, width: 2560, height: 1080, x: 1920, y: 0 });
+    });
+
+    test('_processPeerInfo syncs renderer geometry and focus display', () => {
+        const sandbox = loadClientSandbox();
+        const client = makeClient(sandbox);
+        const info = {
+            currentDisplay: 1,
+            displays: [
+                { x: 0, y: 0, width: 1920, height: 1080, name: 'A' },
+                { x: 1920, y: 0, width: 2560, height: 1080, name: 'B' },
+            ],
+        };
+        client._peerInfo = info;
+
+        client._processPeerInfo(info);
+
+        expect(client.renderer.setDisplays).toHaveBeenCalledWith(expect.arrayContaining([
+            expect.objectContaining({ idx: 0, x: 0, width: 1920 }),
+            expect.objectContaining({ idx: 1, x: 1920, width: 2560 }),
+        ]));
+        expect(client.renderer.setFocusDisplay).toHaveBeenCalledWith(1);
+    });
+
+    test('peer switchDisplay updates renderer focus', () => {
+        const sandbox = loadClientSandbox();
+        const client = makeClient(sandbox);
+
+        client._handleMisc({ switchDisplay: { display: 1 } });
+
+        expect(client.getCurrentDisplay()).toBe(1);
+        expect(client.renderer.setFocusDisplay).toHaveBeenCalledWith(1);
     });
 
     test('overview unavailable without WebCodecs', () => {

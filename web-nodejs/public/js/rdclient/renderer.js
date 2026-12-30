@@ -83,6 +83,8 @@ class RDRenderer {
         this._mosaicNeedsClear = false;
         /** @type {number} Focused display index (input + highlight) */
         this._focusDisplay = 0;
+        /** @type {Array<{idx:number,x:number,y:number,width:number,height:number}>} Peer display geometry */
+        this._displays = [];
         /** @type {Function|null} (displayIdx:number) => void — mosaic pointer hit another display */
         this.onDisplayHit = null;
         /** @type {Function|null} Called after canvas bitmap resize — throttle keyframe storms */
@@ -440,6 +442,57 @@ class RDRenderer {
     }
 
     /**
+     * Store peer display geometry for absolute virtual-desktop input mapping.
+     * @param {Array<{idx:number,x:number,y:number,width:number,height:number}>} displays
+     */
+    setDisplays(displays) {
+        var list = Array.isArray(displays) ? displays : [];
+        this._displays = list.map(function (d) {
+            return {
+                idx: d.idx | 0,
+                x: typeof d.x === 'number' ? d.x : 0,
+                y: typeof d.y === 'number' ? d.y : 0,
+                width: d.width | 0,
+                height: d.height | 0
+            };
+        });
+        if (this._mosaicMode) this._mosaicDirty = true;
+    }
+
+    /**
+     * @returns {{idx:number,x:number,y:number,width:number,height:number}|null}
+     */
+    _focusDisplayGeometry() {
+        var idx = this._focusDisplay;
+        for (var i = 0; i < this._displays.length; i++) {
+            if (this._displays[i].idx === idx) return this._displays[i];
+        }
+        return null;
+    }
+
+    /**
+     * Convert frame-local coordinates to absolute virtual-desktop coordinates.
+     * Peers inject MouseEvent x/y as absolute screen coordinates, so the focused
+     * display origin must be added (and scaled when the stream is resized).
+     * @param {number} localX
+     * @param {number} localY
+     * @returns {{ x: number, y: number }}
+     */
+    localToRemote(localX, localY) {
+        var d = this._focusDisplayGeometry();
+        if (!d || d.width <= 0 || d.height <= 0 ||
+            !this.remoteWidth || !this.remoteHeight) {
+            return { x: localX, y: localY };
+        }
+        var sx = d.width / this.remoteWidth;
+        var sy = d.height / this.remoteHeight;
+        return {
+            x: d.x + Math.round(localX * sx),
+            y: d.y + Math.round(localY * sy)
+        };
+    }
+
+    /**
      * @returns {boolean}
      */
     isMosaicMode() {
@@ -521,7 +574,7 @@ class RDRenderer {
      * Convert canvas coordinates to remote display coordinates
      * @param {number} canvasX
      * @param {number} canvasY
-     * @returns {{ x: number, y: number, displayIdx?: number }|null}
+     * @returns {{ x: number, y: number, localX?: number, localY?: number, displayIdx?: number }|null}
      */
     canvasToRemote(canvasX, canvasY) {
         const dpr = window.devicePixelRatio || 1;
@@ -532,17 +585,22 @@ class RDRenderer {
             return this._canvasToRemoteMosaic(px, py);
         }
 
+        var localX;
+        var localY;
         if (this.scaleMode === 'stretch') {
-            return {
-                x: Math.round(px / this.canvas.width * this.remoteWidth),
-                y: Math.round(py / this.canvas.height * this.remoteHeight)
-            };
+            localX = Math.round(px / this.canvas.width * this.remoteWidth);
+            localY = Math.round(py / this.canvas.height * this.remoteHeight);
+        } else {
+            const { scale, offsetX, offsetY } = this.transform;
+            localX = Math.round((px - offsetX) / scale);
+            localY = Math.round((py - offsetY) / scale);
         }
-
-        const { scale, offsetX, offsetY } = this.transform;
+        const abs = this.localToRemote(localX, localY);
         return {
-            x: Math.round((px - offsetX) / scale),
-            y: Math.round((py - offsetY) / scale)
+            x: abs.x,
+            y: abs.y,
+            localX: localX,
+            localY: localY
         };
     }
 
@@ -555,7 +613,7 @@ class RDRenderer {
      *
      * @param {number} px device pixels
      * @param {number} py device pixels
-     * @returns {{ x: number, y: number, displayIdx: number }|null}
+     * @returns {{ x: number, y: number, localX: number, localY: number, displayIdx: number }|null}
      */
     _canvasToRemoteMosaic(px, py) {
         const { scale, offsetX, offsetY } = this.transform;
@@ -578,6 +636,8 @@ class RDRenderer {
                 return {
                     x: Math.round((d.deskX || 0) + localX),
                     y: Math.round((d.deskY || 0) + localY),
+                    localX: localX,
+                    localY: localY,
                     displayIdx: d.idx
                 };
             }
@@ -812,20 +872,34 @@ class RDRenderer {
     _drawCursor(ctx) {
         const { scale, offsetX, offsetY } = this.transform;
 
-        var baseX = 0;
-        var baseY = 0;
+        var drawX = this.cursorPos.x;
+        var drawY = this.cursorPos.y;
         if (this._mosaicMode && this._mosaicLayout.length) {
             // Cursor position arrives in absolute virtual-desktop coordinates;
             // the composite lays tiles out compacted, so translate into the
             // tile that actually contains the pointer.
-            var hit = this._mosaicTileAt(this.cursorPos.x, this.cursorPos.y);
+            var hit = this._mosaicTileAt(drawX, drawY);
             if (!hit) return;
-            baseX = (hit.x || 0) - (this._mosaicOriginX || 0) - (hit.deskX || 0);
-            baseY = (hit.y || 0) - (this._mosaicOriginY || 0) - (hit.deskY || 0);
+            drawX += (hit.x || 0) - (this._mosaicOriginX || 0) - (hit.deskX || 0);
+            drawY += (hit.y || 0) - (this._mosaicOriginY || 0) - (hit.deskY || 0);
+        } else {
+            // Single-display view: the cursor is only visible when it is on
+            // the focused monitor, and must be translated back to frame space.
+            var d = this._focusDisplayGeometry();
+            if (d && d.width > 0 && d.height > 0) {
+                if (drawX < d.x || drawX >= d.x + d.width ||
+                    drawY < d.y || drawY >= d.y + d.height) {
+                    return;
+                }
+                if (this.remoteWidth && this.remoteHeight) {
+                    drawX = (drawX - d.x) * (this.remoteWidth / d.width);
+                    drawY = (drawY - d.y) * (this.remoteHeight / d.height);
+                }
+            }
         }
 
-        const cx = offsetX + (this.cursorPos.x + baseX - this.cursorHotspot.x) * scale;
-        const cy = offsetY + (this.cursorPos.y + baseY - this.cursorHotspot.y) * scale;
+        const cx = offsetX + (drawX - this.cursorHotspot.x) * scale;
+        const cy = offsetY + (drawY - this.cursorHotspot.y) * scale;
         const cw = this.cursorImage.width * scale;
         const ch = this.cursorImage.height * scale;
 

@@ -499,14 +499,13 @@ class RDInput {
         const pos = this.renderer.canvasToRemote(canvasX, canvasY);
         if (!pos) return null;
 
-        // Mosaic hit-test already returns display-local coords; skip desktop bounds.
-        if (typeof pos.displayIdx === 'number') {
-            return pos;
-        }
-
-        if (pos.x < 0 || pos.y < 0 ||
-            pos.x > this.renderer.remoteWidth ||
-            pos.y > this.renderer.remoteHeight) {
+        // x/y are absolute virtual-desktop coordinates; bounds apply to the
+        // frame-local position so monitors outside the origin stay valid.
+        const lx = typeof pos.localX === 'number' ? pos.localX : pos.x;
+        const ly = typeof pos.localY === 'number' ? pos.localY : pos.y;
+        if (lx < 0 || ly < 0 ||
+            lx > this.renderer.remoteWidth ||
+            ly > this.renderer.remoteHeight) {
             return null;
         }
 

@@ -70,12 +70,22 @@ class RDTouch {
         const canvasX = touch.clientX - rect.left;
         const canvasY = touch.clientY - rect.top;
         const pos = this.renderer.canvasToRemote(canvasX, canvasY);
-        if (pos.x < 0 || pos.y < 0 ||
-            pos.x > this.renderer.remoteWidth ||
-            pos.y > this.renderer.remoteHeight) {
+        if (!pos) return null;
+        const lx = typeof pos.localX === 'number' ? pos.localX : pos.x;
+        const ly = typeof pos.localY === 'number' ? pos.localY : pos.y;
+        if (lx < 0 || ly < 0 ||
+            lx > this.renderer.remoteWidth ||
+            ly > this.renderer.remoteHeight) {
             return null;
         }
         return pos;
+    }
+
+    _localToRemote(localX, localY) {
+        if (this.renderer && typeof this.renderer.localToRemote === 'function') {
+            return this.renderer.localToRemote(localX, localY);
+        }
+        return { x: localX, y: localY };
     }
 
     _sendMove(x, y) {
@@ -165,7 +175,8 @@ class RDTouch {
                 const nx = Math.max(0, Math.min(this.renderer.remoteWidth, last.x + dx * sensitivity));
                 const ny = Math.max(0, Math.min(this.renderer.remoteHeight, last.y + dy * sensitivity));
                 this._touchpadCursor = { x: nx, y: ny };
-                this._sendMove(nx, ny);
+                const abs = this._localToRemote(nx, ny);
+                this._sendMove(abs.x, abs.y);
             }
             return;
         }
@@ -214,8 +225,9 @@ class RDTouch {
                 );
                 if (!moved && this._touchpadCursor) {
                     const p = this._touchpadCursor;
-                    this._sendButton(RDInput.MOUSE_TYPE_DOWN, RDInput.MOUSE_BUTTON_LEFT, p.x, p.y);
-                    this._sendButton(RDInput.MOUSE_TYPE_UP, RDInput.MOUSE_BUTTON_LEFT, p.x, p.y);
+                    const abs = this._localToRemote(p.x, p.y);
+                    this._sendButton(RDInput.MOUSE_TYPE_DOWN, RDInput.MOUSE_BUTTON_LEFT, abs.x, abs.y);
+                    this._sendButton(RDInput.MOUSE_TYPE_UP, RDInput.MOUSE_BUTTON_LEFT, abs.x, abs.y);
                 }
             }
             if (e.touches.length === 0) {
