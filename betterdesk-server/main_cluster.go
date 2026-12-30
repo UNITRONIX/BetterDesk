@@ -140,7 +140,7 @@ func runClusterCommand(cfg *config.Config, selection clusterCommandSelection, st
 
 	switch selection.name {
 	case "init":
-		res, err := cli.Init(env, cfg, cli.InitOptions{
+		res, err := cli.Init(env, cli.InitOptions{
 			InstanceID:   cfg.InstanceID,
 			InstanceName: cfg.InstanceName,
 			Mode:         cfg.Mode,

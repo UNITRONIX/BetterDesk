@@ -64,7 +64,7 @@ func (tc *testCluster) env(node string) *Env {
 func (tc *testCluster) initPrimary(node string) (*InitResult, *Env) {
 	tc.t.Helper()
 	env := tc.env(node)
-	res, err := Init(env, tc.cfg, InitOptions{InstanceID: node, InstanceName: "Primary Node", AdvertiseURL: "http://10.0.0.1:21114"})
+	res, err := Init(env, InitOptions{InstanceID: node, InstanceName: "Primary Node", AdvertiseURL: "http://10.0.0.1:21114"})
 	if err != nil {
 		tc.t.Fatalf("init: %v", err)
 	}
@@ -96,7 +96,7 @@ func TestInitCreatesSealedIdentityAndPrimary(t *testing.T) {
 	}
 	// A second init on an initialized cluster without join must be refused.
 	other := tc.env("node-b")
-	if _, err := Init(other, tc.cfg, InitOptions{InstanceID: "node-b", InstanceName: "Second"}); err == nil || !strings.Contains(err.Error(), "cluster-join") {
+	if _, err := Init(other, InitOptions{InstanceID: "node-b", InstanceName: "Second"}); err == nil || !strings.Contains(err.Error(), "cluster-join") {
 		t.Fatalf("second init should direct to join, got %v", err)
 	}
 	// Status reports primary and local instance.

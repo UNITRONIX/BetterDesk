@@ -179,7 +179,7 @@ type InitResult struct {
 
 // Init bootstraps the cluster on the first instance: seals the shared identity,
 // creates the operational key and registers this instance as the active primary.
-func Init(env *Env, cfg *config.Config, opts InitOptions) (*InitResult, error) {
+func Init(env *Env, opts InitOptions) (*InitResult, error) {
 	if env == nil || env.Store == nil {
 		return nil, errors.New("cluster: store unavailable")
 	}
@@ -241,10 +241,9 @@ func Init(env *Env, cfg *config.Config, opts InitOptions) (*InitResult, error) {
 	if existing != nil {
 		role, status = existing.Role, existing.Status
 	}
-	hyper := *cfg
-	hyper.Mode = opts.Mode
-	hyper.ClusterAdvertiseURL = strings.TrimRight(opts.AdvertiseURL, "/")
-	hyper.PublicAPIURL = opts.PublicURL
+	mode := opts.Mode
+	advertiseURL := strings.TrimRight(opts.AdvertiseURL, "/")
+	publicAPIURL := opts.PublicURL
 	hostname := strings.TrimSpace(opts.Hostname)
 	if hostname == "" {
 		hostname, _ = os.Hostname()
@@ -257,9 +256,9 @@ func Init(env *Env, cfg *config.Config, opts InitOptions) (*InitResult, error) {
 		KeyFingerprint:  op.Fingerprint,
 		Hostname:        hostname,
 		Version:         env.Version,
-		Mode:            hyper.Mode,
-		InternalURL:     hyper.ClusterAdvertiseURL,
-		PublicURL:       hyper.PublicAPIURL,
+		Mode:            mode,
+		InternalURL:     advertiseURL,
+		PublicURL:       publicAPIURL,
 		Role:            role,
 		Status:          status,
 		CredentialEpoch: 1,

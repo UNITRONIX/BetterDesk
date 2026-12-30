@@ -60,6 +60,22 @@ const NOTICE_SCHEMA = `CREATE TABLE IF NOT EXISTS migration_notice_acknowledgeme
     PRIMARY KEY (version, user_id)
 )`;
 
+const ROLE_PERMISSIONS_SCHEMA = `CREATE TABLE IF NOT EXISTS role_permissions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    role TEXT NOT NULL,
+    permission TEXT NOT NULL,
+    granted INTEGER NOT NULL DEFAULT 1,
+    UNIQUE(role, permission)
+)`;
+
+const POSTGRES_ROLE_PERMISSIONS_SCHEMA = `CREATE TABLE IF NOT EXISTS role_permissions (
+    id BIGSERIAL PRIMARY KEY,
+    role TEXT NOT NULL,
+    permission TEXT NOT NULL,
+    granted BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE(role, permission)
+)`;
+
 function legacyRoleLevels(role, overridesByRole = {}) {
     const defaults = LEGACY_PERMISSIONS[role] || new Set();
     const overrides = overridesByRole[role] || {};
@@ -125,6 +141,7 @@ function migrateSqliteAccounts(db) {
         )`);
         db.exec(POLICY_SCHEMA);
         db.exec(NOTICE_SCHEMA);
+        db.exec(ROLE_PERMISSIONS_SCHEMA);
         if (db.prepare("SELECT 1 FROM betterdesk_migrations WHERE name = ? AND status = 'complete'").get(MIGRATION)) return;
         const summary = summaryFor(db.prepare('SELECT role, COUNT(*) AS count FROM users GROUP BY role ORDER BY role').all());
         const overrides = {};
@@ -150,6 +167,7 @@ async function migratePostgresAccounts(pool) {
         )`);
         await client.query(POLICY_SCHEMA);
         await client.query(NOTICE_SCHEMA);
+        await client.query(POSTGRES_ROLE_PERMISSIONS_SCHEMA);
         const marker = await client.query("SELECT 1 FROM betterdesk_migrations WHERE name = $1 AND status = 'complete'", [MIGRATION]);
         if (!marker.rows.length) {
             const rows = await client.query('SELECT role, COUNT(*) AS count FROM users GROUP BY role ORDER BY role');
