@@ -64,9 +64,54 @@ Chat crypto details: [[Chat E2E Encryption|Chat-E2E]] (operator summary up front
 
 | Method | Usage |
 |--------|-------|
-| **API Key** (`X-API-Key` header) | Server-to-server (Node.js ↔ Go) |
-| **JWT Bearer** (`Authorization: Bearer` header) | User API access (Pro/Admin/Operator) |
+| **API Key** (`X-API-Key` header) | Server-to-server and service calls (Node.js ↔ Go) |
+| **Panel trust statement** (`X-BetterDesk-Panel`) | Operator-attributed panel calls signed by the Node console with `PANEL_TRUST_SECRET` |
+| **JWT Bearer** (`Authorization: Bearer` header) | User API access, including org-scoped tokens |
 | **Session cookie** | Web panel requests |
+
+### Panel trust bridge
+
+When a request carries a valid signed panel statement, the Go server resolves
+the operator's effective role from its own database and never falls back to the
+shared `console-bridge` API key. Organization statements are always resolved as
+org-scoped through `org_users`, even if a global account shares the username.
+If `PANEL_TRUST_SECRET` is missing or mismatched, non-super-admin users receive
+a fail-closed 503 instead of silently using administrator credentials.
+
+### Credential rotation
+
+The `console-bridge` API key (the `.api_key` value shared by the Go server and
+Node console) is automatically rotated **once** on upgrade when:
+
+- the deployment is not clustered;
+- `API_KEY` is not set in the environment; and
+- a pre-existing `.api_key` file matches an active `console-bridge` key row.
+
+The rotation is transactional in `api_keys`/`server_config`: a new 32-byte key
+is generated, the old `console-bridge` row is revoked, and `.api_key` is
+rewritten atomically. The Node console reloads `.api_key` on the next request.
+The one-time marker is stored in `server_config.console_bridge_key_rotated`.
+
+**Environment-managed and clustered deployments** intentionally skip the
+automatic path. Rotate them manually:
+
+1. Generate a new key, for example `openssl rand -hex 32`.
+2. Update `API_KEY` in the Go server environment and the matching key used by
+   the Node console (`BETTERDESK_API_KEY` or `.api_key` on the shared volume).
+   For a cluster, update the sealed cluster identity consistently for all nodes
+   instead of setting conflicting per-node values; a mismatched `API_KEY` stops
+   the node at startup.
+3. Restart the Go server so `loadAPIKey` syncs the new value to
+   `server_config` and the scoped `api_keys` row; restart the Node console when
+   its key comes from environment variables.
+4. Verify the panel can authenticate, then revoke/delete the previous
+   `console-bridge` API key row through API key management (`GET /api/keys`,
+   `DELETE /api/keys/{id}`) or the equivalent database cleanup. Do not leave the
+   old key active longer than the maintenance window.
+
+`GET /api/keys/api?show=true` and `/api/keys/server-info` (plus
+`/api/settings/server-info`) require the `server.keys` permission and are served
+with `Cache-Control: no-store`.
 
 ### RustDesk Client Auth
 
@@ -82,14 +127,20 @@ Chat crypto details: [[Chat E2E Encryption|Chat-E2E]] (operator summary up front
 
 Four-tier role-based access control:
 
-| Role | Panel | API | Devices | Users | Settings |
-|------|-------|-----|---------|-------|----------|
-| **Admin** | ✅ | ✅ | Full | Full | Full |
-| **Operator** | ✅ | ✅ | View + Connect | ❌ | ❌ |
-| **Viewer** | ✅ | Read | View only | ❌ | ❌ |
-| **Pro** | ❌ | ✅ | Full API | ❌ | ❌ |
+Server roles are `super_admin`/`admin`, `server_admin`, `global_admin`,
+`operator`, `viewer` and `pro` (client API only). Organization roles (`owner`,
+`admin`, `operator`, `user`) are a separate tenant namespace and never inherit
+server permissions — an organization admin cannot read users, API keys, server
+settings or act on another organization's devices.
 
-See [[User Management|User-Management]] for details.
+Device access is fail-closed for non-global principals: devices must be
+assigned to an organization the principal belongs to, and unassigned devices are
+visible only to global roles. The rule is enforced centrally on path-addressed
+device routes and in hand-written lists (peers, CDAP, chat, remote targets,
+device groups/folders). See [[Organizations and RBAC|Organizations-and-RBAC]]
+for the full matrix.
+
+See [[User Management|User-Management]] for role administration details.
 
 ---
 
