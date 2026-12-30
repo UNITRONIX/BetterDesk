@@ -20,26 +20,10 @@
     overflow: hidden;
 }
 
-.tenant-card::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 3px;
-    background: var(--accent-blue);
-    opacity: 0;
-    transition: opacity 0.2s;
-}
-
 .tenant-card:hover {
     border-color: var(--accent-blue);
     box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
     transform: translateY(-2px);
-}
-
-.tenant-card:hover::before {
-    opacity: 1;
 }
 
 .tenant-card-header {

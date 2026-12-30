@@ -851,9 +851,8 @@
     font-size: 13px;
     line-height: 1.45;
     color: var(--kit-text);
-    background: var(--kit-surface);
-    border: 1px solid var(--kit-border);
-    border-left: 3px solid var(--accent-blue, #58a6ff);
+    background: color-mix(in srgb, var(--accent-blue, #58a6ff) 10%, var(--kit-surface));
+    border: 1px solid var(--accent-blue, #58a6ff);
     border-radius: var(--kit-radius-sm);
 }
 
@@ -862,8 +861,14 @@
     flex-shrink: 0;
 }
 
-.inline-note-warning { border-left-color: var(--accent-yellow, #d29922); }
-.inline-note-danger { border-left-color: var(--accent-red, #f85149); }
+.inline-note-warning {
+    border-color: var(--accent-yellow, #d29922);
+    background: color-mix(in srgb, var(--accent-yellow, #d29922) 12%, var(--kit-surface));
+}
+.inline-note-danger {
+    border-color: var(--accent-red, #f85149);
+    background: color-mix(in srgb, var(--accent-red, #f85149) 12%, var(--kit-surface));
+}
 
 .empty-state {
     display: flex;
@@ -1006,14 +1011,13 @@
     width: 100%;
     min-width: 0;
     max-width: min(400px, calc(100vw - 32px));
-    padding: 12px 12px 12px 14px;
+    padding: 12px 14px;
     overflow: hidden;
     font-size: 13px;
     line-height: 1.4;
     color: var(--kit-text, #e6edf3);
     background: var(--kit-surface, var(--bg-secondary, #161b22));
     border: 1px solid var(--kit-border, #30363d);
-    border-left-width: 4px;
     border-radius: var(--kit-radius, 8px);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
     pointer-events: auto;
@@ -1028,13 +1032,13 @@
 }
 
 .toast.toast-success,
-.toast.success { border-left-color: var(--accent-green, #2ea44f); }
+.toast.success { border-color: var(--accent-green, #2ea44f); }
 .toast.toast-error,
-.toast.error { border-left-color: var(--accent-red, #f85149); }
+.toast.error { border-color: var(--accent-red, #f85149); }
 .toast.toast-warning,
-.toast.warning { border-left-color: var(--accent-yellow, #d29922); }
+.toast.warning { border-color: var(--accent-yellow, #d29922); }
 .toast.toast-info,
-.toast.info { border-left-color: var(--accent-blue, #58a6ff); }
+.toast.info { border-color: var(--accent-blue, #58a6ff); }
 
 .toast .material-icons {
     flex-shrink: 0;

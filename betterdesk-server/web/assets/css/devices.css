@@ -163,10 +163,9 @@
     width: 100%;
     min-height: 36px;
     min-width: 0;
-    padding: 4px 8px 4px 12px;
-    border: 0;
-    border-inline-start: 2px solid transparent;
-    border-radius: 0 var(--radius-md, 8px) var(--radius-md, 8px) 0;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md, 8px);
     background: transparent;
     color: var(--text-primary, #c9d1d9);
     font-size: var(--font-size-sm, 0.875rem);
@@ -193,7 +192,7 @@
 
 .folder-chip.active,
 .group-chip.active {
-    border-inline-start-color: var(--accent-blue, #58a6ff);
+    border-color: var(--accent-blue, #58a6ff);
     background: var(--accent-blue-muted, rgba(88, 166, 255, 0.12));
     color: var(--text-primary, #c9d1d9);
     font-weight: var(--font-weight-semibold, 600);
@@ -201,19 +200,19 @@
 }
 
 .group-chip.active {
-    border-inline-start-color: var(--accent-purple, #a855f7);
+    border-color: var(--accent-purple, #a855f7);
     background: var(--accent-purple-muted, rgba(168, 85, 247, 0.12));
 }
 
 .folder-chip.drag-over {
     background: var(--accent-green-muted);
-    border-inline-start-color: var(--accent-green);
+    border-color: var(--accent-green);
     color: var(--accent-green);
 }
 
 .group-chip.dynamic {
-    border-style: none;
-    border-inline-start-style: dashed;
+    border-style: dashed;
+    border-color: var(--border-primary, #30363d);
 }
 
 .chip-icon {
@@ -318,10 +317,9 @@
     justify-content: flex-start;
     gap: 8px;
     margin-top: 2px;
-    padding: 4px 8px 4px 12px;
-    border: 0;
-    border-inline-start: 2px solid transparent;
-    border-radius: 0 var(--radius-md, 8px) var(--radius-md, 8px) 0;
+    padding: 4px 10px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-md, 8px);
     background: transparent;
     color: var(--text-secondary, #8b949e);
     font-weight: 500;
@@ -337,7 +335,6 @@
 .group-chip.chip-add:focus-visible,
 .folder-chip.chip-add:focus-visible {
     background: var(--bg-hover, rgba(255, 255, 255, 0.05));
-    border-inline-start-color: transparent;
     color: var(--text-primary, #e6edf3);
     outline: none;
     box-shadow: none;
@@ -1968,7 +1965,6 @@ td.column-hidden {
     /* Banned card styling */
     .banned-row {
         border-color: var(--accent-red) !important;
-        border-left: 3px solid var(--accent-red) !important;
     }
 
     .folders-chips,

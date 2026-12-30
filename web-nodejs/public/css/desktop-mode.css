@@ -188,7 +188,7 @@ body.desktop-active .desktop-shell {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), 0 2px 8px rgba(0, 0, 0, 0.2);
     pointer-events: all;
     overflow: hidden;
-    animation: windowOpen 0.25s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation: windowOpen 0.25s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
@@ -467,7 +467,7 @@ body.desktop-active .desktop-shell {
     overflow: hidden;
     display: flex;
     flex-direction: column;
-    animation: slideDown 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: slideDown 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @keyframes slideDown {
@@ -837,7 +837,7 @@ body.desktop-active .desktop-shell {
     border: 1px solid rgba(48, 54, 61, 0.6);
     border-radius: 10px;
     padding: 6px;
-    animation: windowOpen 0.15s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    animation: windowOpen 0.15s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 .ctx-item {
@@ -997,7 +997,7 @@ body.embed-mode .main-content {
     box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(255, 255, 255, 0.04);
     opacity: 0;
     transform: translateY(-6px) scale(0.96);
-    transition: opacity 0.15s ease, transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1);
+    transition: opacity 0.15s ease, transform 0.15s cubic-bezier(0.22, 1, 0.36, 1);
     min-width: 260px;
 }
 

@@ -103,15 +103,15 @@
 }
 
 .hr-card.status-pending {
-    border-left: 3px solid #d29922;
+    border-color: #d29922;
 }
 
 .hr-card.status-accepted {
-    border-left: 3px solid #3b82f6;
+    border-color: #3b82f6;
 }
 
 .hr-card.status-resolved {
-    border-left: 3px solid #3fb950;
+    border-color: #3fb950;
     opacity: 0.7;
 }
 

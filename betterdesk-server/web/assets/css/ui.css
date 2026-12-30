@@ -33,7 +33,7 @@
     color: var(--text, #e6edf3);
     pointer-events: auto;
     overflow: hidden;
-    animation: ui-toast-in 0.22s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: ui-toast-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .toast.toast-leaving {
@@ -134,7 +134,7 @@
     border: 1px solid var(--border, #30363d);
     border-radius: 12px;
     box-shadow: 0 16px 48px rgba(0, 0, 0, 0.5);
-    animation: ui-modal-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
+    animation: ui-modal-in 0.2s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .ui-modal .modal-header {

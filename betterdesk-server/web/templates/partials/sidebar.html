@@ -24,7 +24,7 @@
             <a href="{{.Href}}" class="ux35-sidebar-item{{if and (eq .Page $.ActivePage) (or (eq .Tab "") (eq .Tab $.ActiveTab))}} active{{end}}{{if .External}} sidebar-link-external{{end}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>
                 <span class="material-icons" aria-hidden="true">{{.Icon}}</span>
                 <span>{{$.TOr .LabelKey .Fallback}}</span>
-                {{if .Badge}}<span class="badge-sidebar" style="background:linear-gradient(135deg,#ff7b72,#d29922);color:#fff;">{{.Badge}}</span>{{end}}
+                {{if .Badge}}<span class="badge-sidebar" style="background:linear-gradient(135deg,#ff7b72,#d29922);color:#1f2328;">{{.Badge}}</span>{{end}}
                 {{if .External}}<span class="material-icons sidebar-link-external" aria-hidden="true">open_in_new</span>{{end}}
             </a>
             {{end}}

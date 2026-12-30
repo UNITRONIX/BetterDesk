@@ -26,10 +26,9 @@
     gap: 12px;
     padding: 14px 18px;
     margin-bottom: 24px;
-    background: var(--bg-secondary, #161b22);
-    border: 1px solid var(--border-primary, #30363d);
+    background: color-mix(in srgb, var(--accent-blue, #58a6ff) 8%, var(--bg-secondary, #161b22));
+    border: 1px solid var(--accent-blue, #58a6ff);
     border-radius: 8px;
-    border-left: 3px solid var(--accent-blue, #58a6ff);
 }
 
 .permissions-info-card > .material-icons {

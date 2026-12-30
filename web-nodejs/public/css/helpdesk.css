@@ -646,8 +646,11 @@
     color: var(--text-secondary);
     font-size: 0.8rem;
 }
-.hd-comment.is-customer { border-left: 3px solid var(--info, #3b82f6); }
-.hd-comment.is-agent { border-left: 3px solid var(--border-color, #333); }
+.hd-comment.is-customer {
+    border-color: var(--info, #3b82f6);
+    background: color-mix(in srgb, var(--info, #3b82f6) 8%, var(--bg-tertiary));
+}
+.hd-comment.is-agent { border-color: var(--border-color, #333); }
 .hd-comment-role {
     font-size: 0.68rem;
     font-weight: 600;

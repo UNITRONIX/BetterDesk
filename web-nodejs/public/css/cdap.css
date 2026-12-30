@@ -146,11 +146,11 @@
 }
 
 .cdap-device-card.online {
-    border-left: 3px solid var(--success-color, #3fb950);
+    border-color: var(--success-color, #3fb950);
 }
 
 .cdap-device-card.offline {
-    border-left: 3px solid var(--text-tertiary, #484f58);
+    border-color: var(--text-tertiary, #484f58);
     opacity: 0.75;
 }
 
