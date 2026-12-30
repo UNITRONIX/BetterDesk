@@ -1,7 +1,19 @@
 ## [Unreleased]
 
+### Added
+- **Installer self-heal for broken native deployments**: `betterdesk.sh --repair-console-dependencies` and Repair → Repair console dependencies now install Node.js 22+ when missing, restore a missing console `.env` and `node_modules`, rewrite a dead `betterdesk-console.service` and enable it. A failed console start attempts the same repair (with confirmation in interactive mode).
+- **Docker conflict detection**: installer preflight, repair (new Repair → Docker conflicts), validation and diagnostics detect BetterDesk Docker containers that fight the native services. Cleanup clears `restart=no` and stops the container without removing containers, volumes or data.
+- **Relay / network validation**: Validation and Diagnostics compare `-relay-servers` with the host's LAN and public IP, report NAT mismatches and missing UPnP mappings for 21116/UDP, 21117/TCP and 21119/TCP, and check active ufw rules. Repair → Relay address can rewrite the unit.
+- **State hygiene checks**: warnings for large SQLite WAL files, TLS material left under `docker/ssl`, `ENROLLMENT_MODE=open` without TLS, plaintext `.admin_credentials` and missing swap; Repair → Repair database checkpoints a SQLite WAL.
+
 ### Changed
-- _(none yet)_
+- Node.js installation falls back to the distribution `nodejs`/`npm` packages when NodeSource does not support the OS release, and no console unit is written with a missing `ExecStart` binary.
+- Updates abort before touching console files when the Go binary could not be built or deployed, and roll back the console tree when `npm ci` fails, preventing mixed Go/console versions.
+- Installer preflight checks the full service port range (21114–21119, 21121) and warns about busy panel ports.
+
+### Fixed
+- Native installs no longer end in a `203/EXEC` restart loop on hosts where NodeSource does not support the distribution release.
+- Conflicts between a leftover Docker container and the native systemd services are detected instead of failing with `21115 already in use` at boot.
 
 ---
 

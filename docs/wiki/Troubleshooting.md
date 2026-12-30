@@ -128,6 +128,18 @@ sudo systemctl restart betterdesk-console
 - Browser blocking cookies (SameSite policy)
 - Session secret changed (all sessions invalidated)
 
+### Console Restarts in a Loop with `203/EXEC` (Node.js Missing)
+
+**Cause:** `betterdesk-console.service` points at a Node.js binary that does not exist (or the console tree has no `node_modules`/`.env` after an interrupted install or update). Older scripts refused to repair this state.
+
+**Solution:** Update `betterdesk.sh` and run:
+
+```bash
+sudo betterdesk-config --repair-console-dependencies
+```
+
+The repair installs Node.js 22+ (falling back to the distribution `nodejs`/`npm` packages when NodeSource does not support the OS release), restores `.env` and `node_modules`, rewrites `betterdesk-console.service` with the real Node.js path, and verifies the panel. Check with `sudo betterdesk-config --status` or menu option 4 (Validate).
+
 ---
 
 ## Installation Issues
@@ -173,6 +185,26 @@ Only use loopback-scoped `scram-sha-256` rules for this local setup. Do not open
 sudo ./betterdesk.sh
 # Choose option 3 — Repair
 ```
+
+### Docker Container Conflicts with Native Services (`21115 already in use`)
+
+**Cause:** An old Docker deployment left a container (`betterdesk`, often with `restart=unless-stopped`) that tries to bind 21115–21119 on every boot while the native systemd services already own those ports.
+
+**Solution:** Open Repair → Docker conflicts (or Validation/Diagnostics for a report). The cleanup clears the restart policy and stops the container without removing containers or data. For a manual check:
+
+```bash
+docker ps -a --filter name=betterdesk
+docker update --restart=no <container>
+docker stop <container>
+```
+
+Use either the native or the Docker deployment, not both.
+
+### Relay Transfers Fail / Relay Address Points to an Unreachable IP
+
+**Cause:** `-relay-servers` was filled with an auto-detected egress/NAT IP that is not reachable on this host, or the router forwards only 21116/UDP while 21117/TCP and 21119/TCP remain closed.
+
+**Solution:** Run Validation to compare `-relay-servers` with the LAN and public IP and to list missing UPnP mappings, then use Repair → Relay address to rewrite the unit. Ensure the router forwards 21116/UDP, 21117/TCP and 21119/TCP to the server. For LAN-only deployments use `--relay-mode local`.
 
 ### Windows: `RandomNumberGenerator::Fill` Error
 

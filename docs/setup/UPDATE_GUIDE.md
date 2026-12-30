@@ -33,6 +33,13 @@ for current backup, rollback, SHA and health-check guarantees.
 
 ## Diagnosing a failed update or install
 
+An update aborts before modifying console files when the Go server binary could
+not be rebuilt or deployed, and restores the previous console tree when the
+npm step fails, so a failed update does not leave mixed versions behind. If a
+console is already broken (missing Node.js, `.env` or `node_modules`), run
+`sudo betterdesk-config --repair-console-dependencies` to rebuild the runtime;
+see `docs/wiki/Troubleshooting.md`.
+
 Every manager can report its state without changing anything and collect a
 local, redacted archive for a GitHub issue:
 

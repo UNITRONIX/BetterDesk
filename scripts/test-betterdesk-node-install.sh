@@ -19,6 +19,10 @@ cat > "$FAKE_BIN/curl" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "${BETTERDESK_NODE_TEST_NODESOURCE:-success}" = "fail" ]; then
+    exit 22
+fi
+
 output=""
 while [ "$#" -gt 0 ]; do
     if [ "$1" = "-o" ]; then
@@ -102,6 +106,7 @@ run_case() {
     local node_mode="$2"
     local npm_mode="$3"
     local conflict="$4"
+    local nodesource_mode="${5:-success}"
     local output
     local status
 
@@ -114,6 +119,7 @@ run_case() {
         BETTERDESK_NODE_TEST_NODE="$node_mode" \
         BETTERDESK_NODE_TEST_NPM="$npm_mode" \
         BETTERDESK_NODE_TEST_CONFLICT="$conflict" \
+        BETTERDESK_NODE_TEST_NODESOURCE="$nodesource_mode" \
         BETTERDESK_NODE_TEST_STATE="$STATE_DIR" \
         bash -c 'script="$1"; shift; source "$script" --auto; install_nodejs' -- "$FUNCTIONS_FILE" 2>&1
     )
@@ -147,6 +153,21 @@ fi
 
 run_case success 22 missing false
 assert_failed_with "npm is missing or not executable."
+
+# NodeSource does not support every new distro release; fall back to the
+# distribution nodejs/npm packages instead of aborting the install.
+run_case success 12 available true fail
+if [ "$TEST_STATUS" -ne 0 ] || [ ! -f "$STATE_DIR/node22" ]; then
+    printf 'Expected distribution fallback to install Node.js.\n%s\n' "$TEST_OUTPUT" >&2
+    exit 1
+fi
+if [[ "$TEST_OUTPUT" != *"falling back to the distribution"* ]]; then
+    printf 'Expected a distribution fallback message.\n%s\n' "$TEST_OUTPUT" >&2
+    exit 1
+fi
+
+run_case fail 12 missing true fail
+assert_failed_with "Node.js 22 package installation failed."
 
 # --- Console ABI stamp / rebuild decision (#577) ----------------------------
 # A preserved node_modules tree built for another Node must be detected so the

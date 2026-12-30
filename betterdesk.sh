@@ -532,7 +532,7 @@ while [[ $# -gt 0 ]]; do
             echo "  --purge          With --uninstall, also remove data and keys"
             echo "  --check-permissions  Report panel capabilities and root-executed script modes"
             echo "  --repair-permissions Repair ownership, broker access, and root script modes"
-            echo "  --repair-console-dependencies  Upgrade Node 22+ if needed, rebuild native addons (#577)"
+            echo "  --repair-console-dependencies  Ensure Node 22+ (distro fallback), restore missing .env/node_modules/unit, rebuild native addons (#577)"
             echo "  --branch main|dev  Persist the update channel (stable or development)"
             echo "  --update         Update an installed instance without the menu"
             echo "  --install        Accepted with --update (installer parity)"
@@ -640,6 +640,7 @@ SERVER_BINARY_INSTALL_PATH="${SERVER_BINARY_INSTALL_PATH:-/usr/local/bin/betterd
 # Unit that systemd starts for the Go server. Overridable so installer tests can
 # exercise ExecStart rewrites against a throwaway file.
 SERVER_UNIT_PATH="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
+CONSOLE_UNIT_PATH="${CONSOLE_UNIT_PATH:-/etc/systemd/system/betterdesk-console.service}"
 # Host daemon (stage H1): the root-side helper the panel talks to over a local
 # socket instead of sudo. Off by default; installing it never changes panel
 # behaviour until HOST_UPDATE_MODE=hostd is set in the console environment.
@@ -1144,10 +1145,156 @@ resolve_relay_ip() {
                 echo "           --relay-servers YOUR.PUBLIC.IP   (or RELAY_SERVERS env var)" >&2
                 echo "         To silence this and use the LAN IP explicitly, run with:" >&2
                 echo "           --relay-mode local" >&2
+            else
+                local local_ip
+                local_ip=$(get_local_ip)
+                if [ -n "$local_ip" ] && [ "$local_ip" != "127.0.0.1" ] && [ "$ip" != "$local_ip" ]; then
+                    echo "NOTE: public IP $ip differs from this host's LAN IP $local_ip (NAT)." >&2
+                    echo "      Router must forward 21116/udp, 21117/tcp and 21119/tcp to $local_ip," >&2
+                    echo "      otherwise relay sessions fail. Validate with: betterdesk.sh → Validation." >&2
+                fi
             fi
             ;;
     esac
     echo "$ip"
+}
+
+# Read the -relay-servers value from the Go server unit's ExecStart.
+read_relay_config_from_unit() {
+    local unit="${1:-$SERVER_UNIT_PATH}"
+    [ -f "$unit" ] || return 1
+    local exec_line value
+    exec_line=$(sed -n 's/^ExecStart=//p' "$unit" 2>/dev/null | head -n 1)
+    [ -n "$exec_line" ] || return 1
+    value=$(printf '%s\n' "$exec_line" | sed -n 's/.*-relay-servers[= ]\{1,\}\([^ ]*\).*/\1/p')
+    [ -n "$value" ] || return 1
+    printf '%s\n' "$value"
+}
+
+# Check whether UPnP exposes a mapping for port/proto (only when upnpc exists).
+_relay_upnp_has_mapping() {
+    local port="$1" proto="$2"
+    command -v upnpc >/dev/null 2>&1 || return 0
+    upnpc -l 2>/dev/null | awk -v port="$port" -v proto="$proto" '
+        toupper($1) == "PROTO:" { cur = toupper($2) }
+        toupper($1) == "TO:" {
+            to = toupper($2)
+            if (cur == toupper(proto) && substr(to, length(to) - length(port)) == ":" port) found = 1
+        }
+        END { exit(found ? 0 : 1) }'
+}
+
+# Validate the configured relay address and, when NAT is detected, the router
+# port mappings. Prints findings; returns 1 when operator action is needed.
+validate_relay_configuration() {
+    local unit="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
+    local configured local_ip public_ip host issues=0
+    local_ip=$(get_local_ip)
+    public_ip=$(get_public_ip)
+    configured=$(read_relay_config_from_unit "$unit" 2>/dev/null || true)
+
+    if [ -z "$configured" ]; then
+        print_warning "Relay address: none configured in $unit (relay fallback will not work for remote clients)"
+        print_info "  LAN only: re-run with --relay-mode local; internet: --relay-servers <public-ip>"
+        return 1
+    fi
+
+    host="$configured"
+    host="${host%%:*}"
+    host="${host#[}"
+    host="${host%]}"
+    print_info "Configured relay address: $configured (LAN IP: $local_ip, public IP: $public_ip)"
+
+    if [ "$host" = "$local_ip" ]; then
+        print_success "Relay address matches this host's LAN IP (LAN-only)"
+    elif [ "$host" = "$public_ip" ]; then
+        if [ "$public_ip" = "$local_ip" ]; then
+            print_success "Relay address matches this host's public IP"
+        else
+            print_info "Relay address matches the public IP; this host is behind NAT ($local_ip)"
+            if command -v upnpc >/dev/null 2>&1; then
+                local missing="" spec
+                for spec in "21116:UDP" "21117:TCP" "21119:TCP"; do
+                    if ! _relay_upnp_has_mapping "${spec%%:*}" "${spec##*:}"; then
+                        missing="${missing}${missing:+ }${spec%%:*}/${spec##*:}"
+                    fi
+                done
+                if [ -n "$missing" ]; then
+                    print_warning "UPnP port mapping missing for: $missing"
+                    print_info "  Without these forwards relay transfers fail even though the signal server works"
+                    issues=1
+                else
+                    print_success "UPnP mappings present for 21116/UDP, 21117/TCP, 21119/TCP"
+                fi
+            else
+                print_warning "NAT detected — verify the router forwards 21116/udp, 21117/tcp and 21119/tcp to $local_ip"
+                issues=1
+            fi
+        fi
+    else
+        print_warning "Relay address $configured matches neither this host's LAN IP ($local_ip) nor its public IP ($public_ip)"
+        print_info "  It can be a stale egress/NAT address; clients will fail relay transfers"
+        print_info "  Fix: Repair → Relay address, or: --relay-mode local / --relay-servers <public-ip>"
+        issues=1
+    fi
+
+    if command -v ufw >/dev/null 2>&1 && ufw status 2>/dev/null | grep -qi 'Status: active'; then
+        local ufw_out missing_ufw="" p
+        ufw_out=$(ufw status 2>/dev/null)
+        for p in "21116" "21117" "21119"; do
+            echo "$ufw_out" | grep -qE "^${p}(/tcp|/udp|/)?[[:space:]]" || missing_ufw="${missing_ufw}${missing_ufw:+ }$p"
+        done
+        if [ -n "$missing_ufw" ]; then
+            print_warning "ufw is active but has no rule for: $missing_ufw"
+            issues=1
+        fi
+    fi
+    return "$issues"
+}
+
+# Interactive relay address repair: rewrite only -relay-servers in the unit.
+repair_relay_address() {
+    print_step "Repairing relay server address..."
+    local unit="${SERVER_UNIT_PATH:-/etc/systemd/system/betterdesk-server.service}"
+    if [ ! -f "$unit" ]; then
+        print_error "Server unit not found at $unit"
+        return 1
+    fi
+    local current local_ip public_ip
+    current=$(read_relay_config_from_unit "$unit" 2>/dev/null || true)
+    local_ip=$(get_local_ip)
+    public_ip=$(get_public_ip)
+    print_info "Current -relay-servers: ${current:-<none>}"
+    print_info "Detected LAN IP: $local_ip | public IP: $public_ip"
+    echo "  1) Public IP ($public_ip) — requires 21116/udp, 21117/tcp, 21119/tcp forwarded"
+    echo "  2) LAN IP ($local_ip) — LAN-only deployment"
+    echo "  3) Custom address"
+    echo "  0) Cancel"
+    local choice new_value=""
+    read -r -p "Select relay address option [0]: " choice
+    case "$choice" in
+        1) new_value="$public_ip" ;;
+        2) new_value="$local_ip" ;;
+        3) read -r -p "Enter relay address (IP or host[:port]): " new_value ;;
+        *) print_info "Cancelled"; return 0 ;;
+    esac
+    if ! printf '%s' "$new_value" | grep -Eq '^[A-Za-z0-9._:\[\]-]+$'; then
+        print_error "Invalid relay address: $new_value"
+        return 1
+    fi
+    cp "$unit" "${unit}.backup.$(date +%Y%m%d%H%M%S)" 2>/dev/null || true
+    if grep -q -- '-relay-servers' "$unit"; then
+        sed -i "/^ExecStart=/ s|-relay-servers[= ][^ ]*|-relay-servers $new_value|" "$unit"
+    else
+        sed -i "/^ExecStart=/ s|\$| -relay-servers $new_value|" "$unit"
+    fi
+    systemctl daemon-reload 2>/dev/null || true
+    systemctl restart betterdesk-server 2>/dev/null || true
+    print_success "Relay address updated to $new_value (unit backup saved)"
+    verify_service_health "betterdesk-server" "21116" 10 >/dev/null 2>&1 || \
+        print_warning "betterdesk-server did not become healthy after the relay change"
+    validate_relay_configuration || true
+    return 0
 }
 
 sql_escape_literal() {
@@ -1388,19 +1535,99 @@ kill_stale_processes() {
 check_port_available() {
     local port="$1"
     local service_name="${2:-unknown}"
-    local own_pid
-    own_pid=$(systemctl show betterdesk-server --property=MainPID --value 2>/dev/null || true)
-    if [[ "$own_pid" =~ ^[1-9][0-9]*$ ]] && ss -tlnp 2>/dev/null | grep ":${port} " | grep -q "pid=${own_pid},"; then
-        return 0
-    fi
+    local own_pid svc
+    for svc in betterdesk-server betterdesk-console betterdesk; do
+        own_pid=$(systemctl show "$svc" --property=MainPID --value 2>/dev/null || true)
+        if [[ "$own_pid" =~ ^[1-9][0-9]*$ ]] && ss -tlnp 2>/dev/null | grep ":${port} " | grep -q "pid=${own_pid},"; then
+            return 0
+        fi
+    done
     
     if ss -tlnp 2>/dev/null | grep -q ":${port} " || \
        netstat -tlnp 2>/dev/null | grep -q ":${port} "; then
         local process=$(ss -tlnp 2>/dev/null | grep ":${port} " | awk '{print $NF}' || \
                        netstat -tlnp 2>/dev/null | grep ":${port} " | awk '{print $NF}')
         print_error "Port $port is already in use by: $process"
+        case "$process" in
+            *docker-proxy*)
+                print_info "A Docker container is holding this port (docker-proxy). Check conflicting BetterDesk containers: Repair → Docker conflicts."
+                ;;
+        esac
         return 1
     fi
+    return 0
+}
+
+# Find Docker containers that look like a BetterDesk deployment (by name or
+# image). A stopped container with restart=unless-stopped/always still grabs
+# 21115-21119 again on every boot and blocks betterdesk-server.
+detect_docker_betterdesk_conflicts() {
+    DOCKER_CONFLICT_IDS=()
+    DOCKER_CONFLICT_DETAILS=()
+    command -v docker >/dev/null 2>&1 || return 0
+    docker info >/dev/null 2>&1 || return 0
+
+    local lines
+    lines=$(docker ps -a --no-trunc --format '{{.ID}}|{{.Names}}|{{.Image}}|{{.Status}}|{{.Label "com.docker.compose.project"}}' 2>/dev/null || true)
+    [ -n "$lines" ] || return 0
+
+    local id names image status project restart
+    while IFS='|' read -r id names image status project; do
+        [ -n "$id" ] || continue
+        case "${names,,} ${image,,}" in
+            *betterdesk*) ;;
+            *) continue ;;
+        esac
+        restart=$(docker inspect -f '{{.HostConfig.RestartPolicy.Name}}' "$id" 2>/dev/null || echo "unknown")
+        DOCKER_CONFLICT_IDS+=("$id")
+        DOCKER_CONFLICT_DETAILS+=("${names} | ${image} | ${status} | restart=${restart}${project:+ | compose=${project}}")
+    done <<< "$lines"
+    return 0
+}
+
+report_docker_conflicts() {
+    detect_docker_betterdesk_conflicts
+    local count=${#DOCKER_CONFLICT_IDS[@]}
+    if [ "$count" -eq 0 ]; then
+        return 0
+    fi
+    print_warning "Found $count BetterDesk Docker container(s) that can conflict with the native services:"
+    local i
+    for i in "${!DOCKER_CONFLICT_DETAILS[@]}"; do
+        echo "    - ${DOCKER_CONFLICT_DETAILS[$i]}"
+    done
+    print_info "A container with restart=unless-stopped/always rebinds 21115-21119 on boot and blocks betterdesk-server."
+    print_info "Fix: Repair → Docker conflicts, or: docker update --restart=no <id> && docker stop <id>"
+    print_info "For a compose deployment use the Docker installer instead of the native services."
+    return 1
+}
+
+# Disable auto-restart and stop conflicting BetterDesk containers. Never
+# removes containers or volumes. In auto/install mode it only reports and
+# fails so an unattended install cannot silently tear down the other stack.
+resolve_docker_conflicts() {
+    local mode="${1:-interactive}"
+    detect_docker_betterdesk_conflicts || true
+    local count=${#DOCKER_CONFLICT_IDS[@]}
+    [ "$count" -eq 0 ] && return 0
+
+    report_docker_conflicts || true
+    if [ "$mode" = "auto" ]; then
+        print_error "Conflicting BetterDesk Docker container(s) must be stopped before a native install"
+        return 1
+    fi
+
+    if ! confirm "Disable auto-restart and stop these BetterDesk Docker container(s)? (containers and data are kept)"; then
+        print_error "Docker conflict left in place"
+        return 1
+    fi
+    local i id
+    for i in "${!DOCKER_CONFLICT_IDS[@]}"; do
+        id="${DOCKER_CONFLICT_IDS[$i]}"
+        docker update --restart=no "$id" >/dev/null 2>&1 || print_warning "Could not clear restart policy for $id"
+        docker stop "$id" >/dev/null 2>&1 || print_warning "Could not stop container $id"
+        print_success "Disabled auto-restart and stopped Docker container $id"
+    done
     return 0
 }
 
@@ -3008,6 +3235,305 @@ maybe_create_admin_user_on_update() {
     create_admin_user
 }
 
+# Write betterdesk-console.service. Refuses to write a unit whose ExecStart
+# points at a missing Node.js binary (the #203/EXEC restart loop).
+write_console_service_unit() {
+    if [ ! -f "$CONSOLE_PATH/server.js" ]; then
+        print_error "Console application is missing at $CONSOLE_PATH/server.js"
+        print_info "Reinstall the console files (Fresh installation or Update), then re-run this repair"
+        return 1
+    fi
+
+    local node_path
+    node_path=$(command -v node 2>/dev/null || true)
+    if [ -z "$node_path" ] || [ ! -x "$node_path" ]; then
+        print_error "Node.js binary not found — refusing to write betterdesk-console.service"
+        print_info "Fix: sudo $SCRIPT_DIR/betterdesk.sh --repair-console-dependencies"
+        return 1
+    fi
+
+    local db_type="sqlite"
+    if [ "${USE_POSTGRESQL:-false}" = "true" ] && [ -n "${POSTGRESQL_URI:-}" ]; then
+        db_type="postgres"
+    elif [ -f "$CONSOLE_PATH/.env" ]; then
+        local env_db_type
+        env_db_type=$(grep -m1 '^DB_TYPE=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]')
+        [ "$env_db_type" = "postgres" ] && db_type="postgres"
+    fi
+
+    # SECURITY (audit C3, 2026-11-13): no DSN in the unit. The console reads
+    # DB_TYPE/DATABASE_URL from its 0600 EnvironmentFile; a unit file is
+    # world-readable and leaks the DB password to every local account.
+    local db_env=""
+    if [ "$db_type" = "postgres" ]; then
+        db_env="Environment=DB_TYPE=postgres"
+    else
+        db_env="Environment=DB_TYPE=sqlite
+Environment=DB_PATH=$RUSTDESK_PATH/db_v2.sqlite3"
+    fi
+
+    # API port always stays HTTP (RustDesk clients require plain HTTP)
+    local api_scheme="http"
+    local ssl_dir="$RUSTDESK_PATH/ssl"
+    local tls_env=""
+    local tls_is_selfsigned=false
+    if [ -f "$ssl_dir/betterdesk.crt" ] && [ -f "$ssl_dir/betterdesk.key" ]; then
+        local cert_issuer cert_subject
+        cert_issuer=$(openssl x509 -in "$ssl_dir/betterdesk.crt" -noout -issuer 2>/dev/null | sed 's/^issuer[= ]*//' || echo "")
+        cert_subject=$(openssl x509 -in "$ssl_dir/betterdesk.crt" -noout -subject 2>/dev/null | sed 's/^subject[= ]*//' || echo "")
+        if [ -n "$cert_issuer" ] && [ "$cert_issuer" = "$cert_subject" ]; then
+            tls_is_selfsigned=true
+        elif echo "$cert_subject" | grep -qi "BetterDesk"; then
+            tls_is_selfsigned=true
+        fi
+        # Enable HTTPS on Node.js console (admin panel port 5443). The RustDesk
+        # Client API port 21121 has its own TLS switch because stock clients
+        # cannot trust self-signed certs here.
+        local rustdesk_api_tls="auto"
+        [ "$tls_is_selfsigned" = true ] && rustdesk_api_tls="false"
+        tls_env="Environment=HTTPS_ENABLED=true
+Environment=SSL_CERT_PATH=$ssl_dir/betterdesk.crt
+Environment=SSL_KEY_PATH=$ssl_dir/betterdesk.key
+Environment=RUSTDESK_API_TLS=$rustdesk_api_tls"
+    fi
+
+    # Preserve panel listen ports from .env (do not reset :80/:443 → :5000/:5443 on recreate) (#219).
+    local console_http_port=5000
+    local console_https_port=""
+    local console_https_port_env=""
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        console_http_port=$(grep -m1 '^PORT=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
+        [ -n "$console_http_port" ] || console_http_port=5000
+        console_https_port=$(grep -m1 '^HTTPS_PORT=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
+    fi
+    if [ -n "$tls_env" ] || grep -qiE '^HTTPS_ENABLED=true' "$CONSOLE_PATH/.env" 2>/dev/null; then
+        [ -n "$console_https_port" ] || console_https_port=5443
+        console_https_port_env="Environment=HTTPS_PORT=${console_https_port}"
+    fi
+
+    local console_user
+    console_user=$(ensure_betterdesk_console_user)
+    print_info "Web console service user: $console_user"
+
+    cat > "$CONSOLE_UNIT_PATH" << EOF
+[Unit]
+Description=BetterDesk Web Console (Node.js)
+Documentation=https://github.com/UNITRONIX/BetterDesk
+After=network.target betterdesk-server.service postgresql.service
+
+[Service]
+Type=simple
+User=$console_user
+WorkingDirectory=$CONSOLE_PATH
+EnvironmentFile=-$CONSOLE_PATH/.env
+ExecStart=$node_path server.js
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=betterdesk-console
+Environment=NODE_ENV=production
+Environment=RUSTDESK_DIR=$RUSTDESK_PATH
+Environment=KEYS_PATH=$RUSTDESK_PATH
+Environment=DATA_DIR=$CONSOLE_PATH/data
+Environment=BETTERDESK_SERVER_BINARY=$SERVER_BINARY_INSTALL_PATH
+$db_env
+Environment=HBBS_API_URL=$api_scheme://localhost:${GO_API_PORT:-21114}/api
+Environment=BETTERDESK_API_URL=$api_scheme://localhost:${GO_API_PORT:-21114}/api
+Environment=SERVER_BACKEND=betterdesk
+Environment=API_ENABLED=true
+Environment=API_PORT=${CLIENT_API_PORT:-21121}
+Environment=RUSTDESK_API_PROXY=true
+Environment=GO_API_PORT=${GO_API_PORT:-21114}
+Environment=API_HOST=0.0.0.0
+Environment=PORT=${console_http_port}
+${console_https_port_env}
+Environment=HOST=0.0.0.0
+$tls_env
+$([ "$tls_is_selfsigned" = true ] && echo "Environment=NODE_EXTRA_CA_CERTS=$ssl_dir/betterdesk.crt" || true)
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    print_success "Created betterdesk-console.service (Node.js)"
+    repair_console_service_user_line "$console_user"
+    return 0
+}
+
+# Regenerate the console unit when it is missing or would fail with 203/EXEC
+# (ExecStart binary missing, wrong WorkingDirectory, unknown service user).
+ensure_console_service_unit() {
+    local unit="$CONSOLE_UNIT_PATH"
+    local needs_rewrite=false
+
+    if [ ! -f "$unit" ]; then
+        needs_rewrite=true
+    else
+        local exec_bin workdir svc_user
+        exec_bin=$(sed -n 's/^ExecStart=//p' "$unit" 2>/dev/null | head -n 1 | awk '{print $1}')
+        workdir=$(sed -n 's/^WorkingDirectory=//p' "$unit" 2>/dev/null | head -n 1)
+        svc_user=$(sed -n 's/^User=//p' "$unit" 2>/dev/null | head -n 1)
+        if [ -z "$exec_bin" ] || [ ! -x "$exec_bin" ]; then
+            print_warning "betterdesk-console.service ExecStart is not executable: ${exec_bin:-<empty>}"
+            needs_rewrite=true
+        fi
+        if [ -z "$workdir" ] || [ ! -f "$workdir/server.js" ]; then
+            print_warning "betterdesk-console.service WorkingDirectory is invalid: ${workdir:-<empty>}"
+            needs_rewrite=true
+        fi
+        if [ -n "$svc_user" ] && [ "$svc_user" != "root" ] && ! id "$svc_user" >/dev/null 2>&1; then
+            print_warning "betterdesk-console.service User does not exist: $svc_user"
+            needs_rewrite=true
+        fi
+    fi
+
+    if [ "$needs_rewrite" = true ]; then
+        write_console_service_unit || return 1
+        systemctl daemon-reload 2>/dev/null || true
+    fi
+
+    systemctl reset-failed betterdesk-console 2>/dev/null || true
+    systemctl enable betterdesk-console 2>/dev/null || true
+    return 0
+}
+
+# Verify (preflight) or rebuild (repair) the Node console prerequisites:
+# Node.js 22+ with npm, application tree, .env, node_modules and service unit.
+# Needs root in repair mode (package installation, unit rewrite, ownership).
+ensure_console_runtime() {
+    local mode="${1:-preflight}"
+
+    if [ ! -f "$CONSOLE_PATH/server.js" ] || [ ! -f "$CONSOLE_PATH/package.json" ]; then
+        print_error "Console application is missing at $CONSOLE_PATH (server.js/package.json)"
+        print_info "Reinstall the console files (Fresh installation or Update), then re-run this repair"
+        return 1
+    fi
+
+    if ! node_runtime_is_usable; then
+        local node_now
+        node_now=$(node --version 2>/dev/null || echo "missing")
+        if [ "$mode" = "repair" ]; then
+            print_warning "Node.js ${node_now} is not usable (need 22+ with npm) — installing..."
+            if ! install_nodejs; then
+                print_error "Node.js installation failed — cannot start the console"
+                return 1
+            fi
+        else
+            print_error "Node.js 22+ with npm is required for the console (found: ${node_now})"
+            print_info "Fix: sudo ${SCRIPT_DIR}/betterdesk.sh --repair-console-dependencies"
+            return 1
+        fi
+    fi
+
+    local console_user
+    console_user=$(ensure_betterdesk_console_user)
+    mkdir -p "$CONSOLE_PATH/data"
+
+    if [ ! -f "$CONSOLE_PATH/.env" ]; then
+        if [ "$mode" != "repair" ]; then
+            print_error "Console .env is missing at $CONSOLE_PATH/.env"
+            print_info "Fix: sudo ${SCRIPT_DIR}/betterdesk.sh --repair-console-dependencies"
+            return 1
+        fi
+        print_warning "Console .env is missing — restoring configuration from .env.example..."
+        local db_type="${DB_TYPE:-}" database_url="${DATABASE_URL:-}"
+        if [ -z "$db_type" ]; then
+            if [ "${USE_POSTGRESQL:-false}" = "true" ] && [ -n "${POSTGRESQL_URI:-}" ]; then
+                db_type="postgres"; database_url="$POSTGRESQL_URI"
+            else
+                db_type="sqlite"
+            fi
+        fi
+        if [ "$db_type" = "postgres" ] && [ -z "$database_url" ]; then
+            database_url="${POSTGRESQL_URI:-}"
+        fi
+        if [ "$db_type" = "postgres" ] && [ -n "$database_url" ]; then
+            USE_POSTGRESQL="true"; POSTGRESQL_URI="$database_url"
+        else
+            USE_POSTGRESQL="false"; POSTGRESQL_URI=""
+        fi
+        print_info "Database configuration for restored .env: $db_type"
+        if ! merge_console_env false; then
+            print_error "Failed to recreate $CONSOLE_PATH/.env"
+            return 1
+        fi
+        chown "$console_user:$console_user" "$CONSOLE_PATH/.env" 2>/dev/null || true
+        chmod 600 "$CONSOLE_PATH/.env" 2>/dev/null || true
+        local restored_admin=""
+        restored_admin=$(grep -m1 '^DEFAULT_ADMIN_PASSWORD=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- || true)
+        if [ -z "$restored_admin" ]; then
+            restored_admin=$(openssl rand -hex 16 2>/dev/null || true)
+            if [ -n "$restored_admin" ]; then
+                set_console_env_key DEFAULT_ADMIN_PASSWORD "$restored_admin" || true
+            fi
+        fi
+        print_warning "Restored .env; existing panel users stay in the database (use Repair → Reset admin password if login fails)"
+    fi
+
+    local need_npm_install=false
+    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+        need_npm_install=true
+        if [ "$mode" != "repair" ]; then
+            print_error "Console dependencies are missing at $CONSOLE_PATH/node_modules"
+            print_info "Fix: sudo ${SCRIPT_DIR}/betterdesk.sh --repair-console-dependencies"
+            return 1
+        fi
+    else
+        local probe_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || probe_rc=$?
+        if [ "$probe_rc" -eq 1 ]; then
+            if [ "$mode" != "repair" ]; then
+                print_error "Console native addons do not load under the current Node.js runtime"
+                print_info "Fix: sudo ${SCRIPT_DIR}/betterdesk.sh --repair-console-dependencies"
+                return 1
+            fi
+            print_warning "Console native addons do not load — reinstalling dependencies..."
+            need_npm_install=true
+            rm -f "$(console_abi_stamp_path "$CONSOLE_PATH")" 2>/dev/null || true
+        elif [ "$probe_rc" -eq 0 ] && [ "$mode" = "repair" ] && ! console_native_abi_current "$CONSOLE_PATH"; then
+            need_npm_install=true
+            rm -f "$(console_abi_stamp_path "$CONSOLE_PATH")" 2>/dev/null || true
+        fi
+    fi
+
+    if [ "$need_npm_install" = true ]; then
+        print_step "Installing console npm dependencies..."
+        ensure_console_build_tools 2>/dev/null || print_warning "Continuing without a full build toolchain"
+        mkdir -p "$CONSOLE_PATH/node_modules" 2>/dev/null || true
+        chown -R "$console_user:$console_user" "$CONSOLE_PATH/node_modules" 2>/dev/null || true
+        chown -R "$console_user:$console_user" "$CONSOLE_PATH/data" 2>/dev/null || true
+        local npm_log="/tmp/betterdesk_npm_repair.log"
+        if ! console_run_as_owner "$console_user" bash -lc "cd '$CONSOLE_PATH' && (npm ci --omit=dev --no-audit --no-fund || npm install --omit=dev --no-audit --no-fund)" >"$npm_log" 2>&1; then
+            print_error "npm dependency installation failed"
+            tail -10 "$npm_log" 2>/dev/null || true
+            print_info "Full log: $npm_log"
+            return 1
+        fi
+        rm -f "$npm_log"
+        chown -R "$console_user:$console_user" "$CONSOLE_PATH/node_modules" 2>/dev/null || true
+        console_rebuild_native_modules "$CONSOLE_PATH" 0 "$console_user" || true
+        local rebuild_rc=0
+        console_probe_native_modules "$CONSOLE_PATH" || rebuild_rc=$?
+        if [ "$rebuild_rc" -eq 1 ]; then
+            print_warning "Addons still broken — forcing from-source compile"
+            console_rebuild_native_modules "$CONSOLE_PATH" 1 "$console_user" || true
+            console_force_build_better_sqlite3 "$CONSOLE_PATH" "$console_user" || true
+            rebuild_rc=0
+            console_probe_native_modules "$CONSOLE_PATH" || rebuild_rc=$?
+        fi
+        if [ "$rebuild_rc" -eq 1 ]; then
+            print_error "Console native addons still fail to load"
+            return 1
+        fi
+        console_write_abi_stamp "$CONSOLE_PATH" || true
+    fi
+
+    if [ "$mode" = "repair" ]; then
+        ensure_console_service_unit || return 1
+    fi
+    return 0
+}
+
 # Start / restart betterdesk-console and verify panel health (#306).
 # Always attempts start even when earlier helper steps failed (set -e safe).
 start_betterdesk_console_verified() {
@@ -3028,6 +3554,37 @@ start_betterdesk_console_verified() {
         print_warning "Web console may not be running correctly"
         console_state=$(systemctl show betterdesk-console --property=ActiveState --value 2>/dev/null || echo "unknown")
         print_error "betterdesk-console ActiveState=${console_state} (expected: active)"
+
+        # Self-heal the broken state a missing Node runtime, empty console tree
+        # or dead ExecStart leaves behind (systemd 203/EXEC restart loop).
+        local heal_reason=""
+        if ! node_runtime_is_usable; then
+            heal_reason="Node.js runtime missing or too old"
+        elif [ ! -f "$CONSOLE_PATH/.env" ]; then
+            heal_reason="console .env missing"
+        elif [ ! -d "$CONSOLE_PATH/node_modules" ]; then
+            heal_reason="console node_modules missing"
+        else
+            local exec_bin
+            exec_bin=$(sed -n 's/^ExecStart=//p' "$CONSOLE_UNIT_PATH" 2>/dev/null | head -n 1 | awk '{print $1}')
+            if [ -z "$exec_bin" ] || [ ! -x "$exec_bin" ]; then
+                heal_reason="betterdesk-console.service ExecStart is not executable"
+            fi
+        fi
+        if [ -n "$heal_reason" ] && { [ "$AUTO_MODE" = true ] || confirm "Console failed (${heal_reason}). Repair the console runtime now?"; }; then
+            print_warning "Console failed (${heal_reason}) — attempting runtime repair..."
+            if ensure_console_runtime repair; then
+                systemctl reset-failed betterdesk-console 2>/dev/null || true
+                systemctl restart betterdesk-console 2>/dev/null || true
+                sleep 2
+                if verify_service_health "betterdesk-console" "$panel_port" 10; then
+                    print_success "betterdesk-console started after runtime repair (port ${panel_port})"
+                    return 0
+                fi
+            fi
+            print_warning "Runtime repair did not bring the console up"
+        fi
+
         if service_logs_show_native_crash "betterdesk-console" 40; then
             # status=11/SEGV with no Node output: the process dies inside a
             # native addon, so none of the usual causes apply (#577).
@@ -3047,7 +3604,20 @@ start_betterdesk_console_verified() {
 # Start services with health verification
 start_services_with_verification() {
     print_step "Starting services with health verification..."
-    
+
+    # A stopped BetterDesk Docker container with restart=unless-stopped would
+    # rebind 21115-21119 on boot and fight systemd; surface it before starting.
+    detect_docker_betterdesk_conflicts || true
+    if [ "${#DOCKER_CONFLICT_IDS[@]}" -gt 0 ]; then
+        report_docker_conflicts || true
+        if [ "${AUTO_MODE:-false}" != true ] && confirm "Disable auto-restart and stop the conflicting BetterDesk Docker container(s) now?"; then
+            resolve_docker_conflicts interactive || return 1
+        else
+            print_error "Conflicting BetterDesk Docker container(s) must be stopped first"
+            return 1
+        fi
+    fi
+
     local has_errors=false
     local console_ok=true
     
@@ -4635,6 +5205,95 @@ report_console_runtime_consistency() {
     return 0
 }
 
+# Validate the manual prerequisites that caused a 203/EXEC restart loop on a
+# partially installed host (missing Node, node_modules, .env or dead ExecStart).
+report_console_runtime_prerequisites() {
+    local issues=0
+    local unit="$CONSOLE_UNIT_PATH"
+
+    echo -n "  Node.js 22+ with npm: "
+    if node_runtime_is_usable; then
+        echo -e "${GREEN}✓ $(node --version 2>/dev/null) / npm $(npm --version 2>/dev/null)${NC}"
+    else
+        echo -e "${RED}✗ missing or unusable${NC}"
+        echo -e "    ${DIM}Fix: Repair → Repair console dependencies (or betterdesk.sh --repair-console-dependencies)${NC}"
+        issues=1
+    fi
+
+    echo -n "  Console .env: "
+    if [ -f "$CONSOLE_PATH/.env" ]; then
+        echo -e "${GREEN}✓${NC}"
+    else
+        echo -e "${RED}✗ missing ($CONSOLE_PATH/.env)${NC}"
+        issues=1
+    fi
+
+    echo -n "  Console dependencies: "
+    if [ -d "$CONSOLE_PATH/node_modules" ]; then
+        echo -e "${GREEN}✓ node_modules present${NC}"
+    else
+        echo -e "${RED}✗ node_modules missing${NC}"
+        issues=1
+    fi
+
+    echo -n "  Console unit ExecStart: "
+    if [ -f "$unit" ]; then
+        local exec_bin
+        exec_bin=$(sed -n 's/^ExecStart=//p' "$unit" 2>/dev/null | head -n 1 | awk '{print $1}')
+        if [ -n "$exec_bin" ] && [ -x "$exec_bin" ]; then
+            echo -e "${GREEN}✓ $exec_bin${NC}"
+        else
+            echo -e "${RED}✗ not executable: ${exec_bin:-<empty>} (203/EXEC restart loop)${NC}"
+            issues=1
+        fi
+    else
+        echo -e "${YELLOW}! unit file not present${NC}"
+    fi
+    return "$issues"
+}
+
+# Non-blocking state hygiene checks from field reports (WAL growth, TLS material
+# left in docker/ssl, open enrollment without TLS, plaintext credentials, swap).
+report_state_hygiene() {
+    local issues=0
+    local wal_db_path="${DB_PATH:-$RUSTDESK_PATH/db_v2.sqlite3}"
+
+    if [ -f "${wal_db_path}-wal" ]; then
+        local wal_bytes
+        wal_bytes=$(stat -c%s "${wal_db_path}-wal" 2>/dev/null || echo 0)
+        if [ "$wal_bytes" -gt $((16 * 1024 * 1024)) ]; then
+            print_warning "SQLite WAL file is $((wal_bytes / 1024 / 1024)) MB — run Repair → Repair database (checkpoint)"
+            issues=1
+        fi
+    fi
+
+    if [ ! -f "$RUSTDESK_PATH/ssl/betterdesk.crt" ]; then
+        if [ -d "$RUSTDESK_PATH/docker/ssl" ] && [ -n "$(ls -A "$RUSTDESK_PATH/docker/ssl" 2>/dev/null)" ]; then
+            print_warning "TLS certificates exist under $RUSTDESK_PATH/docker/ssl but $RUSTDESK_PATH/ssl is empty — native services run without TLS"
+            issues=1
+        fi
+        if [ -f "$CONSOLE_PATH/.env" ]; then
+            local enrollment
+            enrollment=$(read_effective_console_setting ENROLLMENT_MODE open 2>/dev/null || echo open)
+            if [ "$(echo "$enrollment" | tr '[:upper:]' '[:lower:]')" = "open" ]; then
+                print_warning "ENROLLMENT_MODE=open without TLS — do not expose this server directly to the Internet"
+                issues=1
+            fi
+        fi
+    fi
+
+    if [ -f "$RUSTDESK_PATH/.admin_credentials" ] || [ -f "$CONSOLE_PATH/data/.admin_credentials" ]; then
+        print_warning "Plaintext admin credentials file (.admin_credentials) exists — store the password safely and remove the file"
+        issues=1
+    fi
+
+    if [ -r /proc/swaps ] && [ "$(wc -l < /proc/swaps 2>/dev/null || echo 1)" -le 1 ]; then
+        print_warning "No swap configured — recovery after a hard reset can be slow on low-RAM hosts"
+        issues=1
+    fi
+    return "$issues"
+}
+
 #===============================================================================
 # Binary Verification Functions
 #===============================================================================
@@ -5087,52 +5746,88 @@ install_nodejs() {
         bash "$tmp"
     }
 
+    # Distribution packages are the fallback when NodeSource does not publish
+    # packages for this OS release (new Ubuntu releases lag behind NodeSource).
+    _install_nodejs_distro_packages() {
+        if command -v apt-get &> /dev/null; then
+            apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
+            if ! apt-get install -y -qq nodejs; then
+                return 1
+            fi
+            if ! command -v npm >/dev/null 2>&1; then
+                apt-get install -y -qq npm || return 1
+            fi
+        elif command -v dnf &> /dev/null; then
+            dnf install -y -q nodejs npm || return 1
+        elif command -v yum &> /dev/null; then
+            yum install -y -q nodejs npm || return 1
+        else
+            return 1
+        fi
+        return 0
+    }
+
     # Detect OS and install Node.js
     if command -v apt-get &> /dev/null; then
-        # Debian/Ubuntu - use NodeSource
-        _fetch_and_run_nodesource "https://deb.nodesource.com/setup_22.x" || return 1
-
-        # Debian's libnode-dev owns headers also shipped by NodeSource's
-        # nodejs package. Remove only this conflicting development package;
-        # operator data and runtime packages are preserved. In interactive mode
-        # require confirmation because native builds may use these headers.
-        if command -v dpkg-query >/dev/null 2>&1; then
-            local libnode_dev_status
-            libnode_dev_status=$(dpkg-query -W -f='${db:Status-Status}' libnode-dev 2>/dev/null || true)
-            if [ "$libnode_dev_status" = "installed" ]; then
-                print_warning "Found Debian package libnode-dev, which conflicts with NodeSource Node.js 22 headers."
-                if [ "$AUTO_MODE" = false ] && ! confirm "Remove libnode-dev so Node.js 22 can be installed?"; then
-                    print_error "Cannot install Node.js 22 while libnode-dev is present."
-                    print_info "Re-run after removing it with: sudo apt-get remove libnode-dev"
-                    return 1
-                fi
-                if ! apt-get remove -y -qq libnode-dev; then
-                    print_error "Failed to remove conflicting libnode-dev package."
-                    print_info "Resolve the package conflict, then re-run the installer."
-                    return 1
+        # Debian/Ubuntu - try NodeSource first, then the distribution packages.
+        if _fetch_and_run_nodesource "https://deb.nodesource.com/setup_22.x"; then
+            # Debian's libnode-dev owns headers also shipped by NodeSource's
+            # nodejs package. Remove only this conflicting development package;
+            # operator data and runtime packages are preserved. In interactive mode
+            # require confirmation because native builds may use these headers.
+            if command -v dpkg-query >/dev/null 2>&1; then
+                local libnode_dev_status
+                libnode_dev_status=$(dpkg-query -W -f='${db:Status-Status}' libnode-dev 2>/dev/null || true)
+                if [ "$libnode_dev_status" = "installed" ]; then
+                    print_warning "Found Debian package libnode-dev, which conflicts with NodeSource Node.js 22 headers."
+                    if [ "$AUTO_MODE" = false ] && ! confirm "Remove libnode-dev so Node.js 22 can be installed?"; then
+                        print_error "Cannot install Node.js 22 while libnode-dev is present."
+                        print_info "Re-run after removing it with: sudo apt-get remove libnode-dev"
+                        return 1
+                    fi
+                    if ! apt-get remove -y -qq libnode-dev; then
+                        print_error "Failed to remove conflicting libnode-dev package."
+                        print_info "Resolve the package conflict, then re-run the installer."
+                        return 1
+                    fi
                 fi
             fi
+
+            apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
+            if ! apt-get install -y -qq nodejs; then
+                print_error "Node.js 22 package installation failed."
+                print_info "Check the apt/dpkg error above, resolve the package conflict, then re-run the installer."
+                print_warning "Retrying with the distribution Node.js packages..."
+            fi
+        else
+            print_warning "NodeSource setup failed for this OS release; falling back to the distribution Node.js packages."
         fi
 
-        apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || apt-get update -y -qq || true
-        if ! apt-get install -y -qq nodejs; then
-            print_error "Node.js 22 package installation failed."
-            print_info "Check the apt/dpkg error above, resolve the package conflict, then re-run the installer."
-            return 1
+        if ! node_runtime_is_usable; then
+            if ! _install_nodejs_distro_packages; then
+                print_error "Node.js 22 package installation failed."
+                print_info "Neither NodeSource nor distribution packages provided Node.js 22 with npm."
+                print_info "Install a supported Node.js 22 LTS manually, then re-run the installer."
+                return 1
+            fi
         fi
     elif command -v dnf &> /dev/null; then
         # Fedora/RHEL 8+
-        _fetch_and_run_nodesource "https://rpm.nodesource.com/setup_22.x" || return 1
-        if ! dnf install -y -q nodejs; then
+        if ! _fetch_and_run_nodesource "https://rpm.nodesource.com/setup_22.x" || ! dnf install -y -q nodejs; then
             print_error "Node.js 22 package installation failed."
-            return 1
+            if ! _install_nodejs_distro_packages; then
+                print_info "Neither NodeSource nor distribution packages provided Node.js 22 with npm."
+                return 1
+            fi
         fi
     elif command -v yum &> /dev/null; then
         # RHEL/CentOS 7
-        _fetch_and_run_nodesource "https://rpm.nodesource.com/setup_22.x" || return 1
-        if ! yum install -y -q nodejs; then
+        if ! _fetch_and_run_nodesource "https://rpm.nodesource.com/setup_22.x" || ! yum install -y -q nodejs; then
             print_error "Node.js 22 package installation failed."
-            return 1
+            if ! _install_nodejs_distro_packages; then
+                print_info "Neither NodeSource nor distribution packages provided Node.js 22 with npm."
+                return 1
+            fi
         fi
     elif command -v pacman &> /dev/null; then
         # Arch Linux
@@ -6153,7 +6848,7 @@ maybe_update_services() {
 # Command substitution must never capture repair warnings on stdout.
 repair_console_service_user_line() {
     local want_user="${1:-betterdesk}"
-    local svc_file="/etc/systemd/system/betterdesk-console.service"
+    local svc_file="$CONSOLE_UNIT_PATH"
     local user_count valid_count
 
     [ -f "$svc_file" ] || return 0
@@ -6626,100 +7321,12 @@ EOF
 
     # Console service (Web Interface) - Node.js only
     if [ "$CONSOLE_TYPE" = "nodejs" ]; then
-        # Build database environment variables.
-        # SECURITY (audit C3, 2026-11-13): no DSN in the unit. The console reads
-        # DB_TYPE/DATABASE_URL from its 0600 EnvironmentFile; a unit file is
-        # world-readable and leaks the DB password to every local account.
-        local db_env=""
-        if [ "$USE_POSTGRESQL" = "true" ] && [ -n "$POSTGRESQL_URI" ]; then
-            db_env="Environment=DB_TYPE=postgres"
-        else
-            db_env="Environment=DB_TYPE=sqlite
-Environment=DB_PATH=$RUSTDESK_PATH/db_v2.sqlite3"
+        if ! ensure_console_runtime preflight; then
+            print_error "Console runtime is not ready — betterdesk-console.service was not written"
+            print_info "Fix: sudo ${SCRIPT_DIR}/betterdesk.sh --repair-console-dependencies"
+            return 1
         fi
-        
-        # API port always stays HTTP (RustDesk clients require plain HTTP)
-        local api_scheme="http"
-        local tls_env=""
-        if [ -n "$tls_arg" ]; then
-                # Enable HTTPS on Node.js console (admin panel port 5443). The
-                # RustDesk Client API port 21121 has its own TLS switch because
-                # stock clients cannot trust self-signed certs here.
-                local rustdesk_api_tls="auto"
-                [ "$tls_is_selfsigned" = true ] && rustdesk_api_tls="false"
-            tls_env="Environment=HTTPS_ENABLED=true
-Environment=SSL_CERT_PATH=$ssl_dir/betterdesk.crt
-        Environment=SSL_KEY_PATH=$ssl_dir/betterdesk.key
-        Environment=RUSTDESK_API_TLS=$rustdesk_api_tls"
-        fi
-        
-        # Detect node binary path dynamically (NodeSource, nvm, system, etc.)
-        local node_path
-        node_path=$(command -v node 2>/dev/null || which node 2>/dev/null || echo "/usr/bin/node")
-        if [ ! -x "$node_path" ]; then
-            print_warning "Node.js binary not found at $node_path — service may fail to start"
-        fi
-
-        # Preserve panel listen ports from .env (do not reset :80/:443 → :5000/:5443 on recreate) (#219).
-        local console_http_port=5000
-        local console_https_port=""
-        local console_https_port_env=""
-        if [ -f "$CONSOLE_PATH/.env" ]; then
-            console_http_port=$(grep -m1 '^PORT=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
-            [ -n "$console_http_port" ] || console_http_port=5000
-            console_https_port=$(grep -m1 '^HTTPS_PORT=' "$CONSOLE_PATH/.env" 2>/dev/null | cut -d= -f2- | tr -d '[:space:]')
-        fi
-        if [ -n "$tls_env" ] || grep -qiE '^HTTPS_ENABLED=true' "$CONSOLE_PATH/.env" 2>/dev/null; then
-            [ -n "$console_https_port" ] || console_https_port=5443
-            console_https_port_env="Environment=HTTPS_PORT=${console_https_port}"
-        fi
-
-        local console_user
-        console_user=$(ensure_betterdesk_console_user)
-        print_info "Web console service user: $console_user"
-        
-        cat > /etc/systemd/system/betterdesk-console.service << EOF
-[Unit]
-Description=BetterDesk Web Console (Node.js)
-Documentation=https://github.com/UNITRONIX/BetterDesk
-After=network.target betterdesk-server.service postgresql.service
-
-[Service]
-Type=simple
-User=$console_user
-WorkingDirectory=$CONSOLE_PATH
-EnvironmentFile=-$CONSOLE_PATH/.env
-ExecStart=$node_path server.js
-StandardOutput=journal
-StandardError=journal
-SyslogIdentifier=betterdesk-console
-Environment=NODE_ENV=production
-Environment=RUSTDESK_DIR=$RUSTDESK_PATH
-Environment=KEYS_PATH=$RUSTDESK_PATH
-Environment=DATA_DIR=$CONSOLE_PATH/data
-Environment=BETTERDESK_SERVER_BINARY=$SERVER_BINARY_INSTALL_PATH
-$db_env
-Environment=HBBS_API_URL=$api_scheme://localhost:${GO_API_PORT:-21114}/api
-Environment=BETTERDESK_API_URL=$api_scheme://localhost:${GO_API_PORT:-21114}/api
-Environment=SERVER_BACKEND=betterdesk
-Environment=API_ENABLED=true
-Environment=API_PORT=${CLIENT_API_PORT:-21121}
-Environment=RUSTDESK_API_PROXY=true
-Environment=GO_API_PORT=${GO_API_PORT:-21114}
-Environment=API_HOST=0.0.0.0
-Environment=PORT=${console_http_port}
-${console_https_port_env}
-Environment=HOST=0.0.0.0
-$tls_env
-$([ "$tls_is_selfsigned" = true ] && echo "Environment=NODE_EXTRA_CA_CERTS=$ssl_dir/betterdesk.crt" || true)
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-EOF
-        print_success "Created betterdesk-console.service (Node.js)"
-        repair_console_service_user_line "$console_user"
+        write_console_service_unit || return 1
         
         # Remove legacy betterdesk.service if exists
         if [ -f /etc/systemd/system/betterdesk.service ]; then
@@ -7078,8 +7685,24 @@ do_install() {
     choose_install_channel
     installer_preflight "$RUSTDESK_PATH" 2048 || return 1
     command -v systemctl >/dev/null 2>&1 || { print_error "This installer requires systemd"; return 1; }
-    for port in 21116 21117; do
+    if [ "$AUTO_MODE" = false ]; then
+        if ! resolve_docker_conflicts interactive; then
+            print_error "Resolve the Docker conflict before installing the native stack"
+            return 1
+        fi
+    else
+        if ! resolve_docker_conflicts auto; then
+            return 1
+        fi
+    fi
+    for port in "${GO_API_PORT:-21114}" 21115 21116 21117 21118 21119 "${CLIENT_API_PORT:-21121}"; do
         check_port_available "$port" || return 1
+    done
+    local panel_port
+    for panel_port in 5000 5001; do
+        if _tcp_port_is_listening "$panel_port"; then
+            print_warning "Panel port $panel_port is already in use — set PORT in .env or stop the other service"
+        fi
     done
     
     if [ "$INSTALL_STATUS" = "complete" ]; then
@@ -7821,6 +8444,17 @@ update_from_github() {
         print_info "Remote version: $remote_version"
     fi
 
+    # Preflight: without a usable Node.js runtime the console update would fail
+    # after overwriting files and leave a half-updated tree behind.
+    if ! node_runtime_is_usable; then
+        print_warning "Node.js 22+ with npm is missing — installing before the update"
+        if ! install_nodejs; then
+            print_error "Node.js is required for the console update; aborting before changing files"
+            rm -rf "$clone_dir"
+            return 1
+        fi
+    fi
+
     # ---- Step 2: Update Go server source & compile ----
     print_step "Updating Go server source..."
     if [ -d "$GO_SERVER_SOURCE" ]; then
@@ -7877,6 +8511,20 @@ update_from_github() {
         server_build_failed=1
     fi
 
+    # Never mix versions: abort before touching the console tree when the Go
+    # binary could not be rebuilt/deployed.
+    if [ "$server_build_failed" -eq 1 ]; then
+        if [ -n "$previous_source_dir" ] && [ -d "$previous_source_dir" ]; then
+            rm -rf "$GO_SERVER_SOURCE"
+            mv "$previous_source_dir" "$GO_SERVER_SOURCE" 2>/dev/null || \
+                print_warning "Could not restore the previous Go source tree"
+        fi
+        rm -rf "$clone_dir"
+        print_error "Go server binary was not rebuilt — aborting before console files are changed"
+        print_info "Existing Go binary and console files were left untouched"
+        return 1
+    fi
+
     # ---- Step 3: Update Node.js console files ----
     print_step "Updating Node.js web console..."
 
@@ -7884,6 +8532,23 @@ update_from_github() {
     local state_files=(".env" "data" "node_modules")
     local preserved_dir="/tmp/betterdesk-console-state-$$"
     mkdir -p "$preserved_dir"
+
+    # Snapshot the console code (state excluded) so a failed npm step can roll
+    # back to the previous tree instead of leaving code without dependencies.
+    local console_backup="${CONSOLE_PATH}.pre-update.$$"
+    rm -rf "$console_backup"
+    mkdir -p "$console_backup"
+    if ! tar -C "$CONSOLE_PATH" \
+        --exclude='./node_modules' --exclude='./data' --exclude='./.env' \
+        --exclude='./.env.local' --exclude='./.session_secret' --exclude='./.update_sha' \
+        --exclude='./.api_key' --exclude='./.admin_credentials' --exclude='./.force_password_update' \
+        --exclude='*.sqlite3' --exclude='*.sqlite3-wal' --exclude='*.sqlite3-shm' \
+        --exclude='*.db' --exclude='*.db-wal' --exclude='*.db-shm' \
+        -cf - . 2>/dev/null | tar -C "$console_backup" -xf - 2>/dev/null; then
+        print_warning "Could not snapshot the console tree; update will continue without rollback"
+        rm -rf "$console_backup"
+        console_backup=""
+    fi
 
     for item in "${state_files[@]}"; do
         if [ -e "$CONSOLE_PATH/$item" ]; then
@@ -7944,12 +8609,37 @@ update_from_github() {
     local npm_log="/tmp/betterdesk_npm_install.log"
     if npm ci --omit=dev --no-audit --no-fund > "$npm_log" 2>&1; then
         print_success "npm dependencies installed"
+        rm -f "$npm_log"
     else
         print_error "npm dependency installation failed"
         tail -5 "$npm_log"
+        rm -f "$npm_log"
+        rm -rf "$preserved_dir" 2>/dev/null || true
+        if [ -n "$console_backup" ] && [ -d "$console_backup" ]; then
+            local console_restore_ok=false
+            if command -v rsync >/dev/null 2>&1; then
+                if rsync -a --delete \
+                    --exclude='data/' --exclude='node_modules/' --exclude='.env' \
+                    --exclude='.env.local' --exclude='*.sqlite3' --exclude='*.sqlite3-wal' \
+                    --exclude='*.sqlite3-shm' --exclude='*.db' --exclude='*.db-wal' \
+                    --exclude='*.db-shm' --exclude='.session_secret' --exclude='.update_sha' \
+                    --exclude='.api_key' --exclude='.admin_credentials' --exclude='.force_password_update' \
+                    "$console_backup/" "$CONSOLE_PATH/"; then
+                    console_restore_ok=true
+                fi
+            elif cp -a "$console_backup/." "$CONSOLE_PATH/" 2>/dev/null; then
+                console_restore_ok=true
+            fi
+            if [ "$console_restore_ok" = true ]; then
+                print_warning "Restored previous console files"
+                rm -rf "$console_backup" 2>/dev/null || true
+            else
+                print_warning "Could not restore previous console files (backup kept at $console_backup)"
+                PENDING_CONSOLE_BACKUP="$console_backup"
+            fi
+        fi
         return 1
     fi
-    rm -f "$npm_log"
 
     console_verify_native_modules "$CONSOLE_PATH" || return 1
 
@@ -7988,18 +8678,8 @@ update_from_github() {
     done
     print_success "$scripts_updated installer files updated"
 
-    if [ "$server_build_failed" -eq 1 ]; then
-        if [ -n "$previous_source_dir" ] && [ -d "$previous_source_dir" ]; then
-            rm -rf "$GO_SERVER_SOURCE"
-            mv "$previous_source_dir" "$GO_SERVER_SOURCE" 2>/dev/null || \
-                print_warning "Could not restore the previous Go source tree"
-        fi
-        rm -rf "$clone_dir"
-        print_error "Go server binary was not rebuilt — update incomplete for server component"
-        return 1
-    fi
-
     PENDING_UPDATE_SHA="$remote_sha"
+    PENDING_CONSOLE_BACKUP="${console_backup:-}"
     print_info "Files staged; commit tracking will advance only after service verification"
 
     if [ -f "$clone_dir/VERSION" ] && [ -n "$remote_version" ]; then
@@ -8200,12 +8880,21 @@ do_update() {
     # Start services with verification (#306 — do not claim success if Console is down)
     if ! start_services_with_verification; then
         print_error "Update files applied but services did not start correctly"
+        if [ -n "${PENDING_CONSOLE_BACKUP:-}" ] && [ -d "$PENDING_CONSOLE_BACKUP" ]; then
+            print_info "Previous console files kept for rollback at: $PENDING_CONSOLE_BACKUP"
+        fi
         print_info "Fix Console with: sudo systemctl start betterdesk-console"
         print_info "Logs: journalctl -u betterdesk-console -n 50 --no-pager"
         press_enter
         return 1
     fi
-    
+
+    report_console_runtime_consistency
+    if [ -n "${PENDING_CONSOLE_BACKUP:-}" ] && [ -d "$PENDING_CONSOLE_BACKUP" ]; then
+        rm -rf "$PENDING_CONSOLE_BACKUP" 2>/dev/null || true
+        PENDING_CONSOLE_BACKUP=""
+    fi
+
     installer_finalize_update "$CONSOLE_PATH/data" "$PENDING_UPDATE_SHA" || return 1
     print_success "Update completed!"
     if [ -n "${remote_version:-}" ]; then
@@ -8245,11 +8934,14 @@ do_repair() {
         $'Encrypted configuration\tSeal or decrypt database configuration (AES-256-GCM)'
         $'Repair + update\tRun all repairs, then update from the selected GitHub channel'
         $'Cluster verify / repair\tIdentity, split keys, leases, pending requests and secrets'
+        $'Docker conflicts\tDetect and stop BetterDesk containers that fight the native services'
+        $'Relay address\tValidate or rewrite -relay-servers in betterdesk-server.service'
         $'Back\tReturn to the main menu'
     )
     # Returns: 1..6 unchanged; 7 = legacy auth.db; 8 = full; 9 = encrypted config;
-    # 10 = repair + update; 11 = cluster verify/repair; 0 = back
-    local _menu_returns=( 1 2 3 4 5 6 7 8 9 10 11 0 )
+    # 10 = repair + update; 11 = cluster verify/repair; 12 = docker conflicts;
+    # 13 = relay address; 0 = back
+    local _menu_returns=( 1 2 3 4 5 6 7 8 9 10 11 12 13 0 )
     menu_choose "Repair Installation" "Choose what to repair"
     local repair_choice="$MENU_CHOICE"
     
@@ -8262,13 +8954,23 @@ do_repair() {
         6) repair_console_dependencies ;;
         7) repair_legacy_auth_db ;;
         8)
-            repair_binaries && repair_database && repair_services && repair_permissions \
+            resolve_docker_conflicts interactive \
+                && repair_binaries && repair_database && repair_services && repair_permissions \
                 && repair_https_tls && repair_console_dependencies || return 1
             print_success "Full repair completed!"
             ;;
         9) repair_config_encryption ;;
         10) repair_and_update ;;
         11) repair_cluster ;;
+        12)
+            detect_docker_betterdesk_conflicts || true
+            if [ "${#DOCKER_CONFLICT_IDS[@]}" -gt 0 ]; then
+                resolve_docker_conflicts interactive || return 1
+            else
+                print_info "No conflicting BetterDesk Docker containers found"
+            fi
+            ;;
+        13) repair_relay_address ;;
         0) return ;;
     esac
     
@@ -8511,7 +9213,26 @@ repair_database() {
         *) [ -f "$db_url" ] || { print_error "Database is missing; restore a verified backup instead of creating an empty database"; return 1; } ;;
     esac
     do_backup_silent || return 1
-    systemctl restart betterdesk-server betterdesk-console || return 1
+    local stopped_for_checkpoint=false
+    case "$db_url" in
+        postgres://*|postgresql://*) ;;
+        *)
+            if [ -f "${db_url}-wal" ] && command -v sqlite3 >/dev/null 2>&1; then
+                print_step "Checkpointing SQLite WAL..."
+                if graceful_stop_services >/dev/null 2>&1; then
+                    stopped_for_checkpoint=true
+                fi
+                if sqlite3 "$db_url" "PRAGMA wal_checkpoint(TRUNCATE);" >/dev/null 2>&1; then
+                    print_success "SQLite WAL checkpointed"
+                else
+                    print_warning "WAL checkpoint failed — starting services anyway"
+                fi
+            fi
+            ;;
+    esac
+    if [ "$stopped_for_checkpoint" != true ]; then
+        systemctl restart betterdesk-server betterdesk-console || return 1
+    fi
     start_services_with_verification || return 1
     print_success "Server migrations completed and services verified"
 }
@@ -8536,6 +9257,15 @@ repair_services() {
         return 1
     fi
     
+    # Ensure the console runtime before regenerating units; a missing Node or
+    # node_modules used to produce a unit that died with 203/EXEC.
+    if [ -f "$CONSOLE_PATH/server.js" ] || [ -f "$CONSOLE_PATH/package.json" ]; then
+        if ! ensure_console_runtime repair; then
+            print_error "Console runtime repair failed — service unit was not regenerated"
+            return 1
+        fi
+    fi
+
     # Regenerate service files
     setup_services
     
@@ -8621,10 +9351,7 @@ repair_console_dependencies() {
 
     if [ ! -f "$CONSOLE_PATH/server.js" ]; then
         print_error "Console not installed at $CONSOLE_PATH"
-        return 1
-    fi
-    if [ ! -d "$CONSOLE_PATH/node_modules" ]; then
-        print_error "node_modules is missing — run Update or reinstall the console"
+        print_info "Reinstall the console files (Fresh installation or Update), then re-run this repair"
         return 1
     fi
 
@@ -8635,10 +9362,11 @@ repair_console_dependencies() {
 
     echo ""
     print_info "This repair will:"
-    print_info "  1. Ensure Node.js 22+ (upgrade from ${node_now} if needed)"
-    print_info "  2. Install build tools (g++/make/python3) when missing"
-    print_info "  3. Reinstall npm deps and rebuild native addons as ${console_user}"
-    print_info "  4. Verify better-sqlite3/bcrypt/node-pty load, then restart the console"
+    print_info "  1. Ensure Node.js 22+ (install from packages when missing: ${node_now})"
+    print_info "  2. Restore missing .env / node_modules and the systemd unit"
+    print_info "  3. Install build tools (g++/make/python3) when missing"
+    print_info "  4. Reinstall npm deps and rebuild native addons as ${console_user}"
+    print_info "  5. Verify better-sqlite3/bcrypt/node-pty load, then restart the console"
     echo ""
     if [ "$AUTO_MODE" = false ]; then
         if ! confirm "Run console dependency repair now?"; then
@@ -8647,32 +9375,18 @@ repair_console_dependencies() {
         fi
     fi
 
-    # --- 1. Node.js 22+ (required by better-sqlite3@13) ---
-    if ! node_runtime_is_usable; then
-        print_warning "Node.js ${node_now} cannot run this console (need 22+ with npm)"
-        if [ "$AUTO_MODE" = true ] || confirm "Upgrade Node.js to 22 LTS now?"; then
-            # Soften apt label flips (e.g. third-party PPAs) before NodeSource.
-            if command -v apt-get >/dev/null 2>&1; then
-                apt-get update --allow-releaseinfo-change -y -qq 2>/dev/null || true
-            fi
-            if ! install_nodejs; then
-                print_error "Node.js upgrade failed — native addon repair cannot continue"
-                return 1
-            fi
-        else
-            print_error "Refusing to rebuild addons on unsupported Node ${node_now}"
-            print_info "Re-run Repair → Repair console dependencies and accept the Node 22 upgrade"
-            return 1
-        fi
-    else
-        print_success "Node.js $(node --version) / npm $(npm --version) OK"
-        warn_on_newer_node_than_22 "$(node --version 2>/dev/null || true)"
+    # --- 1-2. Node.js 22+, .env, node_modules and the service unit ---
+    if ! ensure_console_runtime repair; then
+        print_error "Console runtime repair failed"
+        return 1
     fi
+    console_user=$(ensure_betterdesk_console_user)
+    warn_on_newer_node_than_22 "$(node --version 2>/dev/null || true)"
 
-    # --- 2. Build tools ---
+    # --- 3. Build tools ---
     ensure_console_build_tools || print_warning "Continuing without a full toolchain — compile may fail"
 
-    # --- 3. Ownership + reinstall ---
+    # --- 4. Ownership + reinstall ---
     print_info "Console owner: $console_user"
     print_info "Node.js: $(node --version 2>/dev/null || echo unknown) (ABI $(console_node_abi 2>/dev/null || echo unknown))"
     chown -R "$console_user:$console_user" "$CONSOLE_PATH/node_modules" 2>/dev/null || true
@@ -8976,6 +9690,36 @@ do_validate() {
         fi
     done
     
+    echo ""
+    echo -e "${WHITE}Console runtime prerequisites...${NC}"
+    if [ -f "$CONSOLE_PATH/server.js" ] || [ "${CONSOLE_TYPE:-none}" = "nodejs" ]; then
+        if ! report_console_runtime_prerequisites; then
+            errors=$((errors + 1))
+        fi
+    else
+        echo -e "  ${CYAN}Console not installed (skipped)${NC}"
+    fi
+
+    echo ""
+    echo -e "${WHITE}Docker deployment conflicts...${NC}"
+    if report_docker_conflicts; then
+        echo -e "  ${GREEN}✓ No conflicting BetterDesk Docker containers${NC}"
+    else
+        warnings=$((warnings + 1))
+    fi
+
+    echo ""
+    echo -e "${WHITE}Relay / network configuration...${NC}"
+    if ! validate_relay_configuration; then
+        warnings=$((warnings + 1))
+    fi
+
+    echo ""
+    echo -e "${WHITE}State hygiene...${NC}"
+    if ! report_state_hygiene; then
+        warnings=$((warnings + 1))
+    fi
+
     # Summary
     echo ""
     echo -e "${WHITE}═══════════════════════════════════════${NC}"
@@ -9922,6 +10666,26 @@ do_diagnostics() {
     echo -e "${WHITE}${BOLD}═══ Console runtime and native addons ═══${NC}"
     echo ""
     report_console_runtime_consistency
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Console runtime prerequisites ═══${NC}"
+    echo ""
+    report_console_runtime_prerequisites || true
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Docker deployment conflicts ═══${NC}"
+    echo ""
+    report_docker_conflicts || echo -e "  ${GREEN}✓ No conflicting BetterDesk Docker containers${NC}"
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ Relay / network configuration ═══${NC}"
+    echo ""
+    validate_relay_configuration || true
+
+    echo ""
+    echo -e "${WHITE}${BOLD}═══ State hygiene ═══${NC}"
+    echo ""
+    report_state_hygiene || echo -e "  ${GREEN}✓ No hygiene warnings${NC}"
 
     echo ""
     echo -e "${WHITE}${BOLD}═══ Service logs (last 10 lines) ═══${NC}"

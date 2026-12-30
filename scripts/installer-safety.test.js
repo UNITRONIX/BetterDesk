@@ -260,3 +260,14 @@ test('update markers do not advance without a verified SHA', (t) => {
     successful(bash(loaded('scripts/installer-lib.sh', `installer_finalize_update ${quote(shellPath(directory))} ${'a'.repeat(40)}`)));
     assert.equal(fs.readFileSync(path.join(directory, '.update_sha'), 'utf8').trim(), 'a'.repeat(40));
 });
+
+test('runtime self-heal guards exist and Docker cleanup never removes containers', () => {
+    const text = fs.readFileSync(path.join(root, 'betterdesk.sh'), 'utf8');
+    assert.match(text, /_install_nodejs_distro_packages\(\)/);
+    assert.match(text, /ensure_console_runtime\(\)/);
+    assert.match(text, /ensure_console_service_unit\(\)/);
+    assert.match(text, /docker update --restart=no/);
+    assert.doesNotMatch(text, /docker\s+rm\b/);
+    assert.match(text, /aborting before console files are changed/);
+    assert.match(text, /Restored previous console files/);
+});

@@ -150,6 +150,35 @@ with a clear message and non-zero exit code:
 8. **Reinstall** — be safe after a non-purge uninstall and preserve state when
    the operator chooses to keep it.
 
+## Self-healing and conflict checks
+
+Native managers must recover from an interrupted installation without manual
+edits:
+
+- **Node.js runtime** — NodeSource is tried first; if the distribution release
+  is not supported by NodeSource yet, the manager falls back to the
+  distribution `nodejs`/`npm` packages and still requires Node.js 22+. A unit
+  is never written with an `ExecStart` that points at a missing binary.
+- **Console runtime repair** — `betterdesk.sh --repair-console-dependencies`
+  and Repair → Repair console dependencies also restore a missing `.env`,
+  `node_modules` and `betterdesk-console.service`, preserve the selected
+  database backend and existing secrets, then verify the panel health. A
+  failed console start triggers the same repair (with confirmation in
+  interactive mode).
+- **Conflicting Docker deployments** — the native installer, repair and
+  validation detect BetterDesk containers (by name or image). Cleanup only
+  clears `restart=no` and stops the container; it never removes containers,
+  volumes or data. Unattended install fails with instructions instead.
+- **Atomic updates** — an update aborts before touching console files when the
+  Go server binary was not rebuilt or deployed, and rolls back the console
+  tree when `npm ci` fails, so mixed Go/console versions are not left behind.
+- **Validation** — read-only validation/diagnostics flag a relay address that
+  matches neither the LAN nor public IP, missing UPnP forwards for
+  21116/UDP, 21117/TCP and 21119/TCP, large SQLite WAL files, TLS material
+  left under `docker/ssl`, `ENROLLMENT_MODE=open` without TLS, plaintext
+  `.admin_credentials`, missing swap and version skew. Repair → Repair
+  database checkpoints a large SQLite WAL.
+
 ## Cluster management commands
 
 Cluster operations share one implementation in the server binary (`-cluster-*`

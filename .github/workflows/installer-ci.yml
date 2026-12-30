@@ -12,6 +12,7 @@ on:
       - 'scripts/test-installer-lib.sh'
       - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-betterdesk-self-heal.sh'
       - 'scripts/test-config-encryption.sh'
       - 'betterdesk-server/config_encryption.go'
       - 'betterdesk-server/config_encryption_test.go'
@@ -50,6 +51,7 @@ on:
       - 'scripts/test-installer-lib.sh'
       - 'scripts/test-instance-ownership.sh'
       - 'scripts/test-betterdesk-node-install.sh'
+      - 'scripts/test-betterdesk-self-heal.sh'
       - 'scripts/test-config-encryption.sh'
       - 'betterdesk-server/config_encryption.go'
       - 'betterdesk-server/config_encryption_test.go'
@@ -119,6 +121,7 @@ jobs:
             scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
+            scripts/test-betterdesk-self-heal.sh \
             scripts/test-postgresql-hba.sh \
             scripts/test-docker-hardening.sh)
       # Pinned image instead of the preinstalled shellcheck: ubuntu-latest moved
@@ -141,12 +144,15 @@ jobs:
             scripts/test-config-encryption.sh \
             scripts/test-native-installer.sh \
             scripts/test-betterdesk-node-install.sh \
+            scripts/test-betterdesk-self-heal.sh \
             scripts/test-postgresql-hba.sh \
             scripts/test-docker-hardening.sh; do
             shellcheck --severity=error "$file"
           done
       - name: Test native Node.js installer recovery
         run: bash scripts/test-betterdesk-node-install.sh
+      - name: Test native installer console self-heal and conflict checks
+        run: bash scripts/test-betterdesk-self-heal.sh
       - name: Test native installer watchdog and clone recovery
         run: bash scripts/test-native-installer.sh
       - name: Test PostgreSQL pg_hba.conf setup

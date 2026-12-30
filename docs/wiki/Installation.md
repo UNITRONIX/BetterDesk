@@ -11,7 +11,7 @@ BetterDesk supports **Linux (bare-metal)**, **Windows (PowerShell)**, and **Dock
 - 1 CPU core, 512 MB RAM minimum (2 cores, 2 GB recommended)
 - Root access (sudo)
 - Firewall: follow a profile from [CONNECTION_PORTS.md](../CONNECTION_PORTS.md) (profile B is the recommended one). Do **not** expose the panel (`5000`) to the internet. Quick minimum for clients: 21116 TCP+UDP and 21117 TCP WAN, Client API on `443` or `21114` over TLS.
-- Node.js 22+ (auto-installed by script; installer targets Node.js 22 LTS while the Node.js 24 native cleanup-hook regression is resolved)
+- Node.js 22+ (auto-installed by script; installer targets Node.js 22 LTS while the Node.js 24 native cleanup-hook regression is resolved). When NodeSource does not support a new distribution release yet, the installer falls back to the distribution `nodejs`/`npm` packages.
 - Existing bare-metal installations running Node.js 24.19.x should switch the console runtime to Node.js 22.x before restarting the service; the installer does not force-downgrade an existing Node installation.
 
 ### Windows
