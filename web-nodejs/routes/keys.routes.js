@@ -6,7 +6,7 @@ const express = require('express');
 const router = express.Router();
 const keyService = require('../services/keyService');
 const clientConfigHost = require('../services/clientConfigHost');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requirePermission } = require('../middleware/auth');
 
 function resolveClientEndpoints(req) {
     const queryHost = typeof req.query.host === 'string' ? req.query.host : '';
@@ -134,7 +134,8 @@ router.get('/api/keys/public/download', requireAuth, async (req, res) => {
 /**
  * GET /api/keys/api - Get API key (masked)
  */
-router.get('/api/keys/api', requireAuth, (req, res) => {
+router.get('/api/keys/api', requireAuth, requirePermission('server.keys'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
         const show = req.query.show === 'true';
         const apiKey = keyService.getApiKey(!show);
@@ -165,7 +166,8 @@ router.get('/api/keys/api', requireAuth, (req, res) => {
 /**
  * GET /api/keys/server-info - Get server address info for config display
  */
-router.get('/api/keys/server-info', requireAuth, (req, res) => {
+router.get('/api/keys/server-info', requireAuth, requirePermission('server.keys'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
         res.json({
             success: true,

@@ -13,6 +13,8 @@ const https = require('https');
 const fs = require('fs');
 const config = require('../config/config');
 const { assertSafeGoApiRelativePath, assertSafeApiId } = require('../lib/goApiPath');
+const requestContext = require('./requestContext');
+const panelTrust = require('./panelTrust');
 
 // Determine whether the Go API URL uses HTTPS so we only set the appropriate
 // agent. Setting httpsAgent on plain HTTP connections can trigger spurious
@@ -37,8 +39,53 @@ apiClient.interceptors.request.use((requestConfig) => {
     if (requestConfig.url) {
         requestConfig.url = assertSafeGoApiRelativePath(String(requestConfig.url));
     }
+
+    // Pick up a rotated console-bridge key without waiting for a 401.
+    try {
+        const fresh = fs.readFileSync(config.apiKeyPath, 'utf8').trim();
+        if (fresh && fresh !== config.betterdeskApiKey) {
+            config.betterdeskApiKey = fresh;
+            apiClient.defaults.headers['X-API-Key'] = fresh;
+            requestConfig.headers['X-API-Key'] = fresh;
+        }
+    } catch (_) { /* key file may not exist yet */ }
+
+    // Requests made on behalf of a signed-in panel operator must authenticate
+    // as that operator, never as the shared console-bridge administrator key.
+    const req = requestContext.currentRequest();
+    if (req) {
+        const identity = panelTrust.identityFromRequest(req);
+        if (identity && identity.username && identity.role) {
+            if (panelTrust.panelTrustEnabled()) {
+                const path = resolveGoRequestPath(requestConfig);
+                const headers = panelTrust.panelTrustHeaders(identity, requestConfig.method || 'GET', path);
+                for (const [name, value] of Object.entries(headers)) {
+                    if (typeof requestConfig.headers.set === 'function') {
+                        requestConfig.headers.set(name, value);
+                    } else {
+                        requestConfig.headers[name] = value;
+                    }
+                }
+            } else if (identity.orgId || !['super_admin', 'admin'].includes(identity.role)) {
+                const err = new Error('Panel trust bridge is not configured');
+                err.code = 'PANEL_TRUST_UNAVAILABLE';
+                err.status = 503;
+                throw err;
+            }
+        }
+    }
     return requestConfig;
 });
+
+function resolveGoRequestPath(requestConfig) {
+    const base = String(requestConfig.baseURL || apiClient.defaults.baseURL || '').replace(/\/+$/, '');
+    const url = String(requestConfig.url || '').replace(/^\/+/, '');
+    try {
+        return new URL(`${base}/${url}`).pathname;
+    } catch (_) {
+        return `/api/${url}`;
+    }
+}
 
 const PANEL_TRUST_UNAVAILABLE_MESSAGE =
     'Panel trust bridge rejected the request. Ensure PANEL_TRUST_SECRET matches in the console .env '
@@ -840,8 +887,6 @@ async function syncOnlineStatus(/* db */) {
 // bridge is configured. Without it Go would authorize these requests as the
 // API key's role, which is an administrator — a viewer's session could then
 // write a group. With it, Go enforces the operator's own role and permissions.
-
-const panelTrust = require('./panelTrust');
 
 /**
  * Request options for a panel-originated call: the trust statement for this

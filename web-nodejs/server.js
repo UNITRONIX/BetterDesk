@@ -189,6 +189,8 @@ const sessionMiddleware = session({
     }
 });
 app.use(sessionMiddleware);
+const { runWithRequest } = require('./services/requestContext');
+app.use((req, res, next) => runWithRequest(req, next));
 // Panel handoff: the Go console owns the panel session, but /remote and every
 // /ws/* path stay here. Go attaches a signed statement to the requests it
 // proxies; this turns it into a real Node session so the operator is not asked

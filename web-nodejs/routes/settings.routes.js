@@ -173,7 +173,8 @@ router.get('/api/settings/info', requireAuth, async (req, res) => {
 /**
  * GET /api/settings/server-info - Alias for /api/keys/server-info (backward compatibility)
  */
-router.get('/api/settings/server-info', requireAuth, (req, res) => {
+router.get('/api/settings/server-info', requireAuth, requirePermission('server.keys'), (req, res) => {
+    res.set('Cache-Control', 'no-store');
     try {
         const endpoints = clientConfigHost.resolveRustDeskEndpoints(req, '');
         const apiKey = keyService.getApiKey(true);
