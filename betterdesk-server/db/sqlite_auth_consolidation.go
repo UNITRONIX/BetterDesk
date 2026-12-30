@@ -399,7 +399,7 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		return err
 	}
 	for _, table := range tableNames {
-		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" || table == "device_folder_assignments" {
+		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" || table == "device_folder_assignments" || table == "betterdesk_migrations" {
 			continue
 		}
 		if err := copyCompatibleTable(candidate, table); err != nil {
@@ -446,6 +446,20 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 			if mergedDFA > 0 {
 				*copied = append(*copied, "device_folder_assignments")
 			}
+		}
+	}
+
+	// betterdesk_migrations is a bookkeeping ledger keyed by migration name.
+	// Both databases record their own migrations, so the same name can exist
+	// on both sides with different timestamps or details. The target (Go
+	// server) row is authoritative; console-only entries are appended.
+	if _, hasMigrations := sourceTables["betterdesk_migrations"]; hasMigrations {
+		mergedMigrations, err := mergeBetterdeskMigrations(candidate)
+		if err != nil {
+			return fmt.Errorf("merge legacy table betterdesk_migrations: %w", err)
+		}
+		if mergedMigrations > 0 {
+			*copied = append(*copied, "betterdesk_migrations")
 		}
 	}
 
@@ -1013,6 +1027,26 @@ func mergeDeviceFolderAssignments(candidate *sql.DB) (int64, error) {
 		WHERE NOT EXISTS (
 			SELECT 1 FROM main.device_folder_assignments target
 			WHERE target.device_id = legacy.device_id
+		)`)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// mergeBetterdeskMigrations appends legacy ledger entries that do not exist in
+// the target. When the same migration name exists in both databases, the
+// target (Go server) row wins because the server is authoritative after
+// consolidation; the ledger is bookkeeping, not user data, so a differing
+// status or timestamp must not abort the migration.
+func mergeBetterdeskMigrations(candidate *sql.DB) (int64, error) {
+	res, err := candidate.Exec(`
+		INSERT INTO main.betterdesk_migrations (name, status, source_sha256, completed_at, details)
+		SELECT legacy.name, legacy.status, legacy.source_sha256, legacy.completed_at, legacy.details
+		FROM legacy_auth.betterdesk_migrations legacy
+		WHERE NOT EXISTS (
+			SELECT 1 FROM main.betterdesk_migrations target
+			WHERE target.name = legacy.name
 		)`)
 	if err != nil {
 		return 0, err
