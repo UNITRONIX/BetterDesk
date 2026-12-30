@@ -1,7 +1,7 @@
 ﻿# Read-only status and diagnostics run without elevation; Main enforces admin otherwise.
 <#
 .SYNOPSIS
-    BetterDesk Console Manager v3.6.115 - All-in-One Interactive Tool for Windows
+    BetterDesk Console Manager v3.6.116 - All-in-One Interactive Tool for Windows
 
 .DESCRIPTION
     Features:
@@ -204,7 +204,7 @@ param(
 # Configuration
 #===============================================================================
 
-$script:VERSION = "3.6.115"
+$script:VERSION = "3.6.116"
 $script:ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 
 # Auto mode flags
