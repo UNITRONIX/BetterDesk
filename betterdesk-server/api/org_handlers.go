@@ -610,6 +610,29 @@ func (s *Server) handleAssignOrgDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Organization principals may only update a device already owned by their
+	// own organization. Claiming an unassigned device or taking one assigned to
+	// another tenant requires a server-wide administrator (explicit transfer).
+	callerRole := getRoleFromCtx(r)
+	if !isGlobalDeviceScopeRole(callerRole) {
+		deviceOrgs, err := s.db.ListDeviceOrgIDs(body.DeviceID)
+		if err != nil {
+			log.Printf("[org] ListDeviceOrgIDs error: %v", err)
+			http.Error(w, `{"error":"internal"}`, http.StatusInternalServerError)
+			return
+		}
+		if len(deviceOrgs) == 0 {
+			http.Error(w, `{"error":"device must be assigned by a server administrator"}`, http.StatusForbidden)
+			return
+		}
+		for _, ownerOrgID := range deviceOrgs {
+			if ownerOrgID != orgID {
+				http.Error(w, `{"error":"device belongs to another organization"}`, http.StatusConflict)
+				return
+			}
+		}
+	}
+
 	d := &db.OrgDevice{
 		OrgID:          orgID,
 		DeviceID:       body.DeviceID,

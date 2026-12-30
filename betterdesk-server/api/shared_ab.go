@@ -261,7 +261,7 @@ func (s *Server) orgSharedABPeers(r *http.Request, orgID string) []map[string]an
 		return []map[string]any{}
 	}
 	username := getUsernameFromCtx(r)
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 	visible := s.visiblePeerIDs(r, username, role, peerByID)
 	raw := toPeerSlice(parseAddressBookMap(data)["peers"])
 	out := make([]map[string]any, 0, len(raw))
@@ -302,7 +302,7 @@ func (s *Server) userVaultABPeers(r *http.Request) []map[string]any {
 	}
 	username := getUsernameFromCtx(r)
 	role := getRoleFromCtx(r)
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 	visible := s.visiblePeerIDs(r, username, role, peerByID)
 	out := make([]map[string]any, 0, len(flags))
 	for _, f := range flags {

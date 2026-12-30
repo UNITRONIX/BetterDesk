@@ -243,6 +243,24 @@ func (pg *PostgresDB) GetOrgDevice(orgID, deviceID string) (*OrgDevice, error) {
 	return &d, nil
 }
 
+func (pg *PostgresDB) ListDeviceOrgIDs(deviceID string) ([]string, error) {
+	rows, err := pg.pool.Query(pg.ctx, `SELECT org_id FROM org_devices WHERE device_id = $1 ORDER BY org_id`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orgIDs []string
+	for rows.Next() {
+		var orgID string
+		if err := rows.Scan(&orgID); err != nil {
+			return nil, err
+		}
+		orgIDs = append(orgIDs, orgID)
+	}
+	return orgIDs, rows.Err()
+}
+
 func (pg *PostgresDB) ListOrgDevices(orgID string) ([]*OrgDevice, error) {
 	rows, err := pg.pool.Query(pg.ctx,
 		`SELECT org_id, device_id, assigned_user_id, department, location, building, tags

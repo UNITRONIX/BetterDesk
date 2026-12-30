@@ -321,6 +321,27 @@ func (s *SQLiteDB) GetOrgDevice(orgID, deviceID string) (*OrgDevice, error) {
 	return &d, nil
 }
 
+func (s *SQLiteDB) ListDeviceOrgIDs(deviceID string) ([]string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	rows, err := s.db.Query(`SELECT org_id FROM org_devices WHERE device_id = ? ORDER BY org_id`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var orgIDs []string
+	for rows.Next() {
+		var orgID string
+		if err := rows.Scan(&orgID); err != nil {
+			return nil, err
+		}
+		orgIDs = append(orgIDs, orgID)
+	}
+	return orgIDs, rows.Err()
+}
+
 func (s *SQLiteDB) ListOrgDevices(orgID string) ([]*OrgDevice, error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()

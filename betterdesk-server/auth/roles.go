@@ -26,6 +26,11 @@ const (
 	// RoleDevice is an internal, device-scoped principal used for authenticated
 	// agents. It is intentionally not a user-assignable role.
 	RoleDevice = "device"
+
+	// RoleOrgScoped is an internal principal for organization-scoped JWT
+	// sessions. Organization roles live in the separate org_role claim/context
+	// and never satisfy server-level permission checks.
+	RoleOrgScoped = "org_scoped"
 )
 
 // RoleLevel returns the numeric privilege level for a role.
@@ -49,7 +54,7 @@ func RoleLevel(role string) int {
 		return 0
 	case RoleGuestIssuer:
 		return 1
-	case RoleDevice:
+	case RoleDevice, RoleOrgScoped:
 		return 0
 	default:
 		return 0
@@ -96,9 +101,8 @@ func CanAssignRole(callerRole, targetRole string) bool {
 // HasPermission returns true if userRole has at least the privileges of requiredRole.
 // Kept for backward compatibility — prefer requirePermission middleware.
 func HasPermission(userRole, requiredRole string) bool {
-	// A device credential must never satisfy a user-role check merely because
-	// both roles have the same numeric level.
-	if IsDeviceRole(userRole) {
+	// An internal scoped principal must never satisfy a server-level role check.
+	if IsDeviceRole(userRole) || IsOrgScopedRole(userRole) {
 		return userRole == requiredRole
 	}
 	if userRole == RoleUser {
@@ -110,6 +114,12 @@ func HasPermission(userRole, requiredRole string) bool {
 // IsDeviceRole reports whether role is the internal device-only principal.
 func IsDeviceRole(role string) bool {
 	return role == RoleDevice
+}
+
+// IsOrgScopedRole reports whether role is the internal organization-scoped
+// principal. Its organization permissions are checked via OrgRoleHasPermission.
+func IsOrgScopedRole(role string) bool {
+	return role == RoleOrgScoped
 }
 
 // ValidRole returns true if the given string is a recognised role.

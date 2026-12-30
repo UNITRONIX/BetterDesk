@@ -2,11 +2,13 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/peer"
@@ -206,6 +208,7 @@ func TestEnrollmentUnbanRemovesAuditPeer(t *testing.T) {
 	}
 
 	req = httptest.NewRequest(http.MethodPost, "/api/peers/"+deviceID+"/unban", nil)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKeyRole, auth.RoleSuperAdmin))
 	rec = httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -240,6 +243,7 @@ func TestEnrollmentManualBanUnbanKeepsPeer(t *testing.T) {
 	mux.HandleFunc("POST /api/peers/{id}/unban", srv.handleUnbanPeer)
 
 	req := httptest.NewRequest(http.MethodPost, "/api/peers/"+deviceID+"/unban", nil)
+	req = req.WithContext(context.WithValue(req.Context(), ctxKeyRole, auth.RoleSuperAdmin))
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

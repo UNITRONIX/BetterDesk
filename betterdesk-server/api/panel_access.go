@@ -13,7 +13,16 @@ import (
 
 func (s *Server) requirePanelPrincipal(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !auth.IsPanelAccountRole(getRoleFromCtx(r)) {
+		role := getRoleFromCtx(r)
+		if auth.IsOrgScopedRole(role) {
+			if getOrgIDFromCtx(r) == "" || !auth.ValidOrgRole(getOrgRoleFromCtx(r)) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "This account cannot access the operator console"})
+				return
+			}
+			next(w, r)
+			return
+		}
+		if !auth.IsPanelAccountRole(role) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "This account cannot access the operator console"})
 			return
 		}

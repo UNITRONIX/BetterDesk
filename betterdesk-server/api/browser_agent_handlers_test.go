@@ -285,22 +285,41 @@ func TestBrowserAgentPeerStaysOfflineDespiteRecentLastOnline(t *testing.T) {
 	srv := New(config.DefaultConfig(), database, peer.NewMap(), nil, "test")
 
 	now := time.Now().UTC()
-	if err := database.UpsertPeer(&db.Peer{
-		ID: "BRW-OFFLINE0001", Hostname: "Browser agent", Status: "OFFLINE",
-		DeviceType: "browser_agent", LastOnline: now,
+	for _, peerID := range []string{"BRW-OFFLINE0001", "OS-RECENT0001"} {
+		peerType := "browser_agent"
+		status := "OFFLINE"
+		hostname := "Browser agent"
+		if peerID == "OS-RECENT0001" {
+			peerType, status, hostname = "os_agent", "ONLINE", "Desktop agent"
+		}
+		if err := database.UpsertPeer(&db.Peer{
+			ID: peerID, Hostname: hostname, Status: status,
+			DeviceType: peerType, LastOnline: now,
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := database.CreateOrganization(&db.Organization{
+		ID: "org-browser", Name: "Browser Org", Slug: "browser-org", CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if err := database.UpsertPeer(&db.Peer{
-		ID: "OS-RECENT0001", Hostname: "Desktop agent", Status: "ONLINE",
-		DeviceType: "os_agent", LastOnline: now,
+	if err := database.CreateOrgUser(&db.OrgUser{
+		ID: "ou-browser-alice", OrgID: "org-browser", Username: "alice",
+		PasswordHash: "x", Role: db.OrgRoleOperator, CreatedAt: now,
 	}); err != nil {
 		t.Fatal(err)
+	}
+	for _, peerID := range []string{"BRW-OFFLINE0001", "OS-RECENT0001"} {
+		if err := database.AssignDeviceToOrg(&db.OrgDevice{OrgID: "org-browser", DeviceID: peerID}); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	get := func(id string) map[string]any {
 		rec := httptest.NewRecorder()
 		req := operatorReq(t, http.MethodGet, "/api/peers/"+id, nil)
+		req = req.WithContext(context.WithValue(req.Context(), ctxKeyOrgID, "org-browser"))
 		req.SetPathValue("id", id)
 		srv.handleGetPeer(rec, req)
 		if rec.Code != http.StatusOK {

@@ -33,6 +33,9 @@ func (s *Server) handleRemoteTargetTunnel(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
 		return
 	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
+		return
+	}
 	originalHost := target.Host
 	resolvedHost, err := resolveRemoteTargetHost(originalHost)
 	if err != nil {

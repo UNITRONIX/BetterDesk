@@ -187,6 +187,16 @@ func TestTicketWorkflowOperatorPermissionMatrix(t *testing.T) {
 func TestTicketWorkflowRejectsOrgScopedIdentity(t *testing.T) {
 	srv, base := panelGroupTestServer(t, 19942)
 	createTrustUser(t, srv, "wf-orguser", auth.RoleUser, "write")
+	org := &db.Organization{ID: "org-scope-1", Name: "Ticket Org", Slug: "ticket-org", CreatedAt: time.Now().UTC()}
+	if err := srv.db.CreateOrganization(org); err != nil {
+		t.Fatal(err)
+	}
+	if err := srv.db.CreateOrgUser(&db.OrgUser{
+		ID: "org-user-scope-1", OrgID: org.ID, Username: "wf-orguser",
+		PasswordHash: "hash", Role: db.OrgRoleUser, CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
 	jwt := auth.NewJWTManager("ticket-org-test-secret", time.Hour)
 	srv.SetJWTManager(jwt)
 

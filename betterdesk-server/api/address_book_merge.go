@@ -300,7 +300,7 @@ func (s *Server) applyDeviceScopeToAddressBook(r *http.Request, username, role, 
 	if user == nil {
 		return data
 	}
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 	visible := s.rustDeskVisiblePeerSet(user, role, peerByID)
 	return filterAddressBookPeersByVisibleSet(data, visible, peerByID)
 }

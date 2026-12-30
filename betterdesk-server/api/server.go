@@ -473,8 +473,8 @@ func (s *Server) InitOIDC() {
 // the same call: Start chains middleware on the mux it handed to routereg.New, and this
 // file no longer touches it directly.
 func (s *Server) registerAPIRoutes(rs *routereg.Set) {
-	rs.UseClassGuard(routereg.ClassPanel, s.requirePanelPrincipal)
-	rs.UseClassGuard(routereg.ClassAdmin, s.requirePanelPrincipal)
+	rs.UseClassGuard(routereg.ClassPanel, s.requirePanelRoute)
+	rs.UseClassGuard(routereg.ClassAdmin, s.requirePanelRoute)
 	// Health and public key are needed for client bootstrap. The health response
 	// is deliberately minimal (status + version); the full operational payload
 	// lives on /api/health/detail behind the same policy as Prometheus metrics
@@ -1561,12 +1561,22 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 	includeDeleted := r.URL.Query().Get("include_deleted") == "true"
 	limit, offset, paginated := parsePeerListPagination(r)
 
-	// Data scoping: org-scoped users only see their org's devices
+	// Data scoping: global roles see everything; every other principal is
+	// limited to devices assigned to its active organization(s). An account
+	// without an organization gets an explicit denial, not a global list.
+	globalScope, callerOrgIDs, scopeErr := s.resolveCallerOrgScope(r)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return
+	}
+	if !globalScope && len(callerOrgIDs) == 0 {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "No organization scope for this account"})
+		return
+	}
 	orgID := getOrgIDFromCtx(r)
 	username := getUsernameFromCtx(r)
 	role := getRoleFromCtx(r)
-	needsDeviceACL := username != "" && role != "" &&
-		!auth.IsSuperAdminRole(role) && role != auth.RoleGlobalAdmin && role != auth.RoleServerAdmin
+	needsDeviceACL := !globalScope
 
 	var peers []*db.Peer
 	var total int
@@ -1574,10 +1584,19 @@ func (s *Server) handleListPeers(w http.ResponseWriter, r *http.Request) {
 	// When device-group ACL applies, load the full candidate set first so
 	// pagination cannot leak peers on later pages from an unscoped DB query.
 	if needsDeviceACL {
-		if orgID != "" {
-			peers, err = s.db.ListPeersForOrg(orgID, includeDeleted)
-		} else {
-			peers, err = s.db.ListPeers(includeDeleted)
+		seen := make(map[string]bool)
+		for _, scopedOrgID := range callerOrgIDs {
+			orgPeers, listErr := s.db.ListPeersForOrg(scopedOrgID, includeDeleted)
+			if listErr != nil {
+				err = listErr
+				break
+			}
+			for _, p := range orgPeers {
+				if p != nil && !seen[p.ID] {
+					seen[p.ID] = true
+					peers = append(peers, p)
+				}
+			}
 		}
 	} else if paginated {
 		if orgID != "" {

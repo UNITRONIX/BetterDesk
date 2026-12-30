@@ -790,6 +790,7 @@ type Database interface {
 	AssignDeviceToOrg(d *OrgDevice) error
 	UnassignDeviceFromOrg(orgID, deviceID string) error
 	GetOrgDevice(orgID, deviceID string) (*OrgDevice, error)
+	ListDeviceOrgIDs(deviceID string) ([]string, error)
 	ListOrgDevices(orgID string) ([]*OrgDevice, error)
 	UpdateOrgDevice(d *OrgDevice) error
 

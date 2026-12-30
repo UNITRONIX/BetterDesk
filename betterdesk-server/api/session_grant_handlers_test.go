@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/config"
 	servercrypto "github.com/unitronix/betterdesk-server/crypto"
 	"github.com/unitronix/betterdesk-server/db"
@@ -32,7 +33,9 @@ func TestIssueSupportSessionGrantBindsOperatorDeviceAndTransport(t *testing.T) {
 	body := []byte(`{"session_id":"session-1","transport":"relay","capabilities":["screen_view","input"],"ttl_seconds":60}`)
 	req := httptest.NewRequest(http.MethodPost, "/api/peers/BD-12345/session-grant", bytes.NewReader(body))
 	req.SetPathValue("id", "BD-12345")
-	req = req.WithContext(context.WithValue(req.Context(), ctxKeyUsername, "operator-1"))
+	ctx := context.WithValue(req.Context(), ctxKeyUsername, "operator-1")
+	ctx = context.WithValue(ctx, ctxKeyRole, auth.RoleGlobalAdmin)
+	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	srv.handleIssueSupportSessionGrant(rec, req)
@@ -68,7 +71,9 @@ func TestIssueSupportSessionGrantRejectsUnknownCapabilities(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/peers/BD-12345/session-grant",
 		bytes.NewBufferString(`{"session_id":"session-1","transport":"relay","capabilities":["session_initiate"]}`))
 	req.SetPathValue("id", "BD-12345")
-	req = req.WithContext(context.WithValue(req.Context(), ctxKeyUsername, "operator-1"))
+	ctx := context.WithValue(req.Context(), ctxKeyUsername, "operator-1")
+	ctx = context.WithValue(ctx, ctxKeyRole, auth.RoleGlobalAdmin)
+	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	srv.handleIssueSupportSessionGrant(rec, req)
@@ -92,7 +97,9 @@ func TestIssueSupportSessionGrantRejectsNegativeLifetime(t *testing.T) {
 	req := httptest.NewRequest(http.MethodPost, "/api/peers/BD-12345/session-grant",
 		bytes.NewBufferString(`{"session_id":"session-1","transport":"cdap","capabilities":["screen_view"],"ttl_seconds":-1}`))
 	req.SetPathValue("id", "BD-12345")
-	req = req.WithContext(context.WithValue(req.Context(), ctxKeyUsername, "operator-1"))
+	ctx := context.WithValue(req.Context(), ctxKeyUsername, "operator-1")
+	ctx = context.WithValue(ctx, ctxKeyRole, auth.RoleGlobalAdmin)
+	req = req.WithContext(ctx)
 	rec := httptest.NewRecorder()
 
 	srv.handleIssueSupportSessionGrant(rec, req)

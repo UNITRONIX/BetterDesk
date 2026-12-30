@@ -371,6 +371,15 @@ func (s *Server) handlePanelDeviceGroupPeersPut(w http.ResponseWriter, r *http.R
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "group not found"})
 		return
 	}
+	allowed, scopeErr := s.callerCanAccessAllPeers(r, body.Peers)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device not in your organization"})
+		return
+	}
 	companyStore, _ := s.db.(db.CompanyGroupStore)
 	var companyGroup *db.CompanyGroup
 	if companyStore != nil {
@@ -624,6 +633,15 @@ func (s *Server) handlePanelDeviceFolder(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "device id is required"})
 		return
 	}
+	allowed, scopeErr := s.callerCanAccessAllPeers(r, []string{peerID})
+	if scopeErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device not in your organization"})
+		return
+	}
 	var body struct {
 		FolderID int64 `json:"folder_id"`
 	}
@@ -679,6 +697,15 @@ func (s *Server) handlePanelUserGrantsPut(w http.ResponseWriter, r *http.Request
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
+		return
+	}
+	allowed, scopeErr := s.callerCanAccessAllPeers(r, body.Peers)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device not in your organization"})
 		return
 	}
 	if err := store.SetUserPeerGrants(id, body.Peers); err != nil {

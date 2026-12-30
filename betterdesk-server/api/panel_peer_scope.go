@@ -21,7 +21,7 @@ func (s *Server) remotePeerInScope(r *http.Request, user *db.User, username, pee
 		return true
 	}
 	aclUser := s.rustDeskUserForGroups(r, username, user.Role)
-	peerByID, _ := s.loadRustDeskPeerByID(username, user.Role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, user.Role)
 	visible := s.rustDeskVisiblePeerSet(aclUser, user.Role, peerByID)
 	if visible == nil {
 		return true

@@ -84,13 +84,98 @@ func validateRemoteTargetRequest(body *remoteTargetRequest) error {
 	return nil
 }
 
+func (s *Server) authorizeRemoteTargetAccess(w http.ResponseWriter, r *http.Request, target *db.RemoteTarget) bool {
+	if target == nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
+		return false
+	}
+	allowed, err := s.callerCanAccessOrg(r, target.OrgID)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return false
+	}
+	if !allowed {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "Remote target not in your organization"})
+		return false
+	}
+	return true
+}
+
+func (s *Server) resolveRemoteTargetOrgForWrite(w http.ResponseWriter, r *http.Request, requestedOrgID string) (string, bool) {
+	global, orgIDs, err := s.resolveCallerOrgScope(r)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return "", false
+	}
+	requestedOrgID = strings.TrimSpace(requestedOrgID)
+	if global {
+		return requestedOrgID, true
+	}
+	if len(orgIDs) == 0 {
+		writeJSON(w, http.StatusForbidden, map[string]string{"error": "No organization scope for this account"})
+		return "", false
+	}
+	if requestedOrgID == "" {
+		if len(orgIDs) == 1 {
+			return orgIDs[0], true
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "org_id is required for this account"})
+		return "", false
+	}
+	for _, orgID := range orgIDs {
+		if orgID == requestedOrgID {
+			return requestedOrgID, true
+		}
+	}
+	writeJSON(w, http.StatusForbidden, map[string]string{"error": "Organization not available to this account"})
+	return "", false
+}
+
 func (s *Server) handleListRemoteTargets(w http.ResponseWriter, r *http.Request) {
 	orgID := strings.TrimSpace(r.URL.Query().Get("org_id"))
 	includeDisabled := r.URL.Query().Get("include_disabled") == "true"
-	targets, err := s.db.ListRemoteTargets(orgID, includeDisabled)
+	global, orgIDs, err := s.resolveCallerOrgScope(r)
 	if err != nil {
-		writeInternalError(w, err, "ListRemoteTargets")
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
 		return
+	}
+	if global {
+		targets, err := s.db.ListRemoteTargets(orgID, includeDisabled)
+		if err != nil {
+			writeInternalError(w, err, "ListRemoteTargets")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"targets": targets})
+		return
+	}
+	if orgID != "" {
+		allowed := false
+		for _, id := range orgIDs {
+			if id == orgID {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Organization not available to this account"})
+			return
+		}
+		orgIDs = []string{orgID}
+	}
+	seen := make(map[string]bool)
+	targets := make([]*db.RemoteTarget, 0)
+	for _, scopedOrgID := range orgIDs {
+		found, err := s.db.ListRemoteTargets(scopedOrgID, includeDisabled)
+		if err != nil {
+			writeInternalError(w, err, "ListRemoteTargets")
+			return
+		}
+		for _, target := range found {
+			if target != nil && !seen[target.ID] {
+				seen[target.ID] = true
+				targets = append(targets, target)
+			}
+		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"targets": targets})
 }
@@ -101,8 +186,7 @@ func (s *Server) handleGetRemoteTarget(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "GetRemoteTarget")
 		return
 	}
-	if target == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
 		return
 	}
 	writeJSON(w, http.StatusOK, target)
@@ -118,6 +202,11 @@ func (s *Server) handleCreateRemoteTarget(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	orgID, ok := s.resolveRemoteTargetOrgForWrite(w, r, body.OrgID)
+	if !ok {
+		return
+	}
+	body.OrgID = orgID
 	enabled := true
 	if body.Enabled != nil {
 		enabled = *body.Enabled
@@ -188,6 +277,9 @@ func (s *Server) handleUpdateRemoteTarget(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
 		return
 	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
+		return
+	}
 	var body remoteTargetRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid JSON"})
@@ -224,6 +316,28 @@ func (s *Server) handleUpdateRemoteTarget(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	globalScope, orgIDs, scopeErr := s.resolveCallerOrgScope(r)
+	if scopeErr != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return
+	}
+	if !globalScope {
+		if body.OrgID != target.OrgID {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Only a server administrator can move a remote target between organizations"})
+			return
+		}
+		allowed := false
+		for _, id := range orgIDs {
+			if id == target.OrgID {
+				allowed = true
+				break
+			}
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Remote target not in your organization"})
+			return
+		}
+	}
 	target.OrgID, target.Name, target.Protocol = body.OrgID, body.Name, body.Protocol
 	target.Platform, target.Host, target.Port = body.Platform, body.Host, body.Port
 	target.Username, target.CredentialMode = body.Username, body.CredentialMode
@@ -244,6 +358,14 @@ func (s *Server) handleUpdateRemoteTarget(w http.ResponseWriter, r *http.Request
 
 func (s *Server) handleDeleteRemoteTarget(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	target, err := s.db.GetRemoteTarget(id)
+	if err != nil {
+		writeInternalError(w, err, "GetRemoteTarget")
+		return
+	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
+		return
+	}
 	if err := s.db.DeleteRemoteTarget(id); err != nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
 		return
@@ -262,6 +384,9 @@ func (s *Server) handleGetRemoteTargetCredentialStatus(w http.ResponseWriter, r 
 	}
 	if target == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
+		return
+	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -285,6 +410,9 @@ func (s *Server) handleSetRemoteTargetCredentials(w http.ResponseWriter, r *http
 	}
 	if target == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
+		return
+	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
 		return
 	}
 	var body remoteTargetCredentialRequest
@@ -334,6 +462,9 @@ func (s *Server) handleClearRemoteTargetCredentials(w http.ResponseWriter, r *ht
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
 		return
 	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
+		return
+	}
 	target.CredentialMode = "prompt"
 	target.CredentialCiphertext = ""
 	target.CredentialNonce = ""
@@ -357,6 +488,9 @@ func (s *Server) handleAcceptRemoteTargetCertificate(w http.ResponseWriter, r *h
 	}
 	if target == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "remote target not found"})
+		return
+	}
+	if !s.authorizeRemoteTargetAccess(w, r, target) {
 		return
 	}
 	var body struct {

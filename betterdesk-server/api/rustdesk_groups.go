@@ -33,7 +33,7 @@ func (s *Server) buildRustDeskDeviceGroups(r *http.Request) []rustDeskGroup {
 		return nil
 	}
 
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 
 	assignments := map[string]int64{}
 	if s.panelStore != nil {

@@ -458,8 +458,19 @@ func (s *Server) handleBdMgmtSend(w http.ResponseWriter, r *http.Request) {
 // Route: GET /api/bd/mgmt/connected
 func (s *Server) handleBdMgmtConnected(w http.ResponseWriter, r *http.Request) {
 	ids := mgmtHub.ConnectedDevices()
+	scoped := make([]string, 0, len(ids))
+	for _, id := range ids {
+		allowed, err := s.callerCanAccessPeer(r, id)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+			return
+		}
+		if allowed {
+			scoped = append(scoped, id)
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"devices": ids,
-		"count":   len(ids),
+		"devices": scoped,
+		"count":   len(scoped),
 	})
 }

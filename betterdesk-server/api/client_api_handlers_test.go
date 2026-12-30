@@ -453,6 +453,11 @@ func TestHandleClientAddressBookScopesOrgPeersByACL(t *testing.T) {
 	if _, err := database.LinkUserToOrg("org-acl", user.ID, "operator"); err != nil {
 		t.Fatal(err)
 	}
+	for _, id := range []string{"ALLOW1", "DENY1"} {
+		if err := database.AssignDeviceToOrg(&db.OrgDevice{OrgID: "org-acl", DeviceID: id}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	orgAB := `{"peers":[{"id":"ALLOW1","alias":"Ok"},{"id":"DENY1","alias":"Hidden"}],"tags":["Org"]}`
 	if err := database.SaveOrgAddressBook("org-acl", "legacy", orgAB, "admin"); err != nil {
 		t.Fatal(err)

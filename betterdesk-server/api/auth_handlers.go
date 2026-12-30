@@ -27,8 +27,9 @@ type contextKey string
 const (
 	ctxKeyRole     contextKey = "role"
 	ctxKeyUsername contextKey = "username"
-	ctxKeyUser     contextKey = "user"   // Full db.User object
-	ctxKeyOrgID    contextKey = "org_id" // Organization ID (empty for global users)
+	ctxKeyUser     contextKey = "user"     // Full db.User object
+	ctxKeyOrgID    contextKey = "org_id"   // Organization ID (empty for global users)
+	ctxKeyOrgRole  contextKey = "org_role" // Organization role for org-scoped tokens
 )
 
 // getRoleFromCtx returns the authenticated user's role from the request context.
@@ -55,24 +56,31 @@ func getOrgIDFromCtx(r *http.Request) string {
 	return ""
 }
 
+// getOrgRoleFromCtx returns the organization role for an org-scoped principal.
+func getOrgRoleFromCtx(r *http.Request) string {
+	if v, ok := r.Context().Value(ctxKeyOrgRole).(string); ok {
+		return v
+	}
+	return ""
+}
+
 // peerOrgScopeCheck verifies org-scoped users have access to the target peer.
 // Returns true if access is allowed, false if denied (response already written).
-// Super admins, global admins, and users without org context bypass the check.
+// Global roles bypass the check; every other principal must have an active
+// organization membership covering the device. Missing org context is denied.
 func (s *Server) peerOrgScopeCheck(w http.ResponseWriter, r *http.Request, peerID string) bool {
-	userRole := getRoleFromCtx(r)
-	// Super admin and global admin can access any peer.
-	if auth.IsSuperAdminRole(userRole) || userRole == auth.RoleGlobalAdmin {
+	global, orgIDs, err := s.resolveCallerOrgScope(r)
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+		return false
+	}
+	if global {
 		return true
 	}
-	orgID := getOrgIDFromCtx(r)
-	if orgID == "" {
-		// Global user (no org scope) — allowed (permissions already checked by requirePermission).
-		return true
-	}
-	// Org-scoped user: peer must be assigned to their org.
-	od, _ := s.db.GetOrgDevice(orgID, peerID)
-	if od != nil {
-		return true
+	for _, orgID := range orgIDs {
+		if od, err := s.db.GetOrgDevice(orgID, peerID); err == nil && od != nil {
+			return true
+		}
 	}
 	writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device not in your organization"})
 	return false
@@ -82,6 +90,14 @@ func (s *Server) peerOrgScopeCheck(w http.ResponseWriter, r *http.Request, peerI
 func (s *Server) requireRole(role string, handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userRole := getRoleFromCtx(r)
+		if auth.IsOrgScopedRole(userRole) {
+			if !auth.OrgRoleSatisfiesServerRole(getOrgRoleFromCtx(r), role) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
+				return
+			}
+			handler(w, r)
+			return
+		}
 		if !auth.HasPermission(userRole, role) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
 			return
@@ -95,6 +111,10 @@ func (s *Server) requireRole(role string, handler http.HandlerFunc) http.Handler
 func (s *Server) requirePanelAdmin(handler http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		userRole := getRoleFromCtx(r)
+		if auth.IsOrgScopedRole(userRole) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
+			return
+		}
 		if auth.IsSuperAdminRole(userRole) || userRole == auth.RoleGlobalAdmin {
 			handler(w, r)
 			return
@@ -156,6 +176,17 @@ func (s *Server) requirePermission(perm string, handler http.HandlerFunc) http.H
 		// Never honor DB permission overrides for this internal role.
 		if auth.IsDeviceRole(userRole) {
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device credentials cannot access this endpoint"})
+			return
+		}
+
+		// Organization tokens carry only organization-scoped permissions. They
+		// never inherit server role permissions or DB overrides.
+		if auth.IsOrgScopedRole(userRole) {
+			if getOrgIDFromCtx(r) == "" || !auth.OrgRoleHasPermission(getOrgRoleFromCtx(r), perm) {
+				writeJSON(w, http.StatusForbidden, map[string]string{"error": "Insufficient permissions"})
+				return
+			}
+			handler(w, r)
 			return
 		}
 
@@ -272,22 +303,22 @@ func (s *Server) requireOrgMembership(paramName string, handler http.HandlerFunc
 // server admins, global admins and members of that organisation may read.
 // (audit M8, 2026-11-13)
 func (s *Server) canReadDeviceOrg(r *http.Request, orgID string) bool {
-	if orgID == "" {
-		return true
-	}
-	userRole := getRoleFromCtx(r)
-	if auth.IsSuperAdminRole(userRole) || userRole == auth.RoleGlobalAdmin {
-		return true
-	}
-	if userOrgID := getOrgIDFromCtx(r); userOrgID != "" && userOrgID == orgID {
-		return true
-	}
-	username := getUsernameFromCtx(r)
-	if username == "" {
+	global, orgIDs, err := s.resolveCallerOrgScope(r)
+	if err != nil {
 		return false
 	}
-	orgUser, err := s.db.GetOrgUserByUsername(orgID, username)
-	return err == nil && orgUser != nil
+	if orgID == "" {
+		return global
+	}
+	if global {
+		return true
+	}
+	for _, id := range orgIDs {
+		if id == orgID {
+			return true
+		}
+	}
+	return false
 }
 
 // --- Login Handlers ---
@@ -1382,10 +1413,29 @@ func hashAPIKey(key string) string {
 	return hex.EncodeToString(h[:])
 }
 
+type requestIdentity struct {
+	username string
+	role     string
+	orgID    string
+	orgRole  string
+}
+
 // authenticateRequest extracts and validates credentials from a request.
 // Returns (username, role, ok). If ok is false, an error response has been written.
 // Auth order: Bearer JWT → X-API-Key (scoped DB lookup).
 func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok bool) {
+	identity, ok := s.resolveRequestIdentity(r)
+	if !ok {
+		return "", "", false
+	}
+	return identity.username, identity.role, true
+}
+
+// resolveRequestIdentity authenticates a request and returns the authoritative
+// principal identity. Roles are always re-read from the database where the
+// credential maps to a user account; claims and signed statements are hints,
+// never server-level authority.
+func (s *Server) resolveRequestIdentity(r *http.Request) (requestIdentity, bool) {
 	// 0. Panel trust bridge — a statement signed by the Node console for a
 	//    signed-in operator. A request that presents the panel-trust header
 	//    must not fall through to API-key authentication: doing so would
@@ -1398,22 +1448,41 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 	if r.Header.Get(PanelTrustHeader) != "" {
 		if !s.panelTrustEnabled() {
 			log.Printf("[panel-trust] rejected %s %s: bridge is not configured", r.Method, redactPathSegment(r.URL.Path))
-			return "", "", false
+			return requestIdentity{}, false
 		}
 		if !s.panelTrustPeerAllowed(r) {
 			log.Printf("[panel-trust] rejected %s %s: peer is not allowed", r.Method, redactPathSegment(r.URL.Path))
-			return "", "", false
+			return requestIdentity{}, false
 		}
 		claim, err := s.verifyPanelTrust(r)
 		if err != nil {
 			log.Printf("[panel-trust] rejected %s %s: %v", r.Method, redactPathSegment(r.URL.Path), err)
-			return "", "", false
+			return requestIdentity{}, false
+		}
+		if claim.OrgID != "" {
+			// An organization statement is always org-scoped, even if a global
+			// account happens to share the username. Never resolve it through
+			// the server role lookup, which could turn an org admin into a
+			// global administrator.
+			if s.db == nil {
+				return requestIdentity{}, false
+			}
+			member, err := s.db.GetOrgUserByUsername(claim.OrgID, claim.Subject)
+			if err != nil || member == nil || !auth.ValidOrgRole(member.Role) {
+				return requestIdentity{}, false
+			}
+			return requestIdentity{
+				username: claim.Subject,
+				role:     auth.RoleOrgScoped,
+				orgID:    claim.OrgID,
+				orgRole:  member.Role,
+			}, true
 		}
 		role := s.resolvePanelRole(claim)
 		if role == "" {
-			return "", "", false
+			return requestIdentity{}, false
 		}
-		return claim.Subject, role, true
+		return requestIdentity{username: claim.Subject, role: role}, true
 	}
 
 	// 1. Bearer token — opaque client session (RustDesk desktop) or JWT (panel/API)
@@ -1421,21 +1490,40 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 		token := strings.TrimSpace(bearer[7:])
 		if isOpaqueClientToken(token) {
 			if username, role, ok := s.authenticateClientSession(token); ok {
-				return username, role, true
+				return requestIdentity{username: username, role: role}, true
 			}
-			return "", "", false
+			return requestIdentity{}, false
 		}
 		if s.jwtManager != nil {
 			claims, err := s.jwtManager.Validate(token)
 			if err == nil && claims.Role != "__2fa_pending__" {
-				if claims.OrgID == "" && claims.Role != auth.RoleDevice && s.db != nil {
+				if claims.OrgID != "" {
+					if s.db == nil {
+						return requestIdentity{}, false
+					}
+					// Both new and legacy organization tokens are resolved
+					// from org_users. Never trust the role claim for an org
+					// token: legacy tokens put "admin" there and used to
+					// escalate to server super_admin.
+					member, err := s.db.GetOrgUserByUsername(claims.OrgID, claims.Sub)
+					if err != nil || member == nil || !auth.ValidOrgRole(member.Role) {
+						return requestIdentity{}, false
+					}
+					return requestIdentity{
+						username: claims.Sub,
+						role:     auth.RoleOrgScoped,
+						orgID:    claims.OrgID,
+						orgRole:  member.Role,
+					}, true
+				}
+				if claims.Role != auth.RoleDevice && s.db != nil {
 					user, err := s.db.GetUser(claims.Sub)
 					if err != nil || user == nil {
-						return "", "", false
+						return requestIdentity{}, false
 					}
-					return user.Username, user.Role, true
+					return requestIdentity{username: user.Username, role: user.Role}, true
 				}
-				return claims.Sub, claims.Role, true
+				return requestIdentity{username: claims.Sub, role: claims.Role}, true
 			}
 		}
 	}
@@ -1448,11 +1536,11 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 			// GHSA-7j6j-h4qf-86mq: fail-closed expiry shared with CDAP; an
 			// unparseable non-empty timestamp counts as expired.
 			if db.APIKeyExpiryPassed(k.ExpiresAt, time.Now()) {
-				return "", "", false
+				return requestIdentity{}, false
 			}
 			// Update last_used in background
 			go func() { _ = s.db.TouchAPIKey(k.ID) }()
-			return "apikey:" + k.Name, k.Role, true
+			return requestIdentity{username: "apikey:" + k.Name, role: k.Role}, true
 		}
 	}
 
@@ -1462,12 +1550,12 @@ func (s *Server) authenticateRequest(r *http.Request) (username, role string, ok
 	if _, session, ok := s.browserSessionFromRequest(r); ok {
 		if !s.browserSessionCSRFValid(r, session) {
 			log.Printf("[browser-session] rejected %s %s: csrf", r.Method, redactPathSegment(r.URL.Path))
-			return "", "", false
+			return requestIdentity{}, false
 		}
-		return session.Username, session.Role, true
+		return requestIdentity{username: session.Username, role: session.Role}, true
 	}
 
-	return "", "", false
+	return requestIdentity{}, false
 }
 
 // extractOrgIDFromRequest reads the org_id from the Bearer JWT token.
@@ -1596,31 +1684,38 @@ func (s *Server) authMiddleware(next http.Handler) http.Handler {
 			return
 		}
 
-		username, role, ok := s.authenticateRequest(r)
+		identity, ok := s.resolveRequestIdentity(r)
 		if !ok {
 			writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "Invalid or missing credentials"})
 			return
 		}
-		if auth.IsDeviceRole(role) {
+		if auth.IsDeviceRole(identity.role) {
 			// Device JWTs are issued for the CDAP session only. The REST device
 			// self-service endpoints validate a bound device token explicitly,
 			// rather than treating a device as an operator-level API principal.
 			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device credentials cannot access this endpoint"})
 			return
 		}
-
-		ctx := context.WithValue(r.Context(), ctxKeyRole, role)
-		ctx = context.WithValue(ctx, ctxKeyUsername, username)
-
-		// Extract org_id from JWT claims (if present)
-		orgID := s.extractOrgIDFromRequest(r)
-		if orgID != "" {
-			ctx = context.WithValue(ctx, ctxKeyOrgID, orgID)
+		if auth.IsOrgScopedRole(identity.role) && !orgScopedPathAllowed(r.URL.Path) {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Organization tokens cannot access this endpoint"})
+			return
 		}
 
-		// Optionally load full user object for handlers that need it
-		if user, err := s.db.GetUser(username); err == nil && user != nil {
-			ctx = context.WithValue(ctx, ctxKeyUser, user)
+		ctx := context.WithValue(r.Context(), ctxKeyRole, identity.role)
+		ctx = context.WithValue(ctx, ctxKeyUsername, identity.username)
+		if identity.orgID != "" {
+			ctx = context.WithValue(ctx, ctxKeyOrgID, identity.orgID)
+		}
+		if identity.orgRole != "" {
+			ctx = context.WithValue(ctx, ctxKeyOrgRole, identity.orgRole)
+		}
+
+		// Only global principals get the server users-table row. An org token
+		// can share a username with a global account and must never inherit it.
+		if !auth.IsOrgScopedRole(identity.role) {
+			if user, err := s.db.GetUser(identity.username); err == nil && user != nil {
+				ctx = context.WithValue(ctx, ctxKeyUser, user)
+			}
 		}
 
 		next.ServeHTTP(w, r.WithContext(ctx))

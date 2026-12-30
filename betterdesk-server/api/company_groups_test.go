@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/unitronix/betterdesk-server/audit"
+	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/peer"
@@ -42,6 +44,9 @@ func invokeCompanyHandler(t *testing.T, handler http.HandlerFunc, method, target
 	}
 	req := httptest.NewRequest(method, target, reader)
 	req.Header.Set("Content-Type", "application/json")
+	ctx := context.WithValue(req.Context(), ctxKeyUsername, "admin")
+	ctx = context.WithValue(ctx, ctxKeyRole, auth.RoleSuperAdmin)
+	req = req.WithContext(ctx)
 	for key, value := range pathValues {
 		req.SetPathValue(key, value)
 	}

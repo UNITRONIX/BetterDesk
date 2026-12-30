@@ -48,7 +48,7 @@ func (s *Server) passwordPeerAllowed(r *http.Request, peerID string) bool {
 		return false
 	}
 	username := getUsernameFromCtx(r)
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 	if _, known := peerByID[peerID]; !known {
 		return false
 	}

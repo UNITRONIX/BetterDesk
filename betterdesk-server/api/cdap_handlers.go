@@ -341,6 +341,14 @@ func (s *Server) handleCDAPListDevices(w http.ResponseWriter, r *http.Request) {
 	ids := s.cdapGw.ListConnectedDevices()
 	devices := make([]any, 0, len(ids))
 	for _, id := range ids {
+		allowed, err := s.callerCanAccessPeer(r, id)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+			return
+		}
+		if !allowed {
+			continue
+		}
 		if info := s.cdapGw.GetDeviceInfo(id); info != nil {
 			devices = append(devices, info)
 		}
@@ -402,9 +410,22 @@ func (s *Server) handleCDAPStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	ids := s.cdapGw.ListConnectedDevices()
+	connected := 0
+	for _, id := range ids {
+		allowed, err := s.callerCanAccessPeer(r, id)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+			return
+		}
+		if allowed {
+			connected++
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
 		"enabled":   true,
-		"connected": s.cdapGw.ActiveConnections(),
+		"connected": connected,
 		"port":      s.cfg.CDAPPort,
 		"tls":       s.cfg.CDAPTLSEnabled(),
 	})
@@ -419,10 +440,36 @@ func (s *Server) handleCDAPAlerts(w http.ResponseWriter, r *http.Request) {
 	}
 
 	deviceID := r.URL.Query().Get("device_id")
+	if deviceID != "" {
+		allowed, err := s.callerCanAccessPeer(r, deviceID)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+			return
+		}
+		if !allowed {
+			writeJSON(w, http.StatusForbidden, map[string]string{"error": "Device not in your organization"})
+			return
+		}
+	}
 	alerts := s.cdapGw.GetActiveAlerts(deviceID)
 	if alerts == nil {
 		alerts = make([]*cdap.AlertState, 0)
 	}
+	scopedAlerts := make([]*cdap.AlertState, 0, len(alerts))
+	for _, alert := range alerts {
+		if alert == nil {
+			continue
+		}
+		allowed, err := s.callerCanAccessPeer(r, alert.DeviceID)
+		if err != nil {
+			writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "Organization scope unavailable"})
+			return
+		}
+		if allowed {
+			scopedAlerts = append(scopedAlerts, alert)
+		}
+	}
+	alerts = scopedAlerts
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"alerts": alerts,

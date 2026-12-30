@@ -20,15 +20,17 @@ const (
 
 // Claims represents the JWT payload.
 type Claims struct {
-	Sub   string `json:"sub"`              // Subject (username)
-	Role  string `json:"role"`             // User role (admin, operator, viewer)
-	OrgID string `json:"org_id,omitempty"` // Organization ID (empty = global/server-level user)
-	Aud   string `json:"aud"`              // Audience
-	Iss   string `json:"iss"`              // Issuer
-	Iat   int64  `json:"iat"`              // Issued at (Unix)
-	Nbf   int64  `json:"nbf"`              // Not before (Unix)
-	Exp   int64  `json:"exp"`              // Expires at (Unix)
-	Jti   string `json:"jti,omitempty"`    // JWT ID (for revocation)
+	Sub     string `json:"sub"`              // Subject (username)
+	Role    string `json:"role"`             // Server role; org tokens carry RoleOrgScoped
+	OrgID   string `json:"org_id,omitempty"` // Organization ID (empty = global/server-level user)
+	OrgRole string `json:"org_role,omitempty"`
+	Purpose string `json:"purpose,omitempty"` // "org" for organization-scoped tokens
+	Aud     string `json:"aud"`               // Audience
+	Iss     string `json:"iss"`               // Issuer
+	Iat     int64  `json:"iat"`               // Issued at (Unix)
+	Nbf     int64  `json:"nbf"`               // Not before (Unix)
+	Exp     int64  `json:"exp"`               // Expires at (Unix)
+	Jti     string `json:"jti,omitempty"`     // JWT ID (for revocation)
 }
 
 // JWTManager generates and validates HS256 JWT tokens.
@@ -69,6 +71,11 @@ func (m *JWTManager) GenerateWithTTL(subject, role string, ttl time.Duration) (s
 
 // GenerateOrgToken creates a signed JWT token with an organization context.
 // If orgID is empty, the token is a global/server-level token.
+//
+// For an organization token the role argument is the organization role
+// (owner/admin/operator/user). It is stored in the dedicated org_role claim;
+// the server-level role claim is fixed to RoleOrgScoped so an organization
+// "admin" can never satisfy a server super_admin check.
 func (m *JWTManager) GenerateOrgToken(subject, role, orgID string, ttl time.Duration) (string, error) {
 	jti, err := GenerateRandomString(16)
 	if err != nil {
@@ -85,6 +92,11 @@ func (m *JWTManager) GenerateOrgToken(subject, role, orgID string, ttl time.Dura
 		Nbf:   now,
 		Exp:   now + int64(ttl.Seconds()),
 		Jti:   jti,
+	}
+	if orgID != "" {
+		claims.Role = RoleOrgScoped
+		claims.OrgRole = role
+		claims.Purpose = "org"
 	}
 
 	hdr := b64URLEncode(mustJSON(jwtHeader{Alg: "HS256", Typ: "JWT"}))

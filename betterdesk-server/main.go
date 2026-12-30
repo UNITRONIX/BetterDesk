@@ -457,7 +457,11 @@ func main() {
 		// Load API key from .api_key file or API_KEY env var and sync to database.
 		// This ensures the Node.js console and Go server share the same API key
 		// even when the server is started without the ALL-IN-ONE install script.
+		preexistingConsoleKey := consoleBridgeKeyPreexisting(cfg, database)
 		loadAPIKey(cfg, database)
+		if preexistingConsoleKey {
+			rotateConsoleBridgeAPIKeyOnUpgrade(cfg, database)
+		}
 	}
 
 	// Reset peers to offline on startup. In a cluster only peers owned by dead
@@ -1572,6 +1576,128 @@ func runConnectionSessionCleanup(ctx context.Context, database db.Database) {
 			runOnce()
 		}
 	}
+}
+
+func consoleAPIKeyPath(cfg *config.Config) string {
+	keyDir := filepath.Dir(cfg.KeyFile)
+	if keyDir == "" || keyDir == "." {
+		keyDir = "."
+	}
+	return filepath.Join(keyDir, ".api_key")
+}
+
+func consoleBridgeKeyPreexisting(cfg *config.Config, database db.Database) bool {
+	if strings.TrimSpace(os.Getenv("API_KEY")) != "" {
+		return false
+	}
+	data, err := os.ReadFile(consoleAPIKeyPath(cfg))
+	if err != nil {
+		return false
+	}
+	key := strings.TrimSpace(string(data))
+	if key == "" {
+		return false
+	}
+	hash := sha256.Sum256([]byte(key))
+	existing, err := database.GetAPIKeyByHash(hex.EncodeToString(hash[:]))
+	return err == nil && existing != nil && existing.Name == "console-bridge"
+}
+
+func writeAPIKeyFileAtomic(path, apiKey string) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(apiKey+"\n"), 0600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		// Windows does not replace an existing file with os.Rename.
+		_ = os.Remove(path)
+		if renameErr := os.Rename(tmp, path); renameErr != nil {
+			_ = os.Remove(tmp)
+			return renameErr
+		}
+	}
+	return os.Chmod(path, 0600)
+}
+
+func reconcileConsoleBridgeAPIKeyFile(cfg *config.Config, database db.Database) {
+	apiKey, err := database.GetConfig("api_key")
+	if err != nil || strings.TrimSpace(apiKey) == "" {
+		return
+	}
+	apiKey = strings.TrimSpace(apiKey)
+	hash := sha256.Sum256([]byte(apiKey))
+	row, err := database.GetAPIKeyByHash(hex.EncodeToString(hash[:]))
+	if err != nil || row == nil || row.Name != "console-bridge" {
+		return
+	}
+	path := consoleAPIKeyPath(cfg)
+	if data, err := os.ReadFile(path); err == nil && strings.TrimSpace(string(data)) == apiKey {
+		return
+	}
+	if err := writeAPIKeyFileAtomic(path, apiKey); err != nil {
+		log.Printf("WARN: console-bridge key is rotated in the database but %s could not be updated: %v", path, err)
+		return
+	}
+	log.Printf("console-bridge API key file reconciled from the database")
+}
+
+func rotateConsoleBridgeAPIKeyOnUpgrade(cfg *config.Config, database db.Database) {
+	// Environment-managed keys and clustered identities have no single writable
+	// shared file this startup path can safely rotate.
+	if strings.TrimSpace(os.Getenv("API_KEY")) != "" {
+		return
+	}
+	store, ok := database.(db.ConsoleKeyRotationStore)
+	if !ok {
+		return
+	}
+	marker, _ := database.GetConfig(db.ConsoleBridgeKeyRotatedKey)
+	if marker == "1" {
+		reconcileConsoleBridgeAPIKeyFile(cfg, database)
+		return
+	}
+
+	path := consoleAPIKeyPath(cfg)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	oldKey := strings.TrimSpace(string(data))
+	if oldKey == "" {
+		return
+	}
+	oldHash := sha256.Sum256([]byte(oldKey))
+	oldHashHex := hex.EncodeToString(oldHash[:])
+	existing, err := database.GetAPIKeyByHash(oldHashHex)
+	if err != nil || existing == nil || existing.Name != "console-bridge" {
+		return
+	}
+
+	b := make([]byte, 32)
+	if _, err := cryptoRand.Read(b); err != nil {
+		log.Printf("WARN: could not generate rotated console-bridge API key: %v", err)
+		return
+	}
+	newKey := hex.EncodeToString(b)
+	newHash := sha256.Sum256([]byte(newKey))
+	newHashHex := hex.EncodeToString(newHash[:])
+	rotated, err := store.RotateConsoleBridgeAPIKey(oldHashHex, newHashHex, newKey[:min(len(newKey), 8)], newKey)
+	if err != nil {
+		log.Printf("WARN: console-bridge API key rotation failed: %v", err)
+		return
+	}
+	if !rotated {
+		reconcileConsoleBridgeAPIKeyFile(cfg, database)
+		return
+	}
+	if err := writeAPIKeyFileAtomic(path, newKey); err != nil {
+		log.Printf("WARN: console-bridge API key rotated in database but %s update failed (will retry on next start): %v", path, err)
+		return
+	}
+	log.Printf("console-bridge API key rotated on upgrade; previous key revoked")
 }
 
 func ensureScopedAPIKey(database db.Database, apiKey string) error {

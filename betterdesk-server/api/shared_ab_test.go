@@ -60,6 +60,9 @@ func TestSharedAddressBookPasswordsStayInProfile(t *testing.T) {
 	if err := database.UpsertPeer(&db.Peer{ID: "123456789", Hostname: "lab-pc", Status: "ONLINE"}); err != nil {
 		t.Fatal(err)
 	}
+	if err := database.AssignDeviceToOrg(&db.OrgDevice{OrgID: org.ID, DeviceID: "123456789"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := database.SaveAddressBook(owner.Username, "legacy", `{"peers":[{"id":"123456789","alias":"Mine","password":"personal-secret","hash":"h"}],"tags":["Desk"]}`); err != nil {
 		t.Fatal(err)
 	}

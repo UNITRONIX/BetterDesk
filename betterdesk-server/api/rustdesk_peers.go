@@ -14,9 +14,10 @@ import (
 
 // loadRustDeskPeerByID loads peers for RustDesk group/peer APIs.
 // allowedIDs is non-nil when the role is limited to address-book inventory.
-func (s *Server) loadRustDeskPeerByID(username, role string) (peerByID map[string]*db.Peer, allowedIDs map[string]bool) {
+func (s *Server) loadRustDeskPeerByID(r *http.Request, username, role string) (peerByID map[string]*db.Peer, allowedIDs map[string]bool) {
 	peerByID = make(map[string]*db.Peer)
-	if !canBrowseRustDeskInventory(role) {
+	canBrowse := canBrowseRustDeskInventory(role) || s.callerAllowsPermission(r, auth.PermDeviceView)
+	if !canBrowse {
 		allowedIDs = s.addressBookPeerIDs(username)
 		if len(allowedIDs) == 0 {
 			return peerByID, allowedIDs
@@ -35,28 +36,44 @@ func (s *Server) loadRustDeskPeerByID(username, role string) (peerByID map[strin
 			}
 			peerByID[id] = p
 		}
-		return peerByID, allowedIDs
+	} else {
+		allPeers, err := s.db.ListPeers(false)
+		if err != nil {
+			return peerByID, nil
+		}
+		peerByID = make(map[string]*db.Peer, len(allPeers))
+		for _, p := range allPeers {
+			if p == nil || p.Banned || p.SoftDeleted || p.Disabled {
+				continue
+			}
+			peerByID[p.ID] = p
+		}
 	}
 
-	allPeers, err := s.db.ListPeers(false)
-	if err != nil {
-		return peerByID, nil
+	globalScope, orgIDs, scopeErr := s.resolveCallerOrgScope(r)
+	if scopeErr != nil {
+		return make(map[string]*db.Peer), allowedIDs
 	}
-	peerByID = make(map[string]*db.Peer, len(allPeers))
-	for _, p := range allPeers {
-		if p == nil || p.Banned || p.SoftDeleted || p.Disabled {
-			continue
+	if globalScope {
+		return peerByID, allowedIDs
+	}
+	filtered := make(map[string]*db.Peer)
+	for id, p := range peerByID {
+		for _, orgID := range orgIDs {
+			if od, err := s.db.GetOrgDevice(orgID, id); err == nil && od != nil {
+				filtered[id] = p
+				break
+			}
 		}
-		peerByID[p.ID] = p
 	}
-	return peerByID, nil
+	return filtered, allowedIDs
 }
 
 // buildRustDeskPeerList mirrors web-nodejs getRustDeskPeerList (folders, groups, tags, ACL).
 func (s *Server) buildRustDeskPeerList(r *http.Request) ([]map[string]any, int) {
 	username := getUsernameFromCtx(r)
 	role := getRoleFromCtx(r)
-	if username == "" || role == auth.RolePro || !auth.RoleHasPermission(role, auth.PermDeviceView) {
+	if username == "" || role == auth.RolePro || !s.callerAllowsPermission(r, auth.PermDeviceView) {
 		return nil, 0
 	}
 
@@ -66,8 +83,9 @@ func (s *Server) buildRustDeskPeerList(r *http.Request) ([]map[string]any, int) 
 	}
 
 	var allowedIDs map[string]bool
-	peerByID, allowedIDs := s.loadRustDeskPeerByID(username, role)
-	if !canBrowseRustDeskInventory(role) && len(allowedIDs) == 0 {
+	peerByID, allowedIDs := s.loadRustDeskPeerByID(r, username, role)
+	canBrowse := canBrowseRustDeskInventory(role) || s.callerAllowsPermission(r, auth.PermDeviceView)
+	if !canBrowse && len(allowedIDs) == 0 {
 		return nil, 0
 	}
 
@@ -92,7 +110,7 @@ func (s *Server) buildRustDeskPeerList(r *http.Request) ([]map[string]any, int) 
 	}
 
 	visiblePeer := s.rustDeskVisiblePeerSet(user, role, peerByID)
-	if !canBrowseRustDeskInventory(role) {
+	if !canBrowse {
 		filtered := make(map[string]*db.Peer, len(allowedIDs))
 		for id := range allowedIDs {
 			if p, ok := peerByID[id]; ok {
@@ -545,7 +563,7 @@ func (s *Server) collectRustDeskTags(r *http.Request, username string, role stri
 		seen[strings.ToLower(strings.TrimSpace(tag))] = true
 	}
 
-	peerByID, _ := s.loadRustDeskPeerByID(username, role)
+	peerByID, _ := s.loadRustDeskPeerByID(r, username, role)
 	user := s.rustDeskUserForGroups(r, username, role)
 	visible := s.rustDeskVisiblePeerSet(user, role, peerByID)
 	for id, p := range peerByID {

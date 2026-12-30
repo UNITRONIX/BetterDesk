@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/unitronix/betterdesk-server/db"
 )
@@ -46,6 +47,20 @@ func TestBetterRdpCredentialRoundTrip(t *testing.T) {
 	}
 	deviceID := "BRDP-VAULT01"
 	if err := database.UpsertPeer(&db.Peer{ID: deviceID, DeviceType: "betterrdp", Hostname: "lab-win", Status: "ONLINE"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.CreateOrganization(&db.Organization{
+		ID: "org-brdp", Name: "BRDP Lab", Slug: "brdp-lab", CreatedAt: time.Now().UTC(),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.LinkUserToOrg("org-brdp", user.ID, db.OrgRoleOperator); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := database.LinkUserToOrg("org-brdp", other.ID, db.OrgRoleOperator); err != nil {
+		t.Fatal(err)
+	}
+	if err := database.AssignDeviceToOrg(&db.OrgDevice{OrgID: "org-brdp", DeviceID: deviceID}); err != nil {
 		t.Fatal(err)
 	}
 

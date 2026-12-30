@@ -226,6 +226,14 @@ func (s *Server) handleChatContacts(w http.ResponseWriter, r *http.Request) {
 		if p.ID == deviceID {
 			continue // exclude self
 		}
+		allowed, scopeErr := s.callerCanAccessPeer(r, p.ID)
+		if scopeErr != nil {
+			http.Error(w, `{"error":"organization scope unavailable"}`, http.StatusServiceUnavailable)
+			return
+		}
+		if !allowed {
+			continue
+		}
 		c := contact{
 			ID:          p.ID,
 			Name:        p.Hostname,
