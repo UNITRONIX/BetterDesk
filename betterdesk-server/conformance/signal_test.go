@@ -165,8 +165,8 @@ func TestSignalTCPPlainRegisterPkFingerprintRejections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("RegisterPk with invalid id: %v", err)
 	}
-	if rpk4 == nil || rpk4.GetResult() == pb.RegisterPkResponse_OK {
-		t.Fatalf("invalid id result %v, want a refusal", rpk4)
+	if rpk4 == nil || rpk4.GetResult() != pb.RegisterPkResponse_INVALID_ID_FORMAT {
+		t.Fatalf("invalid id result %v, want INVALID_ID_FORMAT", rpk4)
 	}
 }
 

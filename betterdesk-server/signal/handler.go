@@ -661,6 +661,20 @@ func (s *Server) handleRegisterPkTCP(msg *pb.RegisterPk, raddr net.Addr) *pb.Ren
 	return s.processRegisterPk(msg, raddr.String())
 }
 
+func (s *Server) auditRegistrationRejected(clientHost, peerID, reason, stage, newID string) {
+	if s.auditLog == nil {
+		return
+	}
+	fields := map[string]string{
+		"reason": reason,
+		"stage":  stage,
+	}
+	if newID != "" {
+		fields["new_id"] = newID
+	}
+	s.auditLog.Log(audit.ActionPeerRegistrationRejected, clientHost, peerID, fields)
+}
+
 // processRegisterPk is the shared logic for RegisterPk handling.
 func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.RendezvousMessage {
 	id := msg.Id
@@ -672,17 +686,20 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 	// Validate peer ID format (S7)
 	if !isValidPeerID(id) {
 		log.Printf("[signal] Rejected invalid peer ID format in RegisterPk: %q", id)
-		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
+		s.auditRegistrationRejected(clientHost, id, "invalid_id_format", "register_pk", "")
+		return registerPkResponse(pb.RegisterPkResponse_INVALID_ID_FORMAT)
 	}
 
 	// IP blocklist check
 	if s.blocklist != nil {
 		if s.blocklist.IsIPBlocked(clientHost) {
 			log.Printf("[signal] Blocked IP %s tried RegisterPk", clientHost)
+			s.auditRegistrationRejected(clientHost, id, "blocked_ip", "register_pk", "")
 			return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 		}
 		if s.blocklist.IsIDBlocked(id) {
 			log.Printf("[signal] Blocked ID %s tried RegisterPk", id)
+			s.auditRegistrationRejected(clientHost, id, "blocked_id", "register_pk", "")
 			return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 		}
 	}
@@ -694,6 +711,7 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 
 	// Panel rename: map stale client IDs to the successor row before enrollment/DB checks.
 	if effectiveID, ok := s.resolveRegistrationPeerID(id, clientHost, msg.Uuid, msg.Pk); !ok {
+		s.auditRegistrationRejected(clientHost, id, "renamed_impostor", "register_pk", "")
 		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 	} else if effectiveID != id {
 		id = effectiveID
@@ -760,6 +778,7 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 	}
 	if banned {
 		log.Printf("[signal] Rejected banned peer: %s", id)
+		s.auditRegistrationRejected(clientHost, id, "banned", "register_pk", "")
 		s.revokeBannedPeerAccess(id, nil)
 		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 	}
@@ -796,6 +815,7 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 	}
 	if len(entry.PK) > 0 && len(msg.Pk) > 0 && !bytes.Equal(entry.PK, msg.Pk) {
 		log.Printf("[signal] PK mismatch for %s", id)
+		s.auditRegistrationRejected(clientHost, id, "pk_mismatch", "register_pk", "")
 		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 	}
 
@@ -860,14 +880,17 @@ func (s *Server) processRegisterPk(msg *pb.RegisterPk, addrStr string) *pb.Rende
 func (s *Server) processIDChange(msg *pb.RegisterPk, addrStr string) *pb.RendezvousMessage {
 	oldID := msg.OldId
 	newID := msg.Id
+	clientHost := hostFromAddrString(addrStr)
 
 	if !isValidPeerID(oldID) {
 		log.Printf("[signal] Rejected invalid old peer ID in ID change: %q", oldID)
-		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
+		s.auditRegistrationRejected(clientHost, oldID, "invalid_id_format", "id_change", newID)
+		return registerPkResponse(pb.RegisterPkResponse_INVALID_ID_FORMAT)
 	}
 	if !isValidPeerID(newID) {
 		log.Printf("[signal] Rejected invalid new peer ID in ID change: %q", newID)
-		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
+		s.auditRegistrationRejected(clientHost, oldID, "invalid_id_format", "id_change", newID)
+		return registerPkResponse(pb.RegisterPkResponse_INVALID_ID_FORMAT)
 	}
 
 	oldPeer, err := s.db.GetPeer(oldID)
@@ -876,6 +899,11 @@ func (s *Server) processIDChange(msg *pb.RegisterPk, addrStr string) *pb.Rendezv
 		return registerPkResponse(pb.RegisterPkResponse_SERVER_ERROR)
 	}
 	if oldPeer == nil {
+		reason := "peer_not_found"
+		if softDeleted, _ := s.db.IsPeerSoftDeleted(oldID); softDeleted {
+			reason = "soft_deleted"
+		}
+		s.auditRegistrationRejected(clientHost, oldID, reason, "id_change", newID)
 		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 	}
 
@@ -887,6 +915,7 @@ func (s *Server) processIDChange(msg *pb.RegisterPk, addrStr string) *pb.Rendezv
 		effectivePK = oldPeer.PK
 	} else if len(oldPeer.PK) > 0 && !bytes.Equal(oldPeer.PK, effectivePK) {
 		log.Printf("[signal] Rejected ID change %s → %s: PK mismatch", oldID, newID)
+		s.auditRegistrationRejected(clientHost, oldID, "pk_mismatch", "id_change", newID)
 		return registerPkResponse(pb.RegisterPkResponse_NOT_SUPPORT)
 	}
 

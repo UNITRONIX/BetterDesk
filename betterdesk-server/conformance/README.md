@@ -11,7 +11,7 @@ can detect contract drift in the server.
 | --- | --- |
 | Framing | BytesCodec variable-length TCP headers (boundary lengths 0/63/64/16383/16384/4194303/4194304), raw protobuf UDP datagrams, one protobuf per WebSocket binary frame, empty-frame keepalives |
 | Secure handshake | Server-signed Curve25519 KeyExchange key (96-byte blob: 64-byte Ed25519 signature + 32-byte pubkey), NaCl-box-wrapped 32-byte symmetric key, secretbox framing with pre-increment nonce (`[u64 LE counter][16 zero bytes]`, first message = 1), wrong-server-key refusal |
-| Registration | RegisterPeer `request_pk` semantics on UDP/WebSocket, RegisterPk identity immutability (UUID_MISMATCH on foreign UUID, NOT_SUPPORT on foreign PK / invalid ID / empty ID), 12 s keep-alive suggestion |
+| Registration | RegisterPeer `request_pk` semantics on UDP/WebSocket, RegisterPk identity immutability (UUID_MISMATCH on foreign UUID, NOT_SUPPORT on foreign PK / empty ID, INVALID_ID_FORMAT on invalid ID), 12 s keep-alive suggestion |
 | Punch / relay | RequestRelay echo + signed target IdPk fingerprint, forwarded RequestRelay to the target, relay-leg UUID claim handshake, unauthorized relay UUID refusal, framed PunchHoleResponse refusing with OFFLINE + relay server for unknown targets, relay health-check token echo |
 
 Server-dependent tests build and boot a real BetterDesk server

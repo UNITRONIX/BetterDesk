@@ -83,6 +83,13 @@ func TestRelayAdvertisedAddrUsesWSClientIPWithoutProxyPort(t *testing.T) {
 	}
 }
 
+func TestRegisterPkRejectsInvalidIDFormat(t *testing.T) {
+	srv, _ := newTestSignalServer(t, config.EnrollmentModeOpen)
+	if got := registerPkResult(srv.processRegisterPk(newRegisterPk("bad/id"), "203.0.113.10:50123")); got != pb.RegisterPkResponse_INVALID_ID_FORMAT {
+		t.Fatalf("RegisterPk result = %v, want %v", got, pb.RegisterPkResponse_INVALID_ID_FORMAT)
+	}
+}
+
 func TestRegisterPkRejectsNewPeerAtSQLiteDeviceLimit(t *testing.T) {
 	t.Setenv("SQLITE_MAX_ACTIVE_DEVICES", "50")
 	srv, database := newTestSignalServer(t, config.EnrollmentModeOpen)
@@ -648,8 +655,8 @@ func TestProcessIDChangeRejectsInvalidNewID(t *testing.T) {
 	msg := newRegisterPk("bad/id")
 	msg.OldId = "OLD213"
 	resp := srv.processIDChange(msg, "")
-	if got := registerPkResult(resp); got != pb.RegisterPkResponse_NOT_SUPPORT {
-		t.Fatalf("ID change result = %v, want %v", got, pb.RegisterPkResponse_NOT_SUPPORT)
+	if got := registerPkResult(resp); got != pb.RegisterPkResponse_INVALID_ID_FORMAT {
+		t.Fatalf("ID change result = %v, want %v", got, pb.RegisterPkResponse_INVALID_ID_FORMAT)
 	}
 
 	if peer, err := database.GetPeer("OLD213"); err != nil {
