@@ -254,6 +254,8 @@ function validConfiguredWindowsAssets(assets) {
  * Verify a signed release manifest. Shared by the download path and the
  * idempotent cache path: a cached release is only trusted again after its
  * stored signature has been re-checked, so a tampered cache is never served.
+ * Releases since support-v1.5.3 do not ship SHA256SUMS; sumsBody is then null
+ * and the signed manifest's own asset hashes are authoritative.
  */
 function verifyReleaseSignature(manifestBody, sumsBody, signatureBody) {
     let signature;
@@ -276,6 +278,7 @@ function verifyReleaseSignature(manifestBody, sumsBody, signatureBody) {
     ) {
         throw new Error('generic_agent_release_signature_invalid');
     }
+    if (sumsBody === null || sumsBody === undefined) return null;
     const checksums = new Map(
         String(sumsBody || '').split(/\r?\n/).map((line) => {
             const match = /^([a-f0-9]{64})\s+\*?([A-Za-z0-9._-]+)$/.exec(line.trim());
@@ -302,11 +305,14 @@ async function reuseCachedRelease(release) {
     const signedPath = path.join(destination, 'manifest.signed');
     const manifestPath = path.join(destination, 'manifest.json');
     try {
-        const [signedBody, sumsBody, signatureBody] = await Promise.all([
+        const [signedBody, signatureBody] = await Promise.all([
             fsp.readFile(signedPath),
-            fsp.readFile(path.join(destination, 'SHA256SUMS')),
             fsp.readFile(path.join(destination, 'manifest.sig')),
         ]);
+        let sumsBody = null;
+        try {
+            sumsBody = await fsp.readFile(path.join(destination, 'SHA256SUMS'));
+        } catch (_) { /* optional companion file, absent since v1.5.3 */ }
         const checksums = verifyReleaseSignature(signedBody, sumsBody, signatureBody);
         const manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8'));
         if (!manifest || manifest.release_tag !== release.tag_name
@@ -335,8 +341,9 @@ async function reuseCachedRelease(release) {
         // partially deleted or modified cache is re-imported instead of served.
         for (const asset of manifest.assets) {
             const name = safeName(asset.name);
-            const expected = checksums.get(name);
-            if (!name || !expected || String(expected).toLowerCase() !== String(asset.sha256 || '').toLowerCase()) {
+            const expected = String(asset.sha256 || '').toLowerCase();
+            if (!name || !/^[a-f0-9]{64}$/.test(expected)
+                || (checksums && String(checksums.get(name) || '').toLowerCase() !== expected)) {
                 return null;
             }
             const filePath = path.join(destination, name);
@@ -363,7 +370,7 @@ async function importLatest(options = {}) {
     const manifestAsset = release.assets?.find((asset) => asset.name === 'manifest.json');
     const sumsAsset = release.assets?.find((asset) => asset.name === 'SHA256SUMS');
     const signatureAsset = release.assets?.find((asset) => asset.name === 'manifest.sig');
-    if (!manifestAsset || !sumsAsset || !signatureAsset) {
+    if (!manifestAsset || !signatureAsset) {
         throw new Error('generic_agent_release_manifest_missing');
     }
 
@@ -377,11 +384,13 @@ async function importLatest(options = {}) {
     }
 
     const manifestFile = await downloadAsset(manifestAsset);
-    const sumsFile = await downloadAsset(sumsAsset);
+    // SHA256SUMS is optional: support releases since v1.5.3 sign manifest.json,
+    // which lists the sha256 and size of every asset.
+    const sumsFile = sumsAsset ? await downloadAsset(sumsAsset) : null;
     const signatureFile = await downloadAsset(signatureAsset);
     const checksums = verifyReleaseSignature(
         manifestFile.body,
-        sumsFile.body.toString('utf8'),
+        sumsFile ? sumsFile.body.toString('utf8') : null,
         signatureFile.body.toString('utf8')
     );
     const manifest = JSON.parse(manifestFile.body.toString('utf8'));
@@ -407,7 +416,7 @@ async function importLatest(options = {}) {
         const digest = checksum(downloaded.body);
         if (
             digest !== String(asset.sha256).toLowerCase()
-            || checksums.get(name) !== digest
+            || (checksums && checksums.get(name) !== digest)
             || downloaded.body.length !== asset.size
         ) {
             throw new Error(`generic_agent_release_checksum_mismatch:${name}`);
@@ -441,9 +450,14 @@ async function importLatest(options = {}) {
             signatureFile.body,
             { mode: 0o640 }
         );
+        const sumsBody = sumsFile
+            ? sumsFile.body
+            : Buffer.from(manifest.assets
+                .map((asset) => `${String(asset.sha256).toLowerCase()}  ${asset.name}\n`)
+                .join(''));
         await fsp.writeFile(
             path.join(staging, 'SHA256SUMS'),
-            sumsFile.body,
+            sumsBody,
             { mode: 0o640 }
         );
         await fsp.writeFile(path.join(staging, 'manifest.json'), JSON.stringify({

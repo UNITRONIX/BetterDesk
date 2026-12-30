@@ -190,6 +190,38 @@ describe('genericAgentReleaseService importLatest idempotency (#515)', () => {
         expect(stagingDirs()).toEqual([]);
     });
 
+    it('imports a signed release without SHA256SUMS (#596)', async () => {
+        delete assets.SHA256SUMS;
+        global.__bdReleaseStub.releases[0].assets =
+            global.__bdReleaseStub.releases[0].assets.filter((asset) => asset.name !== 'SHA256SUMS');
+        const service = loadService();
+        const result = await service.importLatest();
+
+        expect(result.tag).toBe(RELEASE_TAG);
+        expect(result.alreadyImported).toBe(false);
+        const dir = path.join(dataDir, 'modules', 'betterdesk-support-releases', RELEASE_TAG);
+        expect(fs.existsSync(path.join(dir, 'manifest.sig'))).toBe(true);
+        expect(fs.existsSync(path.join(dir, 'SHA256SUMS'))).toBe(true);
+
+        const second = await service.importLatest();
+        expect(second.alreadyImported).toBe(true);
+        expect(stagingDirs()).toEqual([]);
+    });
+
+    it('rejects a tampered asset when the signed release has no SHA256SUMS (#596)', async () => {
+        delete assets.SHA256SUMS;
+        global.__bdReleaseStub.releases[0].assets =
+            global.__bdReleaseStub.releases[0].assets.filter((asset) => asset.name !== 'SHA256SUMS');
+        const fileName = 'betterdesk-support-generic-linux-x86_64.tar.gz';
+        assets[fileName] = Buffer.concat([assets[fileName], Buffer.from('tampered')]);
+        const service = loadService();
+
+        await expect(service.importLatest()).rejects.toThrow(
+            `generic_agent_release_checksum_mismatch:${fileName}`
+        );
+        expect(stagingDirs()).toEqual([]);
+    });
+
     it('returns immediately on a second import without downloading assets again', async () => {
         const service = loadService();
         await service.importLatest();
