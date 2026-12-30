@@ -76,7 +76,10 @@
     "qs": "^6.16.1",
     "browserslist": "^4.28.7",
     "cross-spawn": "^7.1.2",
-    "glob": "^14.0.6"
+    "glob": {
+      ".": "^14.0.6",
+      "minimatch": "^11.0.25"
+    }
   },
   "devDependencies": {
     "jest": "^29.7.0",
