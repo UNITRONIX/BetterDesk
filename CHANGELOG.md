@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Fixed
+- **Panel refresh loop after updates (`[panel-trust] bridge is not configured`)**: the panel updater now synchronizes the console `PANEL_TRUST_SECRET` into the Go server's private environment through root broker v6 (`/etc/betterdesk/panel-trust.env` plus a fixed systemd drop-in), reports root-permission failures instead of swallowing them, and the root ensure script applies the same sync (restarting `betterdesk-server` when needed). Signed panel-trust 401 responses from Go are normalized to a non-logout 503, so a secret mismatch no longer bounces the browser between `/login` and the dashboard.
+
 ### Changed
 - _(none yet)_
 

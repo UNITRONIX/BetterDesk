@@ -43,6 +43,16 @@ const MIN_SERVER_BINARY_BYTES = 512 * 1024;
 const CONNECTION_DROPIN_DIR = '/etc/systemd/system/betterdesk-server.service.d';
 const CONNECTION_DROPIN_PATH = path.join(CONNECTION_DROPIN_DIR, '50-betterdesk-connection.conf');
 
+/**
+ * Fixed private environment for the Go server's panel-trust bridge.
+ * The secret never goes into a world-readable systemd unit or drop-in; the
+ * drop-in only references this 0640 root:<service-group> file.
+ */
+const PANEL_TRUST_ENV_DIR = '/etc/betterdesk';
+const PANEL_TRUST_ENV_PATH = path.join(PANEL_TRUST_ENV_DIR, 'panel-trust.env');
+const PANEL_TRUST_DROPIN_DIR = CONNECTION_DROPIN_DIR;
+const PANEL_TRUST_DROPIN_PATH = path.join(PANEL_TRUST_DROPIN_DIR, '60-betterdesk-panel-trust.conf');
+
 const CONNECTION_ENV_KEYS = new Set([
     'P2P_FIRST',
     'ALWAYS_USE_RELAY',
@@ -487,18 +497,142 @@ function resolveAccountIds(name) {
     const raw = String(name).trim();
     if (!raw) return null;
     if (/^\d+$/.test(raw)) return { uid: Number(raw), gid: Number(raw) };
+    let uid;
     try {
-        const out = String(execFileSync('id', ['-u', raw], {
+        uid = String(execFileSync('id', ['-u', raw], {
             encoding: 'utf8',
             stdio: ['ignore', 'pipe', 'pipe'],
             timeout: 5000,
             env: { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C' },
         })).trim();
-        if (!/^\d+$/.test(out)) return null;
-        return { uid: Number(out), gid: null };
     } catch (_) {
         return null;
     }
+    if (!/^\d+$/.test(uid)) return null;
+    let gid = null;
+    try {
+        const out = String(execFileSync('id', ['-g', raw], {
+            encoding: 'utf8',
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeout: 5000,
+            env: { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C' },
+        })).trim();
+        if (/^\d+$/.test(out)) gid = Number(out);
+    } catch (_) { /* deploy checks only need the uid */ }
+    return { uid: Number(uid), gid };
+}
+
+function validatePanelTrustEnvValue(key, value) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw || raw.length > 4096 || /[\0-\x1f\x7f"'\\]/.test(raw)) {
+        throw new Error(`${key} in the console environment is missing or invalid`);
+    }
+    return raw;
+}
+
+function buildPanelTrustEnvContent(secret, allowedHosts = '') {
+    const lines = [`PANEL_TRUST_SECRET=${validatePanelTrustEnvValue('PANEL_TRUST_SECRET', secret)}`];
+    if (String(allowedHosts || '').trim()) {
+        lines.push(`PANEL_TRUST_ALLOWED_HOSTS=${validatePanelTrustEnvValue('PANEL_TRUST_ALLOWED_HOSTS', allowedHosts)}`);
+    }
+    return `${lines.join('\n')}\n`;
+}
+
+function buildPanelTrustDropinContent(envPath = PANEL_TRUST_ENV_PATH) {
+    return `[Service]\nEnvironmentFile=-${envPath}\n`;
+}
+
+function writeFileIfChanged(filePath, content, mode, uid, gid) {
+    let existing = null;
+    try {
+        const stat = fs.lstatSync(filePath);
+        if (stat.isSymbolicLink() || !stat.isFile()) {
+            throw new Error(`Refusing to replace non-regular file: ${filePath}`);
+        }
+        existing = fs.readFileSync(filePath, 'utf8');
+    } catch (err) {
+        if (!err || err.code !== 'ENOENT') throw err;
+    }
+    let changed = false;
+    if (existing !== content) {
+        const tmp = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+        fs.writeFileSync(tmp, content, { encoding: 'utf8', mode });
+        try { fs.chmodSync(tmp, mode); } catch (_) { /* best effort */ }
+        if (typeof process.getuid === 'function' && process.getuid() === 0) {
+            try { fs.chownSync(tmp, uid, gid); } catch (_) { /* non-fatal on non-Unix */ }
+        }
+        fs.renameSync(tmp, filePath);
+        changed = true;
+    } else if (typeof process.getuid === 'function' && process.getuid() === 0) {
+        try {
+            const stat = fs.statSync(filePath);
+            if (stat.uid !== uid || stat.gid !== gid || (stat.mode & 0o777) !== mode) {
+                fs.chownSync(filePath, uid, gid);
+                fs.chmodSync(filePath, mode);
+            }
+        } catch (_) { /* best effort */ }
+    }
+    return changed;
+}
+
+function resolvePanelTrustOwner(serviceUser) {
+    const user = String(serviceUser || '').trim();
+    if (!user || user === 'root' || user === '0') {
+        return { uid: 0, gid: 0, mode: 0o600 };
+    }
+    const ids = resolveAccountIds(user);
+    if (!ids) throw new Error(`Go server service account cannot be resolved: ${user}`);
+    return { uid: 0, gid: ids.gid === null ? ids.uid : ids.gid, mode: 0o640 };
+}
+
+/**
+ * Copy PANEL_TRUST_* from the allowlisted console .env into a private env file
+ * loaded by a fixed betterdesk-server drop-in. The caller cannot supply secret
+ * content: the broker reads it as root from the console environment file.
+ */
+function syncPanelTrustEnv(payload, overrides = {}) {
+    const sourcePath = validateManagedEnvPath(payload && payload.path);
+    const secret = readManagedEnvValue(sourcePath, 'PANEL_TRUST_SECRET');
+    if (!secret) {
+        throw new Error('PANEL_TRUST_SECRET is missing from the console environment');
+    }
+    const allowedHosts = readManagedEnvValue(sourcePath, 'PANEL_TRUST_ALLOWED_HOSTS');
+    const content = buildPanelTrustEnvContent(secret, allowedHosts);
+
+    const envDir = overrides.envDir || PANEL_TRUST_ENV_DIR;
+    const envPath = overrides.envPath || PANEL_TRUST_ENV_PATH;
+    const dropinDir = overrides.dropinDir || PANEL_TRUST_DROPIN_DIR;
+    const dropinPath = overrides.dropinPath || PANEL_TRUST_DROPIN_PATH;
+    const serviceUser = Object.prototype.hasOwnProperty.call(overrides, 'serviceUser')
+        ? overrides.serviceUser
+        : readSystemctlProperty(SERVER_SERVICE_UNIT, 'User');
+    const owner = resolvePanelTrustOwner(serviceUser);
+
+    fs.mkdirSync(envDir, { recursive: true, mode: 0o755 });
+    const envChanged = writeFileIfChanged(envPath, content, owner.mode, owner.uid, owner.gid);
+
+    fs.mkdirSync(dropinDir, { recursive: true, mode: 0o755 });
+    const dropinContent = buildPanelTrustDropinContent(envPath);
+    const dropinChanged = writeFileIfChanged(dropinPath, dropinContent, 0o644, 0, 0);
+    if (dropinChanged) {
+        runSystemctl(['daemon-reload']);
+    }
+    return {
+        changed: envChanged || dropinChanged,
+        needsRestart: envChanged || dropinChanged,
+        path: envPath,
+        dropinPath,
+        keys: Object.keys(parseEnvKeys(content)),
+    };
+}
+
+function parseEnvKeys(content) {
+    const out = {};
+    for (const line of String(content || '').split(/\r?\n/)) {
+        const match = line.match(/^\s*([A-Z][A-Z0-9_]*)=/);
+        if (match) out[match[1]] = true;
+    }
+    return out;
 }
 
 /**
@@ -653,8 +787,9 @@ function deployServerBinary(payload) {
  * 3 — adds the gated `deploy_server_binary` action.
  * 4 — adds the one-purpose database migration and allowlisted stop actions.
  * 5 — adds a validated root-owned SQLite backup operation.
+ * 6 — adds panel-trust bridge synchronization for the Go service environment.
  */
-const BROKER_VERSION = 5;
+const BROKER_VERSION = 6;
 
 function handle(payload) {
     if (!isRoot()) {
@@ -691,6 +826,10 @@ function handle(payload) {
             const backup = backupSqliteDatabase(payload);
             return { success: true, action: payload.action, version: BROKER_VERSION, ...backup };
         }
+        case 'sync_panel_trust_env': {
+            const synced = syncPanelTrustEnv(payload);
+            return { success: true, action: payload.action, version: BROKER_VERSION, ...synced };
+        }
         case 'write_env': {
             const written = writeManagedEnv(payload);
             return { success: true, action: payload.action, version: BROKER_VERSION, ...written };
@@ -710,16 +849,29 @@ function handle(payload) {
     }
 }
 
-try {
-    if (process.argv.includes('--check')) {
-        process.stdout.write(JSON.stringify(handle({ action: 'check' })));
-    } else {
-        process.stdout.write(JSON.stringify(handle(readPayload())));
+if (require.main === module || process.env.BD_BROKER_RUN_WHEN_REQUIRED === '1') {
+    try {
+        if (process.argv.includes('--check')) {
+            process.stdout.write(JSON.stringify(handle({ action: 'check' })));
+        } else {
+            process.stdout.write(JSON.stringify(handle(readPayload())));
+        }
+    } catch (err) {
+        process.stdout.write(JSON.stringify({
+            success: false,
+            error: err.message || String(err),
+        }));
+        process.exitCode = 1;
     }
-} catch (err) {
-    process.stdout.write(JSON.stringify({
-        success: false,
-        error: err.message || String(err),
-    }));
-    process.exitCode = 1;
 }
+
+module.exports = {
+    BROKER_VERSION,
+    PANEL_TRUST_ENV_PATH,
+    PANEL_TRUST_DROPIN_PATH,
+    buildPanelTrustDropinContent,
+    buildPanelTrustEnvContent,
+    handle,
+    syncPanelTrustEnv,
+    validatePanelTrustEnvValue,
+};

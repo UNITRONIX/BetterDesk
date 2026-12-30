@@ -35,6 +35,7 @@ const HARNESS = `
 const childProcess = require('child_process');
 const input = JSON.parse(process.env.BROKER_HARNESS_INPUT || '{}');
 
+process.env.BD_BROKER_RUN_WHEN_REQUIRED = '1';
 process.getuid = () => 0;
 if (input.sudoUid === null) {
     delete process.env.SUDO_UID;

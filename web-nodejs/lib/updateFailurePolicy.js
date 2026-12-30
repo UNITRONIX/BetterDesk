@@ -7,6 +7,7 @@ const NON_CRITICAL_UPDATE_FAILURES = new Set([
     'betterdesk-server',
     'betterdesk-server-deploy',
     'betterdesk-server.service',
+    'panel-trust-env',
     'server-source',
     'npm install',
     'support-agent-source-sync',

@@ -24,13 +24,13 @@ describe('privileged update broker client', () => {
         jest.doMock('child_process', () => ({
             execFileSync: (command, args, opts) => {
                 calls.push({ command, args, input: opts && opts.input });
-                return JSON.stringify({ success: true, action: 'check', version: 5 });
+                return JSON.stringify({ success: true, action: 'check', version: 6 });
             },
         }));
         try {
             const helper = require(helperPath);
             const result = helper.getBrokerVersion();
-            expect(result).toEqual({ available: true, version: 5, stale: false });
+            expect(result).toEqual({ available: true, version: 6, stale: false });
             expect(calls).toHaveLength(1);
             expect(calls[0].args).not.toContain('--check');
             expect(calls[0].args[calls[0].args.length - 1]).toBe(PRIVILEGED_UPDATE_HELPER_PATH);
@@ -69,6 +69,37 @@ describe('privileged update broker client', () => {
         }
     });
 
+    test('requests panel trust environment sync with only the allowlisted console env path', () => {
+        const helperPath = require.resolve('../lib/privilegedUpdateHelper');
+        const calls = [];
+        jest.resetModules();
+        jest.doMock('child_process', () => ({
+            execFileSync: (command, args, opts) => {
+                calls.push({ command, args, input: opts && opts.input });
+                return JSON.stringify({
+                    success: true,
+                    action: 'sync_panel_trust_env',
+                    version: 6,
+                    changed: true,
+                    needsRestart: true,
+                });
+            },
+        }));
+        try {
+            const helper = require(helperPath);
+            expect(helper.syncPanelTrustEnvViaBroker({ path: '/opt/betterdesk/.env' }))
+                .toMatchObject({ changed: true, needsRestart: true });
+            expect(JSON.parse(calls[0].input)).toEqual({
+                action: 'sync_panel_trust_env',
+                path: '/opt/betterdesk/.env',
+            });
+            expect(() => helper.syncPanelTrustEnvViaBroker({})).toThrow(/console environment path/i);
+        } finally {
+            jest.dontMock('child_process');
+            jest.resetModules();
+        }
+    });
+
     test('broker source documents write_connection_env for panel settings', () => {
         const fs = require('fs');
         const path = require('path');
@@ -79,6 +110,7 @@ describe('privileged update broker client', () => {
         expect(src).toContain("case 'write_connection_env'");
         expect(src).toContain("case 'write_env'");
         expect(src).toContain("case 'restore_env'");
+        expect(src).toContain("case 'sync_panel_trust_env'");
         expect(src).toContain('ALLOW_SHARED_NAT_INITIATOR');
         expect(src).toContain('50-betterdesk-connection.conf');
     });
@@ -107,7 +139,7 @@ describe('privileged update broker client', () => {
             }
         }
 
-        withBrokerCheck({ success: true, action: 'check', version: 5 }, (helper) => {
+        withBrokerCheck({ success: true, action: 'check', version: 6 }, (helper) => {
             const status = helper.getRootBrokerMaintenanceStatus({
                 consoleRoot: '/opt/BetterDeskConsole',
             });
@@ -115,8 +147,8 @@ describe('privileged update broker client', () => {
                 applicable: true,
                 required: false,
                 reason: null,
-                version: 5,
-                expectedVersion: 5,
+                version: 6,
+                expectedVersion: 6,
                 helperPath: PRIVILEGED_UPDATE_HELPER_PATH,
             });
             expect(status.command).toMatch(/^sudo node .+linux-ensure-console-user\.js$/);
@@ -132,7 +164,7 @@ describe('privileged update broker client', () => {
                 required: true,
                 reason: 'stale',
                 version: 3,
-                expectedVersion: 5,
+                expectedVersion: 6,
             });
             expect(status.command).toContain('linux-ensure-console-user.js');
         });

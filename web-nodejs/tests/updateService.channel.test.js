@@ -169,7 +169,7 @@ describe('updateService update channel', () => {
             required: true,
             reason: 'missing',
             version: null,
-            expectedVersion: 5,
+            expectedVersion: 6,
             command: 'sudo node scripts/linux-ensure-console-user.js',
             helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
         };
@@ -196,7 +196,7 @@ describe('updateService update channel', () => {
                 required: true,
                 reason: 'missing',
                 version: null,
-                expectedVersion: 5,
+                expectedVersion: 6,
                 command: 'sudo node scripts/linux-ensure-console-user.js',
                 helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
             },

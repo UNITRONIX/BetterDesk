@@ -40,6 +40,37 @@ apiClient.interceptors.request.use((requestConfig) => {
     return requestConfig;
 });
 
+const PANEL_TRUST_UNAVAILABLE_MESSAGE =
+    'Panel trust bridge rejected the request. Ensure PANEL_TRUST_SECRET matches in the console .env '
+    + 'and the Go server environment, then restart betterdesk-server.';
+
+function hasPanelTrustHeader(config) {
+    const headers = config && config.headers;
+    if (!headers) return false;
+    if (typeof headers.get === 'function') {
+        return Boolean(headers.get('X-BetterDesk-Panel'));
+    }
+    return Boolean(headers['X-BetterDesk-Panel'] || headers['x-betterdesk-panel']);
+}
+
+/**
+ * A 401 from Go on a panel-signed call is an internal bridge failure (secret
+ * mismatch, clock skew, stale server env), not an expired browser session.
+ * Returning 401 to the browser makes Utils.api redirect to /login while the
+ * console session is still valid, causing a login/dashboard refresh loop.
+ */
+function normalizePanelTrustAuthError(error) {
+    if (!error || error.response?.status !== 401) return error;
+    if (!hasPanelTrustHeader(error.config)) return error;
+    error.response.status = 503;
+    error.response.data = {
+        error: PANEL_TRUST_UNAVAILABLE_MESSAGE,
+        code: 'panel_trust_unavailable',
+    };
+    error.message = PANEL_TRUST_UNAVAILABLE_MESSAGE;
+    return error;
+}
+
 // Retry once on 401 by reloading API key from file (handles race condition
 // where Go server generated the key after Node.js cached an empty value).
 let _keyReloaded = false;
@@ -56,6 +87,9 @@ apiClient.interceptors.response.use(undefined, async (error) => {
             console.error('[BetterDesk API]   The API port must stay HTTP for console↔Go communication. See issue #104.');
         }
     }
+    if (error.response?.status === 401 && hasPanelTrustHeader(error.config)) {
+        return Promise.reject(normalizePanelTrustAuthError(error));
+    }
     if (error.response?.status === 401 && !_keyReloaded) {
         _keyReloaded = true;
         try {
@@ -70,7 +104,7 @@ apiClient.interceptors.response.use(undefined, async (error) => {
             }
         } catch (_) { /* file not found — nothing to reload */ }
     }
-    return Promise.reject(error);
+    return Promise.reject(normalizePanelTrustAuthError(error));
 });
 
 // ---------------------------------------------------------------------------
@@ -2910,6 +2944,7 @@ module.exports = {
     // Helpers
     normalisePeer,    // Raw axios client (for services that need direct API access)
     apiClient,
+    normalizePanelTrustAuthError,
     // Panel-originated call config: adds the trust statement for one exact
     // method/path. Callers outside this module (live WS ticket handoff) need it.
     panelCallConfig,

@@ -67,7 +67,7 @@ describe('updateService gated server binary deploy', () => {
             daemonReload: jest.fn(),
             restartService: jest.fn(),
             isRoot: () => false,
-            getBrokerVersion: () => ({ available: true, version: 5, stale: false }),
+            getBrokerVersion: () => ({ available: true, version: 6, stale: false }),
             deployServerBinaryViaBroker: jest.fn(),
             inspectServerBinaryDeployViaBroker: () => ({ allowed: true }),
             buildEnsureConsoleUserCommand: (consoleRoot) => (
@@ -78,7 +78,7 @@ describe('updateService gated server binary deploy', () => {
                 required: false,
                 reason: null,
                 version: null,
-                expectedVersion: 5,
+                expectedVersion: 6,
                 command: null,
                 helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
             }),

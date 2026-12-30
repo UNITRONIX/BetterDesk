@@ -60,13 +60,16 @@ describe('updateService broker maintenance preflight', () => {
             canUsePrivilegedUpdate: () => true,
             daemonReload: () => ({ success: true }),
             deployServerBinaryViaBroker: () => ({ success: true }),
-            getBrokerVersion: () => ({ available: true, version: 5, stale: false }),
+            getBrokerVersion: () => ({ available: true, version: 6, stale: false }),
+            buildEnsureConsoleUserCommand: (consoleRoot) => (
+                `sudo node ${path.join(path.resolve(consoleRoot || process.cwd()), 'scripts', 'linux-ensure-console-user.js')}`
+            ),
             getRootBrokerMaintenanceStatus: () => ({
                 applicable: true,
                 required: false,
                 reason: null,
-                version: 5,
-                expectedVersion: 5,
+                version: 6,
+                expectedVersion: 6,
                 command: 'sudo node /opt/BetterDeskConsole/scripts/linux-ensure-console-user.js',
                 helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
             }),
@@ -74,18 +77,27 @@ describe('updateService broker maintenance preflight', () => {
             isRoot: () => false,
             restartService: () => ({ success: true }),
             stopService: () => ({ success: true }),
+            syncPanelTrustEnvViaBroker: () => ({
+                changed: true,
+                needsRestart: true,
+                path: '/etc/betterdesk/panel-trust.env',
+                dropinPath: '/etc/systemd/system/betterdesk-server.service.d/60-betterdesk-panel-trust.conf',
+            }),
             ...overrides,
         };
     }
 
     it('blocks preflight when the root broker is stale', async () => {
         const { service, restore } = loadServiceOnLinux(brokerStub({
+            buildEnsureConsoleUserCommand: (consoleRoot) => (
+                `sudo node ${path.join(path.resolve(consoleRoot || process.cwd()), 'scripts', 'linux-ensure-console-user.js')}`
+            ),
             getRootBrokerMaintenanceStatus: () => ({
                 applicable: true,
                 required: true,
                 reason: 'stale',
                 version: 3,
-                expectedVersion: 5,
+                expectedVersion: 6,
                 command: 'sudo node /opt/BetterDeskConsole/scripts/linux-ensure-console-user.js',
                 helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
             }),
@@ -109,12 +121,15 @@ describe('updateService broker maintenance preflight', () => {
 
     it('blocks preflight when the root broker is missing', async () => {
         const { service, restore } = loadServiceOnLinux(brokerStub({
+            buildEnsureConsoleUserCommand: (consoleRoot) => (
+                `sudo node ${path.join(path.resolve(consoleRoot || process.cwd()), 'scripts', 'linux-ensure-console-user.js')}`
+            ),
             getRootBrokerMaintenanceStatus: () => ({
                 applicable: true,
                 required: true,
                 reason: 'missing',
                 version: null,
-                expectedVersion: 5,
+                expectedVersion: 6,
                 command: 'sudo node /opt/BetterDeskConsole/scripts/linux-ensure-console-user.js',
                 helperPath: '/usr/local/libexec/betterdesk/betterdesk-privileged-update.js',
             }),
@@ -128,6 +143,62 @@ describe('updateService broker maintenance preflight', () => {
             expect(pf.issues.join(' ')).toMatch(/not installed/i);
         } finally {
             remoteSpy.mockRestore();
+            restore();
+        }
+    });
+
+    it('syncs PANEL_TRUST_SECRET through broker v6 and requests a server restart', () => {
+        const envPath = path.join(dataDir, '.env');
+        fs.writeFileSync(envPath, `PANEL_TRUST_SECRET=${'a'.repeat(64)}\n`);
+        const syncPanelTrustEnvViaBroker = jest.fn(() => ({
+            changed: true,
+            needsRestart: true,
+            path: '/etc/betterdesk/panel-trust.env',
+            dropinPath: '/etc/systemd/system/betterdesk-server.service.d/60-betterdesk-panel-trust.conf',
+        }));
+        const { service, restore } = loadServiceOnLinux(brokerStub({ syncPanelTrustEnvViaBroker }), dataDir);
+        try {
+            const result = service.syncPanelTrustEnvToLinuxGoServer({ envPath });
+            expect(syncPanelTrustEnvViaBroker).toHaveBeenCalledWith({ path: envPath });
+            expect(result).toMatchObject({
+                changed: true,
+                needsRestart: true,
+                path: '/etc/betterdesk/panel-trust.env',
+            });
+        } finally {
+            restore();
+        }
+    });
+
+    it('reports the root maintenance command when the broker is stale', () => {
+        const envPath = path.join(dataDir, '.env');
+        fs.writeFileSync(envPath, `PANEL_TRUST_SECRET=${'b'.repeat(64)}\n`);
+        const syncPanelTrustEnvViaBroker = jest.fn();
+        const { service, restore } = loadServiceOnLinux(brokerStub({
+            getBrokerVersion: () => ({ available: true, version: 5, stale: true }),
+            syncPanelTrustEnvViaBroker,
+        }), dataDir);
+        try {
+            const result = service.syncPanelTrustEnvToLinuxGoServer({ envPath });
+            expect(result.changed).toBe(false);
+            expect(result.error).toMatch(/older than this panel/i);
+            expect(result.error).toContain('linux-ensure-console-user.js');
+            expect(syncPanelTrustEnvViaBroker).not.toHaveBeenCalled();
+        } finally {
+            restore();
+        }
+    });
+
+    it('skips the sync when the console has no panel trust secret', () => {
+        const envPath = path.join(dataDir, '.env');
+        fs.writeFileSync(envPath, 'PORT=5000\nPANEL_TRUST_SECRET=\n');
+        const syncPanelTrustEnvViaBroker = jest.fn();
+        const { service, restore } = loadServiceOnLinux(brokerStub({ syncPanelTrustEnvViaBroker }), dataDir);
+        try {
+            const result = service.syncPanelTrustEnvToLinuxGoServer({ envPath });
+            expect(result).toMatchObject({ changed: false, skipped: true, reason: 'panel-trust-disabled' });
+            expect(syncPanelTrustEnvViaBroker).not.toHaveBeenCalled();
+        } finally {
             restore();
         }
     });

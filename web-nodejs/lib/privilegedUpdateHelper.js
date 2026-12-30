@@ -16,9 +16,10 @@ const ALLOWED_SERVICES = new Set(['betterdesk-console', 'betterdesk-server']);
  * database/session/update secrets. Version 3 adds the gated
  * `deploy_server_binary` action. Version 4 adds the database migration
  * environment commit and allowlisted service stop operation. Version 5 adds
- * the restricted SQLite database backup operation.
+ * the restricted SQLite database backup operation. Version 6 adds the
+ * panel-trust environment sync for the Go service.
  */
-const BROKER_PROTOCOL_VERSION = 5;
+const BROKER_PROTOCOL_VERSION = 6;
 
 function isRoot() {
     return typeof process.getuid === 'function' && process.getuid() === 0;
@@ -139,6 +140,20 @@ function stopService(service) {
 
 function daemonReload() {
     return invokePrivilegedUpdate({ action: 'daemon_reload' });
+}
+
+/**
+ * Ask the root broker to copy PANEL_TRUST_* from an allowlisted console .env
+ * into the Go server's private environment file and systemd drop-in.
+ *
+ * @param {{ path: string }} payload
+ * @returns {{ changed: boolean, needsRestart?: boolean, path?: string, dropinPath?: string }}
+ */
+function syncPanelTrustEnvViaBroker(payload) {
+    if (!payload || typeof payload.path !== 'string' || !payload.path) {
+        throw new Error('Panel trust environment sync requires a console environment path');
+    }
+    return invokePrivilegedUpdate({ action: 'sync_panel_trust_env', path: payload.path });
 }
 
 /**
@@ -276,4 +291,5 @@ module.exports = {
     isRoot,
     restartService,
     stopService,
+    syncPanelTrustEnvViaBroker,
 };

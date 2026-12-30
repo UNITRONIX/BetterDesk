@@ -31,6 +31,7 @@ const {
     privilegedSystemdUnitHint,
 } = require('../lib/linuxSystemdUnitPrivileged');
 const {
+    BROKER_PROTOCOL_VERSION,
     buildEnsureConsoleUserCommand,
     canUsePrivilegedUpdate,
     daemonReload: privilegedDaemonReload,
@@ -41,6 +42,7 @@ const {
     isRoot: brokerIsRoot,
     restartService: privilegedRestartService,
     stopService: privilegedStopService,
+    syncPanelTrustEnvViaBroker,
 } = require('../lib/privilegedUpdateHelper');
 const { readProductVersion, readEmbeddedServerVersion } = require('../lib/productVersion');
 const updateManifestSignature = require('../lib/updateManifestSignature');
@@ -1242,6 +1244,58 @@ function syncPanelTrustEnvToWindowsGoServer() {
         stdio: 'pipe'
     });
     return { changed: true };
+}
+
+/**
+ * Mirror PANEL_TRUST_* from console .env into a private Go environment file
+ * loaded by a fixed systemd drop-in. The root broker reads the secret from the
+ * allowlisted console .env, so this works while the unit stays root-owned.
+ *
+ * @param {{ envPath?: string }} [options]
+ * @returns {{ changed: boolean, needsRestart?: boolean, error?: string, path?: string, dropinPath?: string }}
+ */
+function syncPanelTrustEnvToLinuxGoServer(options = {}) {
+    if (IS_WINDOWS) return { changed: false, skipped: true, reason: 'not-linux' };
+    const envPath = options.envPath || path.join(ROOT_DIR, '.env');
+    if (!fs.existsSync(envPath)) {
+        return { changed: false, skipped: true, reason: 'console-env-missing' };
+    }
+    const trustVars = parseEnvFileKeys(fs.readFileSync(envPath, 'utf8'), PANEL_TRUST_ENV_KEYS);
+    if (!String(trustVars.PANEL_TRUST_SECRET || '').trim()) {
+        return { changed: false, skipped: true, reason: 'panel-trust-disabled' };
+    }
+    const ensureCommand = buildEnsureConsoleUserCommand(ROOT_DIR);
+    const broker = getBrokerVersion();
+    if (!broker.available) {
+        return {
+            changed: false,
+            error: 'Root update broker is not installed; PANEL_TRUST_SECRET was not synced to betterdesk-server. '
+                + `Run once as root: ${ensureCommand}`,
+        };
+    }
+    if (broker.stale) {
+        return {
+            changed: false,
+            error: `Root update broker is older than this panel (v${broker.version ?? 'unknown'} < `
+                + `v${BROKER_PROTOCOL_VERSION}); PANEL_TRUST_SECRET was not synced to betterdesk-server. `
+                + `Run once as root: ${ensureCommand}`,
+        };
+    }
+    try {
+        const synced = syncPanelTrustEnvViaBroker({ path: envPath });
+        return {
+            changed: synced.changed === true,
+            needsRestart: synced.needsRestart === true || synced.changed === true,
+            path: synced.path,
+            dropinPath: synced.dropinPath,
+        };
+    } catch (err) {
+        return {
+            changed: false,
+            error: `Could not sync PANEL_TRUST_SECRET to betterdesk-server: ${err.message || err}. `
+                + `Run once as root: ${ensureCommand}`,
+        };
+    }
 }
 
 function ensureMeshEnabledInServiceEnv(envText) {
@@ -3318,6 +3372,24 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
         } catch (err) {
             console.warn(`[UPDATE] .env merge skipped: ${err.message}`);
         }
+
+        if (!IS_WINDOWS) {
+            results.panelTrustSync = syncPanelTrustEnvToLinuxGoServer();
+            if (results.panelTrustSync.changed) {
+                results.needsServerRestart = true;
+            }
+            if (results.panelTrustSync.error) {
+                const entry = {
+                    file: 'panel-trust-env',
+                    error: results.panelTrustSync.error,
+                    nonCritical: true,
+                };
+                results.failed.push(entry);
+                if (Array.isArray(results.nonCriticalFailures)) {
+                    results.nonCriticalFailures.push(entry);
+                }
+            }
+        }
     }
 
     if (serverSourceChanged || results.needsServerRestart || results.needsConsoleRestart) {
@@ -3327,6 +3399,24 @@ async function applyUpdate(remoteSHA, changedData, opts = {}) {
         results.servicePatch = patchServiceDefinitions();
         if (results.servicePatch && results.servicePatch.needsRestart) {
             results.needsServerRestart = true;
+        }
+        if (results.servicePatch && results.servicePatch.error) {
+            const entry = {
+                file: 'betterdesk-server.service',
+                error: `Service config cleanup failed: ${results.servicePatch.error}`,
+                nonCritical: true,
+            };
+            const existing = (results.failed || []).some((f) =>
+                f && f.file === entry.file && f.error === entry.error
+            ) || (results.nonCriticalFailures || []).some((f) =>
+                f && f.file === entry.file && f.error === entry.error
+            );
+            if (!existing) {
+                results.failed.push(entry);
+                if (Array.isArray(results.nonCriticalFailures)) {
+                    results.nonCriticalFailures.push(entry);
+                }
+            }
         }
     }
 
@@ -4010,6 +4100,7 @@ module.exports = {
     sanitizeGoServerServiceConfig,
     syncBillingEnvToWindowsGoServer,
     syncPanelTrustEnvToWindowsGoServer,
+    syncPanelTrustEnvToLinuxGoServer,
     mergeEnvVarsIntoWindowsServiceExtra,
     mergeBillingEnvIntoWindowsServiceExtra,
     unitLoadsConsoleEnvironmentFile,

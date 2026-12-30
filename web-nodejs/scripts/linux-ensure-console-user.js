@@ -928,9 +928,46 @@ function patchServerServiceUserLine() {
 }
 
 /**
+ * Ask the installed root broker to copy PANEL_TRUST_* from the console .env
+ * into the Go server's private environment file and drop-in.
+ *
+ * @param {{ envPath?: string }} [options]
+ * @returns {{ changed: boolean, skipped?: boolean, reason?: string, error?: string, needsRestart?: boolean }}
+ */
+function syncPanelTrustEnvToServer(options = {}) {
+    if (!isRoot()) {
+        return { changed: false, skipped: true, reason: 'root maintenance required' };
+    }
+    const envPath = options.envPath || path.join(CONSOLE_PATH, '.env');
+    if (!readEnvFileValue('PANEL_TRUST_SECRET', envPath)) {
+        return { changed: false, skipped: true, reason: 'PANEL_TRUST_SECRET is not set in console .env' };
+    }
+    if (!fs.existsSync(PRIVILEGED_HELPER_PATH)) {
+        return { changed: false, error: 'privileged update broker is not installed' };
+    }
+    const raw = execFileSync(process.execPath, [PRIVILEGED_HELPER_PATH], {
+        input: JSON.stringify({ action: 'sync_panel_trust_env', path: envPath }),
+        encoding: 'utf8',
+        timeout: 15000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+    });
+    const parsed = JSON.parse(String(raw || '{}').trim() || '{}');
+    if (!parsed.success) {
+        throw new Error(parsed.error || 'panel trust environment sync failed');
+    }
+    return {
+        changed: parsed.changed === true,
+        needsRestart: parsed.needsRestart === true || parsed.changed === true,
+        path: parsed.path,
+        dropinPath: parsed.dropinPath,
+    };
+}
+
+/**
+ * @param {{ syncPanelTrustEnv?: boolean, restartServer?: boolean }} [options]
  * @returns {{ changed: boolean, user?: string, changes: string[], warnings?: string[], error?: string, fatal?: boolean, skipped?: boolean, permissionsOk?: boolean }}
  */
-function ensureLinuxConsoleServiceUser() {
+function ensureLinuxConsoleServiceUser(options = {}) {
     const dataDir = resolveConsoleDataDir();
     const result = {
         changed: false,
@@ -1048,6 +1085,30 @@ function ensureLinuxConsoleServiceUser() {
             } else if (serverPatch.reason && serverPatch.reason !== 'server unit already current' && serverPatch.reason !== 'already service account') {
                 result.changes.push(serverPatch.reason);
             }
+
+            if (options.syncPanelTrustEnv === true) {
+                try {
+                    const trustSync = syncPanelTrustEnvToServer();
+                    if (trustSync.changed) {
+                        result.changed = true;
+                        result.changes.push('synced PANEL_TRUST_SECRET into betterdesk-server environment');
+                        if (options.restartServer === true) {
+                            try {
+                                runPrivilegedArgv(resolveSystemctlPath(), ['try-restart', SERVER_SERVICE]);
+                                result.changes.push('restarted betterdesk-server to load the panel trust secret');
+                            } catch (restartErr) {
+                                result.warnings.push(
+                                    `server restart after panel trust sync failed: ${restartErr.message || restartErr}`
+                                );
+                            }
+                        }
+                    } else if (trustSync.error) {
+                        result.warnings.push(`panel trust env sync: ${trustSync.error}`);
+                    }
+                } catch (syncErr) {
+                    result.warnings.push(`panel trust env sync: ${syncErr.message || syncErr}`);
+                }
+            }
         } else if (!result.permissionsOk && !result.fatal) {
             result.changes.push('skipped service User= patch until permissions are fixed');
         }
@@ -1059,7 +1120,7 @@ function ensureLinuxConsoleServiceUser() {
 }
 
 if (require.main === module) {
-    const out = ensureLinuxConsoleServiceUser();
+    const out = ensureLinuxConsoleServiceUser({ syncPanelTrustEnv: true, restartServer: true });
     if (out.warnings && out.warnings.length) {
         for (const w of out.warnings) {
             console.error(`[linux-ensure-console-user] warning: ${w}`);
@@ -1071,6 +1132,7 @@ if (require.main === module) {
 
 module.exports = {
     ensureLinuxConsoleServiceUser,
+    syncPanelTrustEnvToServer,
     ensureConsoleUpdateSudoers,
     ensureDataDir,
     fixSharedPermissions,
