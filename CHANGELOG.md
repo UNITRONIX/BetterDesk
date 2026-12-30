@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.112] — 2026-12-30
+
 ### Added
 - **Installer self-heal for broken native deployments**: `betterdesk.sh --repair-console-dependencies` and Repair → Repair console dependencies now install Node.js 22+ when missing, restore a missing console `.env` and `node_modules`, rewrite a dead `betterdesk-console.service` and enable it. A failed console start attempts the same repair (with confirmation in interactive mode).
 - **Docker conflict detection**: installer preflight, repair (new Repair → Docker conflicts), validation and diagnostics detect BetterDesk Docker containers that fight the native services. Cleanup clears `restart=no` and stops the container without removing containers, volumes or data.
@@ -7142,3 +7149,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.109]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.108...v3.6.109
 [3.6.110]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.109...v3.6.110
 [3.6.111]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.110...v3.6.111
+[3.6.112]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.111...v3.6.112
