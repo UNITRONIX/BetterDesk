@@ -52,6 +52,10 @@ services:
       - ENCRYPTED_ONLY=1
       - DB_URL=${DB_URL:-/opt/rustdesk/db_v2.sqlite3}
       - AUTH_DB_PATH=/app/data/auth.db
+      # Panel trust bridge (console → Go). Both services share the same secret.
+      # Split layout: the console reaches Go over the compose network, not loopback.
+      - PANEL_TRUST_SECRET=${PANEL_TRUST_SECRET:-}
+      - PANEL_TRUST_ALLOWED_HOSTS=${PANEL_TRUST_ALLOWED_HOSTS:-172.16.0.0/12,127.0.0.0/8,::1/128}
       # Admin credentials (first run only; existing users are not overwritten).
       # Keep these mappings in both services so Go and Node.js seed the same account.
       - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
@@ -160,6 +164,7 @@ services:
       - PUB_KEY_PATH=/opt/rustdesk/id_ed25519.pub
       - API_KEY_PATH=/opt/rustdesk/.api_key
       - SESSION_SECRET=${SESSION_SECRET:-}
+      - PANEL_TRUST_SECRET=${PANEL_TRUST_SECRET:-}
       # Panel session policy (empty = built-in defaults; see web-nodejs/.env.example)
       - SESSION_IDLE_TIMEOUT=${SESSION_IDLE_TIMEOUT:-}
       - SESSION_MAX_AGE=${SESSION_MAX_AGE:-}
