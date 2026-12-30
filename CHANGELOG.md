@@ -1,5 +1,12 @@
 ## [Unreleased]
 
+### Changed
+- _(none yet)_
+
+---
+
+## [3.6.114] — 2026-12-30
+
 ### Fixed
 - **Panel refresh loop after updates (`[panel-trust] bridge is not configured`)**: the panel updater now synchronizes the console `PANEL_TRUST_SECRET` into the Go server's private environment through root broker v6 (`/etc/betterdesk/panel-trust.env` plus a fixed systemd drop-in), reports root-permission failures instead of swallowing them, and the root ensure script applies the same sync (restarting `betterdesk-server` when needed). Signed panel-trust 401 responses from Go are normalized to a non-logout 503, so a secret mismatch no longer bounces the browser between `/login` and the dashboard.
 
@@ -7161,3 +7168,4 @@ Format based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 [3.6.111]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.110...v3.6.111
 [3.6.112]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.111...v3.6.112
 [3.6.113]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.112...v3.6.113
+[3.6.114]: https://github.com/UNITRONIX/BetterDesk/compare/v3.6.113...v3.6.114
