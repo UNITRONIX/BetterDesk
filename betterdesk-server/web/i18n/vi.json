@@ -5828,7 +5828,40 @@
     "reauth_cancel": "Hủy",
     "reauth_failed": "Xác thực lại thất bại.",
     "reauth_rate_limited": "Quá nhiều lần thử. Hãy thử lại sau.",
-    "reauth_required": "Thay đổi này yêu cầu xác thực lại."
+    "reauth_required": "Thay đổi này yêu cầu xác thực lại.",
+    "security": {
+      "title": "Access security",
+      "step1_title": "Adding devices",
+      "step1_desc": "Choose how new devices may register on this server.",
+      "rich_approve": "Require full device details when approving",
+      "tag_picker": "Let the approver assign a device tag",
+      "step2_title": "Account protection",
+      "step2_desc": "Check the administrator account before opening access.",
+      "totp_on": "Two-factor authentication is enabled",
+      "totp_off": "Two-factor authentication is not enabled",
+      "open_2fa": "Open 2FA settings",
+      "step3_title": "Client sessions",
+      "step3_desc": "How long may a signed-in RustDesk client keep its session?",
+      "days7": "7 days",
+      "days7_desc": "Recommended for most deployments.",
+      "days14": "14 days",
+      "days14_desc": "Fewer sign-ins on trusted workstations.",
+      "days30": "30 days",
+      "days30_desc": "Long-lived sessions; rotate access carefully.",
+      "sliding": "Extend the session while the client is active",
+      "max_days": "Maximum session length (days)",
+      "days_short": "days",
+      "sliding_short": "extended",
+      "step4_title": "Summary",
+      "summary_mode": "Device enrollment",
+      "summary_sessions": "Client sessions",
+      "summary_max": "Maximum session",
+      "restart_note": "Session changes apply to new client sessions.",
+      "done_title": "Access security updated",
+      "done_text": "Enrollment and client session rules are saved.",
+      "desc": "Enrollment rules, account protection and client sessions."
+    },
+    "configure": "Configure"
   },
   "deployment": {
     "title": "Trung tâm triển khai",
@@ -5971,6 +6004,14 @@
       "field_required": "{field} là bắt buộc.",
       "summary_edit": "Chỉnh sửa",
       "summary_section_empty": "Không có thay đổi trong phần này."
+    },
+    "security": {
+      "open_wizard": "Cấu hình bằng trình hướng dẫn",
+      "approval_options": "Tùy chọn phê duyệt",
+      "session_days_invalid": "Nhập số ngày nguyên từ 1 đến 365.",
+      "totp_code_invalid": "Nhập mã 6 chữ số từ ứng dụng xác thực của bạn.",
+      "totp_setup_hint": "Quét mã bí mật trong ứng dụng xác thực, sau đó nhập mã 6 chữ số. Xác thực hai yếu tố chỉ được bật sau khi bạn áp dụng cài đặt và xác nhận danh tính; mã bí mật và mã xác thực không bao giờ được lưu trong bản nháp.",
+      "totp_pending": "Được bật khi bạn áp dụng cài đặt"
     }
   }
 }

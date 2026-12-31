@@ -1,0 +1,72 @@
+/* Access security wizard — layout only; controls come from console-kit.css. */
+.security-options {
+    margin: 16px 0 0;
+    padding: 12px 14px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 8px;
+    background: var(--kit-surface, var(--bg-secondary, #161b22));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.security-options legend {
+    padding: 0 4px;
+}
+.security-section {
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.security-section-title {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--kit-text, var(--text-primary, #e6edf3));
+}
+.security-status {
+    margin-bottom: 4px;
+}
+.security-totp {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+}
+.security-secret-code {
+    display: block;
+    margin-top: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 6px;
+    background: var(--kit-surface, var(--bg-secondary, #161b22));
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 12px;
+    word-break: break-all;
+    color: var(--kit-text, var(--text-primary, #e6edf3));
+}
+.security-totp-pending {
+    margin: 6px 0 0;
+    color: var(--accent-yellow, #d29922);
+}
+.security-totp-pending[hidden] { display: none; }
+.security-recovery {
+    margin-top: 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 8px;
+    background: var(--kit-surface, var(--bg-secondary, #161b22));
+}
+.security-recovery-list {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 6px;
+    background: var(--kit-bg, var(--bg-primary, #0d1117));
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+}

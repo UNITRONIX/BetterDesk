@@ -107,10 +107,15 @@ var deploymentWizards = []deploymentWizard{
 		Configured:     deploymentWizardConfiguredSecurity,
 		Fields: []deploymentDraftField{
 			{Key: "enrollment_mode", Type: deploymentFieldEnum, Enum: []string{"open", "managed", "locked"}},
+			{Key: "enrollment_rich_approve", Type: deploymentFieldBool},
+			{Key: "enrollment_tag_picker", Type: deploymentFieldBool},
 			{Key: "require_totp_admins", Type: deploymentFieldBool},
 			{Key: "client_session_expiry_days", Type: deploymentFieldInt, Min: 1, Max: 365},
 			{Key: "client_session_sliding", Type: deploymentFieldBool},
 			{Key: "client_session_max_days", Type: deploymentFieldInt, Min: 1, Max: 365},
+			// TOTP secrets and one-time codes must never reach the draft table.
+			{Key: "totp_code", Type: deploymentFieldString, Secret: true},
+			{Key: "totp_secret", Type: deploymentFieldString, Secret: true},
 			{Key: "admin_password", Type: deploymentFieldString, Secret: true},
 		},
 	},

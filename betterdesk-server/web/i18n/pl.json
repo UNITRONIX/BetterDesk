@@ -5822,7 +5822,40 @@
     "reauth_cancel": "Anuluj",
     "reauth_failed": "Ponowne uwierzytelnienie nie powiodło się.",
     "reauth_rate_limited": "Zbyt wiele prób. Spróbuj ponownie później.",
-    "reauth_required": "Ta zmiana wymaga ponownego uwierzytelnienia."
+    "reauth_required": "Ta zmiana wymaga ponownego uwierzytelnienia.",
+    "security": {
+      "title": "Bezpieczeństwo dostępu",
+      "step1_title": "Dodawanie urządzeń",
+      "step1_desc": "Wybierz, jak nowe urządzenia mogą rejestrować się na serwerze.",
+      "rich_approve": "Wymagaj pełnych danych urządzenia przy zatwierdzaniu",
+      "tag_picker": "Pozwól zatwierdzającemu nadać tag urządzenia",
+      "step2_title": "Ochrona konta",
+      "step2_desc": "Sprawdź konto administratora przed otwarciem dostępu.",
+      "totp_on": "Uwierzytelnianie dwuskładnikowe jest włączone",
+      "totp_off": "Uwierzytelnianie dwuskładnikowe nie jest włączone",
+      "open_2fa": "Otwórz ustawienia 2FA",
+      "step3_title": "Sesje klientów",
+      "step3_desc": "Jak długo zalogowany klient RustDesk może utrzymywać sesję?",
+      "days7": "7 dni",
+      "days7_desc": "Zalecane dla większości wdrożeń.",
+      "days14": "14 dni",
+      "days14_desc": "Rzadsze logowanie na zaufanych stacjach roboczych.",
+      "days30": "30 dni",
+      "days30_desc": "Długie sesje; ostrożnie rotuj dostęp.",
+      "sliding": "Przedłużaj sesję, gdy klient jest aktywny",
+      "max_days": "Maksymalny czas sesji (dni)",
+      "days_short": "dni",
+      "sliding_short": "przedłużana",
+      "step4_title": "Podsumowanie",
+      "summary_mode": "Rejestracja urządzeń",
+      "summary_sessions": "Sesje klientów",
+      "summary_max": "Maksymalna sesja",
+      "restart_note": "Zmiany sesji dotyczą nowych sesji klientów.",
+      "done_title": "Zaktualizowano bezpieczeństwo dostępu",
+      "done_text": "Zasady rejestracji i sesji klientów zostały zapisane.",
+      "desc": "Zasady rejestracji, ochrona konta i sesje klientów."
+    },
+    "configure": "Skonfiguruj"
   },
   "deployment": {
     "title": "Centrum wdrożeń",
@@ -5965,6 +5998,14 @@
       "field_required": "Pole {field} jest wymagane.",
       "summary_edit": "Edytuj",
       "summary_section_empty": "Brak zmian w tej sekcji."
+    },
+    "security": {
+      "open_wizard": "Skonfiguruj kreatorem",
+      "approval_options": "Opcje zatwierdzania",
+      "session_days_invalid": "Podaj liczbę całkowitą dni od 1 do 365.",
+      "totp_code_invalid": "Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej.",
+      "totp_setup_hint": "Zeskanuj sekret w aplikacji uwierzytelniającej, a następnie wpisz 6-cyfrowy kod. Uwierzytelnianie dwuskładnikowe zostanie włączone dopiero po zastosowaniu zmian i potwierdzeniu tożsamości; sekret i kod nie są zapisywane w szkicu.",
+      "totp_pending": "Włączone po zastosowaniu ustawień"
     }
   }
 }

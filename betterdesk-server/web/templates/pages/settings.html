@@ -103,10 +103,16 @@
     {{end}}
 
     {{if eq $tab "auth"}}
-    <section class="console-card">
+    <section class="console-card" id="settings-security-card">
         <div class="console-card-header">
             <span class="material-icons" aria-hidden="true">security</span>
             <span class="console-card-title">{{.TOr "settings.panel_policy" "Panel security policy"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-deployment-wizard="security">
+                    <span class="material-icons" aria-hidden="true">auto_fix_high</span>
+                    {{.TOr "deployment.security.open_wizard" "Configure with wizard"}}
+                </button>
+            </div>
         </div>
         <form class="settings-form" id="settings-security-form">
             <label class="form-check">

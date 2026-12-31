@@ -5822,7 +5822,40 @@
     "reauth_cancel": "取消",
     "reauth_failed": "重新驗證失敗。",
     "reauth_rate_limited": "嘗試次數過多。請稍後再試。",
-    "reauth_required": "此變更需要重新驗證。"
+    "reauth_required": "此變更需要重新驗證。",
+    "security": {
+      "title": "Access security",
+      "step1_title": "Adding devices",
+      "step1_desc": "Choose how new devices may register on this server.",
+      "rich_approve": "Require full device details when approving",
+      "tag_picker": "Let the approver assign a device tag",
+      "step2_title": "Account protection",
+      "step2_desc": "Check the administrator account before opening access.",
+      "totp_on": "Two-factor authentication is enabled",
+      "totp_off": "Two-factor authentication is not enabled",
+      "open_2fa": "Open 2FA settings",
+      "step3_title": "Client sessions",
+      "step3_desc": "How long may a signed-in RustDesk client keep its session?",
+      "days7": "7 days",
+      "days7_desc": "Recommended for most deployments.",
+      "days14": "14 days",
+      "days14_desc": "Fewer sign-ins on trusted workstations.",
+      "days30": "30 days",
+      "days30_desc": "Long-lived sessions; rotate access carefully.",
+      "sliding": "Extend the session while the client is active",
+      "max_days": "Maximum session length (days)",
+      "days_short": "days",
+      "sliding_short": "extended",
+      "step4_title": "Summary",
+      "summary_mode": "Device enrollment",
+      "summary_sessions": "Client sessions",
+      "summary_max": "Maximum session",
+      "restart_note": "Session changes apply to new client sessions.",
+      "done_title": "Access security updated",
+      "done_text": "Enrollment and client session rules are saved.",
+      "desc": "Enrollment rules, account protection and client sessions."
+    },
+    "configure": "Configure"
   },
   "deployment": {
     "title": "部署中心",
@@ -5965,6 +5998,14 @@
       "field_required": "{field} 為必填欄位。",
       "summary_edit": "編輯",
       "summary_section_empty": "此區段沒有變更。"
+    },
+    "security": {
+      "open_wizard": "使用精靈設定",
+      "approval_options": "核准選項",
+      "session_days_invalid": "請輸入 1 到 365 之間的整數天數。",
+      "totp_code_invalid": "請輸入驗證器應用程式中的 6 位數驗證碼。",
+      "totp_setup_hint": "在驗證器應用程式中掃描密鑰，然後輸入 6 位數驗證碼。只有在套用設定並確認身分後才會啟用雙重驗證；密鑰和驗證碼永遠不會儲存在草稿中。",
+      "totp_pending": "套用設定後啟用"
     }
   }
 }

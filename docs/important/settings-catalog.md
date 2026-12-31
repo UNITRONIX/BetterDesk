@@ -54,6 +54,8 @@ not possible to merge silently.
 | `connection_strategy` | json | no | yes | Persisted P2P/relay connection policy (mode, p2p_fallback_ms, NAT and outbound flags). Use PUT /api/connection/config to apply without a restart. |
 | `console.branding` | json | no | no | Go console branding: colours, micro-texts and logo (base64 omitted from listings). |
 | `enrollment_mode` | enum | no | yes | Device enrollment mode: open, managed or locked. The installer and panel write this key. |
+| `enrollment_rich_approve` | bool | no | no | Show the full approval form (name, folder, groups, tags) when approving enrollment or LAN registration requests. |
+| `enrollment_tag_picker` | bool | no | no | Let approvers pick tags from existing device tags instead of typing them. |
 | `jwt_secret` | string | yes | yes | JWT signing secret; generated and stored on first start when empty. Rotating it signs every operator out. |
 | `ldap.base_dn` | string | no | no | User search base DN. |
 | `ldap.bind_dn` | string | no | no | Service account bind DN (bind+search mode). |

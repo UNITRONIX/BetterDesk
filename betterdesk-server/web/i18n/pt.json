@@ -5822,7 +5822,40 @@
     "reauth_cancel": "Cancelar",
     "reauth_failed": "Falha na reautenticação.",
     "reauth_rate_limited": "Muitas tentativas. Tente novamente mais tarde.",
-    "reauth_required": "Esta alteração requer reautenticação."
+    "reauth_required": "Esta alteração requer reautenticação.",
+    "security": {
+      "title": "Access security",
+      "step1_title": "Adding devices",
+      "step1_desc": "Choose how new devices may register on this server.",
+      "rich_approve": "Require full device details when approving",
+      "tag_picker": "Let the approver assign a device tag",
+      "step2_title": "Account protection",
+      "step2_desc": "Check the administrator account before opening access.",
+      "totp_on": "Two-factor authentication is enabled",
+      "totp_off": "Two-factor authentication is not enabled",
+      "open_2fa": "Open 2FA settings",
+      "step3_title": "Client sessions",
+      "step3_desc": "How long may a signed-in RustDesk client keep its session?",
+      "days7": "7 days",
+      "days7_desc": "Recommended for most deployments.",
+      "days14": "14 days",
+      "days14_desc": "Fewer sign-ins on trusted workstations.",
+      "days30": "30 days",
+      "days30_desc": "Long-lived sessions; rotate access carefully.",
+      "sliding": "Extend the session while the client is active",
+      "max_days": "Maximum session length (days)",
+      "days_short": "days",
+      "sliding_short": "extended",
+      "step4_title": "Summary",
+      "summary_mode": "Device enrollment",
+      "summary_sessions": "Client sessions",
+      "summary_max": "Maximum session",
+      "restart_note": "Session changes apply to new client sessions.",
+      "done_title": "Access security updated",
+      "done_text": "Enrollment and client session rules are saved.",
+      "desc": "Enrollment rules, account protection and client sessions."
+    },
+    "configure": "Configure"
   },
   "deployment": {
     "title": "Central de Implantação",
@@ -5965,6 +5998,14 @@
       "field_required": "{field} é obrigatório.",
       "summary_edit": "Editar",
       "summary_section_empty": "Sem alterações nesta secção."
+    },
+    "security": {
+      "open_wizard": "Configurar com o assistente",
+      "approval_options": "Opções de aprovação",
+      "session_days_invalid": "Informe um número inteiro de dias entre 1 e 365.",
+      "totp_code_invalid": "Informe o código de 6 dígitos do seu aplicativo autenticador.",
+      "totp_setup_hint": "Escaneie o segredo no aplicativo autenticador e insira o código de 6 dígitos. A autenticação de dois fatores só é ativada depois que você aplica as configurações e confirma sua identidade; o segredo e o código nunca são salvos no rascunho.",
+      "totp_pending": "Ativado ao aplicar as configurações"
     }
   }
 }

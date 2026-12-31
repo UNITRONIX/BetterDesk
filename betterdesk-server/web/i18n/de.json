@@ -5822,7 +5822,40 @@
     "reauth_cancel": "Abbrechen",
     "reauth_failed": "Die erneute Authentifizierung ist fehlgeschlagen.",
     "reauth_rate_limited": "Zu viele Versuche. Versuchen Sie es später erneut.",
-    "reauth_required": "Für diese Änderung ist eine erneute Authentifizierung erforderlich."
+    "reauth_required": "Für diese Änderung ist eine erneute Authentifizierung erforderlich.",
+    "security": {
+      "title": "Access security",
+      "step1_title": "Adding devices",
+      "step1_desc": "Choose how new devices may register on this server.",
+      "rich_approve": "Require full device details when approving",
+      "tag_picker": "Let the approver assign a device tag",
+      "step2_title": "Account protection",
+      "step2_desc": "Check the administrator account before opening access.",
+      "totp_on": "Two-factor authentication is enabled",
+      "totp_off": "Two-factor authentication is not enabled",
+      "open_2fa": "Open 2FA settings",
+      "step3_title": "Client sessions",
+      "step3_desc": "How long may a signed-in RustDesk client keep its session?",
+      "days7": "7 days",
+      "days7_desc": "Recommended for most deployments.",
+      "days14": "14 days",
+      "days14_desc": "Fewer sign-ins on trusted workstations.",
+      "days30": "30 days",
+      "days30_desc": "Long-lived sessions; rotate access carefully.",
+      "sliding": "Extend the session while the client is active",
+      "max_days": "Maximum session length (days)",
+      "days_short": "days",
+      "sliding_short": "extended",
+      "step4_title": "Summary",
+      "summary_mode": "Device enrollment",
+      "summary_sessions": "Client sessions",
+      "summary_max": "Maximum session",
+      "restart_note": "Session changes apply to new client sessions.",
+      "done_title": "Access security updated",
+      "done_text": "Enrollment and client session rules are saved.",
+      "desc": "Enrollment rules, account protection and client sessions."
+    },
+    "configure": "Configure"
   },
   "deployment": {
     "title": "Bereitstellungszentrum",
@@ -5965,6 +5998,14 @@
       "field_required": "{field} ist erforderlich.",
       "summary_edit": "Bearbeiten",
       "summary_section_empty": "Keine Änderungen in diesem Abschnitt."
+    },
+    "security": {
+      "open_wizard": "Mit Assistenten konfigurieren",
+      "approval_options": "Genehmigungsoptionen",
+      "session_days_invalid": "Geben Sie eine ganze Zahl von Tagen zwischen 1 und 365 ein.",
+      "totp_code_invalid": "Geben Sie den 6-stelligen Code aus Ihrer Authentifizierungs-App ein.",
+      "totp_setup_hint": "Scannen Sie das Geheimnis in Ihrer Authentifizierungs-App und geben Sie dann den 6-stelligen Code ein. Die Zwei-Faktor-Authentifizierung wird erst aktiviert, nachdem Sie die Änderungen angewendet und Ihre Identität bestätigt haben; Geheimnis und Code werden nie im Entwurf gespeichert.",
+      "totp_pending": "Wird beim Anwenden der Einstellungen aktiviert"
     }
   }
 }

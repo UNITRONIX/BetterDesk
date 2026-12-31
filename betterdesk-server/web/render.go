@@ -300,6 +300,22 @@ func (r *Renderer) newPageData(req *http.Request, nonce, title string) *PageData
 	}
 }
 
+// clientI18nSettingsKeys are the settings labels used by client-side wizard
+// islands. Keeping the list explicit avoids shipping the whole settings tree
+// in every app shell response.
+var clientI18nSettingsKeys = []string{
+	"client_sessions_expiry_days",
+	"client_sessions_expiry_hint",
+	"client_sessions_max_days",
+	"client_sessions_max_days_hint",
+	"client_sessions_sliding",
+	"client_sessions_sliding_hint",
+	"enrollment_rich_approve",
+	"enrollment_rich_approve_hint",
+	"enrollment_tag_picker",
+	"enrollment_tag_picker_hint",
+}
+
 // clientI18n returns the wizard/deployment/nav translation groups for
 // client-side islands. The shell renders every other string server-side, so
 // only the wizard shell and hub dynamic labels need the tree in the browser.
@@ -309,6 +325,17 @@ func (r *Renderer) clientI18n(lang string) map[string]any {
 	for _, group := range []string{"wizard", "deployment", "nav"} {
 		if value, ok := merged[group]; ok {
 			out[group] = value
+		}
+	}
+	if settings, ok := merged["settings"].(map[string]any); ok {
+		subset := map[string]any{}
+		for _, key := range clientI18nSettingsKeys {
+			if value, ok := settings[key]; ok {
+				subset[key] = value
+			}
+		}
+		if len(subset) > 0 {
+			out["settings"] = subset
 		}
 	}
 	return out

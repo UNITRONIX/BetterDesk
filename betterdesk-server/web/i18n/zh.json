@@ -5822,7 +5822,40 @@
     "reauth_cancel": "取消",
     "reauth_failed": "重新身份验证失败。",
     "reauth_rate_limited": "尝试次数过多。请稍后再试。",
-    "reauth_required": "此更改需要重新身份验证。"
+    "reauth_required": "此更改需要重新身份验证。",
+    "security": {
+      "title": "Access security",
+      "step1_title": "Adding devices",
+      "step1_desc": "Choose how new devices may register on this server.",
+      "rich_approve": "Require full device details when approving",
+      "tag_picker": "Let the approver assign a device tag",
+      "step2_title": "Account protection",
+      "step2_desc": "Check the administrator account before opening access.",
+      "totp_on": "Two-factor authentication is enabled",
+      "totp_off": "Two-factor authentication is not enabled",
+      "open_2fa": "Open 2FA settings",
+      "step3_title": "Client sessions",
+      "step3_desc": "How long may a signed-in RustDesk client keep its session?",
+      "days7": "7 days",
+      "days7_desc": "Recommended for most deployments.",
+      "days14": "14 days",
+      "days14_desc": "Fewer sign-ins on trusted workstations.",
+      "days30": "30 days",
+      "days30_desc": "Long-lived sessions; rotate access carefully.",
+      "sliding": "Extend the session while the client is active",
+      "max_days": "Maximum session length (days)",
+      "days_short": "days",
+      "sliding_short": "extended",
+      "step4_title": "Summary",
+      "summary_mode": "Device enrollment",
+      "summary_sessions": "Client sessions",
+      "summary_max": "Maximum session",
+      "restart_note": "Session changes apply to new client sessions.",
+      "done_title": "Access security updated",
+      "done_text": "Enrollment and client session rules are saved.",
+      "desc": "Enrollment rules, account protection and client sessions."
+    },
+    "configure": "Configure"
   },
   "deployment": {
     "title": "部署中心",
@@ -5965,6 +5998,14 @@
       "field_required": "{field} 为必填项。",
       "summary_edit": "编辑",
       "summary_section_empty": "此部分没有更改。"
+    },
+    "security": {
+      "open_wizard": "使用向导配置",
+      "approval_options": "审批选项",
+      "session_days_invalid": "请输入 1 到 365 之间的整数天数。",
+      "totp_code_invalid": "请输入身份验证器应用中的 6 位验证码。",
+      "totp_setup_hint": "在身份验证器应用中扫描密钥，然后输入 6 位验证码。只有在应用设置并确认身份后才会启用双重验证；密钥和验证码永远不会保存在草稿中。",
+      "totp_pending": "应用设置后启用"
     }
   }
 }

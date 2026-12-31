@@ -192,6 +192,14 @@ func deploymentSecurityCustomized(s *Server) bool {
 			return true
 		}
 	}
+	for _, key := range []string{"enrollment_rich_approve", "enrollment_tag_picker"} {
+		if raw, err := s.db.GetConfig(key); err == nil {
+			value := strings.ToLower(strings.TrimSpace(raw))
+			if value == "false" || value == "0" || value == "off" || value == "no" {
+				return true
+			}
+		}
+	}
 	return false
 }
 

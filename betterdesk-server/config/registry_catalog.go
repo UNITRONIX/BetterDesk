@@ -201,6 +201,10 @@ var catalogDefinitions = []Definition{
 	goSetting("cdap_enabled", StoreServerConfig, KindString,
 		"CDAP gateway enable flag ('Y' or 'N'); read when the gateway starts."),
 
+	withDefault(goSetting("enrollment_rich_approve", StoreServerConfig, KindBool,
+		"Show the full approval form (name, folder, groups, tags) when approving enrollment or LAN registration requests."), "true"),
+	withDefault(goSetting("enrollment_tag_picker", StoreServerConfig, KindBool,
+		"Let approvers pick tags from existing device tags instead of typing them."), "true"),
 	withDefault(withValidate(goSetting("client_session_expiry_days", StoreServerConfig, KindInt,
 		"RustDesk client session lifetime in days."), intRange(1, 365)), "7"),
 	withDefault(goSetting("client_session_sliding", StoreServerConfig, KindBool,

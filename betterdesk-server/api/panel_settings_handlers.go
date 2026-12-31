@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/internal/mail"
@@ -286,6 +288,12 @@ func (s *Server) handlePanelSecurityPut(w http.ResponseWriter, r *http.Request) 
 	if err := store.SetServerSetting(serverSettingPanelPolicy, string(raw)); err != nil {
 		writeInternalError(w, err, "SetPanelPolicy")
 		return
+	}
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), serverSettingPanelPolicy, map[string]string{
+			"key":                 serverSettingPanelPolicy,
+			"require_totp_admins": strconv.FormatBool(body.RequireTOTPAdmins),
+		})
 	}
 	writeJSON(w, http.StatusOK, body)
 }
