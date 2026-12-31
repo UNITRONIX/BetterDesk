@@ -5884,6 +5884,40 @@
       "error_password": "Zadejte heslo SMTP, pokud je nastaveno uživatelské jméno.",
       "done_title": "Nastavení e-mailu uloženo",
       "done_text": "Konfigurace pošty byla aktualizována."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabilní (main)",
+      "channel_development": "Vývoj (dev)",
+      "channel_hint": "Kanál platí pro kontroly aktualizací a aktualizace na straně hostitele. Nainstalované commity zůstávají, dokud se aktualizace nepoužije.",
+      "channel_invalid": "Vyberte stabilní nebo vývojový kanál aktualizací.",
+      "docker_title": "Nasazení Docker image",
+      "docker_note": "Nasazení Docker image nemůže přepínat kanál aktualizací z panelu. Nastavte BETTERDESK_IMAGE_TAG=latest (stable) nebo BETTERDESK_IMAGE_TAG=dev (development) a spusťte: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Zálohy",
+      "step2_desc": "Naplánujte automatické zálohy databáze a zvolte, jak dlouho je uchovávat.",
+      "schedule_enabled": "Povolit plánované zálohy",
+      "schedule_frequency": "Frekvence záloh",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Vlastní výraz cron",
+      "schedule_cron_hint": "Pětipolíčkový výraz cron, například 0 2 * * * pro denní zálohu v 02:00.",
+      "schedule_cron_invalid": "Zadejte platný pětipolíčkový výraz cron.",
+      "retention": "Uchovávání (dny)",
+      "retention_hint": "Zálohy starší než tento počet dní se odstraní. Zadejte 1 až 3650.",
+      "retention_invalid": "Zadejte celé číslo dnů mezi 1 a 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Okamžitě vytvoří zálohu databáze pomocí stávajícího koncového bodu záloh.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Zálohu se nepodařilo vytvořit.",
+      "restore_note": "Obnovení zůstává na kartě Záloha v Nastavení; tento průvodce zálohy pouze vytváří.",
+      "restore_link": "Otevřít nastavení záloh",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Zapne se po použití nastavení"
     },
     "email": {
+      "open_wizard": "Nakonfigurovat průvodcem"
+    },
+    "updates_backup": {
       "open_wizard": "Nakonfigurovat průvodcem"
     }
   }

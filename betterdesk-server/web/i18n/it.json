@@ -5884,6 +5884,40 @@
       "error_password": "Inserisci la password SMTP quando è impostato un nome utente.",
       "done_title": "Impostazioni e-mail salvate",
       "done_text": "La configurazione della posta è stata aggiornata."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabile (main)",
+      "channel_development": "Sviluppo (dev)",
+      "channel_hint": "Il canale si applica ai controlli degli aggiornamenti e agli aggiornamenti lato host. I commit installati restano invariati fino all'applicazione di un aggiornamento.",
+      "channel_invalid": "Scegli il canale di aggiornamento stabile o sviluppo.",
+      "docker_title": "Distribuzione immagini Docker",
+      "docker_note": "Le installazioni con immagine Docker non possono cambiare canale dal pannello. Imposta BETTERDESK_IMAGE_TAG=latest (stable) o BETTERDESK_IMAGE_TAG=dev (development), poi esegui: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Backup",
+      "step2_desc": "Pianifica backup automatici del database e scegli per quanto tempo conservarli.",
+      "schedule_enabled": "Abilita backup pianificati",
+      "schedule_frequency": "Frequenza dei backup",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Espressione cron personalizzata",
+      "schedule_cron_hint": "Espressione cron a cinque campi, ad esempio 0 2 * * * per un backup giornaliero alle 02:00.",
+      "schedule_cron_invalid": "Inserisci un'espressione cron valida a cinque campi.",
+      "retention": "Conservazione (giorni)",
+      "retention_hint": "I backup più vecchi di questo numero di giorni vengono rimossi. Inserisci un valore da 1 a 3650.",
+      "retention_invalid": "Inserisci un numero intero di giorni tra 1 e 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Crea subito un backup del database usando l'endpoint di backup esistente.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Impossibile creare un backup.",
+      "restore_note": "Il ripristino resta nella scheda Backup delle impostazioni; questa procedura guidata crea solo backup.",
+      "restore_link": "Apri impostazioni backup",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Attivato quando applichi le impostazioni"
     },
     "email": {
+      "open_wizard": "Configura con procedura guidata"
+    },
+    "updates_backup": {
       "open_wizard": "Configura con procedura guidata"
     }
   }

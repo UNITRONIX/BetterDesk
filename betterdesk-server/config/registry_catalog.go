@@ -55,6 +55,22 @@ func patternSetting(name string, kind Kind, description string) Definition {
 	return Definition{Name: name, Kind: kind, Owner: OwnerGo, Store: StoreServerConfig, Pattern: true, ReadOnly: true, Description: description}
 }
 
+func validCron5(value string) error {
+	fields := strings.Fields(strings.TrimSpace(value))
+	if len(fields) != 5 {
+		return fmt.Errorf("must be a five-field cron expression")
+	}
+	for _, field := range fields {
+		for _, r := range field {
+			if (r >= '0' && r <= '9') || r == '*' || r == '/' || r == ',' || r == '-' || r == '?' {
+				continue
+			}
+			return fmt.Errorf("must be a five-field cron expression")
+		}
+	}
+	return nil
+}
+
 func validRoleValue(value string) error {
 	// Stored settings may still hold legacy roles until they are rewritten; the
 	// migration mapping decides whether they name an assignable account type.
@@ -211,6 +227,18 @@ var catalogDefinitions = []Definition{
 		"Extend client sessions on activity."), "true"),
 	withDefault(withValidate(goSetting("client_session_max_days", StoreServerConfig, KindInt,
 		"Maximum sliding lifetime of a client session in days."), intRange(1, 365)), "30"),
+
+	withEnum(goSetting("update_channel", StoreServerConfig, KindString,
+		"Update channel followed by the panel updater: stable (main) or development (dev). Overrides UPDATE_GITHUB_BRANCH when set."),
+		"stable", "development"),
+	withDefault(goSetting("backup_schedule_enabled", StoreServerConfig, KindBool,
+		"Enable the scheduled backup policy saved by the updates and backup wizard."), "false"),
+	withDefault(withValidate(goSetting("backup_schedule_cron", StoreServerConfig, KindString,
+		"Backup schedule as a five-field cron expression."), validCron5), "0 2 * * *"),
+	withDefault(withValidate(goSetting("backup_retention_days", StoreServerConfig, KindInt,
+		"Number of days to keep database backups."), intRange(1, 3650)), "14"),
+	withDefault(goSetting("backup_before_update", StoreServerConfig, KindBool,
+		"Create a database backup before applying an update."), "true"),
 
 	goSetting("mesh_groups", StoreServerConfig, KindJSON,
 		"MeshCentral compatibility layer: additional device groups as JSON."),

@@ -5884,6 +5884,40 @@
       "error_password": "Saisissez le mot de passe SMTP lorsqu'un nom d'utilisateur est défini.",
       "done_title": "Paramètres e-mail enregistrés",
       "done_text": "La configuration de messagerie a été mise à jour."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Version stable (main)",
+      "channel_development": "Développement (dev)",
+      "channel_hint": "Le canal s'applique à la vérification des mises à jour et aux mises à jour côté hôte. Les commits installés restent en place jusqu'à l'application d'une mise à jour.",
+      "channel_invalid": "Choisissez le canal de mise à jour stable ou développement.",
+      "docker_title": "Déploiement d'images Docker",
+      "docker_note": "Les déploiements image Docker ne peuvent pas changer de canal depuis le panneau. Définissez BETTERDESK_IMAGE_TAG=latest (stable) ou BETTERDESK_IMAGE_TAG=dev (development), puis exécutez : docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Sauvegardes",
+      "step2_desc": "Planifiez des sauvegardes automatiques de la base de données et choisissez leur durée de conservation.",
+      "schedule_enabled": "Activer les sauvegardes planifiées",
+      "schedule_frequency": "Fréquence des sauvegardes",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Expression cron personnalisée",
+      "schedule_cron_hint": "Expression cron à cinq champs, par exemple 0 2 * * * pour une sauvegarde quotidienne à 02:00.",
+      "schedule_cron_invalid": "Saisissez une expression cron valide à cinq champs.",
+      "retention": "Conservation (jours)",
+      "retention_hint": "Les sauvegardes plus anciennes que ce nombre de jours sont supprimées. Saisissez une valeur de 1 à 3650.",
+      "retention_invalid": "Saisissez un nombre entier de jours compris entre 1 et 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Crée immédiatement une sauvegarde de la base de données via le point de terminaison de sauvegarde existant.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Impossible de créer une sauvegarde.",
+      "restore_note": "La restauration reste dans l'onglet Sauvegarde des paramètres ; cet assistant crée uniquement des sauvegardes.",
+      "restore_link": "Ouvrir les paramètres de sauvegarde",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Activé lors de l'application des paramètres"
     },
     "email": {
+      "open_wizard": "Configurer avec l'assistant"
+    },
+    "updates_backup": {
       "open_wizard": "Configurer avec l'assistant"
     }
   }

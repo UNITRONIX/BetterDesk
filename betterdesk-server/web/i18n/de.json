@@ -5884,6 +5884,40 @@
       "error_password": "Geben Sie das SMTP-Passwort ein, wenn ein Benutzername gesetzt ist.",
       "done_title": "E-Mail-Einstellungen gespeichert",
       "done_text": "Die Mail-Konfiguration wurde aktualisiert."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Entwicklung (dev)",
+      "channel_hint": "Der Kanal gilt für Update-Prüfungen und hostseitige Updates. Installierte Commits bleiben bestehen, bis ein Update angewendet wird.",
+      "channel_invalid": "Wählen Sie den stabilen oder den Entwicklungs-Update-Kanal.",
+      "docker_title": "Docker-Image-Bereitstellung",
+      "docker_note": "Docker-Image-Installationen können den Update-Kanal nicht im Panel wechseln. Setzen Sie BETTERDESK_IMAGE_TAG=latest (stable) oder BETTERDESK_IMAGE_TAG=dev (development) und führen Sie aus: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Sicherungen",
+      "step2_desc": "Planen Sie automatische Datenbanksicherungen und legen Sie fest, wie lange sie aufbewahrt werden.",
+      "schedule_enabled": "Geplante Sicherungen aktivieren",
+      "schedule_frequency": "Sicherungshäufigkeit",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Benutzerdefinierter Cron-Ausdruck",
+      "schedule_cron_hint": "Cron-Ausdruck mit fünf Feldern, zum Beispiel 0 2 * * * für eine tägliche Sicherung um 02:00.",
+      "schedule_cron_invalid": "Geben Sie einen gültigen Cron-Ausdruck mit fünf Feldern ein.",
+      "retention": "Aufbewahrung (Tage)",
+      "retention_hint": "Sicherungen, die älter als diese Anzahl Tage sind, werden entfernt. Geben Sie 1 bis 3650 ein.",
+      "retention_invalid": "Geben Sie eine ganze Zahl von Tagen zwischen 1 und 3650 ein.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Erstellt sofort eine Datenbanksicherung über den vorhandenen Sicherungs-Endpunkt.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Sicherung konnte nicht erstellt werden.",
+      "restore_note": "Die Wiederherstellung bleibt auf der Registerkarte Sicherung in den Einstellungen; dieser Assistent erstellt nur Sicherungen.",
+      "restore_link": "Sicherungseinstellungen öffnen",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Wird beim Anwenden der Einstellungen aktiviert"
     },
     "email": {
+      "open_wizard": "Mit Assistent konfigurieren"
+    },
+    "updates_backup": {
       "open_wizard": "Mit Assistent konfigurieren"
     }
   }

@@ -5884,6 +5884,40 @@
       "error_password": "設定使用者名稱時請輸入 SMTP 密碼。",
       "done_title": "郵件設定已儲存",
       "done_text": "郵件設定已更新。"
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "穩定版 (main)",
+      "channel_development": "開發版 (dev)",
+      "channel_hint": "此通道適用於更新檢查與主機端更新。已安裝的提交在套用更新前保持不變。",
+      "channel_invalid": "請選擇穩定或開發更新通道。",
+      "docker_title": "Docker 映像部署",
+      "docker_note": "Docker 映像部署無法在面板中切換更新通道。請設定 BETTERDESK_IMAGE_TAG=latest（穩定）或 BETTERDESK_IMAGE_TAG=dev（開發），然後執行：docker compose pull && docker compose up -d。",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "備份",
+      "step2_desc": "排程自動資料庫備份並選擇保留時間。",
+      "schedule_enabled": "啟用排程備份",
+      "schedule_frequency": "備份頻率",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "自訂 cron 運算式",
+      "schedule_cron_hint": "五欄位 cron 運算式，例如 0 2 * * * 表示每天 02:00 備份。",
+      "schedule_cron_invalid": "請輸入有效的五欄位 cron 運算式。",
+      "retention": "保留（天）",
+      "retention_hint": "早於此天數的備份會被移除。請輸入 1 至 3650。",
+      "retention_invalid": "請輸入 1 至 3650 之間的整數天數。",
+      "backup_now": "Create backup",
+      "backup_now_hint": "使用現有備份端點立即建立資料庫備份。",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "無法建立備份。",
+      "restore_note": "還原操作仍在設定中的備份分頁；此精靈僅建立備份。",
+      "restore_link": "開啟備份設定",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "套用設定後啟用"
     },
     "email": {
+      "open_wizard": "使用精靈設定"
+    },
+    "updates_backup": {
       "open_wizard": "使用精靈設定"
     }
   }

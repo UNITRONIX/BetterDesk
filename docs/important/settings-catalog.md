@@ -37,6 +37,10 @@ not possible to merge silently.
 | `api_key` | string | yes | yes | Legacy server API key used by panel integrations; generated on first start when empty. |
 | `availability_history_enabled` | bool | no | no | Persist peer availability status transitions for the availability history view. |
 | `availability_history_retention_days` | int | no | no | Retention window in days for the peer availability history. |
+| `backup_before_update` | bool | no | no | Create a database backup before applying an update. |
+| `backup_retention_days` | int | no | no | Number of days to keep database backups. |
+| `backup_schedule_cron` | string | no | no | Backup schedule as a five-field cron expression. |
+| `backup_schedule_enabled` | bool | no | no | Enable the scheduled backup policy saved by the updates and backup wizard. |
 | `branding_accent_color` | string | no | no | Client branding: accent colour. |
 | `branding_colors` | json | no | no | Client branding: colour overrides as a JSON object. |
 | `branding_company_name` | string | no | no | Client branding: company name shown in BetterDesk clients. |
@@ -106,6 +110,7 @@ not possible to merge silently.
 | `telemetry_x25519_private` | string | yes | yes | X25519 private key for encrypted device telemetry; generated on first start. |
 | `timesync_config` | json | no | yes | NTP time-sync policy persisted by the timesync service (servers, interval, skew limits). |
 | `timesync_last_status` | json | no | no | Last NTP sync result written by the timesync service. |
+| `update_channel` | enum | no | no | Update channel followed by the panel updater: stable (main) or development (dev). Overrides UPDATE_GITHUB_BRANCH when set. |
 | `webhooks_allow_private_targets` | bool | no | no | Allow outbound webhook targets to resolve to loopback/private/link-local addresses (plain http included). Default off: webhook sinks must be public HTTPS endpoints. |
 
 ## Dynamic key families

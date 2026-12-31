@@ -5890,6 +5890,40 @@
       "error_password": "उपयोगकर्ता नाम सेट होने पर SMTP पासवर्ड दर्ज करें।",
       "done_title": "ईमेल सेटिंग्स सहेजी गईं",
       "done_text": "मेल कॉन्फ़िगरेशन अपडेट हो गया है।"
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "स्थिर (main)",
+      "channel_development": "विकास (dev)",
+      "channel_hint": "यह चैनल अपडेट जाँच और होस्ट-साइड अपडेट पर लागू होता है। अपडेट लागू होने तक इंस्टॉल किए गए कमिट अपनी जगह रहते हैं।",
+      "channel_invalid": "स्थिर या विकास अपडेट चैनल चुनें।",
+      "docker_title": "Docker इमेज परिनियोजन",
+      "docker_note": "Docker इमेज इंस्टॉल पैनल से अपडेट चैनल नहीं बदल सकते। BETTERDESK_IMAGE_TAG=latest (stable) या BETTERDESK_IMAGE_TAG=dev (development) सेट करें, फिर चलाएँ: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "बैकअप",
+      "step2_desc": "स्वचालित डेटाबेस बैकअप शेड्यूल करें और उन्हें कितने समय तक रखना है यह चुनें।",
+      "schedule_enabled": "शेड्यूल किए गए बैकअप सक्षम करें",
+      "schedule_frequency": "बैकअप आवृत्ति",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "कस्टम क्रॉन एक्सप्रेशन",
+      "schedule_cron_hint": "पाँच-फ़ील्ड क्रॉन एक्सप्रेशन, उदाहरण के लिए 02:00 बजे दैनिक बैकअप के लिए 0 2 * * *।",
+      "schedule_cron_invalid": "मान्य पाँच-फ़ील्ड क्रॉन एक्सप्रेशन दर्ज करें।",
+      "retention": "प्रतिधारण (दिन)",
+      "retention_hint": "इन दिनों से पुराने बैकअप हटा दिए जाते हैं। 1 से 3650 तक दर्ज करें।",
+      "retention_invalid": "1 और 3650 के बीच पूर्ण दिनों की संख्या दर्ज करें।",
+      "backup_now": "Create backup",
+      "backup_now_hint": "मौजूदा बैकअप एंडपॉइंट का उपयोग करके तुरंत डेटाबेस बैकअप बनाता है।",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "बैकअप नहीं बनाया जा सका।",
+      "restore_note": "रीस्टोर करना सेटिंग्स के बैकअप टैब में ही रहता है; यह विज़ार्ड केवल बैकअप बनाता है।",
+      "restore_link": "बैकअप सेटिंग्स खोलें",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "सेटिंग्स लागू करने पर सक्षम होगा"
     },
     "email": {
+      "open_wizard": "विज़ार्ड से कॉन्फ़िगर करें"
+    },
+    "updates_backup": {
       "open_wizard": "विज़ार्ड से कॉन्फ़िगर करें"
     }
   }

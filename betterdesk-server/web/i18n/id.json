@@ -5890,6 +5890,40 @@
       "error_password": "Masukkan kata sandi SMTP saat nama pengguna diatur.",
       "done_title": "Pengaturan email disimpan",
       "done_text": "Konfigurasi email telah diperbarui."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Pengembangan (dev)",
+      "channel_hint": "Kanal berlaku untuk pemeriksaan pembaruan dan pembaruan di sisi host. Commit yang terpasang tetap ada sampai pembaruan diterapkan.",
+      "channel_invalid": "Pilih kanal pembaruan stabil atau pengembangan.",
+      "docker_title": "Penyebaran image Docker",
+      "docker_note": "Instalasi image Docker tidak dapat mengganti saluran pembaruan dari panel. Atur BETTERDESK_IMAGE_TAG=latest (stable) atau BETTERDESK_IMAGE_TAG=dev (development), lalu jalankan: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Cadangan",
+      "step2_desc": "Jadwalkan cadangan basis data otomatis dan pilih berapa lama menyimpannya.",
+      "schedule_enabled": "Aktifkan cadangan terjadwal",
+      "schedule_frequency": "Frekuensi cadangan",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Ekspresi cron khusus",
+      "schedule_cron_hint": "Ekspresi cron lima field, misalnya 0 2 * * * untuk cadangan harian pukul 02:00.",
+      "schedule_cron_invalid": "Masukkan ekspresi cron lima field yang valid.",
+      "retention": "Retensi (hari)",
+      "retention_hint": "Cadangan yang lebih lama dari jumlah hari ini akan dihapus. Masukkan 1 hingga 3650.",
+      "retention_invalid": "Masukkan bilangan bulat hari antara 1 dan 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Membuat cadangan basis data segera menggunakan endpoint cadangan yang ada.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Tidak dapat membuat cadangan.",
+      "restore_note": "Pemulihan tetap di tab Cadangan pada Pengaturan; wizard ini hanya membuat cadangan.",
+      "restore_link": "Buka pengaturan cadangan",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Diaktifkan saat Anda menerapkan pengaturan"
     },
     "email": {
+      "open_wizard": "Konfigurasikan dengan panduan"
+    },
+    "updates_backup": {
       "open_wizard": "Konfigurasikan dengan panduan"
     }
   }

@@ -5890,6 +5890,40 @@
       "error_password": "Oppgi SMTP-passordet når et brukernavn er angitt.",
       "done_title": "E-postinnstillinger lagret",
       "done_text": "E-postkonfigurasjonen er oppdatert."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Utvikling (dev)",
+      "channel_hint": "Kanalen gjelder for oppdateringskontroller og oppdateringer på vertssiden. Installerte commits blir stående til en oppdatering brukes.",
+      "channel_invalid": "Velg den stabile eller utviklingsrettede oppdateringskanalen.",
+      "docker_title": "Docker-image-utrulling",
+      "docker_note": "Docker-image-installasjoner kan ikke bytte oppdateringskanal fra panelet. Sett BETTERDESK_IMAGE_TAG=latest (stable) eller BETTERDESK_IMAGE_TAG=dev (development), og kjør deretter: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Sikkerhetskopier",
+      "step2_desc": "Planlegg automatiske databasesikkerhetskopier og velg hvor lenge de skal beholdes.",
+      "schedule_enabled": "Aktiver planlagte sikkerhetskopier",
+      "schedule_frequency": "Frekvens for sikkerhetskopier",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Tilpasset cron-uttrykk",
+      "schedule_cron_hint": "Cron-uttrykk med fem felt, for eksempel 0 2 * * * for en daglig sikkerhetskopi kl. 02:00.",
+      "schedule_cron_invalid": "Skriv inn et gyldig cron-uttrykk med fem felt.",
+      "retention": "Beholdning (dager)",
+      "retention_hint": "Sikkerhetskopier eldre enn dette antallet dager fjernes. Skriv inn 1 til 3650.",
+      "retention_invalid": "Skriv inn et helt antall dager mellom 1 og 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Lager umiddelbart en databasesikkerhetskopi via det eksisterende sikkerhetskopi-endepunktet.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Kunne ikke lage en sikkerhetskopi.",
+      "restore_note": "Gjenoppretting ligger fortsatt under Sikkerhetskopi-fanen i Innstillinger; denne veiviseren lager bare sikkerhetskopier.",
+      "restore_link": "Åpne sikkerhetskopiinnstillinger",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Aktiveres når du bruker innstillingene"
     },
     "email": {
+      "open_wizard": "Konfigurer med veiviser"
+    },
+    "updates_backup": {
       "open_wizard": "Konfigurer med veiviser"
     }
   }

@@ -102,6 +102,7 @@ const (
 	// Deployment Center wizards and console personalization. Details never
 	// carry draft payloads, passwords or TOTP codes.
 	ActionDeploymentWizardCompleted Action = "deployment_wizard_completed"
+	ActionBackupCreated             Action = "backup_created"
 	ActionPanelSessionReauth        Action = "panel_session_reauth"
 	ActionPanelSessionReauthFailed  Action = "panel_session_reauth_failed"
 	ActionPanelNavPrefsChanged      Action = "panel_nav_prefs_changed"

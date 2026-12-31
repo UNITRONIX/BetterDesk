@@ -5890,6 +5890,40 @@
       "error_password": "Ange SMTP-lösenordet när ett användarnamn är inställt.",
       "done_title": "E-postinställningar sparade",
       "done_text": "E-postkonfigurationen har uppdaterats."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Utveckling (dev)",
+      "channel_hint": "Kanalen gäller för uppdateringskontroller och uppdateringar på värddatorn. Installerade commits ligger kvar tills en uppdatering tillämpas.",
+      "channel_invalid": "Välj den stabila eller utvecklingsinriktade uppdateringskanalen.",
+      "docker_title": "Docker-image-distribution",
+      "docker_note": "Docker-image-installationer kan inte byta uppdateringskanal från panelen. Sätt BETTERDESK_IMAGE_TAG=latest (stable) eller BETTERDESK_IMAGE_TAG=dev (development) och kör sedan: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Säkerhetskopior",
+      "step2_desc": "Schemalägg automatiska säkerhetskopior av databasen och välj hur länge de ska sparas.",
+      "schedule_enabled": "Aktivera schemalagda säkerhetskopior",
+      "schedule_frequency": "Frekvens för säkerhetskopior",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Anpassat cron-uttryck",
+      "schedule_cron_hint": "Cron-uttryck med fem fält, till exempel 0 2 * * * för en daglig säkerhetskopia kl. 02:00.",
+      "schedule_cron_invalid": "Ange ett giltigt cron-uttryck med fem fält.",
+      "retention": "Bevarande (dagar)",
+      "retention_hint": "Säkerhetskopior äldre än så här många dagar tas bort. Ange 1 till 3650.",
+      "retention_invalid": "Ange ett heltal dagar mellan 1 och 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Skapar omedelbart en säkerhetskopia av databasen via den befintliga säkerhetskopieringsslutpunkten.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Det gick inte att skapa en säkerhetskopia.",
+      "restore_note": "Återställning finns kvar på fliken Säkerhetskopia i Inställningar; guiden skapar bara säkerhetskopior.",
+      "restore_link": "Öppna säkerhetskopieinställningar",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Aktiveras när du tillämpar inställningarna"
     },
     "email": {
+      "open_wizard": "Konfigurera med guide"
+    },
+    "updates_backup": {
       "open_wizard": "Konfigurera med guide"
     }
   }

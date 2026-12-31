@@ -5890,6 +5890,40 @@
       "error_password": "Nhập mật khẩu SMTP khi đã đặt tên người dùng.",
       "done_title": "Đã lưu cài đặt email",
       "done_text": "Cấu hình thư đã được cập nhật."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Ổn định (main)",
+      "channel_development": "Phát triển (dev)",
+      "channel_hint": "Kênh áp dụng cho việc kiểm tra cập nhật và cập nhật phía máy chủ. Các commit đã cài vẫn giữ nguyên cho đến khi cập nhật được áp dụng.",
+      "channel_invalid": "Chọn kênh cập nhật ổn định hoặc phát triển.",
+      "docker_title": "Triển khai image Docker",
+      "docker_note": "Cài đặt bằng image Docker không thể đổi kênh cập nhật từ bảng điều khiển. Đặt BETTERDESK_IMAGE_TAG=latest (stable) hoặc BETTERDESK_IMAGE_TAG=dev (development), rồi chạy: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Sao lưu",
+      "step2_desc": "Lên lịch sao lưu cơ sở dữ liệu tự động và chọn thời gian lưu giữ.",
+      "schedule_enabled": "Bật sao lưu theo lịch",
+      "schedule_frequency": "Tần suất sao lưu",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Biểu thức cron tùy chỉnh",
+      "schedule_cron_hint": "Biểu thức cron gồm năm trường, ví dụ 0 2 * * * cho bản sao lưu hằng ngày lúc 02:00.",
+      "schedule_cron_invalid": "Nhập biểu thức cron hợp lệ gồm năm trường.",
+      "retention": "Lưu giữ (ngày)",
+      "retention_hint": "Các bản sao lưu cũ hơn số ngày này sẽ bị xóa. Nhập từ 1 đến 3650.",
+      "retention_invalid": "Nhập số ngày nguyên từ 1 đến 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Tạo ngay bản sao lưu cơ sở dữ liệu bằng endpoint sao lưu hiện có.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Không thể tạo bản sao lưu.",
+      "restore_note": "Khôi phục vẫn nằm ở thẻ Sao lưu trong Cài đặt; trình hướng dẫn này chỉ tạo bản sao lưu.",
+      "restore_link": "Mở cài đặt sao lưu",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Được bật khi bạn áp dụng cài đặt"
     },
     "email": {
+      "open_wizard": "Cấu hình bằng trình hướng dẫn"
+    },
+    "updates_backup": {
       "open_wizard": "Cấu hình bằng trình hướng dẫn"
     }
   }

@@ -5890,6 +5890,40 @@
       "error_password": "Introduceți parola SMTP atunci când este setat un nume de utilizator.",
       "done_title": "Setările de e-mail au fost salvate",
       "done_text": "Configurarea poștei a fost actualizată."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Dezvoltare (dev)",
+      "channel_hint": "Canalul se aplică verificărilor de actualizare și actualizărilor pe partea gazdă. Commit-urile instalate rămân până când se aplică o actualizare.",
+      "channel_invalid": "Alegeți canalul de actualizare stabil sau de dezvoltare.",
+      "docker_title": "Implementare imagini Docker",
+      "docker_note": "Implementările pe imagine Docker nu pot schimba canalul de actualizare din panou. Setați BETTERDESK_IMAGE_TAG=latest (stable) sau BETTERDESK_IMAGE_TAG=dev (development), apoi rulați: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Copii de rezervă",
+      "step2_desc": "Programați copii de rezervă automate ale bazei de date și alegeți cât timp să le păstrați.",
+      "schedule_enabled": "Activați copiile de rezervă programate",
+      "schedule_frequency": "Frecvența copiilor de rezervă",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Expresie cron personalizată",
+      "schedule_cron_hint": "Expresie cron cu cinci câmpuri, de exemplu 0 2 * * * pentru o copie zilnică la 02:00.",
+      "schedule_cron_invalid": "Introduceți o expresie cron validă cu cinci câmpuri.",
+      "retention": "Păstrare (zile)",
+      "retention_hint": "Copiile mai vechi decât acest număr de zile sunt eliminate. Introduceți 1 până la 3650.",
+      "retention_invalid": "Introduceți un număr întreg de zile între 1 și 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Creează imediat o copie de rezervă a bazei de date prin endpointul existent de copii.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Nu s-a putut crea copia de rezervă.",
+      "restore_note": "Restaurarea rămâne în fila Copie de rezervă din Setări; acest asistent creează doar copii.",
+      "restore_link": "Deschide setările copiilor de rezervă",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Se activează la aplicarea setărilor"
     },
     "email": {
+      "open_wizard": "Configurați cu asistentul"
+    },
+    "updates_backup": {
       "open_wizard": "Configurați cu asistentul"
     }
   }

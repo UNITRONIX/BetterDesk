@@ -5884,6 +5884,40 @@
       "error_password": "ユーザー名が設定されている場合は SMTP パスワードを入力してください。",
       "done_title": "メール設定を保存しました",
       "done_text": "メール設定が更新されました。"
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "安定版 (main)",
+      "channel_development": "開発版 (dev)",
+      "channel_hint": "チャンネルはアップデート確認とホスト側のアップデートに適用されます。インストール済みのコミットはアップデートを適用するまでそのまま残ります。",
+      "channel_invalid": "安定版または開発版のアップデートチャンネルを選択してください。",
+      "docker_title": "Docker イメージのデプロイ",
+      "docker_note": "Dockerイメージ導入ではパネルから更新チャネルを切り替えられません。BETTERDESK_IMAGE_TAG=latest（stable）または BETTERDESK_IMAGE_TAG=dev（development）を設定し、docker compose pull && docker compose up -d を実行してください。",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "バックアップ",
+      "step2_desc": "自動データベースバックアップをスケジュールし、保持期間を選択します。",
+      "schedule_enabled": "スケジュールバックアップを有効にする",
+      "schedule_frequency": "バックアップ頻度",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "カスタム cron 式",
+      "schedule_cron_hint": "5 フィールドの cron 式。例: 毎日 02:00 のバックアップは 0 2 * * *。",
+      "schedule_cron_invalid": "有効な 5 フィールドの cron 式を入力してください。",
+      "retention": "保持期間（日）",
+      "retention_hint": "この日数より古いバックアップは削除されます。1 から 3650 を入力してください。",
+      "retention_invalid": "1 から 3650 の間の整数日数を入力してください。",
+      "backup_now": "Create backup",
+      "backup_now_hint": "既存のバックアップエンドポイントを使用してデータベースのバックアップを即座に作成します。",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "バックアップを作成できませんでした。",
+      "restore_note": "復元は設定のバックアップタブのままです。このウィザードはバックアップの作成のみを行います。",
+      "restore_link": "バックアップ設定を開く",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "設定を適用すると有効になります"
     },
     "email": {
+      "open_wizard": "ウィザードで設定"
+    },
+    "updates_backup": {
       "open_wizard": "ウィザードで設定"
     }
   }

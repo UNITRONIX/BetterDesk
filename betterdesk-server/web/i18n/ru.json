@@ -5891,6 +5891,40 @@
       "error_password": "Укажите SMTP-пароль, если задано имя пользователя.",
       "done_title": "Настройки почты сохранены",
       "done_text": "Конфигурация почты обновлена."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Стабильный (основной)",
+      "channel_development": "Разработка (dev)",
+      "channel_hint": "Канал применяется к проверке обновлений и обновлениям на стороне хоста. Установленные коммиты остаются на месте до применения обновления.",
+      "channel_invalid": "Выберите стабильный канал обновлений или канал разработки.",
+      "docker_title": "развертывание образа Docker",
+      "docker_note": "Установка образа Docker переключает канал по тегу образа, а не по этому параметру. Установите BETTERDESK_IMAGE_TAG=latest (стабильная версия) или BETTERDESK_IMAGE_TAG=dev (версия для разработки), затем выполните команды docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Резервные копии",
+      "step2_desc": "Запланируйте автоматическое резервное копирование базы данных и выберите срок хранения копий.",
+      "schedule_enabled": "Включить плановое резервное копирование",
+      "schedule_frequency": "Частота резервного копирования",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Пользовательское выражение cron",
+      "schedule_cron_hint": "Выражение cron из пяти полей, например 0 2 * * * для ежедневной копии в 02:00.",
+      "schedule_cron_invalid": "Введите корректное выражение cron из пяти полей.",
+      "retention": "Хранение (дней)",
+      "retention_hint": "Копии старше указанного числа дней удаляются. Введите значение от 1 до 3650.",
+      "retention_invalid": "Введите целое число дней от 1 до 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Немедленно создаёт резервную копию базы данных через существующую конечную точку резервного копирования.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Не удалось создать резервную копию.",
+      "restore_note": "Восстановление остаётся на вкладке «Резервное копирование» в настройках; мастер только создаёт копии.",
+      "restore_link": "Открыть настройки резервного копирования",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6044,6 +6078,9 @@
       "totp_pending": "Включается при применении настроек"
     },
     "email": {
+      "open_wizard": "Настроить с помощью мастера"
+    },
+    "updates_backup": {
       "open_wizard": "Настроить с помощью мастера"
     }
   }

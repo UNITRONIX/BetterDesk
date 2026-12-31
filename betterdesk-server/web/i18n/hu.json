@@ -5890,6 +5890,40 @@
       "error_password": "Adja meg az SMTP-jelszót, ha felhasználónév van beállítva.",
       "done_title": "Az e-mail-beállítások mentve",
       "done_text": "A levelezés konfigurációja frissült."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Fejlesztés (dev)",
+      "channel_hint": "A csatorna az frissítés-ellenőrzésekre és a gazdagép oldali frissítésekre vonatkozik. A telepített commitok egy frissítés alkalmazásáig a helyükön maradnak.",
+      "channel_invalid": "Válassza a stabil vagy a fejlesztői frissítési csatornát.",
+      "docker_title": "Docker image telepítés",
+      "docker_note": "A Docker image telepítések nem válthatnak frissítési csatornát a panelről. Állítsa be: BETTERDESK_IMAGE_TAG=latest (stable) vagy BETTERDESK_IMAGE_TAG=dev (development), majd futtassa: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Biztonsági mentések",
+      "step2_desc": "Ütemezzen automatikus adatbázis-mentéseket, és válassza meg, meddig tartsa meg őket.",
+      "schedule_enabled": "Ütemezett mentések engedélyezése",
+      "schedule_frequency": "Mentések gyakorisága",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Egyéni cron-kifejezés",
+      "schedule_cron_hint": "Ötmezős cron-kifejezés, például 0 2 * * * a napi mentéshez 02:00-kor.",
+      "schedule_cron_invalid": "Adjon meg egy érvényes ötmezős cron-kifejezést.",
+      "retention": "Megőrzés (nap)",
+      "retention_hint": "Az ennél régebbi mentések törlődnek. Adjon meg 1 és 3650 közötti értéket.",
+      "retention_invalid": "Adjon meg egy egész számú napot 1 és 3650 között.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Azonnal adatbázis-mentést készít a meglévő mentési végpont használatával.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Nem sikerült létrehozni a mentést.",
+      "restore_note": "A visszaállítás a Beállítások Biztonsági mentés lapján marad; ez a varázsló csak mentéseket készít.",
+      "restore_link": "Mentési beállítások megnyitása",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "A beállítások alkalmazásakor aktiválódik"
     },
     "email": {
+      "open_wizard": "Beállítás varázslóval"
+    },
+    "updates_backup": {
       "open_wizard": "Beállítás varázslóval"
     }
   }

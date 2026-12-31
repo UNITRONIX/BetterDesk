@@ -5890,6 +5890,40 @@
       "error_password": "Kullanıcı adı ayarlandığında SMTP parolasını girin.",
       "done_title": "E-posta ayarları kaydedildi",
       "done_text": "Posta yapılandırması güncellendi."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Kararlı (main)",
+      "channel_development": "Geliştirme (dev)",
+      "channel_hint": "Kanal, güncelleme denetimleri ve ana makine tarafındaki güncellemeler için geçerlidir. Yüklü commit'ler bir güncelleme uygulanana kadar yerinde kalır.",
+      "channel_invalid": "Kararlı veya geliştirme güncelleme kanalını seçin.",
+      "docker_title": "Docker image dağıtımı",
+      "docker_note": "Docker imaj kurulumları panelden güncelleme kanalını değiştiremez. BETTERDESK_IMAGE_TAG=latest (stable) veya BETTERDESK_IMAGE_TAG=dev (development) ayarlayıp şunu çalıştırın: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Yedekler",
+      "step2_desc": "Otomatik veritabanı yedeklerini zamanlayın ve ne kadar süre saklanacaklarını seçin.",
+      "schedule_enabled": "Zamanlanmış yedekleri etkinleştir",
+      "schedule_frequency": "Yedekleme sıklığı",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Özel cron ifadesi",
+      "schedule_cron_hint": "Beş alanlı cron ifadesi; örneğin 02:00'de günlük yedek için 0 2 * * *.",
+      "schedule_cron_invalid": "Geçerli bir beş alanlı cron ifadesi girin.",
+      "retention": "Saklama (gün)",
+      "retention_hint": "Bu gün sayısından eski yedekler kaldırılır. 1 ile 3650 arasında girin.",
+      "retention_invalid": "1 ile 3650 arasında tam sayı gün girin.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Mevcut yedekleme uç noktasını kullanarak veritabanı yedeğini hemen oluşturur.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Yedek oluşturulamadı.",
+      "restore_note": "Geri yükleme Ayarlar'daki Yedekleme sekmesinde kalır; bu sihirbaz yalnızca yedek oluşturur.",
+      "restore_link": "Yedekleme ayarlarını aç",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Ayarları uyguladığınızda etkinleştirilir"
     },
     "email": {
+      "open_wizard": "Sihirbazla yapılandır"
+    },
+    "updates_backup": {
       "open_wizard": "Sihirbazla yapılandır"
     }
   }

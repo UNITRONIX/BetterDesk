@@ -5890,6 +5890,40 @@
       "error_password": "Anna SMTP-salasana, kun käyttäjänimi on asetettu.",
       "done_title": "Sähköpostiasetukset tallennettu",
       "done_text": "Sähköpostin määritykset on päivitetty."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Vakaa (main)",
+      "channel_development": "Kehitys (dev)",
+      "channel_hint": "Kanava koskee päivitystarkistuksia ja isäntäpuolen päivityksiä. Asennetut commitit säilyvät, kunnes päivitys otetaan käyttöön.",
+      "channel_invalid": "Valitse vakaa tai kehityspäivityskanava.",
+      "docker_title": "Docker-kuvan käyttöönotto",
+      "docker_note": "Docker-image-asennukset eivät voi vaihtaa päivityskanavaa paneelista. Aseta BETTERDESK_IMAGE_TAG=latest (stable) tai BETTERDESK_IMAGE_TAG=dev (development) ja suorita: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Varmuuskopiot",
+      "step2_desc": "Ajasta automaattiset tietokannan varmuuskopiot ja valitse, kuinka kauan niitä säilytetään.",
+      "schedule_enabled": "Ota ajastetut varmuuskopiot käyttöön",
+      "schedule_frequency": "Varmuuskopioiden tiheys",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Mukautettu cron-lauseke",
+      "schedule_cron_hint": "Viisikenttäinen cron-lauseke, esimerkiksi 0 2 * * * päivittäiselle varmuuskopiolle klo 02:00.",
+      "schedule_cron_invalid": "Anna kelvollinen viisikenttäinen cron-lauseke.",
+      "retention": "Säilytys (päivää)",
+      "retention_hint": "Tätä vanhemmat varmuuskopiot poistetaan. Anna arvo väliltä 1–3650.",
+      "retention_invalid": "Anna kokonaisluku päiviä väliltä 1–3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Luo tietokannan varmuuskopion heti olemassa olevalla varmuuskopiointipäätepisteellä.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Varmuuskopion luominen epäonnistui.",
+      "restore_note": "Palautus on edelleen Asetusten Varmuuskopio-välilehdellä; tämä ohjattu toiminto luo vain varmuuskopioita.",
+      "restore_link": "Avaa varmuuskopioasetukset",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Otetaan käyttöön, kun asetukset otetaan käyttöön"
     },
     "email": {
+      "open_wizard": "Määritä ohjatulla toiminnolla"
+    },
+    "updates_backup": {
       "open_wizard": "Määritä ohjatulla toiminnolla"
     }
   }

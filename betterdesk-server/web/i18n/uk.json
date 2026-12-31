@@ -5890,6 +5890,40 @@
       "error_password": "Вкажіть SMTP-пароль, якщо задано ім'я користувача.",
       "done_title": "Налаштування пошти збережено",
       "done_text": "Конфігурацію пошти оновлено."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Стабільний (main)",
+      "channel_development": "Розробка (dev)",
+      "channel_hint": "Канал застосовується до перевірок оновлень і оновлень на боці хоста. Встановлені коміти залишаються на місці, доки не буде застосовано оновлення.",
+      "channel_invalid": "Виберіть стабільний канал оновлень або канал розробки.",
+      "docker_title": "Розгортання Docker-образів",
+      "docker_note": "Встановлення з образу Docker не можуть змінити канал оновлень з панелі. Встановіть BETTERDESK_IMAGE_TAG=latest (stable) або BETTERDESK_IMAGE_TAG=dev (development), потім виконайте: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Резервні копії",
+      "step2_desc": "Заплануйте автоматичне резервне копіювання бази даних і виберіть термін зберігання копій.",
+      "schedule_enabled": "Увімкнути заплановане резервне копіювання",
+      "schedule_frequency": "Частота резервного копіювання",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Власний вираз cron",
+      "schedule_cron_hint": "Вираз cron із п'яти полів, наприклад 0 2 * * * для щоденної копії о 02:00.",
+      "schedule_cron_invalid": "Введіть коректний вираз cron із п'яти полів.",
+      "retention": "Зберігання (днів)",
+      "retention_hint": "Копії, старші за вказану кількість днів, видаляються. Введіть від 1 до 3650.",
+      "retention_invalid": "Введіть ціле число днів від 1 до 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Негайно створює резервну копію бази даних через наявну кінцеву точку резервного копіювання.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Не вдалося створити резервну копію.",
+      "restore_note": "Відновлення залишається на вкладці «Резервне копіювання» у налаштуваннях; майстер лише створює копії.",
+      "restore_link": "Відкрити налаштування резервного копіювання",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Увімкнеться після застосування налаштувань"
     },
     "email": {
+      "open_wizard": "Налаштувати за допомогою майстра"
+    },
+    "updates_backup": {
       "open_wizard": "Налаштувати за допомогою майстра"
     }
   }

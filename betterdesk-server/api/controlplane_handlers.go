@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/db"
 )
 
@@ -113,10 +114,22 @@ func (s *Server) handleBackupCreate(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "StatSQLiteBackup")
 		return
 	}
-	writeJSON(w, http.StatusCreated, controlPlaneBackup{
+	created := controlPlaneBackup{
 		Name:      name,
 		Size:      info.Size(),
 		CreatedAt: info.ModTime().UTC().Format(time.RFC3339),
+	}
+	s.auditBackupCreated(r, created)
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (s *Server) auditBackupCreated(r *http.Request, backup controlPlaneBackup) {
+	if s.auditLog == nil {
+		return
+	}
+	s.auditLog.Log(audit.ActionBackupCreated, s.remoteIP(r), getUsernameFromCtx(r), map[string]string{
+		"name": backup.Name,
+		"size": fmt.Sprintf("%d", backup.Size),
 	})
 }
 
@@ -205,11 +218,13 @@ func (s *Server) createPostgresBackup(w http.ResponseWriter, r *http.Request) {
 		writeInternalError(w, err, "StatPostgresBackup")
 		return
 	}
-	writeJSON(w, http.StatusCreated, controlPlaneBackup{
+	created := controlPlaneBackup{
 		Name:      name,
 		Size:      info.Size(),
 		CreatedAt: info.ModTime().UTC().Format(time.RFC3339),
-	})
+	}
+	s.auditBackupCreated(r, created)
+	writeJSON(w, http.StatusCreated, created)
 }
 
 func postgresDumpDSN(raw string) (string, string, error) {

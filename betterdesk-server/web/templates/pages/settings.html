@@ -520,6 +520,19 @@ sudo systemctl start betterdesk-server betterdesk-console</pre>
     {{end}}
 
     {{if eq $tab "updates"}}
+    <section class="console-card" id="settings-updates-backup-card">
+        <div class="console-card-header">
+            <span class="material-icons" aria-hidden="true">auto_fix_high</span>
+            <span class="console-card-title">{{.TOr "deployment.wizards.updates_backup.title" "Updates & backup"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-deployment-wizard="updates-backup">
+                    <span class="material-icons" aria-hidden="true">auto_fix_high</span>
+                    {{.TOr "deployment.updates_backup.open_wizard" "Configure with wizard"}}
+                </button>
+            </div>
+        </div>
+        <p class="settings-hint">{{.TOr "deployment.wizards.updates_backup.description" "Update channel and backup schedule."}}</p>
+    </section>
     <section class="console-card settings-updates" id="settings-updates">
         <div class="console-card-header">
             <span class="material-icons" aria-hidden="true">system_update</span>

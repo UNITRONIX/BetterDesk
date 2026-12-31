@@ -5891,6 +5891,40 @@
       "error_password": "أدخل كلمة مرور SMTP عند تعيين اسم مستخدم.",
       "done_title": "تم حفظ إعدادات البريد الإلكتروني",
       "done_text": "تم تحديث إعدادات البريد."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "مستقر (main)",
+      "channel_development": "تطوير (dev)",
+      "channel_hint": "تُطبَّق القناة على فحوصات التحديث والتحديثات على جانب المضيف. تبقى الالتزامات المثبتة في مكانها حتى يتم تطبيق التحديث.",
+      "channel_invalid": "اختر قناة التحديث المستقرة أو قناة التطوير.",
+      "docker_title": "نشر صور Docker",
+      "docker_note": "لا يمكن لتثبيتات صور Docker تبديل قناة التحديث من اللوحة. عيّن BETTERDESK_IMAGE_TAG=latest (مستقر) أو BETTERDESK_IMAGE_TAG=dev (تطوير)، ثم نفّذ: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "النسخ الاحتياطية",
+      "step2_desc": "جدول النسخ الاحتياطية التلقائية لقاعدة البيانات واختر مدة الاحتفاظ بها.",
+      "schedule_enabled": "تمكين النسخ الاحتياطية المجدولة",
+      "schedule_frequency": "تكرار النسخ الاحتياطي",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "تعبير cron مخصص",
+      "schedule_cron_hint": "تعبير cron من خمسة حقول، مثل 0 2 * * * لنسخة يومية الساعة 02:00.",
+      "schedule_cron_invalid": "أدخل تعبير cron صحيحًا من خمسة حقول.",
+      "retention": "الاحتفاظ (أيام)",
+      "retention_hint": "تُحذف النسخ الأقدم من هذا العدد من الأيام. أدخل من 1 إلى 3650.",
+      "retention_invalid": "أدخل عددًا صحيحًا من الأيام بين 1 و3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "ينشئ نسخة احتياطية لقاعدة البيانات فورًا باستخدام نقطة نهاية النسخ الاحتياطي الحالية.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "تعذر إنشاء نسخة احتياطية.",
+      "restore_note": "يبقى الاستعادة في علامة تبويب النسخ الاحتياطي في الإعدادات؛ يساعد هذا المعالج في إنشاء النسخ فقط.",
+      "restore_link": "فتح إعدادات النسخ الاحتياطي",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6044,6 +6078,9 @@
       "totp_pending": "مفعّل عند تطبيق الإعدادات"
     },
     "email": {
+      "open_wizard": "الإعداد بالمعالج"
+    },
+    "updates_backup": {
       "open_wizard": "الإعداد بالمعالج"
     }
   }

@@ -5884,6 +5884,40 @@
       "error_password": "Enter the SMTP password when a username is set.",
       "done_title": "Email settings saved",
       "done_text": "The mail configuration has been updated."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stable (main)",
+      "channel_development": "Development (dev)",
+      "channel_hint": "The channel applies to update checks and host-side updates. Installed commits stay in place until an update is applied.",
+      "channel_invalid": "Choose the stable or development update channel.",
+      "docker_title": "Docker image deployment",
+      "docker_note": "Docker image installs switch channel by image tag, not this setting. Set BETTERDESK_IMAGE_TAG=latest (stable) or BETTERDESK_IMAGE_TAG=dev (development), then run docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Backups",
+      "step2_desc": "Schedule automatic database backups and choose how long to keep them.",
+      "schedule_enabled": "Enable scheduled backups",
+      "schedule_frequency": "Backup frequency",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Custom cron expression",
+      "schedule_cron_hint": "Five-field cron expression, for example 0 2 * * * for a daily backup at 02:00.",
+      "schedule_cron_invalid": "Enter a valid five-field cron expression.",
+      "retention": "Retention (days)",
+      "retention_hint": "Backups older than this many days are removed. Enter 1 to 3650.",
+      "retention_invalid": "Enter a whole number of days between 1 and 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Creates a database backup immediately using the existing backup endpoint.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Could not create a backup.",
+      "restore_note": "Restoring a backup stays on the Settings Backup tab; this wizard only creates backups.",
+      "restore_link": "Open backup settings",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Enabled when you apply settings"
     },
     "email": {
+      "open_wizard": "Configure with wizard"
+    },
+    "updates_backup": {
       "open_wizard": "Configure with wizard"
     }
   }

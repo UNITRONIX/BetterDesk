@@ -1,0 +1,55 @@
+/* Updates & backup wizard — layout only; controls come from console-kit.css. */
+.updates-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 12px;
+}
+.updates-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 12px;
+}
+.updates-docker-note {
+    margin: 12px 0;
+    padding: 12px 14px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 8px;
+    background: var(--kit-surface, var(--bg-secondary, #161b22));
+}
+.updates-docker-note .wizard-heading {
+    margin: 0 0 4px;
+}
+.updates-channel-hint {
+    margin-top: 10px;
+}
+.updates-schedule-custom[hidden] {
+    display: none;
+}
+.updates-backup {
+    margin-top: 18px;
+    padding: 14px;
+    border: 1px solid var(--kit-border, var(--border-primary, #30363d));
+    border-radius: 8px;
+    background: var(--kit-surface, var(--bg-secondary, #161b22));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.updates-backup-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.updates-restore-note {
+    margin-top: 12px;
+}
+.updates-step-error {
+    margin-top: 10px;
+}
+@media (max-width: 640px) {
+    .updates-grid {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}

@@ -179,6 +179,13 @@ func (s *Server) handleSettingPut(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	if key == "update_channel" && s.updaterImageBased() {
+		writeJSON(w, http.StatusBadRequest, map[string]any{
+			"code":  "docker_image_channel",
+			"error": "Docker image deployments cannot switch the update channel from the panel. Set BETTERDESK_IMAGE_TAG=latest (stable) or dev (development) in compose/.env, then run docker compose pull && docker compose up -d.",
+		})
+		return
+	}
 	if err := config.ValidateSettingValue(def, body.Value); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

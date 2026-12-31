@@ -98,9 +98,9 @@ var consolePages = []pageDef{
 	{Path: "/commercialization", Section: "commercialization", Template: "commercialization_page", Page: "commercialization", TitleKey: "nav.commercialization",
 		BodyClass: "section-page", Styles: []string{"commercialization"}, Scripts: []string{"commercialization"}},
 	{Path: "/deployment", Section: "settings", Template: "deployment_page", Page: "deployment", TitleKey: "deployment.title",
-		BodyClass: "section-page", Styles: []string{"console-pages", "deployment", "first_start", "security_wizard", "email_wizard"}, Scripts: []string{"deployment", "first_start", "security_wizard", "email_wizard"}},
+		BodyClass: "section-page", Styles: []string{"console-pages", "deployment", "first_start", "security_wizard", "email_wizard", "updates_backup"}, Scripts: []string{"deployment", "first_start", "security_wizard", "email_wizard", "updates_backup"}},
 	{Path: "/settings", Section: "settings", Template: "settings_page", Page: "settings", TitleKey: "nav.settings",
-		BodyClass: "section-page", Styles: []string{"console-shared", "settings", "security_wizard", "email_wizard"}, Scripts: []string{"settings", "security_wizard", "email_wizard"}},
+		BodyClass: "section-page", Styles: []string{"console-shared", "settings", "security_wizard", "email_wizard", "updates_backup"}, Scripts: []string{"settings", "security_wizard", "email_wizard", "updates_backup"}},
 	{Path: "/server-attestation", Section: "server-attestation", Page: "server-attestation", TitleKey: "nav.server_attestation", Deferred: "node"},
 }
 

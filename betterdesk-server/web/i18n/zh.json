@@ -5884,6 +5884,40 @@
       "error_password": "设置用户名时请输入 SMTP 密码。",
       "done_title": "邮件设置已保存",
       "done_text": "邮件配置已更新。"
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "稳定版 (main)",
+      "channel_development": "开发版 (dev)",
+      "channel_hint": "该通道用于更新检查和主机端更新。在应用更新之前，已安装的提交保持不变。",
+      "channel_invalid": "请选择稳定或开发更新通道。",
+      "docker_title": "Docker 镜像部署",
+      "docker_note": "Docker 镜像部署无法在面板中切换更新通道。请设置 BETTERDESK_IMAGE_TAG=latest（稳定）或 BETTERDESK_IMAGE_TAG=dev（开发），然后运行：docker compose pull && docker compose up -d。",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "备份",
+      "step2_desc": "安排自动数据库备份并选择保留时长。",
+      "schedule_enabled": "启用计划备份",
+      "schedule_frequency": "备份频率",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "自定义 cron 表达式",
+      "schedule_cron_hint": "五字段 cron 表达式，例如 0 2 * * * 表示每天 02:00 备份。",
+      "schedule_cron_invalid": "请输入有效的五字段 cron 表达式。",
+      "retention": "保留（天）",
+      "retention_hint": "早于该天数的备份将被删除。请输入 1 到 3650。",
+      "retention_invalid": "请输入 1 到 3650 之间的整数天数。",
+      "backup_now": "Create backup",
+      "backup_now_hint": "使用现有备份端点立即创建数据库备份。",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "无法创建备份。",
+      "restore_note": "恢复操作仍在设置中的备份选项卡；此向导仅创建备份。",
+      "restore_link": "打开备份设置",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "应用设置后启用"
     },
     "email": {
+      "open_wizard": "使用向导配置"
+    },
+    "updates_backup": {
       "open_wizard": "使用向导配置"
     }
   }

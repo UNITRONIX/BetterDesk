@@ -5890,6 +5890,40 @@
       "error_password": "Indtast SMTP-adgangskoden, når et brugernavn er angivet.",
       "done_title": "E-mailindstillinger gemt",
       "done_text": "Mailkonfigurationen er opdateret."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabil (main)",
+      "channel_development": "Udvikling (dev)",
+      "channel_hint": "Kanalen gælder for opdateringstjek og opdateringer på værtsniveau. Installerede commits forbliver, indtil en opdatering anvendes.",
+      "channel_invalid": "Vælg den stabile eller udviklingsbaserede opdateringskanal.",
+      "docker_title": "Docker-image-udrulning",
+      "docker_note": "Docker-image-installationer kan ikke skifte opdateringskanal fra panelet. Sæt BETTERDESK_IMAGE_TAG=latest (stable) eller BETTERDESK_IMAGE_TAG=dev (development), og kør derefter: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Sikkerhedskopier",
+      "step2_desc": "Planlæg automatiske databasesikkerhedskopier, og vælg hvor længe de skal gemmes.",
+      "schedule_enabled": "Aktivér planlagte sikkerhedskopier",
+      "schedule_frequency": "Hyppighed for sikkerhedskopier",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Brugerdefineret cron-udtryk",
+      "schedule_cron_hint": "Cron-udtryk med fem felter, for eksempel 0 2 * * * til en daglig sikkerhedskopi kl. 02:00.",
+      "schedule_cron_invalid": "Indtast et gyldigt cron-udtryk med fem felter.",
+      "retention": "Opbevaring (dage)",
+      "retention_hint": "Sikkerhedskopier ældre end dette antal dage fjernes. Indtast 1 til 3650.",
+      "retention_invalid": "Indtast et helt antal dage mellem 1 og 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Opretter straks en databasesikkerhedskopi med det eksisterende sikkerhedskopie-endpoint.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Kunne ikke oprette en sikkerhedskopi.",
+      "restore_note": "Gendannelse forbliver på fanen Sikkerhedskopi i Indstillinger; denne guide opretter kun sikkerhedskopier.",
+      "restore_link": "Åbn sikkerhedskopieindstillinger",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "Aktiveres, når du anvender indstillingerne"
     },
     "email": {
+      "open_wizard": "Konfigurer med guide"
+    },
+    "updates_backup": {
       "open_wizard": "Konfigurer med guide"
     }
   }

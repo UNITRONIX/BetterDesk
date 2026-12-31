@@ -84,10 +84,23 @@ func updaterRepoAndAPI() (repo, apiBase string) {
 	return repo, apiBase
 }
 
-func updaterBranchAndChannel() (branch, channel string) {
-	branch = strings.TrimSpace(os.Getenv("UPDATE_GITHUB_BRANCH"))
+func (s *Server) updaterBranchAndChannel() (branch, channel string) {
+	branch = ""
+	if s != nil && s.db != nil {
+		if raw, err := s.db.GetConfig("update_channel"); err == nil {
+			switch strings.TrimSpace(raw) {
+			case "stable":
+				branch = "main"
+			case "development":
+				branch = "dev"
+			}
+		}
+	}
 	if branch == "" {
-		branch = updaterDefaultBranch
+		branch = strings.TrimSpace(os.Getenv("UPDATE_GITHUB_BRANCH"))
+		if branch == "" {
+			branch = updaterDefaultBranch
+		}
 	}
 	switch branch {
 	case "dev":
@@ -196,7 +209,7 @@ func (s *Server) handleUpdaterCheck(w http.ResponseWriter, r *http.Request) {
 	if s != nil {
 		version = s.version
 	}
-	branch, channel := updaterBranchAndChannel()
+	branch, channel := s.updaterBranchAndChannel()
 	result := &updaterCheckResult{
 		CheckedAt: time.Now().UTC().Format(time.RFC3339),
 		Version:   version,
@@ -319,13 +332,19 @@ func (s *Server) handleUpdaterStatus(w http.ResponseWriter, _ *http.Request) {
 	s.updaterMu.Lock()
 	last := s.updaterLastCheck
 	s.updaterMu.Unlock()
+	branch, channel := s.updaterBranchAndChannel()
+	imageBased := s.updaterImageBased()
 	body := map[string]any{
-		"mode":       hostexec.Mode(),
-		"owner":      s.updaterOwner(),
-		"version":    s.version,
-		"applyStage": "h2",
-		"lastCheck":  last,
-		"apply":      s.updaterApplySnapshot(),
+		"mode":             hostexec.Mode(),
+		"owner":            s.updaterOwner(),
+		"version":          s.version,
+		"branch":           branch,
+		"channel":          channel,
+		"imageBased":       imageBased,
+		"canChangeChannel": !imageBased,
+		"applyStage":       "h2",
+		"lastCheck":        last,
+		"apply":            s.updaterApplySnapshot(),
 	}
 	writeJSON(w, http.StatusOK, body)
 }

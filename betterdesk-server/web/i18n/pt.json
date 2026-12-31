@@ -5884,6 +5884,40 @@
       "error_password": "Introduza a palavra-passe SMTP quando um nome de utilizador estiver definido.",
       "done_title": "Definições de e-mail guardadas",
       "done_text": "A configuração de correio foi atualizada."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Estável (main)",
+      "channel_development": "Desenvolvimento (dev)",
+      "channel_hint": "O canal aplica-se às verificações de atualização e às atualizações do lado do anfitrião. Os commits instalados permanecem até que uma atualização seja aplicada.",
+      "channel_invalid": "Escolha o canal de atualização estável ou de desenvolvimento.",
+      "docker_title": "Implantação de imagens Docker",
+      "docker_note": "Instalações com imagem Docker não podem alterar o canal de atualizações no painel. Defina BETTERDESK_IMAGE_TAG=latest (stable) ou BETTERDESK_IMAGE_TAG=dev (development) e execute: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Cópias de segurança",
+      "step2_desc": "Agende cópias de segurança automáticas da base de dados e escolha durante quanto tempo as manter.",
+      "schedule_enabled": "Ativar cópias de segurança agendadas",
+      "schedule_frequency": "Frequência das cópias",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Expressão cron personalizada",
+      "schedule_cron_hint": "Expressão cron de cinco campos, por exemplo 0 2 * * * para uma cópia diária às 02:00.",
+      "schedule_cron_invalid": "Introduza uma expressão cron válida de cinco campos.",
+      "retention": "Retenção (dias)",
+      "retention_hint": "As cópias mais antigas do que estes dias são removidas. Introduza de 1 a 3650.",
+      "retention_invalid": "Introduza um número inteiro de dias entre 1 e 3650.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Cria imediatamente uma cópia de segurança da base de dados através do endpoint de cópia existente.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Não foi possível criar a cópia de segurança.",
+      "restore_note": "O restauro permanece no separador Cópia de segurança das Definições; este assistente apenas cria cópias.",
+      "restore_link": "Abrir definições de cópia de segurança",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Ativado ao aplicar as configurações"
     },
     "email": {
+      "open_wizard": "Configurar com assistente"
+    },
+    "updates_backup": {
       "open_wizard": "Configurar com assistente"
     }
   }

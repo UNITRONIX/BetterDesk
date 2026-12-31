@@ -5890,6 +5890,40 @@
       "error_password": "ป้อนรหัสผ่าน SMTP เมื่อมีการตั้งชื่อผู้ใช้",
       "done_title": "บันทึกการตั้งค่าอีเมลแล้ว",
       "done_text": "อัปเดตการกำหนดค่าอีเมลแล้ว"
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "เสถียร (main)",
+      "channel_development": "พัฒนา (dev)",
+      "channel_hint": "ช่องทางนี้ใช้กับการตรวจสอบการอัปเดตและการอัปเดตฝั่งโฮสต์ คอมมิตที่ติดตั้งไว้จะคงอยู่จนกว่าจะมีการอัปเดต",
+      "channel_invalid": "เลือกช่องทางการอัปเดตแบบเสถียรหรือแบบพัฒนา",
+      "docker_title": "การ deploy อิมเมจ Docker",
+      "docker_note": "การติดตั้งแบบ Docker image ไม่สามารถสลับช่องอัปเดตจากแผงควบคุมได้ ตั้ง BETTERDESK_IMAGE_TAG=latest (stable) หรือ BETTERDESK_IMAGE_TAG=dev (development) แล้วรัน: docker compose pull && docker compose up -d",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "ข้อมูลสำรอง",
+      "step2_desc": "กำหนดเวลาสำรองข้อมูลฐานข้อมูลอัตโนมัติและเลือกระยะเวลาที่เก็บไว้",
+      "schedule_enabled": "เปิดใช้การสำรองข้อมูลตามกำหนดเวลา",
+      "schedule_frequency": "ความถี่ในการสำรองข้อมูล",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "นิพจน์ cron แบบกำหนดเอง",
+      "schedule_cron_hint": "นิพจน์ cron ห้าฟิลด์ ตัวอย่างเช่น 0 2 * * * สำหรับการสำรองข้อมูลรายวันเวลา 02:00",
+      "schedule_cron_invalid": "ป้อนนิพจน์ cron ห้าฟิลด์ที่ถูกต้อง",
+      "retention": "การเก็บรักษา (วัน)",
+      "retention_hint": "ข้อมูลสำรองที่เก่ากว่าจำนวนวันนี้จะถูกลบ ป้อนค่าตั้งแต่ 1 ถึง 3650",
+      "retention_invalid": "ป้อนจำนวนวันเต็มระหว่าง 1 ถึง 3650",
+      "backup_now": "Create backup",
+      "backup_now_hint": "สร้างข้อมูลสำรองฐานข้อมูลทันทีโดยใช้ endpoint การสำรองข้อมูลที่มีอยู่",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "ไม่สามารถสร้างข้อมูลสำรองได้",
+      "restore_note": "การกู้คืนยังคงอยู่ในแท็บข้อมูลสำรองในหน้าตั้งค่า วิซาร์ดนี้จะสร้างข้อมูลสำรองเท่านั้น",
+      "restore_link": "เปิดการตั้งค่าข้อมูลสำรอง",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6043,6 +6077,9 @@
       "totp_pending": "จะเปิดใช้งานเมื่อคุณนำการตั้งค่าไปใช้"
     },
     "email": {
+      "open_wizard": "กำหนดค่าด้วยวิซาร์ด"
+    },
+    "updates_backup": {
       "open_wizard": "กำหนดค่าด้วยวิซาร์ด"
     }
   }

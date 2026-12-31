@@ -5884,6 +5884,40 @@
       "error_password": "사용자 이름을 설정한 경우 SMTP 비밀번호를 입력하세요.",
       "done_title": "이메일 설정이 저장되었습니다",
       "done_text": "메일 구성이 업데이트되었습니다."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "안정 (main)",
+      "channel_development": "개발 (dev)",
+      "channel_hint": "채널은 업데이트 확인과 호스트 측 업데이트에 적용됩니다. 설치된 커밋은 업데이트가 적용될 때까지 유지됩니다.",
+      "channel_invalid": "안정 또는 개발 업데이트 채널을 선택하세요.",
+      "docker_title": "Docker 이미지 배포",
+      "docker_note": "Docker 이미지 배포에서는 패널에서 업데이트 채널을 전환할 수 없습니다. BETTERDESK_IMAGE_TAG=latest(stable) 또는 BETTERDESK_IMAGE_TAG=dev(development)를 설정한 뒤 docker compose pull && docker compose up -d를 실행하세요.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "백업",
+      "step2_desc": "자동 데이터베이스 백업을 예약하고 보관 기간을 선택합니다.",
+      "schedule_enabled": "예약 백업 사용",
+      "schedule_frequency": "백업 빈도",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "사용자 지정 cron 식",
+      "schedule_cron_hint": "5개 필드 cron 식입니다. 예를 들어 매일 02:00 백업은 0 2 * * *입니다.",
+      "schedule_cron_invalid": "유효한 5개 필드 cron 식을 입력하세요.",
+      "retention": "보관 기간(일)",
+      "retention_hint": "이 일수보다 오래된 백업은 제거됩니다. 1에서 3650 사이로 입력하세요.",
+      "retention_invalid": "1에서 3650 사이의 정수 일수를 입력하세요.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "기존 백업 엔드포인트를 사용하여 데이터베이스 백업을 즉시 생성합니다.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "백업을 생성할 수 없습니다.",
+      "restore_note": "복원은 설정의 백업 탭에서 계속 사용할 수 있으며, 이 마법사는 백업만 생성합니다.",
+      "restore_link": "백업 설정 열기",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "설정을 적용하면 활성화됩니다"
     },
     "email": {
+      "open_wizard": "마법사로 구성"
+    },
+    "updates_backup": {
       "open_wizard": "마법사로 구성"
     }
   }

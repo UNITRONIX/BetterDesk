@@ -5884,6 +5884,40 @@
       "error_password": "Wpisz hasło SMTP, gdy ustawiono nazwę użytkownika.",
       "done_title": "Zapisano ustawienia e-mail",
       "done_text": "Konfiguracja poczty została zaktualizowana."
+    },
+    "updates": {
+      "step1_title": "Kanał aktualizacji",
+      "step1_desc": "Wybierz, które wydania instaluje ten serwer.",
+      "channel_stable": "Stabilny (main)",
+      "channel_development": "Rozwojowy (dev)",
+      "channel_hint": "Kanał dotyczy sprawdzania aktualizacji i aktualizacji po stronie hosta. Zainstalowane commity pozostają bez zmian do chwili zastosowania aktualizacji.",
+      "channel_invalid": "Wybierz stabilny lub rozwojowy kanał aktualizacji.",
+      "docker_title": "Wdrożenie obrazów Docker",
+      "docker_note": "Instalacje na obrazie Docker nie mogą przełączać kanału aktualizacji z panelu. Ustaw BETTERDESK_IMAGE_TAG=latest (stable) lub BETTERDESK_IMAGE_TAG=dev (development), potem uruchom: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Utwórz kopię zapasową przed aktualizacją",
+      "step2_title": "Kopie zapasowe",
+      "step2_desc": "Zaplanuj automatyczne kopie zapasowe bazy danych i wybierz, jak długo je przechowywać.",
+      "schedule_enabled": "Włącz zaplanowane kopie zapasowe",
+      "schedule_frequency": "Częstotliwość kopii zapasowych",
+      "schedule_off": "Wyłączone",
+      "schedule_daily": "Codziennie",
+      "schedule_every_12h": "Co 12 godzin",
+      "schedule_weekly": "Co tydzień",
+      "schedule_custom": "Własne wyrażenie cron",
+      "schedule_cron_hint": "Wyrażenie cron składające się z pięciu pól, na przykład 0 2 * * * dla codziennej kopii o 02:00.",
+      "schedule_cron_invalid": "Podaj poprawne pięciopolowe wyrażenie cron.",
+      "retention": "Retencja (dni)",
+      "retention_hint": "Kopie starsze niż podana liczba dni są usuwane. Wpisz wartość od 1 do 3650.",
+      "retention_invalid": "Wpisz liczbę całkowitą dni od 1 do 3650.",
+      "backup_now": "Utwórz kopię zapasową",
+      "backup_now_hint": "Natychmiast tworzy kopię zapasową bazy danych za pomocą istniejącego endpointu kopii zapasowych.",
+      "backing_up": "Tworzenie kopii zapasowej…",
+      "backup_created": "Utworzono kopię zapasową.",
+      "backup_failed": "Nie udało się utworzyć kopii zapasowej.",
+      "restore_note": "Przywracanie kopii pozostaje na karcie Kopia zapasowa w Ustawieniach; ten kreator tylko tworzy kopie.",
+      "restore_link": "Otwórz ustawienia kopii zapasowych",
+      "done_title": "Zapisano ustawienia aktualizacji",
+      "done_text": "Preferencje aktualizacji i kopii zapasowych zostały zapisane."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Włączone po zastosowaniu ustawień"
     },
     "email": {
+      "open_wizard": "Skonfiguruj kreatorem"
+    },
+    "updates_backup": {
       "open_wizard": "Skonfiguruj kreatorem"
     }
   }

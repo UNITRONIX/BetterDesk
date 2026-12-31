@@ -5884,6 +5884,40 @@
       "error_password": "Voer het SMTP-wachtwoord in wanneer een gebruikersnaam is ingesteld.",
       "done_title": "E-mailinstellingen opgeslagen",
       "done_text": "De mailconfiguratie is bijgewerkt."
+    },
+    "updates": {
+      "step1_title": "Update channel",
+      "step1_desc": "Choose which releases this server installs.",
+      "channel_stable": "Stabiel (main)",
+      "channel_development": "Ontwikkeling (dev)",
+      "channel_hint": "Het kanaal geldt voor updatecontroles en updates aan de hostzijde. Geïnstalleerde commits blijven staan totdat een update wordt toegepast.",
+      "channel_invalid": "Kies het stabiele of ontwikkelings-updatekanaal.",
+      "docker_title": "Docker-image-implementatie",
+      "docker_note": "Docker-image-installaties kunnen het updatekanaal niet vanuit het panel wisselen. Stel BETTERDESK_IMAGE_TAG=latest (stable) of BETTERDESK_IMAGE_TAG=dev (development) in en voer uit: docker compose pull && docker compose up -d.",
+      "backup_before_update": "Create a backup before updating",
+      "step2_title": "Back-ups",
+      "step2_desc": "Plan automatische databaseback-ups en kies hoe lang ze worden bewaard.",
+      "schedule_enabled": "Geplande back-ups inschakelen",
+      "schedule_frequency": "Back-upfrequentie",
+      "schedule_off": "Off",
+      "schedule_daily": "Daily",
+      "schedule_every_12h": "Every 12 hours",
+      "schedule_weekly": "Weekly",
+      "schedule_custom": "Aangepaste cron-expressie",
+      "schedule_cron_hint": "Cron-expressie met vijf velden, bijvoorbeeld 0 2 * * * voor een dagelijkse back-up om 02:00.",
+      "schedule_cron_invalid": "Voer een geldige cron-expressie met vijf velden in.",
+      "retention": "Bewaring (dagen)",
+      "retention_hint": "Back-ups ouder dan dit aantal dagen worden verwijderd. Voer 1 tot 3650 in.",
+      "retention_invalid": "Voer een geheel aantal dagen tussen 1 en 3650 in.",
+      "backup_now": "Create backup",
+      "backup_now_hint": "Maakt onmiddellijk een databaseback-up via het bestaande back-up-endpoint.",
+      "backing_up": "Creating backup…",
+      "backup_created": "Backup created.",
+      "backup_failed": "Kon geen back-up maken.",
+      "restore_note": "Herstellen blijft op het tabblad Back-up in Instellingen; deze wizard maakt alleen back-ups.",
+      "restore_link": "Back-upinstellingen openen",
+      "done_title": "Update settings saved",
+      "done_text": "Update and backup preferences have been saved."
     }
   },
   "deployment": {
@@ -6037,6 +6071,9 @@
       "totp_pending": "Ingeschakeld wanneer je de instellingen toepast"
     },
     "email": {
+      "open_wizard": "Configureren met wizard"
+    },
+    "updates_backup": {
       "open_wizard": "Configureren met wizard"
     }
   }
