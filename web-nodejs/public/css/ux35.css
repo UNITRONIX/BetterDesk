@@ -578,6 +578,13 @@ body.app-page.ux35-page {
     padding-right: calc(var(--ux35-space-4) + 10px);
     flex-shrink: 0;
 }
+/* Deployment Center pinned sidebar link sits in the footer above the user box. */
+.ux35-sidebar-footer .ux35-sidebar-deploy {
+    margin-bottom: var(--ux35-space-3);
+    padding-left: 12px;
+    border-radius: var(--ux35-radius-sm, 6px);
+}
+
 .ux35-sidebar-user {
     display: flex;
     align-items: center;
@@ -1121,3 +1128,20 @@ body.ux35-is-resizing {
 .ux35-sidebar-item.nav-more-toggle .nav-more-chevron { font-size: 16px; line-height: 1; opacity: 0.75; }
 .nav-more-list[hidden] { display: none !important; }
 .nav-more.is-current > .nav-more-toggle { color: var(--ux35-text, var(--text-primary)); }
+
+/* Navigation state: subtle "not configured" marker on sidebar items. */
+.ux35-nav-unconfigured {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    color: var(--ux35-muted);
+}
+.ux35-nav-unconfigured-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    box-sizing: border-box;
+}

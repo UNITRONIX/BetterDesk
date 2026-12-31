@@ -257,6 +257,11 @@ module.exports = {
     // Server backend (BetterDesk Go server)
     serverBackend: 'betterdesk',
 
+    // Optional URL of the Go-hosted console; when set, the sidebar shows a
+    // link to its Deployment Center (/deployment). The hub itself lives only in
+    // the Go console.
+    goConsoleUrl: String(process.env.GO_CONSOLE_URL || '').trim().replace(/\/+$/, ''),
+
     // BetterDesk Go Server API
     hbbsApiUrl: _betterdeskApiUrlRaw,
     hbbsApiKey: apiKey,

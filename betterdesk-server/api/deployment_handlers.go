@@ -86,12 +86,25 @@ type deploymentWizardStateView struct {
 	Draft          map[string]any             `json:"draft"`
 	DraftUpdatedAt string                     `json:"draft_updated_at,omitempty"`
 	DraftFields    []deploymentDraftFieldView `json:"draft_fields"`
+	// Snoozed marks the per-account "Skip for now" flag (first-start only).
+	Snoozed bool `json:"snoozed,omitempty"`
 }
 
 type deploymentNoticeView struct {
 	Key          string `json:"key"`
 	TitleKey     string `json:"title_key"`
+	BodyKey      string `json:"body_key"`
+	ActionKey    string `json:"action_key"`
 	Acknowledged bool   `json:"acknowledged"`
+	Visible      bool   `json:"visible"`
+}
+
+type deploymentNavPageView struct {
+	Path       string `json:"path"`
+	LabelKey   string `json:"label_key"`
+	Fallback   string `json:"fallback"`
+	Configured bool   `json:"configured"`
+	Hidden     bool   `json:"hidden"`
 }
 
 // handleDeploymentState renders the whole Deployment Center state for the
@@ -148,6 +161,8 @@ func (s *Server) handleDeploymentState(w http.ResponseWriter, r *http.Request) {
 			ackedNotices[key] = true
 		}
 	}
+	firstStartCompleted := completionByID["first-start"] != nil
+	firstStartSnoozed := hasUser && ackedNotices[deploymentFirstStartSnoozeKey]
 
 	wizards := make([]deploymentWizardStateView, 0, len(deploymentWizards))
 	ordered := append([]deploymentWizard(nil), deploymentWizards...)
@@ -163,7 +178,9 @@ func (s *Server) handleDeploymentState(w http.ResponseWriter, r *http.Request) {
 			Order:          wizard.Order,
 			Version:        wizard.Version,
 			Status:         "not_started",
-			DraftFields:    make([]deploymentDraftFieldView, 0, len(wizard.Fields)),
+			// Unknown detection reports configured so no false label appears.
+			Configured:  true,
+			DraftFields: make([]deploymentDraftFieldView, 0, len(wizard.Fields)),
 		}
 		for _, field := range wizard.Fields {
 			view.DraftFields = append(view.DraftFields, deploymentDraftFieldView{
@@ -200,24 +217,48 @@ func (s *Server) handleDeploymentState(w http.ResponseWriter, r *http.Request) {
 		if wizard.Configured != nil {
 			view.Configured = wizard.Configured(s)
 		}
+		if wizard.ID == "first-start" && firstStartSnoozed && !view.Completed {
+			view.Snoozed = true
+		}
 		wizards = append(wizards, view)
 	}
 
+	ackList := make([]string, 0, len(ackedNotices))
+	for key := range ackedNotices {
+		ackList = append(ackList, key)
+	}
 	notices := make([]deploymentNoticeView, 0, len(deploymentNotices))
 	for _, notice := range deploymentNotices {
+		if notice.Internal {
+			continue
+		}
 		notices = append(notices, deploymentNoticeView{
 			Key:          notice.Key,
 			TitleKey:     notice.TitleKey,
+			BodyKey:      notice.BodyKey,
+			ActionKey:    notice.ActionKey,
 			Acknowledged: ackedNotices[notice.Key],
+			Visible:      hasUser && s.deploymentNoticeVisibleFor(user.ID, ackList),
 		})
 	}
+
+	freshInstance := s.deploymentInstanceIsFresh()
+	autoOpen := hasUser && user != nil && auth.IsSuperAdminRole(user.Role) &&
+		freshInstance && !firstStartCompleted && !firstStartSnoozed
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"success": true,
 		"data": map[string]any{
 			"wizards":      wizards,
 			"hidden_pages": hiddenPages,
+			"nav_pages":    s.deploymentNavPages(hiddenPages),
 			"notices":      notices,
+			"first_start": map[string]any{
+				"fresh":     freshInstance,
+				"completed": firstStartCompleted,
+				"snoozed":   firstStartSnoozed,
+				"auto_open": autoOpen,
+			},
 		},
 	})
 }

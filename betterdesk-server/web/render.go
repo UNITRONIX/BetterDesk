@@ -123,6 +123,11 @@ type PageData struct {
 	PluginSlots   map[string][]template.HTML
 	SettingsTabs  []SettingsTabView
 
+	// ClientI18n carries the merged wizard/deployment/nav translation subtrees
+	// for client-side islands (wizard.js, deployment.js) so they translate
+	// without an extra fetch.
+	ClientI18n map[string]any
+
 	reg *i18n.Registry
 }
 
@@ -280,18 +285,33 @@ func (r *Renderer) newPageData(req *http.Request, nonce, title string) *PageData
 		csrf = cookie.Value
 	}
 	return &PageData{
-		Lang:    lang,
-		Dir:     dir,
-		RTL:     meta.RTL,
-		Title:   title,
-		AppName: r.opts.AppName,
-		Version: r.opts.ProductVersion,
-		AssetV:  r.assetV,
-		Nonce:   nonce,
-		CSRF:    csrf,
-		Langs:   r.reg.Languages(),
-		reg:     r.reg,
+		Lang:       lang,
+		Dir:        dir,
+		RTL:        meta.RTL,
+		Title:      title,
+		AppName:    r.opts.AppName,
+		Version:    r.opts.ProductVersion,
+		AssetV:     r.assetV,
+		Nonce:      nonce,
+		CSRF:       csrf,
+		Langs:      r.reg.Languages(),
+		ClientI18n: r.clientI18n(lang),
+		reg:        r.reg,
 	}
+}
+
+// clientI18n returns the wizard/deployment/nav translation groups for
+// client-side islands. The shell renders every other string server-side, so
+// only the wizard shell and hub dynamic labels need the tree in the browser.
+func (r *Renderer) clientI18n(lang string) map[string]any {
+	merged := r.reg.MergedTranslations(lang)
+	out := map[string]any{}
+	for _, group := range []string{"wizard", "deployment", "nav"} {
+		if value, ok := merged[group]; ok {
+			out[group] = value
+		}
+	}
+	return out
 }
 
 // render executes a page template into a buffer so a template error never

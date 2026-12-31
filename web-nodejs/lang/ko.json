@@ -110,7 +110,8 @@
     "setup": "배포 마법사",
     "client": "클라이언트",
     "support": "지원",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "배포 센터"
   },
   "auth": {
     "login": "Login",

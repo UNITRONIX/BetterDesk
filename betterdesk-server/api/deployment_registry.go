@@ -59,9 +59,9 @@ type deploymentWizard struct {
 	Order          int
 	Version        string
 	Fields         []deploymentDraftField
-	// Configured is the per-instance detection hook. It is nil until the
-	// wizard phase owns the detection (P5-P8); a nil hook reports false, so the
-	// state response already carries the field with a safe placeholder.
+	// Configured is the per-instance detection hook. A nil hook means there is
+	// no solid signal, so the wizard reports configured/unknown rather than a
+	// false "Not configured" badge.
 	Configured func(*Server) bool
 }
 
@@ -75,14 +75,24 @@ var deploymentWizards = []deploymentWizard{
 		Critical:       false,
 		Order:          10,
 		Version:        "1",
+		Configured:     deploymentWizardConfiguredFirstStart,
 		Fields: []deploymentDraftField{
 			{Key: "enrollment_mode", Type: deploymentFieldEnum, Enum: []string{"open", "managed", "locked"}},
+			{Key: "connection_mode", Type: deploymentFieldEnum, Enum: []string{"p2p_first", "relay_only"}},
 			{Key: "pairing_enabled", Type: deploymentFieldBool},
 			{Key: "public_server_id", Type: deploymentFieldString, MaxLength: 255},
 			{Key: "public_relay_server", Type: deploymentFieldString, MaxLength: 255},
 			{Key: "public_api_url", Type: deploymentFieldString, MaxLength: 255},
 			{Key: "require_totp_admins", Type: deploymentFieldBool},
+			{Key: "branding_company_name", Type: deploymentFieldString, MaxLength: 256},
+			{Key: "branding_accent", Type: deploymentFieldString, MaxLength: 32},
+			{Key: "branding_sidebar", Type: deploymentFieldString, MaxLength: 32},
+			{Key: "branding_topbar", Type: deploymentFieldString, MaxLength: 32},
+			{Key: "branding_background", Type: deploymentFieldString, MaxLength: 32},
+			{Key: "branding_footer", Type: deploymentFieldString, MaxLength: 200},
+			{Key: "admin_totp_enabled", Type: deploymentFieldBool},
 			{Key: "admin_password", Type: deploymentFieldString, Secret: true},
+			{Key: "admin_current_password", Type: deploymentFieldString, Secret: true},
 		},
 	},
 	{
@@ -94,6 +104,7 @@ var deploymentWizards = []deploymentWizard{
 		Critical:       true,
 		Order:          20,
 		Version:        "1",
+		Configured:     deploymentWizardConfiguredSecurity,
 		Fields: []deploymentDraftField{
 			{Key: "enrollment_mode", Type: deploymentFieldEnum, Enum: []string{"open", "managed", "locked"}},
 			{Key: "require_totp_admins", Type: deploymentFieldBool},
@@ -112,6 +123,7 @@ var deploymentWizards = []deploymentWizard{
 		Critical:       true,
 		Order:          30,
 		Version:        "1",
+		Configured:     deploymentWizardConfiguredEmail,
 		Fields: []deploymentDraftField{
 			{Key: "smtp_enabled", Type: deploymentFieldBool},
 			{Key: "smtp_host", Type: deploymentFieldString, MaxLength: 255},
@@ -135,6 +147,7 @@ var deploymentWizards = []deploymentWizard{
 		Critical:       true,
 		Order:          40,
 		Version:        "1",
+		Configured:     deploymentWizardConfiguredUpdatesBackup,
 		Fields: []deploymentDraftField{
 			{Key: "update_channel", Type: deploymentFieldEnum, Enum: []string{"stable", "development"}},
 			{Key: "backup_schedule_enabled", Type: deploymentFieldBool},
@@ -176,15 +189,30 @@ var deploymentWizards = []deploymentWizard{
 	},
 }
 
-// deploymentNotices is the server-side catalogue of one-time upgrade notices.
-// P4 consumes deployment_center_v1; acknowledgement state is per account.
+// deploymentNotice is the server-side catalogue of one-time upgrade notices.
+// Notice acknowledgement state is per account; visibility rules live in
+// deployment_detection.go.
 type deploymentNotice struct {
-	Key      string `json:"key"`
-	TitleKey string `json:"title_key"`
+	Key       string `json:"key"`
+	TitleKey  string `json:"title_key"`
+	BodyKey   string `json:"body_key"`
+	ActionKey string `json:"action_key"`
+	// Internal notices are per-account flags acknowledged through the same
+	// endpoint but never rendered as banners. The first-start snooze uses one.
+	Internal bool `json:"internal,omitempty"`
 }
 
 var deploymentNotices = []deploymentNotice{
-	{Key: "deployment_center_v1", TitleKey: "deployment.notices.deployment_center_v1.title"},
+	{
+		Key:       deploymentNoticeDeploymentCenterV1,
+		TitleKey:  "deployment.notices.deployment_center_v1.title",
+		BodyKey:   "deployment.notices.deployment_center_v1.body",
+		ActionKey: "deployment.notices.deployment_center_v1.action",
+	},
+	{
+		Key:      deploymentFirstStartSnoozeKey,
+		Internal: true,
+	},
 }
 
 func lookupDeploymentWizard(id string) (deploymentWizard, bool) {

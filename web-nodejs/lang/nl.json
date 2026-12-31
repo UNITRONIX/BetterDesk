@@ -110,7 +110,8 @@
     "setup": "Implementatiewizard",
     "client": "Client",
     "support": "Ondersteuning",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Implementatiecentrum"
   },
   "auth": {
     "login": "Inloggen",

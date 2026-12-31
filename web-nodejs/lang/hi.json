@@ -116,7 +116,8 @@
     "setup": "परिनियोजन विज़ार्ड",
     "client": "क्लाइंट",
     "support": "सहायता",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "डिप्लॉयमेंट केंद्र"
   },
   "auth": {
     "login": "Login",

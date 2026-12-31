@@ -110,7 +110,8 @@
     "setup": "展開ウィザード",
     "client": "クライアント",
     "support": "サポート",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "デプロイセンター"
   },
   "auth": {
     "login": "Login",

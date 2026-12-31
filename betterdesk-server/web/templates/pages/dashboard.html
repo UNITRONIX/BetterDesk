@@ -19,6 +19,23 @@
         </button>
     </div>
 
+    {{if and .Viewer .Viewer.FirstStart .Viewer.FirstStart.Visible}}
+    <section class="first-start-card" id="first-start-card" data-first-start-card data-first-start-snoozed="{{if .Viewer.FirstStart.Snoozed}}true{{else}}false{{end}}" aria-labelledby="first-start-card-title">
+        <div class="first-start-card-icon" aria-hidden="true"><span class="material-icons">rocket_launch</span></div>
+        <div class="first-start-card-body">
+            <h2 class="first-start-card-title" id="first-start-card-title">{{.T "deployment.first_start.card_title"}}</h2>
+            <p class="first-start-card-desc">{{.T "deployment.first_start.card_desc"}}</p>
+            {{if .Viewer.FirstStart.Snoozed}}<p class="first-start-card-hint">{{.T "deployment.first_start.snoozed_hint"}}</p>{{end}}
+        </div>
+        <div class="first-start-card-actions">
+            <a class="btn btn-primary btn-sm" href="/deployment?wizard=first-start&auto=1" data-first-start-open>
+                <span class="material-icons" aria-hidden="true">play_arrow</span>{{.T "deployment.first_start.card_action"}}
+            </a>
+            <a class="btn btn-ghost btn-sm" href="/deployment">{{.T "deployment.first_start.card_center"}}</a>
+        </div>
+    </section>
+    {{end}}
+
     <div class="dashboard-layout">
         <main class="dashboard-primary" aria-label="{{.T "dashboard.title"}}">
             <section class="dashboard-stats" aria-label="{{.T "dashboard.health_overview"}}">

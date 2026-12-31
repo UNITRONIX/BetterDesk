@@ -158,8 +158,16 @@ func TestDeploymentStateRegistryAndPermissions(t *testing.T) {
 				t.Errorf("%s: %s is empty", id, key)
 			}
 		}
-		if wizard["status"] != "not_started" || wizard["completed"] != false || wizard["configured"] != false {
+		if wizard["status"] != "not_started" || wizard["completed"] != false {
 			t.Errorf("%s: unexpected initial state %v", id, wizard)
+		}
+		// Detection: email/security/updates-backup have nothing configured yet;
+		// managed-instance has no solid signal (defaults to configured) and
+		// first-start counts as configured once the instance has more than one
+		// account (this test created an operator before logging in as admin).
+		wantConfigured := id == "first-start" || id == "managed-instance"
+		if wizard["configured"] != wantConfigured {
+			t.Errorf("%s: configured = %v, want %v", id, wizard["configured"], wantConfigured)
 		}
 		if _, ok := wizard["draft"]; !ok {
 			t.Errorf("%s: draft field missing", id)

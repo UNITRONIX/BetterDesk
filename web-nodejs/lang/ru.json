@@ -117,7 +117,8 @@
     "setup": "Мастер развёртывания",
     "client": "Клиент",
     "support": "Поддержка",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Центр развёртывания"
   },
   "mobile_nav": {
     "label": "Главная навигация",

@@ -113,6 +113,15 @@
     </nav>
 
     <div class="ux35-sidebar-footer">
+        <% if (typeof goConsoleUrl !== 'undefined' && goConsoleUrl && typeof hasPermission === 'function' && hasPermission('server.config')) { %>
+        <a href="<%= goConsoleUrl %>/deployment" class="ux35-sidebar-item ux35-sidebar-deploy"
+           target="_blank" rel="noopener noreferrer"
+           title="<%= _('nav.deployment') || 'Deployment Center' %>">
+            <span class="material-icons" aria-hidden="true">rocket_launch</span>
+            <span class="ux35-sidebar-item-label"><%= _('nav.deployment') || 'Deployment Center' %></span>
+            <span class="material-icons sidebar-link-external" aria-hidden="true">open_in_new</span>
+        </a>
+        <% } %>
         <div class="ux35-sidebar-user" id="user-menu-trigger">
             <div class="ux35-sidebar-user-avatar">
                 <%= user && user.username ? user.username.charAt(0).toUpperCase() : 'A' %>

@@ -110,7 +110,8 @@
     "setup": "Kreator wdrożenia",
     "client": "Klient",
     "support": "Wsparcie",
-    "generator_agents": "Generator Agentów"
+    "generator_agents": "Generator Agentów",
+    "deployment": "Centrum wdrożeń"
   },
   "auth": {
     "login": "Zaloguj",

@@ -116,7 +116,8 @@
     "setup": "Käyttöönotto-ohjattu toiminto",
     "client": "Asiakas",
     "support": "Tuki",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Käyttöönoton keskus"
   },
   "auth": {
     "login": "Login",

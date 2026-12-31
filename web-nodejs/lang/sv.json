@@ -116,7 +116,8 @@
     "setup": "Distributionsguide",
     "client": "Klient",
     "support": "Support",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Implementeringscenter"
   },
   "auth": {
     "login": "Login",

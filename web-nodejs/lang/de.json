@@ -110,7 +110,8 @@
     "setup": "Bereitstellungsassistent",
     "client": "Client",
     "support": "Support",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Bereitstellungszentrum"
   },
   "auth": {
     "login": "Anmelden",

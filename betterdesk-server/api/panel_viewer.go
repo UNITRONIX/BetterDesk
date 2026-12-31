@@ -12,6 +12,7 @@ import (
 	"net/http"
 
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/web"
 )
 
@@ -84,11 +85,75 @@ func (s *Server) PanelViewer(r *http.Request) (*web.Viewer, bool) {
 		sectionRead[section.Key] = section.ReadPermission
 	}
 
-	return &web.Viewer{
+	viewer := &web.Viewer{
 		Username:      user.Username,
 		Role:          user.Role,
 		Permissions:   permissions,
 		SectionRead:   sectionRead,
 		SectionAccess: sectionAccess,
-	}, true
+	}
+
+	// Navigation state: per-account hidden tabs, solid unconfigured markers and
+	// the one-time upgrade notice. Each lookup is advisory; a storage error
+	// leaves the sidebar on its safe defaults instead of failing the page.
+	if unconfigured := s.deploymentUnconfiguredPages(); len(unconfigured) > 0 {
+		viewer.UnconfiguredPages = unconfigured
+	}
+	if store, ok := s.deploymentStore(); ok {
+		if pages, err := store.ListPanelNavPrefs(user.ID); err == nil && len(pages) > 0 {
+			hidden := make(map[string]bool, len(pages))
+			for _, page := range pages {
+				hidden[page] = true
+			}
+			viewer.HiddenPages = hidden
+		} else if err != nil {
+			log.Printf("[console-web] nav prefs for %q: %v", user.Username, err)
+		}
+		acks, acksErr := store.ListPanelNoticeAcks(user.ID)
+		if acksErr != nil {
+			log.Printf("[console-web] notice acks for %q: %v", user.Username, acksErr)
+		}
+		if viewer.HasSection("settings") {
+			viewer.FirstStart = s.firstStartStateFor(user, store, acks)
+		}
+		if viewer.HasSection("settings") && s.deploymentNoticeApplies() {
+			if acksErr == nil && s.deploymentNoticeVisibleFor(user.ID, acks) {
+				if notice, found := lookupDeploymentNotice(deploymentNoticeDeploymentCenterV1); found {
+					viewer.Notice = &web.ConsoleNotice{
+						Key:       notice.Key,
+						TitleKey:  notice.TitleKey,
+						BodyKey:   notice.BodyKey,
+						ActionKey: notice.ActionKey,
+						Href:      "/deployment",
+					}
+				}
+			}
+		}
+	}
+
+	return viewer, true
+}
+
+// firstStartStateFor derives the dashboard card and auto-open flags for one
+// account. Completion is per instance; the snooze flag is per account.
+func (s *Server) firstStartStateFor(user *db.User, store db.DeploymentStore, acks []string) *web.FirstStartState {
+	completed := false
+	if completion, err := store.GetDeploymentWizardCompletion("first-start"); err == nil && completion != nil {
+		completed = true
+	}
+	snoozed := false
+	for _, key := range acks {
+		if key == deploymentFirstStartSnoozeKey {
+			snoozed = true
+			break
+		}
+	}
+	fresh := s.deploymentInstanceIsFresh()
+	return &web.FirstStartState{
+		Visible:   !completed && (fresh || snoozed),
+		Fresh:     fresh,
+		Completed: completed,
+		Snoozed:   snoozed,
+		AutoOpen:  fresh && !completed && !snoozed && user != nil && auth.IsSuperAdminRole(user.Role),
+	}
 }

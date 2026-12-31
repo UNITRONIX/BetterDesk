@@ -26,7 +26,7 @@ type pageDef struct {
 // consolePages is ordered for readability; lookup uses consolePageIndex.
 var consolePages = []pageDef{
 	{Path: "/", Template: "dashboard_page", Page: "dashboard", TitleKey: "dashboard.title",
-		BodyClass: "dashboard-page", Styles: []string{"dashboard"}, Scripts: []string{"dashboard"}},
+		BodyClass: "dashboard-page", Styles: []string{"dashboard", "first_start"}, Scripts: []string{"dashboard", "first_start"}},
 	{Path: "/account", Template: "account_page", Page: "account", TitleKey: "account.title",
 		BodyClass: "section-page", Styles: []string{"console-pages", "account"}, Scripts: []string{"account"}},
 
@@ -97,6 +97,8 @@ var consolePages = []pageDef{
 	{Path: "/resource-control", Section: "resource-control", Page: "resource-control", TitleKey: "nav.resource_control", Deferred: "node"},
 	{Path: "/commercialization", Section: "commercialization", Template: "commercialization_page", Page: "commercialization", TitleKey: "nav.commercialization",
 		BodyClass: "section-page", Styles: []string{"commercialization"}, Scripts: []string{"commercialization"}},
+	{Path: "/deployment", Section: "settings", Template: "deployment_page", Page: "deployment", TitleKey: "deployment.title",
+		BodyClass: "section-page", Styles: []string{"console-pages", "deployment", "first_start"}, Scripts: []string{"deployment", "first_start"}},
 	{Path: "/settings", Section: "settings", Template: "settings_page", Page: "settings", TitleKey: "nav.settings",
 		BodyClass: "section-page", Styles: []string{"console-shared", "settings"}, Scripts: []string{"settings"}},
 	{Path: "/server-attestation", Section: "server-attestation", Page: "server-attestation", TitleKey: "nav.server_attestation", Deferred: "node"},
@@ -122,6 +124,35 @@ func PanelPagePaths() []string {
 	return paths
 }
 
+// NavPageMeta describes one console page for navigation-state surfaces (the
+// Deployment Center hidden-tabs list and unconfigured suggestions).
+type NavPageMeta struct {
+	Path     string
+	LabelKey string
+	Fallback string
+}
+
+// NavPageCatalog returns labels for every page that can appear in the sidebar.
+// /remote is the permanent Node-owned sidebar route, so it is listed alongside
+// the Go page registry.
+func NavPageCatalog() []NavPageMeta {
+	out := make([]NavPageMeta, 0, len(consolePages)+1)
+	for _, page := range consolePages {
+		out = append(out, NavPageMeta{
+			Path:     page.Path,
+			LabelKey: page.TitleKey,
+			Fallback: humanizePage(page.Page),
+		})
+	}
+	out = append(out, NavPageMeta{Path: "/remote", LabelKey: "nav.remote", Fallback: "Remote Desktop"})
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
+	return out
+}
+
 // helpRequestsRedirect preserves the Node console's route shape: the section
 // lives as a tab of /tickets.
 const helpRequestsRedirect = "/tickets?tab=help-requests"
+
+// setupRedirect retires the standalone /setup page: the Deployment Center hub
+// opens the first-start wizard through the shared deep link parameter.
+const setupRedirect = "/deployment?wizard=first-start"

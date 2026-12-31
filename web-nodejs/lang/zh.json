@@ -110,7 +110,8 @@
     "setup": "部署向导",
     "client": "客户端",
     "support": "支持",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "部署中心"
   },
   "auth": {
     "login": "登录",

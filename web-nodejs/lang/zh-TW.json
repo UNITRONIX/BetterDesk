@@ -110,7 +110,8 @@
     "setup": "部署精靈",
     "client": "用戶端",
     "support": "支援",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "部署中心"
   },
   "auth": {
     "login": "登錄",

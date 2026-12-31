@@ -22,6 +22,7 @@
     {{range .Styles}}<link rel="stylesheet" href="/css/{{.}}.css?v={{$.AssetV}}">
     {{end}}
     <link rel="stylesheet" href="/css/console-kit.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/wizard.css?v={{.AssetV}}">
     {{range .PluginStyles}}<link rel="stylesheet" href="{{.}}">
     {{end}}
     {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
@@ -33,6 +34,7 @@
             {{template "sidebar" .}}
             <div class="ux35-main">
                 <main class="ux35-content main-content" id="ux35-content" data-console-page="{{.ActivePage}}">
+                    {{template "deployment_notice" .}}
                     {{range .Slots "console.shell.before"}}{{.}}{{end}}
                     {{.Content}}
                     {{range .Slots "console.shell.after"}}{{.}}{{end}}
@@ -53,7 +55,9 @@
             csrfToken: {{.CSRF}},
             user: {{if .Viewer}}{username: {{.Viewer.Username}}, role: {{.Viewer.Role}}}{{else}}null{{end}},
             branding: {themeMode: 'dark'},
-            uiShell: 'ux35'
+            uiShell: 'ux35',
+            wizardI18n: {{.ScriptJSON .ClientI18n}},
+            firstStart: {{if .Viewer}}{{.ScriptJSON .Viewer.FirstStart}}{{else}}null{{end}}
         };
     </script>
     <script defer src="/js/utils.js?v={{.AssetV}}"></script>
@@ -64,6 +68,7 @@
     <script defer src="/js/notif_center.js?v={{.AssetV}}"></script>
     <script defer src="/js/help_panel.js?v={{.AssetV}}"></script>
     <script defer src="/js/next-accounts.js?v={{.AssetV}}"></script>
+    <script defer src="/js/wizard.js?v={{.AssetV}}"></script>
     {{range .Scripts}}<script defer src="/js/{{.}}.js?v={{$.AssetV}}"></script>
     {{end}}
     {{range .PluginScripts}}<script defer src="{{.}}"></script>

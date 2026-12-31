@@ -110,7 +110,8 @@
     "setup": "Průvodce nasazením",
     "client": "Klient",
     "support": "Podpora",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Centrum nasazení"
   },
   "auth": {
     "login": "Přihlášení",

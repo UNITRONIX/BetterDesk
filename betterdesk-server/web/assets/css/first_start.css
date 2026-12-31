@@ -1,0 +1,214 @@
+/* BetterDesk Go console — first-start onboarding card and wizard steps. */
+
+.first-start-card {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    padding: 16px 18px;
+    margin: 0 0 var(--space-lg, 24px);
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-lg, 12px);
+    background: var(--bg-elevated, #1c1c22);
+}
+
+.first-start-card-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    flex-shrink: 0;
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-secondary, #16161b);
+    color: var(--primary-color, var(--ux35-primary, #4f6ef7));
+}
+
+.first-start-card-icon .material-icons {
+    font-size: 24px;
+}
+
+.first-start-card-body {
+    min-width: 0;
+    flex: 1;
+}
+
+.first-start-card-title {
+    margin: 0 0 4px;
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--text-primary, #e6edf3);
+}
+
+.first-start-card-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    line-height: 1.45;
+    color: var(--text-secondary, #8b949e);
+}
+
+.first-start-card-hint {
+    margin: 6px 0 0;
+    font-size: 0.78rem;
+    color: var(--warning-color, #d29922);
+}
+
+.first-start-card-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.first-start-logo-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.first-start-logo-preview {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 64px;
+    min-height: 48px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-secondary, #16161b);
+    color: var(--text-secondary, #8b949e);
+    font-size: 12px;
+}
+
+.first-start-logo-preview img {
+    max-height: 48px;
+    max-width: 160px;
+    display: block;
+}
+
+.first-start-color-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 10px;
+}
+
+.first-start-status {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-secondary, #16161b);
+    margin-bottom: 14px;
+}
+
+.first-start-section {
+    margin: 0 0 16px;
+}
+
+.first-start-section-title {
+    margin: 0 0 8px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    color: var(--text-primary, #e6edf3);
+}
+
+.first-start-skip {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border-color, #333);
+}
+
+.first-start-totp {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 10px;
+    padding: 12px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-secondary, #16161b);
+}
+
+.first-start-totp[hidden] {
+    display: none;
+}
+
+.first-start-totp-code {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    word-break: break-all;
+}
+
+.first-start-qr {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+
+.first-start-qr img {
+    width: 160px;
+    height: 160px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: #ffffff;
+    padding: 4px;
+}
+
+.first-start-summary-grid {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+
+.first-start-summary-grid .summary-list {
+    flex: 1;
+    min-width: 220px;
+}
+
+.first-start-recovery {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border-color, #333);
+    border-radius: var(--radius-sm, 8px);
+    background: var(--bg-secondary, #16161b);
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-size: 13px;
+    color: var(--text-primary, #e6edf3);
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+
+.deployment-box-snoozed {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0;
+    font-size: 0.78rem;
+    color: var(--warning-color, #d29922);
+}
+
+.deployment-box-snoozed .material-icons {
+    font-size: 16px;
+}
+
+@media (max-width: 720px) {
+    .first-start-card {
+        flex-direction: column;
+    }
+
+    .first-start-card-actions {
+        flex-direction: row;
+        flex-wrap: wrap;
+    }
+}

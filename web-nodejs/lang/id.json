@@ -116,7 +116,8 @@
     "setup": "Panduan penerapan",
     "client": "Klien",
     "support": "Dukungan",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Pusat Penyebaran"
   },
   "auth": {
     "login": "Login",

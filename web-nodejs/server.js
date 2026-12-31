@@ -378,6 +378,8 @@ app.use((req, res, next) => {
         : [];
     res.locals.isSuperAdmin = role ? isSuperAdminRole(role) : false;
     res.locals.sessionPolicy = panelSessionService.getPolicy();
+    // Optional link to the Go console's Deployment Center (/deployment).
+    res.locals.goConsoleUrl = config.goConsoleUrl || '';
     // Prevent HTML page caching — only static assets should be cached
     if (!req.path.match(/\.(js|css|png|jpg|jpeg|gif|svg|ico|woff2?|ttf|eot|map|proto)$/)) {
         res.set('Cache-Control', 'no-cache, no-store, must-revalidate');

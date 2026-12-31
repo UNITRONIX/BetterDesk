@@ -116,7 +116,8 @@
     "setup": "Asistent de implementare",
     "client": "Client",
     "support": "Asistență",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Centrul de implementare"
   },
   "auth": {
     "login": "Login",

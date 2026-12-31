@@ -21,9 +21,10 @@
                 <span>{{$.TOr .LabelKey .Fallback}}</span>
             </button>
             {{else}}
-            <a href="{{.Href}}" class="ux35-sidebar-item{{if and (eq .Page $.ActivePage) (or (eq .Tab "") (eq .Tab $.ActiveTab))}} active{{end}}{{if .External}} sidebar-link-external{{end}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>
+            <a href="{{.Href}}" class="ux35-sidebar-item{{if and (eq .Page $.ActivePage) (or (eq .Tab "") (eq .Tab $.ActiveTab))}} active{{end}}{{if .External}} sidebar-link-external{{end}}" data-nav-page="{{.Page}}"{{if .External}} target="_blank" rel="noopener noreferrer"{{end}}>
                 <span class="material-icons" aria-hidden="true">{{.Icon}}</span>
                 <span>{{$.TOr .LabelKey .Fallback}}</span>
+                {{if .Unconfigured}}<span class="ux35-nav-unconfigured" title="{{$.T "deployment.status_not_configured"}}" aria-hidden="false"><span class="ux35-nav-unconfigured-dot" aria-hidden="true"></span><span class="sr-only">{{$.T "deployment.status_not_configured"}}</span></span>{{end}}
                 {{if .Badge}}<span class="badge-sidebar" style="background:linear-gradient(135deg,#ff7b72,#d29922);color:#1f2328;">{{.Badge}}</span>{{end}}
                 {{if .External}}<span class="material-icons sidebar-link-external" aria-hidden="true">open_in_new</span>{{end}}
             </a>
@@ -34,6 +35,12 @@
     </nav>
 
     <div class="ux35-sidebar-footer">
+        {{if and .Viewer (.Viewer.HasSection "settings")}}
+        <a href="/deployment" class="ux35-sidebar-item ux35-sidebar-deploy{{if eq .ActivePage "deployment"}} active{{end}}"{{if eq .ActivePage "deployment"}} aria-current="page"{{end}}>
+            <span class="material-icons" aria-hidden="true">rocket_launch</span>
+            <span>{{.TOr "nav.deployment" "Deployment Center"}}</span>
+        </a>
+        {{end}}
         <div class="ux35-sidebar-user" id="user-menu-trigger">
             <div class="ux35-sidebar-user-avatar">{{if .Viewer}}{{slice .Viewer.Username 0 1}}{{else}}A{{end}}</div>
             <div class="ux35-sidebar-user-info">

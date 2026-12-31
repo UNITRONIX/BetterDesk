@@ -1,0 +1,15 @@
+{{define "deployment_page"}}<div class="console-page deployment-page" id="deployment-page"
+     data-state-url="/api/panel/deployment/state">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "deployment.title" "Deployment Center"}}</h1>
+            <p class="subtitle">{{.TOr "deployment.subtitle" "Guided setup for a secure BetterDesk deployment."}}</p>
+        </div>
+    </div>
+
+    <div class="inline-note deployment-notice" id="deployment-notice" role="status" aria-live="polite" hidden></div>
+
+    <div class="deployment-state" id="deployment-state" aria-live="polite" aria-busy="true">
+        <p class="form-hint deployment-loading" id="deployment-loading">{{.TOr "deployment.loading" "Loading deployment state…"}}</p>
+    </div>
+</div>{{end}}

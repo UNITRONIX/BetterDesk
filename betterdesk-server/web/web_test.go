@@ -162,6 +162,7 @@ func TestSectionPagesRender(t *testing.T) {
 		"/policies":          "policies-page",
 		"/fleet":             "fleet-page",
 		"/agents":            "agents-page",
+		"/deployment":        "deployment-page",
 	}
 	for path, marker := range cases {
 		rec := httptest.NewRecorder()

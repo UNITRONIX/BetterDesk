@@ -110,7 +110,8 @@
     "setup": "Assistant de déploiement",
     "client": "Client",
     "support": "Assistance",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Centre de déploiement"
   },
   "auth": {
     "login": "Connexion",

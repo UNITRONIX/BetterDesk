@@ -576,6 +576,13 @@ body.app-page.ux35-page {
     padding-right: calc(var(--ux35-space-4) + 10px);
     flex-shrink: 0;
 }
+/* Deployment Center pinned sidebar link sits in the footer above the user box. */
+.ux35-sidebar-footer .ux35-sidebar-deploy {
+    margin-bottom: var(--ux35-space-3);
+    padding-left: 12px;
+    border-radius: var(--ux35-radius-sm, 6px);
+}
+
 .ux35-sidebar-user {
     display: flex;
     align-items: center;
@@ -1108,4 +1115,56 @@ body.ux35-is-resizing {
 .ux35-content .dashboard-header p,
 .ux35-sidebar-heading {
     color: var(--text-secondary);
+}
+
+/* Navigation state: subtle "not configured" marker on sidebar items. */
+.ux35-nav-unconfigured {
+    margin-left: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+    color: var(--ux35-muted);
+}
+.ux35-nav-unconfigured-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1px solid currentColor;
+    box-sizing: border-box;
+}
+
+/* One-time upgrade notice banner shown above page content. */
+.deployment-upgrade-notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin: 0 0 var(--space-md, 16px);
+    padding: 10px 14px;
+    border: 1px solid var(--ux35-border, #30363d);
+    border-radius: var(--ux35-radius-sm, 8px);
+    background: var(--ux35-panel, #161b22);
+    color: var(--ux35-text, #e6edf3);
+}
+.deployment-upgrade-notice[hidden] {
+    display: none !important;
+}
+.deployment-upgrade-notice-icon {
+    font-size: 20px;
+    color: var(--ux35-primary, #4f6ef7);
+    flex-shrink: 0;
+}
+.deployment-upgrade-notice-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    flex: 1;
+    font-size: 13px;
+}
+.deployment-upgrade-notice-copy span {
+    color: var(--ux35-muted, #8b949e);
+}
+.deployment-upgrade-notice .btn {
+    flex-shrink: 0;
 }

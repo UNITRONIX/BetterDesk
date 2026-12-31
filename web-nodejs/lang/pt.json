@@ -110,7 +110,8 @@
     "setup": "Assistente de implantação",
     "client": "Cliente",
     "support": "Suporte",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Centro de implementação"
   },
   "auth": {
     "login": "Entrar",

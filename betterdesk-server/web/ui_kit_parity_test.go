@@ -91,3 +91,35 @@ func TestGoAppLayoutLoadsConsoleKitAfterPageStyles(t *testing.T) {
 		t.Fatal("app.html must load console-kit.css after page styles")
 	}
 }
+
+// TestDeploymentPageUsesKitControlsAndPinnedSidebar keeps the Deployment Center
+// on the shared console kit: buttons, badges and modal controls come from
+// console-kit.css, the page sheet stays flat, and the pinned sidebar button is
+// styled identically in both console trees.
+func TestDeploymentPageUsesKitControlsAndPinnedSidebar(t *testing.T) {
+	raw, err := os.ReadFile(filepath.Join("assets", "css", "deployment.css"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	css := string(raw)
+	banned := regexp.MustCompile(`(?m)(^|\})\s*\.(btn|btn-primary|btn-secondary|btn-ghost|btn-danger|form-input|form-select|form-textarea|search-field|badge|modal)\b`)
+	if match := banned.FindString(css); match != "" {
+		t.Errorf("deployment.css must not redefine console-kit controls, found %q", strings.TrimSpace(match))
+	}
+	if strings.Contains(css, "gradient(") || strings.Contains(css, "backdrop-filter") {
+		t.Error("deployment.css must stay flat (no gradients/backdrop-filter)")
+	}
+
+	for _, tree := range []string{
+		filepath.Join("assets", "css", "ux35.css"),
+		filepath.Join("..", "..", "web-nodejs", "public", "css", "ux35.css"),
+	} {
+		sheet, err := os.ReadFile(tree)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(sheet), ".ux35-sidebar-footer .ux35-sidebar-deploy") {
+			t.Errorf("%s missing the pinned sidebar deploy rule", tree)
+		}
+	}
+}

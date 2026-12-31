@@ -283,7 +283,7 @@ func TestClosureMatrixMatchesGoRegistry(t *testing.T) {
 		byPath[entry.Path] = entry
 	}
 
-	goOnlyPages := map[string]bool{"/account": true}
+	goOnlyPages := map[string]bool{"/account": true, "/deployment": true}
 	for _, page := range consolePages {
 		entry, tracked := byPath[page.Path]
 		if page.Deferred == "node" {

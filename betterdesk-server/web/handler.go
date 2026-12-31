@@ -272,6 +272,25 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// /setup is retired in the Go console: the Deployment Center hub owns the
+	// first-start wizard, reached through the ?wizard= deep link.
+	if requestPath == "/setup" {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		if !authenticated {
+			http.Redirect(w, r, "/login", http.StatusSeeOther)
+			return
+		}
+		if !viewer.HasSection("settings") {
+			h.renderError(w, r, nonce, http.StatusForbidden)
+			return
+		}
+		http.Redirect(w, r, setupRedirect, http.StatusFound)
+		return
+	}
+
 	if page, known := consolePageIndex[requestPath]; known {
 		if !isRead {
 			h.methodNotAllowed(w)

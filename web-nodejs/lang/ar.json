@@ -117,7 +117,8 @@
     "setup": "معالج النشر",
     "client": "العميل",
     "support": "الدعم",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "مركز النشر"
   },
   "auth": {
     "login": "Login",

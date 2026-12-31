@@ -1,0 +1,11 @@
+{{define "deployment_notice"}}{{if and .Viewer .Viewer.Notice}}<div class="deployment-upgrade-notice" id="deployment-upgrade-notice" role="status" data-notice-key="{{.Viewer.Notice.Key}}">
+        <span class="material-icons deployment-upgrade-notice-icon" aria-hidden="true">info</span>
+        <div class="deployment-upgrade-notice-copy">
+            <strong>{{.T .Viewer.Notice.TitleKey}}</strong>
+            <span>{{.T .Viewer.Notice.BodyKey}}</span>
+        </div>
+        <a href="{{.Viewer.Notice.Href}}" class="btn btn-primary btn-sm">{{.T .Viewer.Notice.ActionKey}}</a>
+        <button type="button" class="btn-icon deployment-upgrade-notice-dismiss" data-notice-ack="{{.Viewer.Notice.Key}}" aria-label="{{.T "actions.dismiss"}}" title="{{.T "actions.dismiss"}}">
+            <span class="material-icons" aria-hidden="true">close</span>
+        </button>
+    </div>{{end}}{{end}}

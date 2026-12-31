@@ -110,7 +110,8 @@
     "setup": "Asistente de despliegue",
     "client": "Cliente",
     "support": "Soporte",
-    "generator_agents": "Agent Generator"
+    "generator_agents": "Agent Generator",
+    "deployment": "Centro de despliegue"
   },
   "auth": {
     "login": "Iniciar sesión",

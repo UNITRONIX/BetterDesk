@@ -374,6 +374,29 @@
             .catch(function () { /* banner is advisory only */ });
     }
 
+    /* One-time upgrade notice ------------------------------------------ */
+    function initNoticeAck () {
+        all('[data-notice-ack]').forEach(function (button) {
+            button.addEventListener('click', function () {
+                var key = button.getAttribute('data-notice-ack');
+                if (!key) return;
+                var banner = button.closest('.deployment-upgrade-notice');
+                var token = (window.BetterDesk && window.BetterDesk.csrfToken) || readCookie('bd_console_csrf');
+                button.disabled = true;
+                fetch('/api/panel/notices/' + encodeURIComponent(key) + '/ack', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-CSRF-Token': token, 'Accept': 'application/json' }
+                }).then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    if (banner) banner.hidden = true;
+                }).catch(function () {
+                    button.disabled = false;
+                });
+            });
+        });
+    }
+
     document.addEventListener('click', function () { closePopovers(null); });
     document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape') { closePopovers(null); setDrawer(false); setHelp(false); }
@@ -390,5 +413,6 @@
         initSidebar();
         initHelp();
         initDBBanner();
+        initNoticeAck();
     });
 })();

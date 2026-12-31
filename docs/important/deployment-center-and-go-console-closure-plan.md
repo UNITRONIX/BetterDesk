@@ -1,6 +1,6 @@
 # Deployment Center and Go Console Closure Plan
 
-**Status:** active plan — P0–P1 are `DONE`; phases P2–P36 are `TODO` (execute one phase per new chat)
+**Status:** active plan — P0–P5 are `DONE`; phases P6–P37 are `TODO` (execute one phase per new chat)
 **Created:** 2026-12-31
 **Branch:** `dev`
 **Scope:** (A) Deployment Center ("Centrum Wdrożeń") with guided wizards in the Go-hosted console, and (B) final closure of the Node ↔ Go console differences so the Go-hosted console is fully functional and becomes the default console.
@@ -21,7 +21,8 @@
   1. run real verification (integration tests / browser check / test host — never build or lint alone),
   2. mark that phase as `DONE` in the status table in section 5 **and** in its own `Status:` line (date + short evidence),
   3. report: scope, changed files, tests really run + results, environment, known limitations, dependency state,
-  4. paste the ready-to-paste prompt for the next phase (or a continuation prompt if the phase is unfinished).
+  4. paste the ready-to-paste prompt for the next phase (or a continuation prompt if the phase is unfinished),
+  5. commit and push the phase changes to `dev` (with the supporters `Thanks:` trailer) so the worktree is free for the next prompt.
 - **Never mark a phase `DONE` when any acceptance criterion is unverified.** If blocked, keep it `TODO` and write down what remains.
 - Dependencies are declared per phase; do not start a phase whose dependencies are still `TODO` unless its prompt explicitly allows parallel work.
 
@@ -30,7 +31,7 @@
 - Read `AGENTS.md`, `.cursor/rules/` and `.github/copilot-instructions.md` first.
 - Repository artifacts (code, docs, comments, commit messages, CHANGELOG) are written in **English**. Chat replies to the user are in **Polish**.
 - Work on `dev`; do **not** bump versions locally (`node scripts/bump-version.js --verify` must stay green).
-- Leave changes uncommitted for user review unless the user explicitly asks to commit. If a commit is requested, it must end with the `Thanks:` trailer listing all supporters from `web-nodejs/config/supporters.json` (see `AGENTS.md`).
+- When a phase/prompt is complete, commit and push its changes to `dev` (with the `Thanks:` trailer listing all supporters from `web-nodejs/config/supporters.json`, see `AGENTS.md`) so the worktree is free for the next prompt. Do not stage or commit unrelated dirty files; leave them untouched.
 - Client-facing RustDesk API and ports are frozen (`docs/CONNECTION_PORTS.md`).
 - Go console i18n keys must be nested objects (not dotted top-level) and every shipped locale must contain all English leaf keys.
 - A Go console page = one `pageDef` entry in `betterdesk-server/web/pages.go` + template in `web/templates/pages/` + optional CSS/JS island in `web/assets/`, with contract tests (see `go-console-parity-and-api-surface.md` §6).
@@ -190,10 +191,10 @@ The status table is the single source of truth for progress. Update **both** thi
 |---|---|---|---|---|---|
 | P0 | Audit, closure matrix lock, parity tracker | — | S/M | DONE | 2026-12-31 · `closure_tracker_test.go` (2 tests PASS) + fixture `web/testdata/console_closure_matrix.json` (62 Node page routes classified); `go test -count=1 ./web/... ./api/...` ok; `npm test` 258 suites / 2071 tests pass; plan §3.2/§3.3/§7/§8 verified |
 | P1 | Wizard state backend, drafts, re-auth, notices, nav prefs API | P0 | M/L | DONE | 2026-12-31 · `go test -count=1 ./db/... ./api/... ./web/...` ok (db 36.0s, api 115.3s, web 1.9s); route/OpenAPI drift tests ok; `db/deployment_test.go` (SQLite new+upgrade PASS; Postgres gated by `BETTERDESK_TEST_POSTGRES_DSN`, skipped here) + `api/deployment_handlers_test.go` (state/drafts/secrets/completion/elevation/TOTP/rate-limit/nav/notices); key files: `db/deployment*.go`, `db/panel_sessions*.go`, `api/deployment_registry.go`, `api/deployment_handlers.go`, `api/panel_elevation.go`, `audit/logger.go`, `web/pages.go`, `docs/api/openapi.json`, `docs/important/panel-api-v1.md` |
-| P2 | Wizard shell in the Go console (assets, modal guard, autosave client) | P1 | M/L | TODO | |
-| P3 | Deployment Center page, pinned sidebar button, `/setup` redirect | P1, P2 | M | TODO | |
-| P4 | Navigation state: unconfigured badges, hidden tabs, upgrade notice | P1, P3 | M | TODO | |
-| P5 | First-start onboarding wizard + auto-open trigger | P2, P3, P4 | M | TODO | |
+| P2 | Wizard shell in the Go console (assets, modal guard, autosave client) | P1 | M/L | DONE | 2026-12-31 · `go test -count=1 ./web/...` ok (`web` 2.755s, `web/i18n` 0.283s; new `wizard_shell_test.go`); `npx jest tests/goConsoleWizardShell.test.js` 21/21 pass + full `npx jest --runInBand --forceExit` 259 suites / 2092 tests pass; `i18n-check.js --system go-web` and full audit exit 0; drift/kit/version checks exit 0; manual in-app browser check on live `CONSOLE_UI=go PANEL_UI=go` console (login, modal contract + focus trap, validation, summary diff, close-guard cases, draft debounce/step/close/Esc save + restore without secrets, cancel/complete draft delete, critical re-auth wrong→correct password + complete) PASS; key files: `web/assets/js/wizard.js`, `web/assets/css/wizard.css`, `web/templates/layouts/app.html`, `web/render.go`, `web/i18n/*.json`, `web/wizard_shell_test.go`, `web-nodejs/tests/goConsoleWizardShell.test.js` |
+| P3 | Deployment Center page, pinned sidebar button, `/setup` redirect | P1, P2 | M | DONE | 2026-12-31 · `go test -count=1 ./web/... ./api/...` ok (`web` 2.529s, `web/i18n` 0.350s, `api` 118.639s; new `web/deployment_page_test.go`); `npx jest --runInBand --forceExit` 260 suites / 2104 tests pass (new `tests/goConsoleDeploymentCenter.test.js`); `i18n-check.js --system go-web` + `--system web-nodejs` exit 0; drift/kit/version checks exit 0; manual in-app browser check on live `CONSOLE_UI=go PANEL_UI=go` console (:5505, fresh SQLite): pinned button in footer above user box with active/aria-current, 5 boxes/grid, status badges Not configured/Draft/Done, box+button modal open/close (close button/Esc/backdrop guard), deep link `?wizard=security`, unknown id notice, `/setup` → `/deployment?wizard=first-start` + modal; Node optional link via `GO_CONSOLE_URL`; key files: `web/pages.go`, `web/handler.go`, `web/templates/pages/deployment.html`, `web/templates/partials/sidebar.html`, `web/assets/js/deployment.js`, `web/assets/css/deployment.css`, `web/assets/css/ux35.css`, `web-nodejs/views/partials/ux35-sidebar.ejs`, `web-nodejs/config/config.js`, `web/deployment_page_test.go` |
+| P4 | Navigation state: unconfigured badges, hidden tabs, upgrade notice | P1, P3 | M | DONE | 2026-12-31 · `go test -count=1 ./web/... ./api/... ./db/...` ok (web 2.811s, web/i18n 0.292s, api 127.883s, db 38.785s; new `web/nav_state_test.go`, `api/deployment_detection_test.go`, `web-nodejs/tests/goConsoleNavigationState.test.js`); full Jest 261 suites / 2112 tests pass; i18n audits go-web + web-nodejs exit 0; version verify + kit check exit 0; manual browser check on live `CONSOLE_UI=go PANEL_UI=go` console (:5515): unconfigured markers, fresh instance skips notice, existing-instance banner + ack, hide/restore tab, hidden direct URL still opens; key files: `api/deployment_detection.go`, `api/deployment_registry.go`, `api/deployment_handlers.go`, `api/panel_viewer.go`, `web/nav.go`, `web/viewer.go`, `web/pages.go`, `web/render.go`, `web/templates/partials/sidebar.html`, `web/templates/partials/deployment_notice.html`, `web/templates/layouts/app.html`, `web/assets/js/deployment.js`, `web/assets/js/console.js`, `web/assets/css/ux35.css`, `web/assets/css/deployment.css`, `web/i18n/*.json` |
+| P5 | First-start onboarding wizard + auto-open trigger | P2, P3, P4 | M | DONE | 2026-12-31 · `go test -count=1 ./web/... ./api/... ./db/...` ok (web 3.392s, web/i18n 0.281s, api 131.579s, db 40.692s; new `api/deployment_first_start_test.go` fresh-marker matrix + skip/complete/cross-account + endpoint-manifest assertions, new `web/first_start_test.go` assets/card/locale contracts); full Jest 262 suites / 2125 tests pass (new `web-nodejs/tests/goConsoleFirstStart.test.js`); i18n audits go-web + web-nodejs exit 0; drift/kit/version checks exit 0; manual in-app browser check on live `CONSOLE_UI=go PANEL_UI=go` console (:5525, fresh SQLite): auto-open on fresh admin login, skip→per-account snooze (card + hub snoozed item stay), resume from card with restored draft, TOTP setup panel, server keys/QR step, final step grouped-change preview with per-section "Edytuj" jump buttons (always-visible summary aside removed after operator feedback), apply via existing endpoints, completion per instance, deep link, second admin login without auto-open seeing completed; key files: `api/deployment_detection.go`, `api/deployment_registry.go`, `api/deployment_handlers.go`, `api/panel_viewer.go`, `web/viewer.go`, `web/pages.go`, `web/templates/layouts/app.html`, `web/templates/pages/dashboard.html`, `web/assets/js/first_start.js`, `web/assets/css/first_start.css`, `web/assets/js/deployment.js`, `web/assets/js/wizard.js`, `web/assets/css/wizard.css`, `web/i18n/*.json`, `api/deployment_first_start_test.go`, `web/first_start_test.go`, `web-nodejs/tests/goConsoleFirstStart.test.js` |
 | P6 | Access security wizard + Settings entry | P2, P3 | M | TODO | |
 | P7 | Email & notifications wizard + Settings entry | P2, P3 | M | TODO | |
 | P8 | Updates & backup wizard + Settings entry | P2, P3 | S/M | TODO | |
@@ -225,6 +226,7 @@ The status table is the single source of truth for progress. Update **both** thi
 | P34 | Cluster stage 2b: relay scaling (shared/steered relay authorization) | P33 | L | TODO | |
 | P35 | Cluster stage 2c: shared artifact storage & final HA verification | P34 | L | TODO | |
 | P36 | BetterDesk Next performance & cluster release gate | P26–P35 | M | TODO | |
+| P37 | Interface, backend and script standardization | — | M/L | TODO | |
 
 ---
 
@@ -270,12 +272,13 @@ Tasks:
 3. Add a closure tracker fixture/test (Go and/or Node as appropriate) classifying each Node page route as go | node-deferred | node-only-to-port | redirect | permanent-node-carveout. It must fail when a Node page route is neither served by Go nor classified.
 4. Run and record baseline tests (cd betterdesk-server && go test ./web/... ./api/...; cd web-nodejs && npm test; note pre-existing failures) at the bottom of the plan.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run the verification and fix failures.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P0 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P1 copied from this plan (or a continuation prompt for P0 if unfinished).
 ```
 
@@ -319,12 +322,13 @@ Build the backend foundation described in plan section 4.2 and 4.3:
 - Re-auth by current password or TOTP using existing auth primitives; sets ~5 min session elevation; provide a shared elevation guard for critical endpoints.
 - Permission/CSRF tests, audit events, route manifest/OpenAPI updates, panel-api-v1.md update.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./db/... ./api/... ./web/... plus the OpenAPI/route drift tests; fix failures.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P1 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P2 copied from this plan (or a continuation prompt for P1 if unfinished).
 ```
 
@@ -332,7 +336,7 @@ Completion protocol (mandatory):
 
 ### P2 — Wizard shell in the Go console (assets, modal guard, autosave client)
 
-**Status:** TODO
+**Status:** DONE (2026-12-31) — `wizard.js`/`wizard.css` embedded in the Go console shell with `window.BetterDeskWizard` (`openModal`, steps, validation, summary diff step, apply, Esc/close guard, focus trap, aria-modal, `.modal-overlay` + `hidden` + `open`), debounced draft autosave/restore/delete against the P1 Deployment Center API (secrets stripped client-side + `"Enter again"` hint, localStorage fallback only on request failure), and critical re-auth prompt via `POST /api/panel/session/reauth`; `wizard.*`/`deployment.*` keys added to `en.json` and all 26 other locales (nested, leaf-key parity). Verification: `cd betterdesk-server && go test -count=1 ./web/...` ok (new `wizard_shell_test.go` asset/render/UI-kit/i18n contract tests); `npx jest tests/goConsoleWizardShell.test.js` 21/21 + full `npx jest --runInBand --forceExit` 259 suites / 2092 tests pass; `i18n-check.js --system go-web` + full audit, `check-console-asset-drift.js`, `sync-console-kit.js --check`, `bump-version.js --verify` all exit 0; manual browser check on live Go console recorded below.
 **Depends on:** P1
 **Size:** M/L
 
@@ -347,15 +351,27 @@ Completion protocol (mandatory):
 - Tests: asset presence in Go render tests, UI-kit contract regression (default-hidden overlays), pure close-guard and autosave timing tests (jsdom or Node test harness available in repo).
 
 **Acceptance criteria:**
-- [ ] Wizard shell renders and navigates steps in the Go console using only console-kit controls.
-- [ ] Backdrop close guard prevents accidental close on text selection drag; test covers pointerdown-inside/click-outside.
-- [ ] Draft autosave/restore works with P1 API (including partial wizard); secrets are not auto-filled.
-- [ ] Critical action triggers re-auth prompt; i18n test passes for all locales.
+- [x] Wizard shell renders and navigates steps in the Go console using only console-kit controls.
+- [x] Backdrop close guard prevents accidental close on text selection drag; test covers pointerdown-inside/click-outside.
+- [x] Draft autosave/restore works with P1 API (including partial wizard); secrets are not auto-filled.
+- [x] Critical action triggers re-auth prompt; i18n test passes for all locales.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/...`
 - JS tests for close-guard + autosave (run with the repo's JS test runner).
 - Manual browser check on a running Go console (temporary demo modal) — record steps and result.
+
+**Manual browser check (2026-12-31, Windows host, temporary binary + fresh SQLite outside the repo, `CONSOLE_UI=go PANEL_UI=go`, console :5505, API :25050, in-app browser):**
+- Logged in as `admin`; dashboard shell exposed `window.BetterDeskWizard` and injected Polish `wizardI18n` (`apply` = "Zastosuj ustawienia").
+- Opened temporary demo modal (wizard id `security`, critical, 2 steps + auto summary step): overlay `modal-overlay wizard-overlay open`, `hidden=false`, `role=dialog`, `aria-modal=true`, `aria-labelledby` → title; focus moved to step title; Tab/Shift+Tab wrapped across 5 focusables; next label localized ("Dalej").
+- Required validation blocked advance and showed "Wybierz tryb rejestracji"; after selecting `managed` + TOTP checkbox, step 2 opened and step-change save fired.
+- Debounced input save showed "Szkic zapisany"; server draft (`GET /api/panel/deployment/state`) held `{enrollment_mode, require_totp_admins, client_session_expiry_days}` with no `admin_password` (secret kept in memory only).
+- Summary step rendered old→new diff rows, secret row as "Zmienione (ukryte)", modal text contained no secret value; Apply label "Zastosuj ustawienia".
+- Close guard: non-empty text selection inside + pointerdown inside/pointerup+click on backdrop, pointerdown inside + click outside, and 85px backdrop drag all left the modal open; pointerdown+pointerup+click on backdrop closed it, removed it from DOM, set `hidden=true`, removed `open`, and persisted the draft.
+- Reopened modal: "Szkic przywrócony", restored values pre-filled, `admin_password` empty and hint "Wpisz ponownie ze względów bezpieczeństwa" shown (`state.admin_password` absent).
+- Critical apply opened re-auth prompt ("Potwierdź swoją tożsamość", focus on password): empty submit showed "To pole jest wymagane."; wrong password got 403 → localized failure message + cleared field; correct password → `POST /api/panel/session/reauth` 200 → apply + `POST .../security/complete` 200 → done screen, `DELETE .../security/draft` 200; state showed `completed: true`, `draft: null`, log audit `panel_session_reauth` / `deployment_wizard_completed`.
+- Second demo (`email`): typed host, debounce saved, `Escape` closed with hidden/open cleanup and draft persisted; reopened restored value + "Szkic przywrócony"; Cancel button sent `DELETE .../email/draft` 200 and state returned `draft: null`, `status: not_started`.
+- Screenshot capture was unavailable because the in-app browser surface was hidden; structural/AX/network/DOM assertions and server audit log were recorded instead.
 
 **Prompt:**
 
@@ -364,12 +380,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port and harden the wizard modal framework in betterdesk-server/web/assets (wizard.js, wizard.css, wired globally in the Go console shell), following the modal contract (.modal-overlay + hidden + open class, focus trap, aria-modal) and console-kit.css controls. Implement: steps, validation, summary diff step, apply, Esc/close handling, and the close guard (backdrop closes only when pointerdown and click both happen on the backdrop; selecting text inside and releasing outside must not close; extracted pure testable logic + automated tests). Implement draft autosave/restore against the P1 API (debounced input/step/close save, restore on open, delete on completion/cancel, "Draft saved" indicator, never pre-fill secret fields, localStorage fallback only on request failure). Add the critical-change re-auth prompt calling POST /api/panel/session/reauth. Add wizard.* and deployment.* i18n keys to en.json and mirror all locale leaf keys (nested objects). Add Go render/asset and UI-kit contract tests plus JS tests for close guard and autosave.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/...; run the JS tests; run the repo i18n/locale checks; perform and record the manual browser check on a running Go console.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P2 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P3 copied from this plan (or a continuation prompt for P2 if unfinished).
 ```
 
@@ -377,7 +394,7 @@ Completion protocol (mandatory):
 
 ### P3 — Deployment Center page, pinned sidebar button, `/setup` redirect
 
-**Status:** TODO
+**Status:** DONE (2026-12-31) — `/deployment` registered in `pages.go` (section `settings` → `server.config`, 37th page); template/JS/CSS render the wizard grid from `GET /api/panel/deployment/state` with icon, title, description, status badge (Not configured/Draft/Done), Open wizard (shared P2 `window.BetterDeskWizard.openModal` via a `registerWizard` opener registry; default overview step navigates to `page_link`), Go to tab link, Continue draft indicator, Hidden tabs placeholder, load-error/retry and unknown-wizard notice; `?wizard=<id>` deep link opens after load; `/setup` redirects (302) to `/deployment?wizard=first-start` (login/403/405 gating). Pinned sidebar button in `templates/partials/sidebar.html` inside `.ux35-sidebar-footer` directly above `.ux35-sidebar-user`, gated by `server.config`, active + `aria-current` on `/deployment`; `.ux35-sidebar-deploy` rule mirrored in both `ux35.css` trees. Node console shows only an optional sidebar link to `$GO_CONSOLE_URL/deployment` (config/env/`.env.example`, permission-gated, new tab; no `/deployment` route in Node). i18n: `nav.deployment` in both consoles + 7 `deployment.*` keys in all 27 Go locales (translations, leaf parity). Verification: `go test -count=1 ./web/... ./api/...` ok; full Jest 260 suites / 2104 tests pass; Go+Node i18n audits, asset drift, kit sync and version verify exit 0; manual browser check recorded below.
 **Depends on:** P1, P2
 **Size:** M
 
@@ -392,14 +409,22 @@ Completion protocol (mandatory):
 - i18n keys + locale mirroring; template/JS/CSS tests; page parity tests updated (registry count test in `web/page_parity_test.go` does not hardcode 36 once extended — adjust the expectation deliberately).
 
 **Acceptance criteria:**
-- [ ] `/deployment` renders in Go console for admin with `server.config`; 403/redirect for users without the section as per existing page gating; boxes reflect state API.
-- [ ] Sidebar button appears above user box and is active on `/deployment`.
-- [ ] Clicking a box opens the wizard modal; `/deployment?wizard=<id>` deep link opens it; `/setup` redirects.
-- [ ] Tests updated and green; UI kit parity test passes.
+- [x] `/deployment` renders in Go console for admin with `server.config`; 403/redirect for users without the section as per existing page gating; boxes reflect state API.
+- [x] Sidebar button appears above user box and is active on `/deployment`.
+- [x] Clicking a box opens the wizard modal; `/deployment?wizard=<id>` deep link opens it; `/setup` redirects.
+- [x] Tests updated and green; UI kit parity test passes.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/...`
 - Manual browser check on running Go console: login, sidebar button position, grid boxes, modal open/close, deep link, `/setup` redirect.
+
+**Manual browser check (2026-12-31, Windows host, temporary binary + fresh SQLite outside the repo, `CONSOLE_UI=go PANEL_UI=go`, console :5505, API :25050, in-app browser, Polish locale):**
+- Logged in as `admin`; `/deployment` rendered "Centrum wdrożeń" with 5 wizard boxes in a CSS grid (3 columns at 1227px viewport) from `GET /api/panel/deployment/state`: titles/descriptions/icons localized (Pierwsze uruchomienie, Bezpieczeństwo dostępu, E-mail i powiadomienia, Aktualizacje i kopie zapasowe, Zarządzana instancja), each with "Nie skonfigurowano" badge, "Otwórz kreator" button and "Przejdź do karty" link (`/settings?tab=auth`, `/settings?tab=email`, `/settings?tab=updates`, `/server-management`), plus "Ukryte karty" placeholder ("Brak ukrytych kart.").
+- Pinned sidebar button: DOM/AX check confirmed `a.ux35-sidebar-deploy[href="/deployment"]` is the only deployment item, lives inside `.ux35-sidebar-footer` (not in `.ux35-sidebar-nav`), precedes `.ux35-sidebar-user` in DOM (`compareDocumentPosition` FOLLOWING), sits visually above it (link rect top/bottom 553–589px vs user 601–637px), and carries `active` + `aria-current="page"` on `/deployment`.
+- Modal: clicking the first box button opened `modal-overlay wizard-overlay open` (`hidden=false`, `role=dialog`, `aria-modal=true`, computed `display:flex`) titled "Pierwsze uruchomienie" with overview step "Przegląd", description, "Nie skonfigurowano" badge, focus on `.wizard-step-title`, buttons close / Wstecz(disabled) / Anuluj / Przejdź do karty. Closed via the close button and via Escape (`overlays: 0`, overlay removed from DOM). Clicking the box title area (not the button) reopened the modal. Backdrop guard in the live modal: pointerdown inside dialog then pointerup+click on backdrop left the modal open; pointerdown+pointerup+click all on the backdrop closed it.
+- State-driven grid: seeded via the browser session API (`PUT .../security/draft` 200, `POST .../first-start/complete` 200) and reloaded `/deployment`: Completed section showed `first-start` with badge "Gotowe"; Drafts section showed `security` with badge "Szkic" and "Kontynuuj szkic" indicator; To configure listed the remaining three with "Nie skonfigurowano".
+- Deep links: `/deployment?wizard=security` auto-opened the modal "Bezpieczeństwo dostępu" (overview "Przegląd"); `/deployment?wizard=does-not-exist` opened no modal and showed the inline notice "Nieznany kreator."; `/setup` redirected to `/deployment?wizard=first-start` and auto-opened the "Pierwsze uruchomienie" modal.
+- Note: the in-app browser surface was hidden, so screenshot capture and native pointer/key presses were unavailable; verification used AX snapshots, DOM/layout measurements, real fetch/network state and synthetic DOM events against the live server (the same constraint as the P2 check). Server was stopped and temporary files removed afterwards.
 
 **Prompt:**
 
@@ -408,12 +433,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement /deployment in the Go console: pageDef entry (section settings, server.config gate), templates/pages/deployment.html, assets/js/deployment.js, assets/css/deployment.css. Render a grid of clickable boxes from GET /api/panel/deployment/state (icon, title, description, status badge Not configured/Draft/Done, Open wizard action opening the P2 modal, Go to tab link, resume-draft indicator). Add the pinned sidebar button in web/templates/partials/sidebar.html directly above the user info box (not inside nav sections), with active state on /deployment. Add /setup redirect to /deployment?wizard=first-start, and support /deployment?wizard=<id> deep links to open a wizard modal. Add an optional Node console link to the Go console /deployment when configured (no second hub). Add i18n keys and mirror locale leaf keys. Update page parity and contract tests and UI-kit tests.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run the locale/i18n checks; perform and record a manual browser check on a running Go console (sidebar button position above the user box, grid boxes, modal open/close, deep link, /setup redirect).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P3 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P4 copied from this plan (or a continuation prompt for P3 if unfinished).
 ```
 
@@ -421,7 +447,7 @@ Completion protocol (mandatory):
 
 ### P4 — Navigation state: unconfigured badges, hidden tabs, upgrade notice
 
-**Status:** TODO
+**Status:** DONE (2026-12-31) — solid server-side detection registry `api/deployment_detection.go` (wizards: email SMTP stored, security enrollment/TOTP/client-session customization, updates-backup backups/settings, first-start completion/history, managed-instance unknown=configured; sidebar pages: `/network`, `/dataguard`, `/automation`, `/scaling`, `/cdap` explicit disable; all other pages unknown=configured); `GET /api/panel/deployment/state` now returns `nav_pages` (path, label, configured, hidden) and notice `body_key`/`action_key`/`visible` (existing instance with history and not onboarding via first-start; fresh instances skip it). `BuildNav` in `web/nav.go` sets `Unconfigured`/`Hidden` from `Viewer` state and drops hidden items from that account's sidebar only; `PanelViewer` loads per-account `panel_nav_prefs`/notice acks; sidebar renders a subtle i18n `deployment.status_not_configured` marker with sr-only text. `/deployment` hub renders hidden tabs with "Show again" and unconfigured suggestions with "Hide tab" via `PUT /api/panel/nav/prefs` (reload updates sidebar); server-rendered dismissible `deployment_center_v1` banner partial links to `/deployment` and acknowledges via `POST /api/panel/notices/{key}/ack` (console.js handler). All 27 Go locales updated (nested keys) and `nav` group added to the client i18n island for hub labels. Verification: `go test -count=1 ./web/... ./api/... ./db/...` ok; full Jest 261 suites / 2112 tests pass; i18n audits, version verify and kit check exit 0; manual browser check recorded below.
 **Depends on:** P1, P3
 **Size:** M
 
@@ -435,14 +461,22 @@ Completion protocol (mandatory):
 - Tests: nav visibility per account, hidden page still reachable by URL and listed in hub, notice acknowledged once per account, configured detection functions covered.
 
 **Acceptance criteria:**
-- [ ] Unconfigured detection has explicit tested rules; no page marked unconfigured without a solid signal.
-- [ ] Hiding/restoring a tab is per account and never changes access.
-- [ ] One-time notice shows once per account and links to the hub; fresh instances skip it.
-- [ ] Nav/template tests and browser check pass.
+- [x] Unconfigured detection has explicit tested rules; no page marked unconfigured without a solid signal.
+- [x] Hiding/restoring a tab is per account and never changes access.
+- [x] One-time notice shows once per account and links to the hub; fresh instances skip it.
+- [x] Nav/template tests and browser check pass.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/... ./db/...`
 - Manual browser check: hide a tab, see it vanish from sidebar, restore it from hub, confirm direct URL still opens; notice appears/acknowledges.
+
+**Manual browser check (2026-12-31, Windows host, temporary binary + fresh SQLite outside the repo, `CONSOLE_UI=go PANEL_UI=go`, console :5515, API :25061, in-app browser, Polish locale):**
+- Logged in as `admin`; fresh dashboard rendered no `#deployment-upgrade-notice` banner. Sidebar carried `ux35-nav-unconfigured` markers (title "Nie skonfigurowano", sr-only text) only on Automation, Scaling, Network and DataGuard; configured/unknown pages (CDAP, Fleet, Tickets, Devices, ...) had no marker.
+- `/deployment`: "Ukryte karty" showed the empty state "Brak ukrytych kart." and unconfigured suggestions Automation/Dataguard/Network/Scaling with "Ukryj kartę" buttons.
+- Hiding `/automation` sent `PUT /api/panel/nav/prefs` and reloaded: sidebar item `data-nav-page="automation"` disappeared, hub listed `/automation` with "Pokaż ponownie" and removed it from suggestions; sidebar had `data-nav-page="network"` still present. Direct navigation to `/automation` still returned the working page (`data-console-page="automation"`, title "Automatyzacja - BetterDesk", no error page) without the sidebar item.
+- Restoring `/automation` from the hub brought the sidebar item back and emptied the hidden list.
+- Created a second admin account (existing-instance history marker): dashboard then rendered `#deployment-upgrade-notice` with the localized title/body, "Otwórz Centrum wdrożeń" link to `/deployment` and a dismiss button; clicking dismiss hid the banner, reload kept it absent, and `GET /api/panel/deployment/state` reported the notice `acknowledged=true, visible=false`. Before the second account existed, the same state response reported `visible=false` (fresh instance skipped it).
+- Note: the in-app browser surface was hidden (same constraint as P2/P3), so native pointer/key actions were unavailable; verification used the live pages' real DOM/fetch, synthetic button clicks, navigation and state/network assertions against the running server. Server was stopped and temporary files removed afterwards.
 
 **Prompt:**
 
@@ -451,12 +485,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement: (1) server-side configured/unconfigured detection for nav pages and wizards with solid, tested signals (default unknown = configured, avoid false labels); (2) BuildNav flags + sidebar template rendering of a subtle i18n "Not configured" marker; (3) per-account hidden tabs via panel_nav_prefs in nav rendering, hidden from that account's sidebar only, direct URL and permissions unchanged; (4) hub /deployment "Hidden tabs" section with restore action and unconfigured suggestions; (5) versioned one-time upgrade notice deployment_center_v1 via /api/panel/notices/{key}/ack shown to existing instances only (fresh instances using first-start skip it), banner linking to /deployment. Add tests for detection rules, nav visibility, hidden-page restore, notice acknowledgement, and update i18n keys and locale mirrors.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (hide/restore tab, direct URL still works, one-time notice).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P4 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P5 copied from this plan (or a continuation prompt for P4 if unfinished).
 ```
 
@@ -464,7 +499,7 @@ Completion protocol (mandatory):
 
 ### P5 — First-start onboarding wizard + auto-open trigger
 
-**Status:** TODO
+**Status:** DONE (2026-12-31) — first-start wizard in the Go console with steps Branding (client display name + console colours/footer/logo via existing branding APIs), Administrator account (account status, password change via existing account password API, optional TOTP setup via existing TOTP setup/enable APIs, admin TOTP policy), Server address & keys (effective client/relay/API addresses, public key, config QR/link, connection mode) and Device enrollment (open/managed/locked), followed by a final step that previews changes grouped per section with "Edit" jump buttons returning directly to that step; final apply uses only existing endpoints (endpoint literals asserted against the live route manifest; no first-start-specific route added). Fresh-instance rule pinned and tested in `api/deployment_first_start_test.go`: first-start not completed AND no peer, at most one account, no SMTP config, no backup file, no custom console/client branding, no completed deployment wizard, and default security/update-backup settings; drafts, nav prefs, notice acks and changed admin password do not flip it. Fresh super-admin login auto-opens the wizard (server-computed `FirstStartState` injected via `window.BetterDesk.firstStart`, card on dashboard, hub box, `/deployment?wizard=first-start` deep link); "Skip for now" records a per-account snooze through the existing notice-ack endpoint using an internal notice key hidden from the notice list, keeping the dashboard card and hub box (with snoozed indicator) until per-instance completion. Summary presentation was adjusted after operator browser feedback: the persistent summary aside was removed from the wizard shell and the final step now previews changes grouped per section with "Edit" jump buttons that return directly to that step (shell summary sections covered by Jest tests). All 27 Go locales carry `deployment.first_start` keys (nested, leaf parity). Verification: `go test -count=1 ./web/... ./api/... ./db/...` ok (web 3.392s, web/i18n 0.281s, api 131.579s, db 40.692s); full Jest 262 suites / 2125 tests pass (new `tests/goConsoleFirstStart.test.js`); `i18n-check.js --system go-web` + full audit, `check-console-asset-drift.js`, `sync-console-kit.js --check`, `bump-version.js --verify` exit 0; manual browser check recorded below.
 **Depends on:** P2, P3, P4
 **Size:** M
 
@@ -478,14 +513,23 @@ Completion protocol (mandatory):
 - i18n keys + locale mirror; tests for fresh-instance detection, skip vs complete semantics, per-instance completion visibility across accounts.
 
 **Acceptance criteria:**
-- [ ] Fresh instance admin sees the wizard automatically after login; skip hides it for now and leaves dashboard card + hub item.
-- [ ] Completing applies settings via existing endpoints and marks instance complete; another admin no longer gets auto-open.
-- [ ] No parallel config path (assert endpoints used).
-- [ ] Tests + browser verification on a fresh-like test state.
+- [x] Fresh instance admin sees the wizard automatically after login; skip hides it for now and leaves dashboard card + hub item.
+- [x] Completing applies settings via existing endpoints and marks instance complete; another admin no longer gets auto-open.
+- [x] No parallel config path (assert endpoints used).
+- [x] Tests + browser verification on a fresh-like test state.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/... ./db/...`
 - Manual browser check: simulate fresh instance (clean DB or test fixture), see auto-open, skip, dashboard card, resume, complete, re-login as another admin.
+
+**Manual browser check (2026-12-31, Windows host, temporary binary + fresh SQLite outside the repo, `CONSOLE_UI=go PANEL_UI=go`, console :5525, API :25062, in-app browser, Polish locale):**
+- Fresh instance login as `admin`: dashboard rendered `#first-start-card` (`data-first-start-snoozed="false"`), `window.BetterDesk.firstStart` = `{visible:true, fresh:true, completed:false, snoozed:false, auto_open:true}`, and the first-start wizard auto-opened (`modal-overlay wizard-overlay open`, `hidden=false`, step "Marka", focus on `.wizard-step-title`); `GET /api/panel/deployment/state` reported `first_start.fresh=true, auto_open=true` and only the public notice (no internal snooze notice).
+- Clicked "Pomiń na razie": `POST /api/panel/notices/first_start_snooze/ack` 200; page reloaded with no modal, `firstStart = {visible:true, fresh:true, completed:false, snoozed:true, auto_open:false}`, dashboard card still present with `data-first-start-snoozed="true"` and snooze hint, state wizard `snoozed=true`, `notices` still only `deployment_center_v1`; `/deployment` hub kept the first-start box with the "Pominięto na razie" indicator.
+- Clicked the dashboard card action "Rozpocznij konfigurację": modal opened directly, restored saved draft ("Szkic przywrócony": display name "P5 Demo", accent "#123abc", footer "P5 footer"), no `aside.wizard-aside` summary panel (single-column modal). Administrator step showed account/role/TOTP/recovery status; clicking "Skonfiguruj uwierzytelniające" called `POST /api/panel/account/totp/setup` and revealed secret, `otpauth://` URI, code input and enable button without enabling TOTP. Server step showed client/relay/API addresses from `/api/panel/keys`, public key, QR image `/api/panel/keys/qr.png`, download/keys-page links (localized) and connection mode select.
+- Final step "Sprawdź zmiany" previewed changes grouped per section (Marka rows: display name `BetterDesk → P5 Demo`, accent `— → #123abc`, footer; other sections "Brak zmian w tej sekcji.") with per-section "Edytuj" buttons; clicking the Marka "Edytuj" button (`data-wizard-jump="branding"`) returned to step 1 with values intact, then navigated forward again. Enrollment step was changed to "Wymagane zatwierdzenie" and the final step showed the enrollment diff row.
+- Clicked "Zastosuj ustawienia": existing endpoints applied changes (`PUT /api/panel/settings/branding`, `POST /api/panel/branding`, `PUT /api/enrollment/mode`, `POST /api/panel/deployment/wizards/first-start/complete`), done screen "Gotowe / Ustawienia zostały zastosowane."; verified `GET /api/panel/settings/branding` colors accent `#123abc` + login footer "P5 footer", `GET /api/panel/branding` company_name "P5 Demo", `GET /api/enrollment/mode` `managed`, connection mode unchanged `p2p_first`; state `first_start.completed=true, fresh=false, auto_open=false`, wizard `completed=true, completed_by=admin, draft=null`.
+- Closed the done screen: dashboard had no `#first-start-card` and no modal; created a second admin (`admin2`, role `admin`) via `POST /api/users`, logged out and logged in as `admin2` through the login form: dashboard rendered no card and no auto-opened modal (`firstStart = {visible:false, fresh:false, completed:true, snoozed:false, auto_open:false}`), state wizard `completed=true, completed_by=admin`, notices only public; `/deployment` hub showed first-start in the completed group with badge "Gotowe" and no snooze indicator. Deep link `/deployment?wizard=first-start` as `admin2` opened the first-start modal.
+- Note: the in-app browser surface was hidden (same constraint as P2–P4), so native pointer/key presses and screenshot capture were replaced by live DOM/fetch/network assertions and synthetic clicks against the running server; server was stopped and temporary files removed afterwards.
 
 **Prompt:**
 
@@ -494,12 +538,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Build the first-start wizard with steps: branding (name/logo/colours/footer), admin account (verify/change password, optional TOTP setup), server address & keys (public URL, key/config summary + client config link/QR), basic enrollment mode; summary + apply; critical changes require re-auth. Use ONLY existing endpoints for reads/writes (assert this in tests). Implement fresh-instance detection (first-start not completed AND no prior configuration markers — define precise rules and test them), auto-open on first admin login on fresh instances, skip-for-now as per-account snooze (dashboard card + hub item stay until instance completion), per-instance completion stored via P1 state API. Add dashboard card, hub box, deep link support, i18n keys + locale mirrors, and tests for fresh-instance detection, skip vs complete, and cross-account completion visibility.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (fresh instance auto-open, skip, dashboard card, resume, complete, second admin login).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P5 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P6 copied from this plan (or a continuation prompt for P5 if unfinished).
 ```
 
@@ -535,12 +580,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement the access-security wizard in the Go console (steps: enrollment mode + rich approve + tag picker, client session expiry/sliding/max days, TOTP enable/status) using only existing Go endpoints verified in P0. Finish with a summary diff; critical changes (enrollment mode, session policy, TOTP) require session re-auth and produce audit entries. Entry points: hub box security, /deployment?wizard=security, and a "Configure with wizard" button on the Security card of the Go Settings page that opens the same modal. Ensure the draft schema never persists TOTP secrets. Add i18n keys and locale mirrors, tests for render/apply/reauth/audit, and perform a manual browser check.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check from /deployment and /settings.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P6 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P7 copied from this plan (or a continuation prompt for P6 if unfinished).
 ```
 
@@ -576,12 +622,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement the email/notifications wizard in the Go console: enable/disable, SMTP host, port, security mode, username/password/from, "Send test email" using the existing test endpoint, summary + apply via existing SMTP settings endpoints verified in P0. Secrets must never be stored in drafts and masked values must keep the stored secret per settings-registry semantics. Treat credential changes as critical (re-auth) and audit the apply. Entry points: hub box email, deep link, Settings card "Configure with wizard". Add i18n keys + locale mirrors, tests for masking/draft exclusion/apply/test action, and perform a manual browser check.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check from /deployment and /settings.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P7 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P8 copied from this plan (or a continuation prompt for P7 if unfinished).
 ```
 
@@ -616,12 +663,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement the updates & backup wizard in the Go console: update channel/automatic update settings (show Docker image restrictions when running in Docker), backup schedule/retention, "Create backup now" via POST /api/system/backup/create, summary + apply via existing settings endpoints (backup restore is out of scope — P22). Critical applies require re-auth and audit. Entry points: hub box updates-backup, deep link, Settings card "Configure with wizard". Add i18n keys + locale mirrors, tests for apply, Docker-aware rendering and audit, and perform a manual browser check.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check (including backup-now).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P8 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P9 copied from this plan (or a continuation prompt for P8 if unfinished).
 ```
 
@@ -659,12 +707,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Build the backend for the managed-instance wizard (plan section 4.4): panel endpoints GET /api/panel/instance/capabilities, POST /api/panel/instance/plan (dry-run diff + warnings/impact), POST /api/panel/instance/apply (elevated, audited with ActionHostOperation, config backup + rollback on failure). Managed operations for bare metal: schema-validated allow-listed config settings/files (server env/config, public URL/address, validated ports, TLS cert/key with PEM validation), atomic timestamped writes, restart/reload of allow-listed services through hostd/broker. Extend internal/hostops, cmd/hostd and hostexec with mirrored allow-lists and fail-closed behavior; keep existing actions intact. Update installers (betterdesk.sh, betterdesk.ps1, Docker entrypoint where relevant) to give the betterdesk user/group only narrow permissions for these managed-instance operations, and document in installer-contract.md and hostd docs. Add validation/security tests (path traversal, PEM, port bounds, permission/elevation gates, audit) and hostd tests.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./api/... ./internal/hostops/... ./cmd/hostd/... ./hostexec/...; run installer tests/dry-run; perform and record a manual or harnessed plan/apply check, clearly stating what is real hardware/daemon vs simulated.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P9 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P10 copied from this plan (or a continuation prompt for P9 if unfinished).
 ```
 
@@ -701,12 +750,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Build the managed-instance wizard UI in the Go console driven by GET /api/panel/instance/capabilities: steps for public address, ports, TLS (paths or PEM upload), managed config settings, service actions; a preview step calling /api/panel/instance/plan with diff + warnings + restart impact; apply with re-auth calling /api/panel/instance/apply; draft stores no secrets (PEM/key never persisted). Implement the Docker adapter: detect container environment, expose only possible capabilities (hot settings via existing APIs, mounted config files, restart/pull only via configured host channel; otherwise show exact docker compose commands and mark restart required; never require docker.sock by default; document optional host channel). Entry points: hub box managed-instance, deep link, button on the Server management page. Add i18n keys + locale mirrors, tests for capability-driven steps/Docker fallback/draft exclusion, and perform and record manual browser checks for both environments.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record manual browser checks for bare-metal-like and Docker-detected environments (state clearly what was real vs simulated).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P10 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P11 copied from this plan (or a continuation prompt for P10 if unfinished).
 ```
 
@@ -745,12 +795,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port or redirect in the Go console: /account/passwords (port view + JS/CSS; add Go peer-password vault APIs if missing), /cross-platform, /browser-agent (public page per P0 auth finding), /downloads-portal, /organizations/:id deep link, /lab and /tenants and legacy /login-reset, /desktop-login redirects as decided in P0. For each ported page add template + JS island + CSS + pageDef, permission parity, contract tests (render for roles, gating, 403), i18n keys + locale mirrors, and update the P0 closure tracker entries. Add public-route allowlist tests where applicable.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check of every route under the correct role.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P11 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P12 copied from this plan (or a continuation prompt for P11 if unfinished).
 ```
 
@@ -785,12 +836,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the inventory domain from Node (web-nodejs/routes/inventory.routes.js and related services) to Go: DB models/queries for SQLite and PostgreSQL, Go panel API via routereg with catalog permissions, and the Go console page /inventory (template + JS + CSS + pageDef with section devices, remove Deferred node, rewrite placeholder tests, contract test per the affordance checklist). Add i18n keys + locale mirrors and update the P0 closure tracker. Keep Node writer intact for rollback until P23 but ensure the Go page reads/writes through Go.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check with sample inventory data.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P12 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P13 copied from this plan (or a continuation prompt for P12 if unfinished).
 ```
 
@@ -824,12 +876,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the languages domain from Node (web-nodejs/routes/languages.routes.js and related services) to Go: storage, validation, panel API via routereg with the languages section permission, and the Go console page /languages (template + JS + CSS + pageDef with section languages, remove Deferred node, rewrite placeholder tests, contract test). Preserve the Go console i18n leaf-key parity rules (nested keys). Add i18n keys + locale mirrors and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (list/edit/save a string and verify persistence).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P13 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P14 copied from this plan (or a continuation prompt for P13 if unfinished).
 ```
 
@@ -862,12 +915,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the toolkit domain from Node (web-nodejs/routes/toolkit.routes.js and related services) to Go: bulk-action endpoints via routereg with matching permission gates and audit, and the Go console page /toolkit (template + JS + CSS + pageDef with section toolkit, remove Deferred node, rewrite placeholder tests, contract test). Add i18n keys + locale mirrors and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check of a toolkit action path.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P14 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P15 copied from this plan (or a continuation prompt for P14 if unfinished).
 ```
 
@@ -900,12 +954,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the attestation and server-attestation domains from Node (web-nodejs/routes/policies.routes.js attestation render, server-attestation.routes.js and related services) to Go: persistence (SQLite + PostgreSQL where applicable), computation/benchmark paths, routereg APIs with matching permissions and audit, and both Go console pages /attestation and /server-attestation (templates + JS + CSS + pageDef, remove Deferred node, rewrite placeholder tests, contract tests). Add i18n keys + locale mirrors and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check of both pages (including an attestation run where applicable).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P15 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P16 copied from this plan (or a continuation prompt for P15 if unfinished).
 ```
 
@@ -937,12 +992,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the resource-control domain from Node (web-nodejs/routes/resource-control.routes.js and related services) to Go: persistence and enforcement logic (SQLite + PostgreSQL), routereg APIs with the resource-control section permission, and the Go console page /resource-control (template + JS + CSS + pageDef, remove Deferred node, rewrite placeholder tests, contract test). Add i18n keys + locale mirrors and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (change a limit and verify persistence/effect).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P16 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P17 copied from this plan (or a continuation prompt for P16 if unfinished).
 ```
 
@@ -976,12 +1032,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port the CDAP studio domain from Node (web-nodejs/routes/cdap-studio.routes.js and related services) to Go: flow storage (SQLite + PostgreSQL where applicable), routereg APIs for flows CRUD/deploy/test/export/import/templates with matching permissions and audit, and the Go console page /cdap-studio (template + JS + CSS + pageDef, remove Deferred node, rewrite placeholder tests, contract test). Verify and close the /cdap/devices and /cdap/devices/:id deep links (redirect/mapping in Go /cdap or ported sub-routes). Add i18n keys + locale mirrors and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (create/edit/test a flow, open a CDAP device deep link).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P17 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P18 copied from this plan (or a continuation prompt for P17 if unfinished).
 ```
 
@@ -1014,12 +1071,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Audit web-nodejs/routes/client-builds.routes.js, related services and existing Go api/client_build_handlers.go. Port missing /api/panel/client-builds* endpoints and catalogue persistence to Go (SQLite + PostgreSQL), with device.view read and device.edit write gates. Add the Go console page /client-builds (pageDef section devices, template + JS + CSS, contract test, deep-link/state support), matching the Go console's look. Add i18n keys + locale mirrors and update the P0 closure tracker. Build execution itself belongs to P19; do not duplicate it here.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (catalogue list, publish/sync path, permission gating).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P18 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P19 copied from this plan (or a continuation prompt for P18 if unfinished).
 ```
 
@@ -1054,12 +1112,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Audit web-nodejs/routes/generator.routes.js, agent-download view and build worker services. Port to Go: generator UI routes (/generator and /agents alias), /api/generator/* endpoints, /d/:publicId public download routes and bundle persistence (SQLite + PostgreSQL), with matching permission gates and public-route allowlist tests. Move build invocation to a host-side path that works without the Node console (Go orchestrating the build worker through hostd/exec with an allow-list, or porting the worker) and document the architecture; keep artifact verification/checksums. Add contract tests, i18n keys + locale mirrors, and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; run i18n checks; perform and record a manual browser check (generator page, build trigger or documented harness, public download link), stating clearly what was real toolchain vs simulated.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P19 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P20 copied from this plan (or a continuation prompt for P19 if unfinished).
 ```
 
@@ -1092,12 +1151,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Audit web-nodejs/routes/quick-support.routes.js, quick-support views and related services plus existing Go quick_support endpoints. Port missing endpoints and storage to Go: /quick-support page, /quick-support-download, /qs/:agentId/download|manifest|profile and platform artifact downloads, with operator permission gating, rate limiting and path confinement. Add Go pageDef entries, templates, JS/CSS, contract tests, security tests for artifact paths, i18n keys + locale mirrors, and update the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/...; run i18n checks; perform and record a manual browser check of the page and artifact endpoints (or documented harness).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P20 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P21 copied from this plan (or a continuation prompt for P20 if unfinished).
 ```
 
@@ -1131,12 +1191,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Port to Go: /api/chat/upload, /api/chat/search, /api/chat/files/* (storage, safe names, content type, auth, size limits) and /api/panel/commercialization/* (email-config, smtp-status) from web-nodejs/routes and services. Remove those carve-outs from nodeOwnedPath (keep /ws/chat* relay proxied on Node). Document storage migration for existing attachments. Add handler/auth/upload/path-confinement/permission tests, update handler and closure tracker tests, and update API docs/OpenAPI.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/...; perform and record a manual browser check (upload/search an attachment from the Go chat page; save commercialization email config).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P21 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P22 copied from this plan (or a continuation prompt for P21 if unfinished).
 ```
 
@@ -1171,12 +1232,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement in Go: (1) backup restore (SQLite + PostgreSQL semantics, safety checks, current-state backup, service stop/restart via hostd, Docker guidance) with panel endpoints, elevation, audit, tests, and wire the restore control into the Go backup UI; (2) host terminal/PTY and raw config read/write behind hostd/hostexec allow-lists with audit, short-lived session and server.config permission; make /api/system/files and services work through Go with safe path confinement; decide and implement whether /ws/server-management/terminal is served natively by Go (narrow nodeOwnedPath for that single path) or stays proxied. Add security tests (confinement, injection, allow-lists), update route manifest/OpenAPI and the P0 closure tracker.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./web/... ./api/... ./db/... ./cmd/hostd/... ./internal/hostops/...; perform and record manual or harnessed checks (backup restore, terminal command, allow-listed config read/write), stating clearly what was real daemon vs simulated.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P22 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P23 copied from this plan (or a continuation prompt for P22 if unfinished).
 ```
 
@@ -1211,12 +1273,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Close the remaining data-ownership duplications from the parity audit: branding (Node brandingService vs Go handlers), users (userSync and Node role map vs Go user CRUD), backup/migration ownership, sessions/handoff contract, panel access policies / client_feature_policies, permission catalog copies, i18n catalog duplication (if still split), audit streams. Make Go the single writer for every domain served by the Go console; Node stays reader/proxy/permanent carve-out. Extend web/no_double_write_test.go and add tests proving each Node writer is behind an owner switch defaulting to Go or removed. Keep required rollback flags during transition and document any intentional dual path in console-backend-strangler.md and go-console-parity-and-api-surface.md. Update the plan's closure notes.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./... (relevant packages at minimum) and cd web-nodejs && npm test; record results and any pre-existing failures; spot-check runtime writes where feasible.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P23 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P24 copied from this plan (or a continuation prompt for P23 if unfinished).
 ```
 
@@ -1253,12 +1316,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Verify prerequisites: zero Deferred pages in betterdesk-server/web/pages.go, closure tracker shows all panel routes as go or permanent-node-carveout, and P11-P23 are DONE in the plan status table. Then switch defaults: CONSOLE_UI and PANEL_UI default to go (Node proxy/handoff remains for /remote*, /ws/*, MeshCentral; CONSOLE_UI=node / PANEL_UI=node remain working rollback). Update installer env templates (betterdesk.sh, betterdesk.ps1), Docker entrypoints/compose defaults and docs example envs so new and upgraded installs serve the Go console on the primary panel port. Update parity tests, docs (console-backend-strangler.md, go-console-parity-and-api-surface.md, ports/installation docs), and add an English CHANGELOG entry. Add config default and rollback tests; run installer checks and a default-config Go console smoke.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./... (relevant packages) and cd web-nodejs && npm test; installer/Docker config checks; manual smoke on default config; record results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P24 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P25 copied from this plan (or a continuation prompt for P24 if unfinished).
 ```
 
@@ -1293,12 +1357,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Confirm every phase P0-P24 is DONE in the plan status table. Run complete verification on the test host (bare metal and Docker): fresh install first-start wizard; upgrade path notice and tab hiding; all four wizards + settings entries + drafts + modal close guard; managed-instance plan/apply on both environments; every ported Node-only page/feature; default Go console with Node carve-out proxy; PANEL_UI=node rollback. Run full suites: cd betterdesk-server && go test ./..., cd web-nodejs && npm test, JS tests, i18n/locale/UI-kit/route/OpenAPI/asset drift gates. Update docs status tables and add an English CHANGELOG entry if missing; verify release notes readiness. Record residual risks and known limitations.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run the full verification and record exact commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P25 status to DONE in the status table (date, short evidence) and change its Status line; mark the plan status as COMPLETE at the top.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) a final summary since this is the last phase (no next prompt needed).
 ```
 
@@ -1339,12 +1404,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Goal: measure before optimizing. Use the existing scripts/perf harness (README.md, run-baseline scripts, baseline.json/results), Go benchmarks in betterdesk-server/bench and signal/bench_fleet_test.go, k6 scenarios and the loopback-only --pprof-port profiler to record a reproducible baseline. Create docs/important/go-performance-baseline.md (English) with environment, commands, numbers and prioritized hot-spot candidates (signal hot-path DB lookups/logging, SQLite single-connection serialization, PostgreSQL pool settings, API query patterns, relay copy path). Add missing benchmarks for hot paths that P27-P30 will touch without changing behavior. Record a go test -race baseline on core packages (peer, signal, relay, db, api targeted) and note pre-existing issues. Document repeatable guardrail commands. Non-invasive: no config/env/API/DB schema changes.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run the verification (benchmarks, baseline script, targeted race runs) and record exact commands + results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P26 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests/benchmarks actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P27 copied from this plan (or a continuation prompt for P26 if unfinished).
 ```
 
@@ -1381,12 +1447,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Improve the db layer measurably: (1) SQLite: keep WAL/busy_timeout/foreign_keys, add safe internal defaults for synchronous=NORMAL, cache_size, temp_store=MEMORY where supported, optional env overrides preserving current behavior, verify snapshots/durability; review single-connection contention and keep hot-path transactions short. (2) PostgreSQL: only set pool defaults when unset — fix config.MinConns=1 overriding DSN pool_min_conns — and set sensible MaxConns/MaxConnLifetime/MaxConnIdleTime/HealthCheckPeriod defaults; document DSN overrides without breaking existing DSNs. (3) Audit hot queries (auth/session middleware, devices/peers, tickets, audit, settings, sessions) with EXPLAIN QUERY PLAN / EXPLAIN ANALYZE; add additive idempotent CREATE INDEX IF NOT EXISTS migrations in both engines for proven gaps; wrap multi-writes in transactions; remove measured N+1s; keep both backends in parity. Add DB benchmarks/tests, test upgrade on a copy of an existing DB, and record before/after numbers using scripts/perf. Non-invasive: no user config changes, additive migrations only.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./db/... ./api/... plus new benchmarks; upgrade-path test on a copied existing DB; baseline comparison recorded.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P27 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests/benchmarks actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P28 copied from this plan (or a continuation prompt for P27 if unfinished).
 ```
 
@@ -1422,12 +1489,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Use the P26 baseline and profiles to optimize the signal server (signal/handler.go, server.go, ws.go) without changing the RustDesk-compatible protocol: reduce per-message DB lookups with bounded TTL caches and correct invalidation (update/ban/revocation/cluster events), avoid blocking the read loop on slow DB work, demote or rate-limit verbose hot-path logs while keeping errors, reuse timers, reduce allocations in packet paths, review goroutine/context safety and bounded rate-limiter maps. Add/extend benchmarks (signal/bench_fleet_test.go), record before/after numbers with -benchmem, keep all compat/protocol/correlation/LAN/WS tests green, run targeted -race.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./signal/... ./peer/...; targeted go test -race; benchmarks before/after recorded; scripts/perf comparison.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P28 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests/benchmarks actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P29 copied from this plan (or a continuation prompt for P28 if unfinished).
 ```
 
@@ -1464,12 +1532,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Using the P26 baseline, measure and optimize: relay/ (pooled buffers already exist in copypool.go — verify, deadlines, keepalive, backpressure, limiter map cleanup, mixed/WS paths); HTTP API middleware/compression/settings-permission lookups (add caching with safe invalidation, never delaying revocation/security), JSON hotspots, response buffering; background jobs/pollers (batching, redundant polling, lease-gated job load per instance); graceful shutdown/goroutine leak checks. Extend bench/api_bench_test.go as needed, record before/after Go benchmarks (and k6 if a live harness is available, stating clearly if not), keep API/auth/security semantics unchanged, run targeted -race.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test for relay/api/ratelimit-related packages; targeted -race; before/after benchmarks recorded; scripts/perf comparison.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P29 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests/benchmarks actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P30 copied from this plan (or a continuation prompt for P29 if unfinished).
 ```
 
@@ -1505,12 +1574,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Audit long-lived goroutines, error paths, timeouts, context propagation, panic recovery, bounded channels/queues, cleanup of connections/files/timers across signal, relay, api (WS), cdap, meshcentral and hostexec/cluster loops; fix real leak/race findings. Verify listener timeouts on API/console/other servers and graceful shutdown ordering. Add additive metrics where missing (goroutines, DB pool stats, active counts/queues) exposed via the existing metrics endpoint without breaking clients; keep pprof loopback-only/opt-in. Run a repeatable soak/leak check and record evidence; document operational findings in English. Non-invasive: no user config changes.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test for touched packages plus targeted -race; soak/leak run; metrics smoke check; record commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P30 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P31 copied from this plan (or a continuation prompt for P30 if unfinished).
 ```
 
@@ -1544,12 +1614,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Audit unbounded-growth tables (audit events, activity, notifications, telemetry/metrics, webhook deliveries, client builds, cluster events/outbox, WS tickets, auth handoffs, backups metadata). Verify existing pruning functions (PruneClusterEvents, PruneWSTickets, PruneAuthHandoffs and similar) are scheduled and bounded and fix gaps. Add safe maintenance: SQLite PRAGMA optimize/ANALYZE where appropriate, additive retention indexes on both engines, opt-in retention knobs with defaults preserving current behavior (never delete user data silently by default), tests for pruning/retention, and English documentation of storage planning. Non-invasive: no user config change required.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test for touched packages; pruning fixture tests; upgrade-path test on a copied existing DB; record commands and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P31 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P32 copied from this plan (or a continuation prompt for P31 if unfinished).
 ```
 
@@ -1585,12 +1656,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 The audit found: cluster mode stage 1 is implemented and documented in docs/wiki/Scaling-and-HA.md, but the cluster package root has no test files (only cluster/cli and api/panel_scaling_handlers tests), the cluster compose default image tag is stale (3.6.106), and docs explicitly exclude signal round-robin LB until stage 2. Tasks: add direct tests for cluster package (identity sealing/adoption/key mismatch, instance registration/heartbeat/stopped, RunIfLeader lease semantics, event outbox/consumer/NOTIFY, management operations with audit, opkey signing). Add a two-instance shared-PostgreSQL integration test (gated by BETTERDESK_TEST_POSTGRES_DSN, documented) covering serialized migrations, first-writer-wins secrets, capability 403 on member, join token -> pending -> approve, revocation stopping the instance, lease-gated single-run job, shared WS tickets/OIDC/2FA handoffs, owner-scoped offline reset. Fix defects found. Fix the compose template default/image-tag handling. Update Scaling-and-HA.md to state exactly what is publishable now and what is non-goal (no round-robin signal LB before P33, no automatic primary failover, PostgreSQL only). Add an English CHANGELOG entry if appropriate.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./cluster/... ./db/... ./api/...; run the Postgres two-instance integration when the DSN is available and record results; run a two-instance compose/CLI smoke and record outcome (state clearly what was real vs simulated).
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P32 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P33 copied from this plan (or a continuation prompt for P32 if unfinished).
 ```
 
@@ -1626,12 +1698,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Implement shared device presence across cluster instances on one PostgreSQL: peer ownership by instance with TTL/lease, cleared on disconnect/revocation via cluster events, bounded writes; resolve target to owning instance; authenticated inter-instance forwarding (signed with per-instance operational keys via cluster/opkey.go, rejecting invalid/expired calls, rate-limited, audited) for punch/relay correlation/NAT/PK flows as applicable; target-offline fallback without hanging; preserve the RustDesk-compatible protocol and fast own-instance path. Add unit tests and a two-instance shared-Postgres integration test (initiator on A, target on B; relay correlation; disconnect cleanup; owner expiry/crash), measure overhead with benchmarks, and update Scaling-and-HA.md (only remove the round-robin signal warning with evidence).
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test for signal/cluster/db/api packages; two-instance integration; test-host or documented harness smoke with two instances behind a round-robin signal LB; record commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P33 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P34 copied from this plan (or a continuation prompt for P33 if unfinished).
 ```
 
@@ -1667,12 +1740,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Relay authorization is currently in-memory (relay/authorization.go). Make it shared or steered across cluster instances so relay units scale independently: preserve single-use claim, short expiry, RevokeForPeer propagation, replay rejection, mixed and WebSocket pairs; authenticated inter-instance operations signed via cluster/opkey.go, rate-limited and audited. Add unit tests (claim once, expiry, cross-instance revoke, forged/replayed rejection) and a two-instance shared-Postgres integration test proving pairing works regardless of which instance authorized. Keep client-facing relay ports/protocol frozen and existing relay security/WS tests green; measure overhead; update Scaling-and-HA.md.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test ./relay/... ./signal/... ./cluster/... ./db/...; two-instance integration; test-host or documented harness smoke; record commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P34 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P35 copied from this plan (or a continuation prompt for P34 if unfinished).
 ```
 
@@ -1707,12 +1781,13 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Identify local-disk artifacts that break multi-instance use (uploads, chat attachments, quick-support artifacts, client-build artefacts, backups, branding files as applicable) and implement a least-invasive shared mechanism (shared volume contract, DB blobs, or pluggable storage interface with local fallback) with safe defaults and compatibility notes; test reading an artifact written on another instance. Run final HA verification: DB-backed console sessions without sticky sessions, WS ticket/handoff through LB, primary offline read-only + operator promotion, revocation, lease failover, cluster metrics/health. Update Scaling-and-HA.md roadmap to delivered with an HA publication checklist, verify the cluster compose template with current images, and record residual limitations.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run real verification: cd betterdesk-server && go test for affected packages; two-instance artifact test; test-host two-instance compose smoke behind nginx/HAProxy or documented equivalent; record commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P35 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for phase P36 copied from this plan (or a continuation prompt for P35 if unfinished).
 ```
 
@@ -1746,13 +1821,59 @@ You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev).
 
 Confirm phases P26-P35 are DONE in the plan status table. Run the consolidated verification: final benchmark comparison against the P26 baseline (record before/after table for DB, signal, relay, API), race/soak results, DB upgrade-path check, two-instance cluster smoke covering P32-P35, and verify user config/env/DSN formats were not broken. Update docs/important/go-performance-baseline.md with results, docs/wiki/Scaling-and-HA.md final state, English CHANGELOG entry, release-notes readiness, and the plan statuses. Produce a release gate summary with verified scope, environments, residual risks and known limitations.
 
-Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; do not commit or push unless the user explicitly asks; leave unrelated dirty files untouched.
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
 
 Completion protocol (mandatory):
 - Run the consolidated verification and record exact commands, environments and results.
 - Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P36 status to DONE in the status table (date, short evidence) and change its Status line.
 - If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
 - End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) a final summary since this is the last phase of Track C (no next prompt needed for Track C; if P0-P25 remain, reference the next unfinished phase prompt from the plan).
+```
+
+---
+
+### P37 — Interface, backend and script standardization
+
+**Status:** TODO
+**Depends on:** —
+**Size:** M/L
+
+**Goal:** Codify and enforce one BetterDesk standard for console interfaces and for backend/automation scripts, so new screens, APIs and operational scripts stop diverging in look, behaviour, error handling and safety.
+
+**Scope:**
+- **UI standard** (`docs/important/console-ui-standards.md`): `console-kit.css` as the only source of interactive controls (buttons, fields, badges, tabs, tables, modals, toasts, empty states, wizard steps); page anatomy (`pageDef` + template + optional CSS/JS island, `console-pages` layout classes, page header/subtitle); modal contract (`.modal-overlay` + `hidden` + `open`, focus trap, `aria-modal`, backdrop close guard, default-hidden overlays); flat surfaces (no gradients/`backdrop-filter`/entrance animations); status/badge/empty/error/loading/retry patterns; sidebar/nav/pinned-entry conventions (active + `aria-current`, permission gating, footer placement); form layout, validation and secret re-entry hints; i18n rules (nested keys, all locales mirrored, no English fallback in non-English locales, client island translation injection); accessibility checklist (keyboard, focus, labels, `aria-live`, reduced motion); deep-link/query-param conventions; asset cache-busting (`?v=`), icon subset coverage, Go↔Node parity and drift-check rules; responsive grid/table breakpoints.
+- **Backend standard** (`docs/important/backend-and-script-standards.md`): `routereg` registration anatomy (class, audit, guard, CSRF, path params, OpenAPI/route goldens + `panel-api-v1.md`/`settings-catalog.md` sync); standard JSON envelope (`success/data`, error shape, `writeInternalError`, status codes); auth/permission catalog usage and per-account vs per-instance scoping; startup validation (fail fast on invalid config, no silent fallbacks); config precedence (env/CLI/registry/config store) and secret masking/encryption; paired SQLite+PostgreSQL store implementations with additive idempotent migrations and upgrade-path tests; input validation/limits (body caps, allow-lists, pagination, timeouts); structured logging + audit events without secrets; background job lifecycle/lease gating/cluster safety; test requirements per new endpoint (auth, permission, CSRF, validation, happy path, storage).
+- **Script standard** (`docs/important/backend-and-script-standards.md`, scripts section): naming and location conventions for root scripts, `web-nodejs/scripts`, `betterdesk-server` tools and `scripts/perf`; shebang/encoding/CRLF rules; `--help`, `--check` (read-only verification) and `--dry-run` where mutation is possible; idempotency, atomic writes and pre-change backups; safe defaults (no destructive changes without explicit confirmation, never overwrite operator secrets, use `envMerge`/`buildEnvSubstitutions` for `.env`); exit codes and machine-readable/quiet output modes; Windows (PowerShell/Node) and POSIX parity; secret redaction and log hygiene; release/version tooling contracts (`bump-version.js --verify`, `i18n-check.js`, drift/kit checks, release notes, supporter list); automated contract tests for scripts and their `--check` modes.
+- **Enforcement & migration:** publish both standard documents, reference them from `AGENTS.md`, `.cursor/rules/` and the PR checklist; add or extend automated checks where practical (e.g. kit/control redefinition scan, gradient/flat scan, modal contract, i18n/leaf parity, route/OpenAPI goldens, `--check` modes, script shellcheck/node --check syntax gate) and list intentionally deferred checks; audit existing console pages and operational scripts against the standards and fix high-risk deviations or record explicit follow-up items (with file references) in the docs.
+
+**Acceptance criteria:**
+- [ ] `console-ui-standards.md` and `backend-and-script-standards.md` exist with concrete do/don't rules referencing real repo files and checks.
+- [ ] Standards are linked from `AGENTS.md` / `.cursor/rules` so agents and contributors find them before adding a page, endpoint or script.
+- [ ] Automated enforcement added for the mechanical rules (at minimum: kit/control parity, flat-surface guard, modal contract, i18n leaf parity, route/OpenAPI drift, script syntax/`--check` availability) and passing.
+- [ ] Audit of existing UI/script deviations recorded; high-risk violations fixed or tracked with owners/phases.
+- [ ] Full targeted Go/Node test suites and i18n/drift/version checks remain green.
+
+**Verification:**
+- `cd betterdesk-server && go test ./web/... ./api/...` plus new standard checks.
+- `cd web-nodejs && npm test` plus `npm run i18n:check:all`, `npm run kit:check`, `node ../scripts/check-console-asset-drift.js`, `node ../scripts/bump-version.js --verify`.
+- Run each new script check mode (`--check` / `--dry-run`) and spot-check one console page and one operational script against the published checklists.
+
+**Prompt:**
+
+```text
+You are working in the BetterDesk repository (F:\GitHub\BetterDesk, branch dev). Read AGENTS.md and docs/important/deployment-center-and-go-console-closure-plan.md, then execute ONLY phase P37 — Interface, backend and script standardization.
+
+Goal: establish and enforce BetterDesk-wide standards so the console UI, backend endpoints and automation/operational scripts follow one documented contract. Publish docs/important/console-ui-standards.md (console-kit as only control source, pageDef/template/CSS/JS-island anatomy, modal contract, flat styling, status/badge/empty/error/loading/retry patterns, sidebar/nav/pinned-entry conventions, forms/validation, i18n nested keys + locale mirroring, accessibility, deep-link and cache-busting conventions, Go/Node parity/drift rules, responsive layout) and docs/important/backend-and-script-standards.md (routereg route anatomy, permissions/CSRF/audit, JSON envelope and error helpers, config precedence/startup validation/secret handling, paired SQLite+PostgreSQL stores and migrations, test requirements; script naming/help/check/dry-run/idempotency/atomicity/exit codes/env-merge/secret redaction, Windows+POSIX parity, release/version/i18n/drift tooling contracts). Link the standards from AGENTS.md and .cursor/rules. Add or extend automated checks for the mechanical rules (control redefinition, flat surfaces, modal contract, i18n leaf parity, route/OpenAPI drift, script syntax/--check) and audit existing pages/scripts: fix high-risk deviations or record them as tracked follow-ups with file references. Keep all existing tests green and run the verification commands above.
+
+Constraints: follow AGENTS.md and .cursor/rules; repository artifacts in English; reply to the user in Polish; work on dev; do not bump versions; leave unrelated dirty files untouched; when the phase is complete, commit and push the phase changes to dev so the worktree is free for the next prompt (include the supporters Thanks: trailer from AGENTS.md).
+
+Completion protocol (mandatory):
+- Run real verification: cd betterdesk-server && go test ./web/... ./api/...; cd web-nodejs && npm test; run i18n/drift/kit/version checks and each new script check mode; record results.
+- Only when every acceptance criterion passes, update docs/important/deployment-center-and-go-console-closure-plan.md: change phase P37 status to DONE in the status table (date, short evidence: tests run + result, key files) and change its Status line.
+- If blocked or incomplete, keep the status TODO and write down what remains.
+- Commit and push the completed phase changes to dev (with the supporters Thanks: trailer from AGENTS.md) so the worktree is free for the next prompt; leave unrelated dirty files untouched.
+- End your reply with: (a) completion report — scope, changed files, tests actually run and their results, environment used, known limitations, dependency state; (b) the ready-to-paste prompt for the next unfinished phase from this plan (or a continuation prompt for P37 if unfinished).
 ```
 
 ---
