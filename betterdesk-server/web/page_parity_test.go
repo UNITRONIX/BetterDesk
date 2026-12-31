@@ -39,6 +39,9 @@ func allPermissions() map[string]bool {
 		if page.Section != "" {
 			perms[sectionReadPermission(page.Section)] = true
 		}
+		if page.Permission != "" {
+			perms[page.Permission] = true
+		}
 	}
 	// Permissions the pages gate their controls on, beyond the section read.
 	for _, extra := range []string{
@@ -61,13 +64,15 @@ func allPermissions() map[string]bool {
 func rolePermissions(role string) map[string]bool {
 	perms := map[string]bool{}
 	for _, page := range consolePages {
-		if page.Section == "" {
-			continue
+		if page.Section != "" {
+			// Every role may read the sections it is offered; the section gate is
+			// what the test is checking, not the RBAC defaults (those are covered
+			// by the api package's own tests).
+			perms[sectionReadPermission(page.Section)] = true
 		}
-		// Every role may read the sections it is offered; the section gate is
-		// what the test is checking, not the RBAC defaults (those are covered
-		// by the api package's own tests).
-		perms[sectionReadPermission(page.Section)] = true
+		if page.Permission != "" {
+			perms[page.Permission] = true
+		}
 	}
 	return perms
 }
@@ -131,8 +136,8 @@ func TestEveryRegistryPageRendersForEveryRole(t *testing.T) {
 		t.Fatalf("New renderer: %v", err)
 	}
 
-	if len(consolePages) != 37 {
-		t.Fatalf("the registry holds %d pages, the console ships 37", len(consolePages))
+	if len(consolePages) != 39 {
+		t.Fatalf("the registry holds %d pages, the console ships 39", len(consolePages))
 	}
 
 	for _, role := range parityRoles {

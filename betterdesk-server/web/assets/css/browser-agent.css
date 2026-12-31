@@ -1,0 +1,253 @@
+/* BetterDesk — Browser Support Agent public page. */
+:root {
+    --ba-bg: var(--ux35-bg, #0f172a);
+    --ba-accent: var(--accent-blue, #3b82f6);
+    --ba-card: rgba(255, 255, 255, 0.08);
+    --ba-border: rgba(255, 255, 255, 0.16);
+    --ba-text: #f8fafc;
+    --ba-muted: #cbd5e1;
+    --ba-danger: #ef4444;
+    --ba-success: #22c55e;
+    --ba-warn: #f59e0b;
+}
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    min-height: 100vh;
+    background: var(--ba-bg);
+    color: var(--ba-text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+}
+
+.ba-page {
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 40px 20px 64px;
+    gap: 20px;
+}
+
+.ba-header {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 8px;
+}
+
+.ba-logo-icon {
+    width: 48px;
+    height: 48px;
+    border-radius: 12px;
+    background: var(--ba-accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ba-logo-img {
+    max-width: 180px;
+    max-height: 56px;
+}
+
+.ba-title {
+    font-size: 22px;
+    font-weight: 700;
+}
+
+.ba-subtitle {
+    color: var(--ba-muted);
+    font-size: 13px;
+}
+
+.ba-card {
+    width: 100%;
+    max-width: 640px;
+    background: var(--ba-card);
+    border: 1px solid var(--ba-border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.ba-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.ba-status-row {
+    justify-content: space-between;
+}
+
+.ba-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--ba-border);
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.ba-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--ba-muted);
+}
+
+.ba-dot.online {
+    background: var(--ba-success);
+    box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.15);
+}
+
+.ba-dot.connecting {
+    background: var(--ba-warn);
+}
+
+.ba-dot.error {
+    background: var(--ba-danger);
+}
+
+.ba-label {
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: .06em;
+    color: var(--ba-muted);
+}
+
+.ba-value {
+    font-size: 15px;
+    word-break: break-word;
+}
+
+.ba-muted {
+    color: var(--ba-muted);
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.ba-actions {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ba-page button {
+    font: inherit;
+    border: 1px solid var(--ba-border);
+    border-radius: 10px;
+    padding: 10px 16px;
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--ba-text);
+    cursor: pointer;
+}
+
+.ba-page button:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.14);
+}
+
+.ba-page button:disabled {
+    opacity: .5;
+    cursor: not-allowed;
+}
+
+.ba-page button.primary {
+    background: var(--ba-accent);
+    border-color: var(--ba-accent);
+    color: #fff;
+    font-weight: 600;
+}
+
+.ba-page button.danger {
+    border-color: rgba(239, 68, 68, .6);
+    color: #fecaca;
+}
+
+[hidden] {
+    display: none !important;
+}
+
+.ba-banner {
+    width: 100%;
+    max-width: 640px;
+    border-radius: 14px;
+    padding: 16px 20px;
+    background: rgba(245, 158, 11, 0.16);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.ba-banner strong {
+    font-size: 15px;
+}
+
+.ba-banner .ba-muted {
+    color: #fde68a;
+}
+
+.ba-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(2, 6, 23, 0.75);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 1000;
+}
+
+.ba-modal {
+    width: 100%;
+    max-width: 460px;
+    background: #111827;
+    border: 1px solid var(--ba-border);
+    border-radius: 16px;
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .45);
+}
+
+.ba-modal h2 {
+    font-size: 18px;
+}
+
+.ba-icon-lg {
+    font-size: 28px;
+    color: var(--ba-accent);
+}
+
+.ba-consent-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.ba-preview {
+    display: none;
+    width: 100%;
+    max-width: 640px;
+    border-radius: 12px;
+    background: #000;
+}
+
+.ba-footer {
+    color: var(--ba-muted);
+    font-size: 12px;
+    text-align: center;
+}

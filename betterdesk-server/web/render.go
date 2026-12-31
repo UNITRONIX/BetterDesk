@@ -185,6 +185,16 @@ func (d *PageData) Tf(key string, vars ...string) string {
 	return d.reg.Translate(d.Lang, key, vars...)
 }
 
+// TGroup returns the merged translation subtree for one namespace, for pages
+// that hand a whole key group to a client-side island as JSON.
+func (d *PageData) TGroup(group string) map[string]any {
+	merged := d.reg.MergedTranslations(d.Lang)
+	if value, ok := merged[group].(map[string]any); ok {
+		return value
+	}
+	return map[string]any{}
+}
+
 // TOr resolves a key and falls back to a literal when the locale does not ship
 // it (the Node templates use the same pattern for newer labels).
 func (d *PageData) TOr(key, fallback string) string {

@@ -91,7 +91,7 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 514 {
+	if len(entries) != 518 {
 		// 425 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
@@ -131,7 +131,9 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		//   wizard complete, session reauth, nav prefs and notice ack.
 		// + 3 managed-instance P9 routes: capabilities, dry-run plan and
 		//   elevated/audited apply.
-		t.Errorf("the registry recorded %d routes, package api mounts 514 of them", len(entries))
+		// + 4 P11 routes: 3 cross-platform panel aggregates/capabilities and the
+		//   public /api/portal/installers listing.
+		t.Errorf("the registry recorded %d routes, package api mounts 518 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {
@@ -329,8 +331,8 @@ func TestPublicRouteCounts(t *testing.T) {
 		}
 	}
 	// Ceilings, not counts: hitting one is allowed, passing it has to be argued about.
-	if anon > 4 {
-		t.Errorf("%d routes are reachable with no credential at all, the ceiling is 4. "+
+	if anon > 5 {
+		t.Errorf("%d routes are reachable with no credential at all, the ceiling is 5. "+
 			"auth_public_paths.go is the only place that decides this, and a new anonymous "+
 			"entry point needs its why field filled in.", anon)
 	}
@@ -342,7 +344,7 @@ func TestPublicRouteCounts(t *testing.T) {
 		t.Errorf("%d routes are classed admin, the ceiling is 29: admin is the class that "+
 			"multiplies blast radius when a token leaks, so it should shrink, not grow.", adminGrade)
 	}
-	t.Logf("anonymous %d/4, session-only %d/%d, admin %d/29",
+	t.Logf("anonymous %d/5, session-only %d/%d, admin %d/29",
 		anon, sessionOnly, len(bareAuthRoutes), adminGrade)
 	// The histogram is what the docs quote, so the gate that owns it prints it. fmt sorts map
 	// keys, so the line is stable between runs.

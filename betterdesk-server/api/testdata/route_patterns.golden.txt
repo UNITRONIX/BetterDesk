@@ -164,6 +164,9 @@ GET /api/panel/branding
 GET /api/panel/catalog
 GET /api/panel/client-builds
 GET /api/panel/company-groups
+GET /api/panel/cross-platform/capabilities/{deviceId}
+GET /api/panel/cross-platform/distribution
+GET /api/panel/cross-platform/protocols
 GET /api/panel/dashboard
 GET /api/panel/dataguard/events
 GET /api/panel/dataguard/policies
@@ -237,6 +240,7 @@ GET /api/peers/{id}/policy
 GET /api/peers/{id}/status
 GET /api/peers/{id}/telemetry
 GET /api/plugins/{rest...}
+GET /api/portal/installers
 GET /api/quick-support/instance-keys
 GET /api/remote-targets
 GET /api/remote-targets/{id}

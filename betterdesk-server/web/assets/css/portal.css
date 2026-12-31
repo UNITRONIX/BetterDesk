@@ -1,0 +1,144 @@
+/* BetterDesk — public downloads portal. */
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+html, body {
+    min-height: 100vh;
+    background: linear-gradient(135deg, #0b1020, #16213e);
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.portal-wrap {
+    max-width: 920px;
+    margin: 0 auto;
+    padding: 60px 20px;
+}
+
+.portal-header {
+    text-align: center;
+    margin-bottom: 48px;
+}
+
+.portal-header h1 {
+    font-size: 40px;
+    margin-bottom: 12px;
+}
+
+.portal-header p {
+    color: #8b949e;
+    font-size: 17px;
+}
+
+.portal-switch {
+    display: flex;
+    width: fit-content;
+    margin: 0 auto 24px;
+    padding: 4px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    background: rgba(0, 0, 0, 0.2);
+}
+
+.portal-switch[hidden] {
+    display: none;
+}
+
+.portal-switch button {
+    padding: 9px 18px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent;
+    color: #c9d1d9;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.portal-switch button[aria-pressed="true"] {
+    background: #2563eb;
+    color: #fff;
+}
+
+.portal-switch button:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
+}
+
+.portal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 20px;
+}
+
+.portal-card {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 14px;
+    padding: 24px;
+    text-align: center;
+    backdrop-filter: blur(20px);
+}
+
+.portal-card h3 {
+    font-size: 20px;
+    margin-bottom: 8px;
+}
+
+.portal-card .arch {
+    color: #8b949e;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+.portal-btn {
+    display: inline-block;
+    background: #3b82f6;
+    color: #fff;
+    padding: 12px 24px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+    transition: background 0.15s;
+}
+
+.portal-btn:hover {
+    background: #2563eb;
+}
+
+.portal-footer {
+    margin-top: 60px;
+    text-align: center;
+    color: #8b949e;
+    font-size: 13px;
+}
+
+.portal-empty {
+    color: #8b949e;
+    text-align: center;
+    padding: 40px;
+}
+
+.portal-instructions {
+    max-width: 720px;
+    margin: 0 auto 28px;
+    padding: 16px 20px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    color: #c9d1d9;
+    text-align: left;
+    line-height: 1.5;
+    font-size: 14px;
+}
+
+.portal-instructions strong {
+    color: #e6edf3;
+}
+
+.portal-instructions ol {
+    margin: 8px 0 0 20px;
+}

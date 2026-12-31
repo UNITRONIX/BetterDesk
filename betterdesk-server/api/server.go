@@ -96,6 +96,7 @@ type Server struct {
 	// separate from enrollment (a paired device must not consume the enrollment budget).
 	pairingLimiter             *ratelimit.IPLimiter
 	browserAgentLimiter        *ratelimit.IPLimiter
+	portalLimiter              *ratelimit.IPLimiter
 	updaterLimiter             *ratelimit.IPLimiter
 	ticketChatLimiter          *ratelimit.IPLimiter
 	vapidMu                    sync.Mutex
@@ -233,6 +234,7 @@ func New(cfg *config.Config, database db.Database, peerMap *peer.Map, relaySrv *
 		// need ~10^7 minutes at this rate.
 		pairingLimiter:      ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
 		browserAgentLimiter: ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
+		portalLimiter:       ratelimit.NewIPLimiter(120, 1*time.Minute, 5*time.Minute),
 		// Each updater check costs up to two unauthenticated GitHub API calls
 		// per operator action; keep the unforced budget modest (H1 fix batch).
 		updaterLimiter:    ratelimit.NewIPLimiter(10, 1*time.Minute, 5*time.Minute),
@@ -549,6 +551,17 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/peers/{id}/connection-mode", "perm:device.connection_mode", s.requirePermission(auth.PermDeviceConnectionMode, s.handleSetConnectionMode))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/peers/{id}/session-grant", "role:operator", s.requireRole(auth.RoleOperator, s.handleIssueSupportSessionGrant))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/peers/{id}/policy", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleGetPeerPolicy))
+
+	// Cross-platform compatibility screen (P11): distribution and protocol
+	// aggregates over the caller's visible peers, plus the per-device capability
+	// report (the same payload as GET /api/peers/{id}).
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/cross-platform/distribution", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleCrossPlatformDistribution))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/cross-platform/protocols", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleCrossPlatformProtocols))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/cross-platform/capabilities/{deviceId}", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleCrossPlatformCapabilities))
+
+	// Public downloads portal installer listing (P11). The page has no panel
+	// session; the release cache is public metadata.
+	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/portal/installers", "limit:portalLimiter", s.rateLimitPublic(s.portalLimiter, s.handlePortalInstallers))
 
 	// Manually configured RDP/VNC targets.
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/remote-targets", "perm:remote_target.view", s.requirePermission(auth.PermRemoteTargetView, s.handleListRemoteTargets))

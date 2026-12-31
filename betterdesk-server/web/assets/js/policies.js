@@ -118,9 +118,31 @@
                 option.textContent = org.name || org.slug || org.id;
                 orgSelect.appendChild(option);
             });
+            selectRequestedOrg();
         }).catch(function (error) {
             toast(msg('loadFailed', 'Failed to load policies') + ': ' + error.message, 'error');
         });
+    }
+
+    function requestedOrgId () {
+        var fromAttr = String(root.getAttribute('data-org-id') || '').trim();
+        if (fromAttr) return fromAttr;
+        try {
+            return String(new URLSearchParams(window.location.search).get('org') || '').trim();
+        } catch (_) {
+            return '';
+        }
+    }
+
+    function selectRequestedOrg () {
+        var target = requestedOrgId();
+        if (!target) return;
+        var found = Array.prototype.some.call(orgSelect.options, function (option) {
+            return option.value === target;
+        });
+        if (!found) return;
+        orgSelect.value = target;
+        onOrgChange();
     }
 
     function onOrgChange () {

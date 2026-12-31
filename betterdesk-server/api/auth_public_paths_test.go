@@ -54,6 +54,7 @@ func legacyIsPublicPath(path, method string) bool {
 		(path == "/api/browser-agents/push/unsubscribe" && method == http.MethodPost) ||
 		(path == "/api/browser-agents/pending" && method == http.MethodPost) ||
 		(path == "/api/browser-agents/pending/ack" && method == http.MethodPost) ||
+		(path == "/api/portal/installers" && method == http.MethodGet) ||
 		path == "/api/guest/access-links/validate" ||
 		path == "/api/guest/access-links/peers" {
 		return true

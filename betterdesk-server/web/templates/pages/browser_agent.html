@@ -1,0 +1,114 @@
+{{define "browser_agent_page"}}<!DOCTYPE html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="robots" content="noindex, nofollow, noarchive">
+    <title>{{.T "browser_agent_page.title"}} - {{.AppName}}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/material-icons-local.css?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/browser-agent.css?v={{.AssetV}}">
+    {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
+</head>
+<body class="browser-agent-page">
+    <main class="ba-page">
+        <header class="ba-header">
+            <div class="ba-logo-icon">
+                <span class="material-icons" aria-hidden="true">support_agent</span>
+            </div>
+            <div>
+                <div class="ba-title">{{.T "browser_agent_page.title"}}</div>
+                <div class="ba-subtitle">{{.AppName}}</div>
+            </div>
+        </header>
+
+        <section class="ba-card" id="ba-credential-section" hidden>
+            <div class="ba-row ba-status-row">
+                <div>
+                    <div class="ba-label">{{.T "browser_agent_page.this_browser"}}</div>
+                    <div class="ba-value" id="ba-device-name">—</div>
+                    <div class="ba-muted" id="ba-device-id"></div>
+                </div>
+                <span class="ba-status" aria-live="polite">
+                    <span class="ba-dot" id="ba-status-dot"></span>
+                    <span id="ba-status-text">{{.T "browser_agent_page.status_connecting"}}</span>
+                </span>
+            </div>
+            <p class="ba-muted">{{.T "browser_agent_page.view_only_info"}}</p>
+            <div class="ba-label">{{.T "browser_agent_page.sharing"}}</div>
+            <div class="ba-value" id="ba-stream-state">{{.T "browser_agent_page.not_sharing"}}</div>
+        </section>
+
+        <section class="ba-card" id="ba-no-credential" hidden>
+            <div class="ba-row">
+                <span class="material-icons ba-icon-lg" aria-hidden="true">link_off</span>
+                <div>
+                    <div class="ba-title">{{.T "browser_agent_page.enrollment_required_title"}}</div>
+                    <div class="ba-muted">{{.T "browser_agent_page.enrollment_required_hint"}}</div>
+                </div>
+            </div>
+        </section>
+
+        <section class="ba-banner" id="ba-request-banner" hidden>
+            <div class="ba-row">
+                <span class="material-icons" aria-hidden="true">support_agent</span>
+                <strong>{{.T "browser_agent_page.request_title"}}</strong>
+            </div>
+            <div class="ba-muted" id="ba-request-text"></div>
+            <div class="ba-actions">
+                <button type="button" class="primary" id="ba-request-ack">{{.T "browser_agent_page.request_ack"}}</button>
+            </div>
+        </section>
+
+        <section class="ba-card" id="ba-notify-section" hidden>
+            <div class="ba-label">{{.T "browser_agent_page.notifications_title"}}</div>
+            <p class="ba-muted">{{.T "browser_agent_page.notifications_hint"}}</p>
+            <div class="ba-row">
+                <button type="button" id="ba-push-enable">{{.T "browser_agent_page.notifications_enable"}}</button>
+                <button type="button" id="ba-push-disable" hidden>{{.T "browser_agent_page.notifications_disable"}}</button>
+                <span class="ba-muted" id="ba-push-status"></span>
+            </div>
+        </section>
+
+        <section class="ba-card" id="ba-share-section" hidden>
+            <div class="ba-row ba-status-row">
+                <div>
+                    <div class="ba-label">{{.T "browser_agent_page.preview_title"}}</div>
+                    <div class="ba-muted">{{.T "browser_agent_page.preview_hint"}}</div>
+                </div>
+                <button type="button" class="danger" id="ba-stop-share" hidden>{{.T "browser_agent_page.stop_sharing"}}</button>
+            </div>
+            <video class="ba-preview" id="ba-preview" autoplay playsinline muted></video>
+        </section>
+
+        <section class="ba-card" id="ba-danger-section" hidden>
+            <div class="ba-label">{{.T "browser_agent_page.this_browser"}}</div>
+            <div class="ba-actions">
+                <button type="button" class="danger" id="ba-forget">{{.T "browser_agent_page.forget_button"}}</button>
+            </div>
+            <p class="ba-muted">{{.T "browser_agent_page.forget_hint"}}</p>
+        </section>
+
+        <p class="ba-footer">{{.AppName}} · {{.T "browser_agent_page.title"}}</p>
+    </main>
+
+    <div class="ba-overlay" id="ba-consent" hidden role="dialog" aria-modal="true" aria-labelledby="ba-consent-title">
+        <div class="ba-modal">
+            <div class="ba-consent-head">
+                <span class="material-icons ba-icon-lg" aria-hidden="true">screen_share</span>
+                <h2 id="ba-consent-title">{{.T "browser_agent_page.consent_title"}}</h2>
+            </div>
+            <p class="ba-muted" id="ba-consent-message">{{.T "browser_agent_page.consent_message"}}</p>
+            <p class="ba-muted" id="ba-consent-operator"></p>
+            <p class="ba-muted">{{.T "browser_agent_page.consent_info"}}</p>
+            <div class="ba-actions">
+                <button type="button" class="primary" id="ba-accept">{{.T "browser_agent_page.consent_accept"}}</button>
+                <button type="button" id="ba-deny">{{.T "browser_agent_page.consent_decline"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="browser-agent-i18n">{{.ScriptJSON (.TGroup "browser_agent_page")}}</script>
+    <script defer src="/js/browser-agent.js?v={{.AssetV}}"></script>
+</body>
+</html>{{end}}

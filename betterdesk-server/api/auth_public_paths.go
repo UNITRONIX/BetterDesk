@@ -83,6 +83,9 @@ var publicRoutes = []publicRule{
 	{path: "/api/sysinfo_ver", why: "client version handshake"},
 	{path: "/api/telemetry/key", why: "telemetry key fetch before login"},
 
+	// Public downloads portal: the installer metadata has no panel session.
+	{path: "/api/portal/installers", methods: []string{"GET"}, why: "public /portal page lists available agent installers"},
+
 	// Branding and downloads are read by unconfigured clients and by the login page.
 	{path: "/api/branding", methods: []string{"GET"}, why: "the login page paints before it has a session"},
 	{path: "/api/server-key", why: "relay traffic is encrypted with this key"},

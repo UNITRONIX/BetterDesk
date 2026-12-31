@@ -249,7 +249,8 @@ func TestClosureTrackerClassifiesEveryNodePageRoute(t *testing.T) {
 		switch entry.Classification {
 		case "go":
 			page, registered := consolePageIndex[entry.Path]
-			served := entry.Path == "/login" || (registered && page.Template != "" && page.Deferred == "")
+			_, publicPage := publicPages[entry.Path]
+			served := entry.Path == "/login" || publicPage || (registered && page.Template != "" && page.Deferred == "")
 			if !served {
 				t.Errorf("%s: classified go but the Go console does not render it (add pageDef or reclassify)", entry.Path)
 			}
@@ -268,6 +269,9 @@ func TestClosureTrackerClassifiesEveryNodePageRoute(t *testing.T) {
 		case "node-only-to-port", "redirect":
 			if page, registered := consolePageIndex[entry.Path]; registered && page.Template != "" {
 				t.Errorf("%s: classified %s but the Go console already renders it; flip the classification to go", entry.Path, entry.Classification)
+			}
+			if _, publicPage := publicPages[entry.Path]; publicPage {
+				t.Errorf("%s: classified %s but the Go console serves it as a public page; flip the classification to go", entry.Path, entry.Classification)
 			}
 		}
 	}
@@ -297,6 +301,12 @@ func TestClosureMatrixMatchesGoRegistry(t *testing.T) {
 		}
 		if !tracked || entry.Classification != "go" {
 			t.Errorf("%s: Go registry renders it but the closure matrix does not classify it go", page.Path)
+		}
+	}
+	for path := range publicPages {
+		entry, tracked := byPath[path]
+		if !tracked || entry.Classification != "go" {
+			t.Errorf("%s: Go public page renders it but the closure matrix does not classify it go", path)
 		}
 	}
 }

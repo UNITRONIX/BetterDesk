@@ -27,18 +27,19 @@ import (
 // PANEL_UI=node it also serves every other page, giving the operator a single
 // URL during the migration.
 type Handler struct {
-	api        http.Handler
-	node       http.Handler
-	proxyPages bool
-	renderer   *Renderer
-	assets     fs.FS
-	reg        *i18n.Registry
-	identity   IdentityFunc
-	branding   BrandingFunc
-	nodeURL    string
-	rdLimiter  *rdPageLimiter
-	events     *eventsModule.Bus
-	pluginReg  *plugins.Registry
+	api         http.Handler
+	node        http.Handler
+	proxyPages  bool
+	renderer    *Renderer
+	assets      fs.FS
+	reg         *i18n.Registry
+	identity    IdentityFunc
+	branding    BrandingFunc
+	nodeURL     string
+	rdLimiter   *rdPageLimiter
+	fileLimiter *rdPageLimiter
+	events      *eventsModule.Bus
+	pluginReg   *plugins.Registry
 
 	betterRdpEnabled bool
 	publicAPIURL     string
@@ -77,18 +78,19 @@ func NewHandler(api http.Handler, node http.Handler, renderer *Renderer, opts Ha
 		panic("web: NewHandler requires a renderer")
 	}
 	return &Handler{
-		api:        api,
-		node:       node,
-		proxyPages: opts.ProxyPages,
-		renderer:   renderer,
-		assets:     Assets(),
-		reg:        renderer.reg,
-		identity:   opts.Identity,
-		branding:   opts.Branding,
-		nodeURL:    strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
-		rdLimiter:  newRDClientPageLimiter(),
-		events:     opts.Events,
-		pluginReg:  opts.Plugins,
+		api:         api,
+		node:        node,
+		proxyPages:  opts.ProxyPages,
+		renderer:    renderer,
+		assets:      Assets(),
+		reg:         renderer.reg,
+		identity:    opts.Identity,
+		branding:    opts.Branding,
+		nodeURL:     strings.TrimRight(strings.TrimSpace(opts.NodeURL), "/"),
+		rdLimiter:   newRDClientPageLimiter(),
+		fileLimiter: newFileAccessLimiter(),
+		events:      opts.Events,
+		pluginReg:   opts.Plugins,
 
 		betterRdpEnabled: opts.BetterRdpEnabled,
 		publicAPIURL:     strings.TrimRight(strings.TrimSpace(opts.PublicAPIURL), "/"),
@@ -262,6 +264,39 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Standalone public pages (/browser-agent support page, /portal downloads).
+	if publicPage, ok := publicPages[requestPath]; ok {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		if publicPage.RateLimitPage && h.rdLimiter != nil && !h.rdLimiter.allow(clientIP(r), time.Now()) {
+			writeRateLimited(w)
+			return
+		}
+		h.handlePublicPage(w, r, nonce, publicPage)
+		return
+	}
+
+	// Public downloads portal assets (reached from /portal without a session).
+	if strings.HasPrefix(requestPath, "/downloads/") {
+		if !isRead {
+			h.methodNotAllowed(w)
+			return
+		}
+		if !h.allowFileAccess(r) {
+			writeRateLimitedMessage(w, "Too many file requests. Please try again later.")
+			return
+		}
+		h.handlePortalDownload(w, r)
+		return
+	}
+
+	// Legacy Node routes: redirects and deep links retired to the Go console.
+	if h.handleLegacyRoutes(w, r, nonce, viewer, authenticated) {
+		return
+	}
+
 	// The help-request inbox is a tab of /tickets, matching the Node routes.
 	if requestPath == "/help-requests" {
 		if !isRead {
@@ -304,6 +339,10 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			h.renderError(w, r, nonce, http.StatusForbidden)
 			return
 		}
+		if page.Permission != "" && !viewer.Has(page.Permission) {
+			h.renderError(w, r, nonce, http.StatusForbidden)
+			return
+		}
 		if page.Deferred != "" {
 			h.handleMigrationPage(w, r, nonce, viewer, page)
 			return
@@ -322,6 +361,8 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveAsset(w, r, "favicon.svg")
 	case isRead && requestPath == "/branding/console-logo":
 		h.handleConsoleLogo(w, r)
+	case isRead && requestPath == "/browser-agent-sw.js":
+		h.serveAsset(w, r, "js/browser-agent-sw.js")
 	case isRead && (strings.HasPrefix(requestPath, "/css/") || strings.HasPrefix(requestPath, "/fonts/") || strings.HasPrefix(requestPath, "/js/")):
 		h.serveAssetOrProxy(w, r, strings.TrimPrefix(requestPath, "/"))
 	default:

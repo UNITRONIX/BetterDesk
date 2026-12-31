@@ -11,16 +11,17 @@ import "sort"
 
 // pageDef describes one GET page served by the Go console.
 type pageDef struct {
-	Path      string
-	Section   string // panel catalog section; empty means "any signed-in user"
-	Template  string // empty for pages still owned elsewhere
-	Page      string
-	TitleKey  string
-	BodyClass string
-	Styles    []string
-	Scripts   []string
-	Deferred  string // "node" or "hostd" when Template is empty
-	DeferKey  string // optional i18n key explaining the deferral
+	Path       string
+	Section    string // panel catalog section; empty means "any signed-in user"
+	Permission string // optional direct RBAC permission gate (e.g. device.connect)
+	Template   string // empty for pages still owned elsewhere
+	Page       string
+	TitleKey   string
+	BodyClass  string
+	Styles     []string
+	Scripts    []string
+	Deferred   string // "node" or "hostd" when Template is empty
+	DeferKey   string // optional i18n key explaining the deferral
 }
 
 // consolePages is ordered for readability; lookup uses consolePageIndex.
@@ -29,6 +30,10 @@ var consolePages = []pageDef{
 		BodyClass: "dashboard-page", Styles: []string{"dashboard", "first_start"}, Scripts: []string{"dashboard", "first_start"}},
 	{Path: "/account", Template: "account_page", Page: "account", TitleKey: "account.title",
 		BodyClass: "section-page", Styles: []string{"console-pages", "account"}, Scripts: []string{"account"}},
+	{Path: "/account/passwords", Permission: "device.connect", Template: "account_passwords_page", Page: "account-passwords", TitleKey: "passwords.title",
+		BodyClass: "section-page", Styles: []string{"console-pages", "account-passwords"}, Scripts: []string{"account-passwords"}},
+	{Path: "/cross-platform", Permission: "device.view", Template: "cross_platform_page", Page: "cross-platform", TitleKey: "cross_platform.title",
+		BodyClass: "section-page", Styles: []string{"console-pages", "cross-platform"}, Scripts: []string{"cross-platform"}},
 
 	// Implemented sections.
 	{Path: "/devices", Section: "devices", Template: "devices_page", Page: "devices", TitleKey: "nav.devices",

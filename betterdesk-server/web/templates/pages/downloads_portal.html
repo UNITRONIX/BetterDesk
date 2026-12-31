@@ -1,0 +1,44 @@
+{{define "downloads_portal_page"}}<!DOCTYPE html>
+<html lang="{{.Lang}}" dir="{{.Dir}}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{{.T "portal.title"}}</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v={{.AssetV}}">
+    <link rel="stylesheet" href="/css/portal.css?v={{.AssetV}}">
+    <script type="application/json" id="portal-i18n">{{.ScriptJSON (.TGroup "portal")}}</script>
+</head>
+<body class="portal-page">
+    <div class="portal-wrap">
+        <div class="portal-header">
+            <h1>{{.T "portal.title"}}</h1>
+            <p>{{.T "portal.subtitle"}}</p>
+            <p>{{.T "portal.generic_hint"}}</p>
+        </div>
+        <div class="portal-switch" id="package-switch" role="group" aria-label="{{.T "portal.package_type"}}" hidden>
+            <button type="button" id="show-portable" aria-controls="installer-grid" aria-pressed="true">{{.T "portal.portable"}}</button>
+            <button type="button" id="show-installers" aria-controls="installer-grid" aria-pressed="false">{{.T "portal.installers"}}</button>
+        </div>
+        <div class="portal-instructions" id="windows-generic-instructions" hidden>
+            <strong>{{.T "portal.windows_zip_title"}}</strong>
+            {{.T "portal.windows_zip_body"}}
+            <ol>
+                <li>{{.T "portal.windows_step_download"}}</li>
+                <li>{{.T "portal.windows_step_extract"}}</li>
+                <li>{{.T "portal.windows_step_connect"}}</li>
+            </ol>
+        </div>
+        <div class="portal-instructions" id="windows-quicksupport-instructions" hidden>
+            <strong>{{.T "portal.windows_qs_title"}}</strong>
+            <p>{{.T "portal.windows_qs_body"}}</p>
+        </div>
+        <div class="portal-grid" id="installer-grid">
+            <div class="portal-empty">{{.T "portal.loading"}}</div>
+        </div>
+        <div class="portal-footer">
+            {{.T "portal.footer"}}
+        </div>
+    </div>
+    <script src="/js/portal.js?v={{.AssetV}}" defer></script>
+</body>
+</html>{{end}}

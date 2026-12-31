@@ -28,8 +28,18 @@ type ipWindow struct {
 }
 
 func newRDClientPageLimiter() *rdPageLimiter {
-	limit := 120
-	if raw := strings.TrimSpace(os.Getenv("RDCLIENT_PAGE_RATE_LIMIT_MAX")); raw != "" {
+	return newPageLimiter("RDCLIENT_PAGE_RATE_LIMIT_MAX", 120)
+}
+
+// newFileAccessLimiter mirrors the Node console's fileAccessLimiter for the
+// public /downloads routes (FILE_ACCESS_RATE_LIMIT_MAX per IP per minute).
+func newFileAccessLimiter() *rdPageLimiter {
+	return newPageLimiter("FILE_ACCESS_RATE_LIMIT_MAX", 120)
+}
+
+func newPageLimiter(envName string, defaultLimit int) *rdPageLimiter {
+	limit := defaultLimit
+	if raw := strings.TrimSpace(os.Getenv(envName)); raw != "" {
 		if parsed, err := strconv.Atoi(raw); err == nil && parsed > 0 {
 			limit = parsed
 		}
@@ -104,8 +114,12 @@ func trustProxyEnabled() bool {
 // writeRateLimited answers like the Node limiter: status 429 with the JSON
 // message the page scripts already tolerate.
 func writeRateLimited(w http.ResponseWriter) {
+	writeRateLimitedMessage(w, "Too many remote page requests. Please slow down.")
+}
+
+func writeRateLimitedMessage(w http.ResponseWriter, message string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusTooManyRequests)
-	_, _ = w.Write([]byte(`{"success":false,"error":"Too many remote page requests. Please slow down."}`))
+	_, _ = w.Write([]byte(`{"success":false,"error":"` + message + `"}`))
 }

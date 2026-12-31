@@ -1,0 +1,120 @@
+{{define "cross_platform_page"}}<div class="console-page crossplatform-page" id="cross-platform-page"
+     data-active-tab="{{if .ActiveTab}}{{.ActiveTab}}{{else}}matrix{{end}}">
+
+    <div class="crossplatform-tabs" role="tablist">
+        <button type="button" class="crossplatform-tab" data-tab="matrix" role="tab">
+            <span class="material-icons" aria-hidden="true">grid_on</span>
+            <span>{{.TOr "cross_platform.tab_matrix" "Compatibility Matrix"}}</span>
+        </button>
+        <button type="button" class="crossplatform-tab" data-tab="distribution" role="tab">
+            <span class="material-icons" aria-hidden="true">pie_chart</span>
+            <span>{{.TOr "cross_platform.tab_distribution" "Distribution"}}</span>
+        </button>
+        <button type="button" class="crossplatform-tab" data-tab="protocols" role="tab">
+            <span class="material-icons" aria-hidden="true">cable</span>
+            <span>{{.TOr "cross_platform.tab_protocols" "Protocols"}}</span>
+        </button>
+        <button type="button" class="crossplatform-tab" data-tab="limitations" role="tab">
+            <span class="material-icons" aria-hidden="true">warning_amber</span>
+            <span>{{.TOr "cross_platform.tab_limitations" "Limitations"}}</span>
+        </button>
+    </div>
+
+    <div class="crossplatform-panel" id="panel-matrix">
+        <p class="crossplatform-hint">{{.TOr "cross_platform.matrix_hint" ""}}</p>
+        <div class="crossplatform-matrix-wrap">
+            <table class="crossplatform-matrix-table" id="matrix-table">
+                <thead>
+                    <tr>
+                        <th>{{.TOr "cross_platform.col_feature" "Feature"}}</th>
+                        <th><span class="material-icons" aria-hidden="true">desktop_windows</span> Windows</th>
+                        <th><span class="material-icons" aria-hidden="true">computer</span> Linux x86</th>
+                        <th><span class="material-icons" aria-hidden="true">memory</span> Linux ARM</th>
+                        <th><span class="material-icons" aria-hidden="true">laptop_mac</span> macOS</th>
+                        <th><span class="material-icons" aria-hidden="true">phone_android</span> Android</th>
+                        <th><span class="material-icons" aria-hidden="true">phone_iphone</span> iOS</th>
+                        <th><span class="material-icons" aria-hidden="true">language</span> Web</th>
+                        <th><span class="material-icons" aria-hidden="true">laptop_chromebook</span> ChromeOS</th>
+                    </tr>
+                </thead>
+                <tbody id="matrix-body"></tbody>
+            </table>
+        </div>
+
+        <div class="crossplatform-legend">
+            <span class="legend-item"><span class="legend-icon full"></span> {{.TOr "cross_platform.legend_full" "Fully supported"}}</span>
+            <span class="legend-item"><span class="legend-icon partial"></span> {{.TOr "cross_platform.legend_partial" "Partially supported"}}</span>
+            <span class="legend-item"><span class="legend-icon none"></span> {{.TOr "cross_platform.legend_none" "Not available"}}</span>
+            <span class="legend-item"><span class="legend-icon planned"></span> {{.TOr "cross_platform.legend_planned" "Planned"}}</span>
+        </div>
+    </div>
+
+    <div class="crossplatform-panel" id="panel-distribution">
+        <div class="crossplatform-dist-grid">
+            <div class="crossplatform-card" id="platform-dist-card">
+                <h3>{{.TOr "cross_platform.platform_breakdown" "Platform distribution"}}</h3>
+                <div class="crossplatform-chart" id="platform-chart"></div>
+            </div>
+            <div class="crossplatform-card" id="arch-dist-card">
+                <h3>{{.TOr "cross_platform.arch_breakdown" "Architecture distribution"}}</h3>
+                <div class="crossplatform-chart" id="arch-chart"></div>
+            </div>
+            <div class="crossplatform-card" id="version-dist-card">
+                <h3>{{.TOr "cross_platform.version_breakdown" "Version distribution"}}</h3>
+                <div class="crossplatform-chart" id="version-chart"></div>
+            </div>
+            <div class="crossplatform-card" id="summary-card">
+                <h3>{{.TOr "cross_platform.summary" "Summary"}}</h3>
+                <div class="crossplatform-summary-grid" id="summary-grid"></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="crossplatform-panel" id="panel-protocols">
+        <p class="crossplatform-hint">{{.TOr "cross_platform.protocols_hint" ""}}</p>
+
+        <div class="crossplatform-proto-grid">
+            <div class="crossplatform-card crossplatform-card-wide">
+                <h3>{{.TOr "cross_platform.capability_negotiation" "Capability negotiation"}}</h3>
+                <div class="crossplatform-proto-diagram" id="proto-diagram">
+                    <svg id="proto-svg" viewBox="0 0 700 200"></svg>
+                </div>
+            </div>
+
+            <div class="crossplatform-card">
+                <h3>{{.TOr "cross_platform.codec_support" "Codec support"}}</h3>
+                <div class="crossplatform-barlist" id="codec-bars"></div>
+                <p class="crossplatform-empty" id="codec-empty" hidden>{{.TOr "cross_platform.no_codec_data" "No codec data available."}}</p>
+            </div>
+
+            <div class="crossplatform-card">
+                <h3>{{.TOr "cross_platform.feature_support" "Feature support"}}</h3>
+                <div class="crossplatform-barlist" id="feature-bars"></div>
+                <p class="crossplatform-empty" id="feature-empty" hidden>{{.TOr "cross_platform.no_feature_data" "No feature data available."}}</p>
+            </div>
+        </div>
+
+        <div class="crossplatform-card crossplatform-card-wide crossplatform-schema-card">
+            <h3>{{.TOr "cross_platform.protobuf_schema" "Protobuf schema"}}</h3>
+            <pre class="crossplatform-code"><code>message ClientCapabilities {
+    bool   can_capture_screen  = 1;
+    bool   can_inject_input    = 2;
+    bool   can_transfer_files  = 3;
+    bool   can_capture_audio   = 4;
+    bool   supports_clipboard  = 5;
+    repeated string supported_codecs   = 6;
+    string platform            = 7;
+    string arch                = 8;
+    string client_version      = 9;
+    repeated string supported_features = 10;
+}</code></pre>
+        </div>
+    </div>
+
+    <div class="crossplatform-panel" id="panel-limitations">
+        <p class="crossplatform-hint">{{.TOr "cross_platform.limitations_hint" ""}}</p>
+        <div class="crossplatform-limitations-grid" id="limitations-grid"></div>
+    </div>
+
+    <script type="application/json" id="cross-platform-i18n">{{.ScriptJSON (.TGroup "cross_platform")}}</script>
+</div>{{end}}
