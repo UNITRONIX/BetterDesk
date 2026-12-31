@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Thông báo",
+      "step1_desc": "Bật hoặc tắt thông báo email và chọn nơi gửi cảnh báo hệ thống.",
+      "enabled": "Bật gửi email",
+      "step2_title": "Máy chủ SMTP",
+      "step2_desc": "Nhập máy chủ thư gửi tin nhắn từ BetterDesk.",
+      "security": "Bảo mật kết nối",
+      "security_none": "Không",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS thường dùng cổng 587; TLS thường dùng cổng 465.",
+      "password_saved": "Đã lưu mật khẩu. Để trống trường này để giữ nguyên.",
+      "from_hint": "Tên và địa chỉ người gửi hiển thị trong tin nhắn đã gửi.",
+      "tls_verify": "Xác minh chứng chỉ máy chủ thư",
+      "test_title": "Gửi email thử nghiệm",
+      "test_hint": "Gửi thử sẽ lưu các cài đặt SMTP này trước, sau đó gửi một tin nhắn qua máy chủ đã cấu hình.",
+      "test_to": "Người nhận (tùy chọn)",
+      "testing": "Đang gửi email thử nghiệm…",
+      "test_sent": "Đã gửi tin nhắn thử nghiệm đến {to}.",
+      "test_failed": "Không thể gửi tin nhắn thử nghiệm.",
+      "test_disabled": "Bật gửi email và điền thông tin máy chủ trước khi gửi tin nhắn thử nghiệm.",
+      "error_host": "Nhập địa chỉ máy chủ SMTP.",
+      "error_port": "Nhập số nguyên từ 1 đến 65535.",
+      "error_from": "Nhập địa chỉ người gửi hợp lệ.",
+      "error_security": "Chọn chế độ bảo mật kết nối.",
+      "error_password": "Nhập mật khẩu SMTP khi đã đặt tên người dùng.",
+      "done_title": "Đã lưu cài đặt email",
+      "done_text": "Cấu hình thư đã được cập nhật."
+    }
   },
   "deployment": {
     "title": "Trung tâm triển khai",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Nhập mã 6 chữ số từ ứng dụng xác thực của bạn.",
       "totp_setup_hint": "Quét mã bí mật trong ứng dụng xác thực, sau đó nhập mã 6 chữ số. Xác thực hai yếu tố chỉ được bật sau khi bạn áp dụng cài đặt và xác nhận danh tính; mã bí mật và mã xác thực không bao giờ được lưu trong bản nháp.",
       "totp_pending": "Được bật khi bạn áp dụng cài đặt"
+    },
+    "email": {
+      "open_wizard": "Cấu hình bằng trình hướng dẫn"
     }
   }
 }

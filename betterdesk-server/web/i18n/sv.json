@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Aviseringar",
+      "step1_desc": "Slå e-postaviseringar på eller av och välj vart systemvarningar skickas.",
+      "enabled": "Aktivera e-postutskick",
+      "step2_title": "SMTP-server",
+      "step2_desc": "Ange den e-postserver som skickar meddelanden från BetterDesk.",
+      "security": "Anslutningssäkerhet",
+      "security_none": "Ingen",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS använder vanligen port 587; TLS använder vanligen port 465.",
+      "password_saved": "Ett lösenord är sparat. Lämna fältet tomt för att behålla det.",
+      "from_hint": "Avsändarens namn och adress som visas i levererade meddelanden.",
+      "tls_verify": "Verifiera e-postserverns certifikat",
+      "test_title": "Skicka testmeddelande",
+      "test_hint": "När du skickar ett test sparas först dessa SMTP-inställningar och sedan skickas ett meddelande via den konfigurerade servern.",
+      "test_to": "Mottagare (valfritt)",
+      "testing": "Skickar testmeddelande…",
+      "test_sent": "Testmeddelande skickat till {to}.",
+      "test_failed": "Det gick inte att skicka testmeddelandet.",
+      "test_disabled": "Aktivera e-postutskick och fyll i serveruppgifterna innan du skickar ett testmeddelande.",
+      "error_host": "Ange SMTP-serverns adress.",
+      "error_port": "Ange ett heltal mellan 1 och 65535.",
+      "error_from": "Ange en giltig avsändaradress.",
+      "error_security": "Välj ett läge för anslutningssäkerhet.",
+      "error_password": "Ange SMTP-lösenordet när ett användarnamn är inställt.",
+      "done_title": "E-postinställningar sparade",
+      "done_text": "E-postkonfigurationen har uppdaterats."
+    }
   },
   "deployment": {
     "title": "Distributionscenter",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Ange den 6-siffriga koden från autentiseringsappen.",
       "totp_setup_hint": "Skanna hemligheten i autentiseringsappen och ange sedan den 6-siffriga koden. Tvåfaktorsautentisering aktiveras först när du tillämpar inställningarna och bekräftar din identitet; hemligheten och koden sparas aldrig i utkastet.",
       "totp_pending": "Aktiveras när du tillämpar inställningarna"
+    },
+    "email": {
+      "open_wizard": "Konfigurera med guide"
     }
   }
 }

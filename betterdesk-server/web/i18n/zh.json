@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "通知",
+      "step1_desc": "开启或关闭邮件通知，并选择系统警报的投递地址。",
+      "enabled": "启用邮件发送",
+      "step2_title": "SMTP 服务器",
+      "step2_desc": "输入发送 BetterDesk 邮件的邮件服务器。",
+      "security": "连接安全",
+      "security_none": "无",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS 通常使用 587 端口；TLS 通常使用 465 端口。",
+      "password_saved": "已保存密码。留空此字段以保留该密码。",
+      "from_hint": "已投递邮件中显示的发件人名称和地址。",
+      "tls_verify": "验证邮件服务器证书",
+      "test_title": "发送测试邮件",
+      "test_hint": "发送测试会先保存这些 SMTP 设置，然后通过已配置的服务器发送一封邮件。",
+      "test_to": "收件人（可选）",
+      "testing": "正在发送测试邮件…",
+      "test_sent": "测试邮件已发送至 {to}。",
+      "test_failed": "无法发送测试邮件。",
+      "test_disabled": "发送测试邮件前，请启用邮件发送并填写服务器信息。",
+      "error_host": "输入 SMTP 服务器地址。",
+      "error_port": "输入 1 到 65535 之间的整数。",
+      "error_from": "输入有效的发件人地址。",
+      "error_security": "选择连接安全模式。",
+      "error_password": "设置用户名时请输入 SMTP 密码。",
+      "done_title": "邮件设置已保存",
+      "done_text": "邮件配置已更新。"
+    }
   },
   "deployment": {
     "title": "部署中心",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "请输入身份验证器应用中的 6 位验证码。",
       "totp_setup_hint": "在身份验证器应用中扫描密钥，然后输入 6 位验证码。只有在应用设置并确认身份后才会启用双重验证；密钥和验证码永远不会保存在草稿中。",
       "totp_pending": "应用设置后启用"
+    },
+    "email": {
+      "open_wizard": "使用向导配置"
     }
   }
 }

@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Bildirimler",
+      "step1_desc": "E-posta bildirimlerini açıp kapatın ve sistem uyarılarının nereye gönderileceğini seçin.",
+      "enabled": "E-posta gönderimini etkinleştir",
+      "step2_title": "SMTP sunucusu",
+      "step2_desc": "BetterDesk iletilerini gönderen posta sunucusunu girin.",
+      "security": "Bağlantı güvenliği",
+      "security_none": "Yok",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS genellikle 587 bağlantı noktasını, TLS ise genellikle 465 bağlantı noktasını kullanır.",
+      "password_saved": "Bir parola kayıtlı. Bunu korumak için bu alanı boş bırakın.",
+      "from_hint": "Teslim edilen iletilerde görünen gönderen adı ve adresi.",
+      "tls_verify": "Sunucu sertifikasını doğrula",
+      "test_title": "Test e-postası gönder",
+      "test_hint": "Test gönderimi önce bu SMTP ayarlarını kaydeder, ardından yapılandırılmış sunucu üzerinden bir ileti gönderir.",
+      "test_to": "Alıcı (isteğe bağlı)",
+      "testing": "Test e-postası gönderiliyor…",
+      "test_sent": "Test iletisi {to} adresine gönderildi.",
+      "test_failed": "Test iletisi gönderilemedi.",
+      "test_disabled": "Test iletisi göndermeden önce e-posta gönderimini etkinleştirin ve sunucu bilgilerini doldurun.",
+      "error_host": "SMTP sunucu adresini girin.",
+      "error_port": "1 ile 65535 arasında bir tam sayı girin.",
+      "error_from": "Geçerli bir gönderen adresi girin.",
+      "error_security": "Bir bağlantı güvenliği modu seçin.",
+      "error_password": "Kullanıcı adı ayarlandığında SMTP parolasını girin.",
+      "done_title": "E-posta ayarları kaydedildi",
+      "done_text": "Posta yapılandırması güncellendi."
+    }
   },
   "deployment": {
     "title": "Dağıtım Merkezi",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Kimlik doğrulama uygulamanızdaki 6 haneli kodu girin.",
       "totp_setup_hint": "Gizli anahtarı kimlik doğrulama uygulamanızda tarayın, ardından 6 haneli kodu girin. İki faktörlü kimlik doğrulama yalnızca ayarları uygulayıp kimliğinizi onayladıktan sonra etkinleştirilir; gizli anahtar ve kod taslağa asla kaydedilmez.",
       "totp_pending": "Ayarları uyguladığınızda etkinleştirilir"
+    },
+    "email": {
+      "open_wizard": "Sihirbazla yapılandır"
     }
   }
 }

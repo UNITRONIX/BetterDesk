@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "通知",
+      "step1_desc": "開啟或關閉電子郵件通知，並選擇系統警示的傳送位置。",
+      "enabled": "啟用郵件傳送",
+      "step2_title": "SMTP 伺服器",
+      "step2_desc": "輸入傳送 BetterDesk 郵件的郵件伺服器。",
+      "security": "連線安全",
+      "security_none": "無",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS 通常使用連接埠 587；TLS 通常使用連接埠 465。",
+      "password_saved": "已儲存密碼。留空此欄位以保留密碼。",
+      "from_hint": "已傳送郵件中顯示的寄件人名稱與位址。",
+      "tls_verify": "驗證郵件伺服器憑證",
+      "test_title": "傳送測試郵件",
+      "test_hint": "傳送測試會先儲存這些 SMTP 設定，然後透過已設定的伺服器傳送郵件。",
+      "test_to": "收件者（選填）",
+      "testing": "正在傳送測試郵件…",
+      "test_sent": "測試郵件已傳送至 {to}。",
+      "test_failed": "無法傳送測試郵件。",
+      "test_disabled": "傳送測試郵件前，請啟用郵件傳送並填寫伺服器資訊。",
+      "error_host": "輸入 SMTP 伺服器位址。",
+      "error_port": "輸入 1 到 65535 之間的整數。",
+      "error_from": "輸入有效的寄件人位址。",
+      "error_security": "選擇連線安全模式。",
+      "error_password": "設定使用者名稱時請輸入 SMTP 密碼。",
+      "done_title": "郵件設定已儲存",
+      "done_text": "郵件設定已更新。"
+    }
   },
   "deployment": {
     "title": "部署中心",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "請輸入驗證器應用程式中的 6 位數驗證碼。",
       "totp_setup_hint": "在驗證器應用程式中掃描密鑰，然後輸入 6 位數驗證碼。只有在套用設定並確認身分後才會啟用雙重驗證；密鑰和驗證碼永遠不會儲存在草稿中。",
       "totp_pending": "套用設定後啟用"
+    },
+    "email": {
+      "open_wizard": "使用精靈設定"
     }
   }
 }

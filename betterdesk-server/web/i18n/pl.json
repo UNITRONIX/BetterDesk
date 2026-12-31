@@ -5855,7 +5855,36 @@
       "done_text": "Zasady rejestracji i sesji klientów zostały zapisane.",
       "desc": "Zasady rejestracji, ochrona konta i sesje klientów."
     },
-    "configure": "Skonfiguruj"
+    "configure": "Skonfiguruj",
+    "email": {
+      "step1_title": "Powiadomienia",
+      "step1_desc": "Włącz lub wyłącz powiadomienia e-mail i wybierz, dokąd trafiają alerty systemowe.",
+      "enabled": "Włącz wysyłkę e-mail",
+      "step2_title": "Serwer SMTP",
+      "step2_desc": "Podaj serwer poczty, który wysyła wiadomości z BetterDesk.",
+      "security": "Zabezpieczenie połączenia",
+      "security_none": "Brak",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS zwykle używa portu 587; TLS zwykle używa portu 465.",
+      "password_saved": "Hasło jest zapisane. Pozostaw to pole puste, aby je zachować.",
+      "from_hint": "Nazwa i adres nadawcy widoczne w wysyłanych wiadomościach.",
+      "tls_verify": "Weryfikuj certyfikat serwera poczty",
+      "test_title": "Wyślij testowy e-mail",
+      "test_hint": "Wysłanie testu najpierw zapisuje te ustawienia SMTP, a następnie wysyła wiadomość przez skonfigurowany serwer.",
+      "test_to": "Odbiorca (opcjonalnie)",
+      "testing": "Wysyłanie testowego e-maila…",
+      "test_sent": "Wysłano testową wiadomość do {to}.",
+      "test_failed": "Nie udało się wysłać testowej wiadomości.",
+      "test_disabled": "Włącz wysyłkę e-mail i uzupełnij dane serwera przed wysłaniem testowej wiadomości.",
+      "error_host": "Wpisz adres serwera SMTP.",
+      "error_port": "Wpisz liczbę całkowitą od 1 do 65535.",
+      "error_from": "Wpisz prawidłowy adres nadawcy.",
+      "error_security": "Wybierz tryb zabezpieczenia połączenia.",
+      "error_password": "Wpisz hasło SMTP, gdy ustawiono nazwę użytkownika.",
+      "done_title": "Zapisano ustawienia e-mail",
+      "done_text": "Konfiguracja poczty została zaktualizowana."
+    }
   },
   "deployment": {
     "title": "Centrum wdrożeń",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Wpisz 6-cyfrowy kod z aplikacji uwierzytelniającej.",
       "totp_setup_hint": "Zeskanuj sekret w aplikacji uwierzytelniającej, a następnie wpisz 6-cyfrowy kod. Uwierzytelnianie dwuskładnikowe zostanie włączone dopiero po zastosowaniu zmian i potwierdzeniu tożsamości; sekret i kod nie są zapisywane w szkicu.",
       "totp_pending": "Włączone po zastosowaniu ustawień"
+    },
+    "email": {
+      "open_wizard": "Skonfiguruj kreatorem"
     }
   }
 }

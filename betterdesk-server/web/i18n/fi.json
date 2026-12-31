@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Ilmoitukset",
+      "step1_desc": "Ota sähköposti-ilmoitukset käyttöön tai pois käytöstä ja valitse, mihin järjestelmähälytykset lähetetään.",
+      "enabled": "Ota sähköpostin lähetys käyttöön",
+      "step2_title": "SMTP-palvelin",
+      "step2_desc": "Anna sähköpostipalvelin, joka lähettää BetterDeskin viestit.",
+      "security": "Yhteyden suojaus",
+      "security_none": "Ei mitään",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS käyttää yleensä porttia 587; TLS käyttää yleensä porttia 465.",
+      "password_saved": "Salasana on tallennettu. Jätä tämä kenttä tyhjäksi säilyttääksesi sen.",
+      "from_hint": "Lähettäjän nimi ja osoite, jotka näkyvät toimitetuissa viesteissä.",
+      "tls_verify": "Vahvista sähköpostipalvelimen varmenne",
+      "test_title": "Lähetä testisähköposti",
+      "test_hint": "Testin lähettäminen tallentaa ensin nämä SMTP-asetukset ja lähettää sitten viestin määritetyn palvelimen kautta.",
+      "test_to": "Vastaanottaja (valinnainen)",
+      "testing": "Lähetetään testisähköpostia…",
+      "test_sent": "Testiviesti lähetetty osoitteeseen {to}.",
+      "test_failed": "Testiviestin lähetys epäonnistui.",
+      "test_disabled": "Ota sähköpostin lähetys käyttöön ja täytä palvelimen tiedot ennen testiviestin lähettämistä.",
+      "error_host": "Anna SMTP-palvelimen osoite.",
+      "error_port": "Anna kokonaisluku välillä 1–65535.",
+      "error_from": "Anna kelvollinen lähettäjäosoite.",
+      "error_security": "Valitse yhteyden suojausmenetelmä.",
+      "error_password": "Anna SMTP-salasana, kun käyttäjänimi on asetettu.",
+      "done_title": "Sähköpostiasetukset tallennettu",
+      "done_text": "Sähköpostin määritykset on päivitetty."
+    }
   },
   "deployment": {
     "title": "Käyttöönottokeskus",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Anna todennusovelluksesi 6-numeroinen koodi.",
       "totp_setup_hint": "Skannaa salaisuus todennusovelluksessasi ja anna sitten 6-numeroinen koodi. Kaksivaiheinen todennus otetaan käyttöön vasta, kun olet ottanut asetukset käyttöön ja vahvistanut henkilöllisyytesi; salaisuutta ja koodia ei tallenneta luonnokseen.",
       "totp_pending": "Otetaan käyttöön, kun asetukset otetaan käyttöön"
+    },
+    "email": {
+      "open_wizard": "Määritä ohjatulla toiminnolla"
     }
   }
 }

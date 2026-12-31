@@ -334,6 +334,9 @@ func (r *Renderer) clientI18n(lang string) map[string]any {
 				subset[key] = value
 			}
 		}
+		if email, ok := settings["email"].(map[string]any); ok {
+			subset["email"] = email
+		}
 		if len(subset) > 0 {
 			out["settings"] = subset
 		}

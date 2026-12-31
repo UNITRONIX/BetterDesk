@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notifikationer",
+      "step1_desc": "Slå e-mailnotifikationer til eller fra, og vælg hvor systemadvarsler sendes hen.",
+      "enabled": "Aktivér e-mailafsendelse",
+      "step2_title": "SMTP-server",
+      "step2_desc": "Indtast den mailserver, der sender meddelelser fra BetterDesk.",
+      "security": "Forbindelsessikkerhed",
+      "security_none": "Ingen",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS bruger normalt port 587; TLS bruger normalt port 465.",
+      "password_saved": "Der er gemt en adgangskode. Lad feltet være tomt for at beholde den.",
+      "from_hint": "Afsendernavn og -adresse, der vises i leverede meddelelser.",
+      "tls_verify": "Bekræft mailserverens certifikat",
+      "test_title": "Send test-e-mail",
+      "test_hint": "Når du sender en test, gemmes disse SMTP-indstillinger først, og derefter sendes en meddelelse via den konfigurerede server.",
+      "test_to": "Modtager (valgfri)",
+      "testing": "Sender test-e-mail…",
+      "test_sent": "Testmeddelelse sendt til {to}.",
+      "test_failed": "Testmeddelelsen kunne ikke sendes.",
+      "test_disabled": "Aktivér e-mailafsendelse, og udfyld serveroplysningerne, før du sender en testmeddelelse.",
+      "error_host": "Indtast SMTP-serverens adresse.",
+      "error_port": "Indtast et helt tal mellem 1 og 65535.",
+      "error_from": "Indtast en gyldig afsenderadresse.",
+      "error_security": "Vælg en forbindelsessikkerhedstilstand.",
+      "error_password": "Indtast SMTP-adgangskoden, når et brugernavn er angivet.",
+      "done_title": "E-mailindstillinger gemt",
+      "done_text": "Mailkonfigurationen er opdateret."
+    }
   },
   "deployment": {
     "title": "Implementeringscenter",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Indtast den 6-cifrede kode fra din autentificeringsapp.",
       "totp_setup_hint": "Scan hemmeligheden i din autentificeringsapp, og indtast derefter den 6-cifrede kode. To-faktor-godkendelse aktiveres først, når du anvender og bekræfter din identitet; hemmeligheden og koden gemmes aldrig i kladden.",
       "totp_pending": "Aktiveres, når du anvender indstillingerne"
+    },
+    "email": {
+      "open_wizard": "Konfigurer med guide"
     }
   }
 }

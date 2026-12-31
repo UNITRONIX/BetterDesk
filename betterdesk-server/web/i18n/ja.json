@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "通知",
+      "step1_desc": "メール通知を有効または無効にし、システム警告の送信先を選択します。",
+      "enabled": "メール配信を有効にする",
+      "step2_title": "SMTP サーバー",
+      "step2_desc": "BetterDesk からメッセージを送信するメールサーバーを入力してください。",
+      "security": "接続の暗号化",
+      "security_none": "なし",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS は通常ポート 587、TLS は通常ポート 465 を使用します。",
+      "password_saved": "パスワードが保存されています。保持するにはこの欄を空のままにしてください。",
+      "from_hint": "配信されるメッセージに表示される送信者の名前とアドレス。",
+      "tls_verify": "サーバー証明書を検証する",
+      "test_title": "テストメールを送信",
+      "test_hint": "テストを送信すると、まずこの SMTP 設定が保存され、設定済みのサーバーを通じてメッセージが送信されます。",
+      "test_to": "宛先（任意）",
+      "testing": "テストメールを送信中…",
+      "test_sent": "テストメッセージを {to} に送信しました。",
+      "test_failed": "テストメッセージを送信できませんでした。",
+      "test_disabled": "テストメッセージを送信する前に、メール配信を有効にしてサーバー情報を入力してください。",
+      "error_host": "SMTP サーバーのアドレスを入力してください。",
+      "error_port": "1 から 65535 の整数を入力してください。",
+      "error_from": "有効な送信者アドレスを入力してください。",
+      "error_security": "接続の暗号化方式を選択してください。",
+      "error_password": "ユーザー名が設定されている場合は SMTP パスワードを入力してください。",
+      "done_title": "メール設定を保存しました",
+      "done_text": "メール設定が更新されました。"
+    }
   },
   "deployment": {
     "title": "デプロイメントセンター",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "認証アプリの 6 桁のコードを入力してください。",
       "totp_setup_hint": "認証アプリでシークレットをスキャンし、6 桁のコードを入力してください。二要素認証は設定を適用して本人確認を行った後にのみ有効になります。シークレットとコードが下書きに保存されることはありません。",
       "totp_pending": "設定を適用すると有効になります"
+    },
+    "email": {
+      "open_wizard": "ウィザードで設定"
     }
   }
 }

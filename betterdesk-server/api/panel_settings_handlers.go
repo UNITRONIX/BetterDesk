@@ -14,6 +14,7 @@ import (
 
 	"github.com/unitronix/betterdesk-server/audit"
 	"github.com/unitronix/betterdesk-server/auth"
+	"github.com/unitronix/betterdesk-server/config"
 	"github.com/unitronix/betterdesk-server/db"
 	"github.com/unitronix/betterdesk-server/internal/mail"
 	"github.com/unitronix/betterdesk-server/routereg"
@@ -172,6 +173,7 @@ func (s *Server) handlePanelMailGet(w http.ResponseWriter, _ *http.Request) {
 		return
 	}
 	view := panelMailView{Config: cfg, HasPassword: cfg.Password != "", Configured: stored}
+	view.Security = cfg.EffectiveSecurity()
 	view.Password = ""
 	writeJSON(w, http.StatusOK, view)
 }
@@ -185,6 +187,7 @@ type panelMailUpdate struct {
 	From       string `json:"from"`
 	AlertEmail string `json:"alert_email"`
 	Secure     bool   `json:"secure"`
+	Security   string `json:"security"`
 	TLSVerify  *bool  `json:"tls_verify"`
 }
 
@@ -203,11 +206,24 @@ func (s *Server) handlePanelMailPut(w http.ResponseWriter, r *http.Request) {
 		Username: body.Username, From: body.From, AlertEmail: body.AlertEmail,
 		Secure: body.Secure, TLSVerify: current.TLSVerify,
 	}
+	if mode := mail.NormalizeSecurity(body.Security); mode != "" {
+		if !mail.ValidSecurityMode(mode) {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "SMTP security mode must be none, starttls or tls"})
+			return
+		}
+		cfg.Security = mode
+		cfg.Secure = mode == mail.SecurityTLS
+	}
 	if body.TLSVerify != nil {
 		cfg.TLSVerify = *body.TLSVerify
 	}
-	if strings.TrimSpace(body.Password) != "" {
+	// The password is write-only and masked on read. An empty value or the
+	// settings-registry mask means "keep the stored secret".
+	passwordInput := strings.TrimSpace(body.Password)
+	passwordChanged := false
+	if passwordInput != "" && !config.IsSensitiveMask(passwordInput) {
 		cfg.Password = body.Password
+		passwordChanged = body.Password != current.Password
 	} else {
 		cfg.Password = current.Password
 	}
@@ -222,7 +238,20 @@ func (s *Server) handlePanelMailPut(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": err.Error()})
 		return
 	}
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionConfigChanged, s.remoteIP(r), serverSettingMailSMTP, map[string]string{
+			"key":              serverSettingMailSMTP,
+			"enabled":          strconv.FormatBool(cfg.Enabled),
+			"host":             cfg.Host,
+			"port":             strconv.Itoa(cfg.Port),
+			"security":         cfg.EffectiveSecurity(),
+			"tls_verify":       strconv.FormatBool(cfg.TLSVerify),
+			"has_password":     strconv.FormatBool(cfg.Password != ""),
+			"password_changed": strconv.FormatBool(passwordChanged),
+		})
+	}
 	view := panelMailView{Config: cfg, HasPassword: cfg.Password != "", Configured: true}
+	view.Security = cfg.EffectiveSecurity()
 	view.Password = ""
 	writeJSON(w, http.StatusOK, view)
 }

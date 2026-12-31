@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notifiche",
+      "step1_desc": "Attiva o disattiva le notifiche e-mail e scegli dove vengono inviati gli avvisi di sistema.",
+      "enabled": "Abilita l'invio di e-mail",
+      "step2_title": "Server SMTP",
+      "step2_desc": "Inserisci il server di posta che invia i messaggi da BetterDesk.",
+      "security": "Sicurezza della connessione",
+      "security_none": "Nessuna",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS usa di solito la porta 587; TLS usa di solito la porta 465.",
+      "password_saved": "È salvata una password. Lascia vuoto questo campo per mantenerla.",
+      "from_hint": "Nome e indirizzo del mittente mostrati nei messaggi inviati.",
+      "tls_verify": "Verifica il certificato del server",
+      "test_title": "Invia e-mail di prova",
+      "test_hint": "L'invio di una prova salva prima queste impostazioni SMTP, poi invia un messaggio tramite il server configurato.",
+      "test_to": "Destinatario (facoltativo)",
+      "testing": "Invio dell'e-mail di prova…",
+      "test_sent": "Messaggio di prova inviato a {to}.",
+      "test_failed": "Impossibile inviare il messaggio di prova.",
+      "test_disabled": "Abilita l'invio di e-mail e completa i dati del server prima di inviare un messaggio di prova.",
+      "error_host": "Inserisci l'indirizzo del server SMTP.",
+      "error_port": "Inserisci un numero intero tra 1 e 65535.",
+      "error_from": "Inserisci un indirizzo mittente valido.",
+      "error_security": "Scegli una modalità di sicurezza della connessione.",
+      "error_password": "Inserisci la password SMTP quando è impostato un nome utente.",
+      "done_title": "Impostazioni e-mail salvate",
+      "done_text": "La configurazione della posta è stata aggiornata."
+    }
   },
   "deployment": {
     "title": "Centro di distribuzione",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Inserisci il codice a 6 cifre della tua app di autenticazione.",
       "totp_setup_hint": "Scansiona il segreto nella tua app di autenticazione, poi inserisci il codice a 6 cifre. L'autenticazione a due fattori viene attivata solo dopo aver applicato le impostazioni e confermato la tua identità; il segreto e il codice non vengono mai salvati nella bozza.",
       "totp_pending": "Attivato quando applichi le impostazioni"
+    },
+    "email": {
+      "open_wizard": "Configura con procedura guidata"
     }
   }
 }

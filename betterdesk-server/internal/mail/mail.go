@@ -18,6 +18,15 @@ import (
 	"time"
 )
 
+// Connection security modes accepted by Config.Security. An empty value keeps
+// the legacy behaviour derived from Secure (implicit TLS, else opportunistic
+// STARTTLS).
+const (
+	SecurityNone     = "none"
+	SecurityStartTLS = "starttls"
+	SecurityTLS      = "tls"
+)
+
 // Config is the stored SMTP configuration. Password is never returned to the
 // browser; the API reports HasPassword instead.
 type Config struct {
@@ -29,7 +38,37 @@ type Config struct {
 	From       string `json:"from"`
 	AlertEmail string `json:"alert_email,omitempty"`
 	Secure     bool   `json:"secure"`
+	Security   string `json:"security,omitempty"`
 	TLSVerify  bool   `json:"tls_verify"`
+}
+
+// NormalizeSecurity canonicalizes an explicit security mode; unknown values
+// are kept normalized so Validate can reject them instead of silently ignoring.
+func NormalizeSecurity(value string) string {
+	return strings.ToLower(strings.TrimSpace(value))
+}
+
+// ValidSecurityMode reports whether value is one of the explicit modes.
+func ValidSecurityMode(value string) bool {
+	switch value {
+	case SecurityNone, SecurityStartTLS, SecurityTLS:
+		return true
+	}
+	return false
+}
+
+// EffectiveSecurity resolves the connection security actually used by Send.
+// Legacy configurations without an explicit mode map Secure=true to TLS and
+// everything else to STARTTLS, matching the historic behaviour.
+func (c Config) EffectiveSecurity() string {
+	mode := NormalizeSecurity(c.Security)
+	if ValidSecurityMode(mode) {
+		return mode
+	}
+	if c.Secure {
+		return SecurityTLS
+	}
+	return SecurityStartTLS
 }
 
 // Message is one plain-text email.
@@ -40,6 +79,8 @@ type Message struct {
 }
 
 // Normalize trims fields and applies defaults (587/STARTTLS, verification on).
+// An explicit security mode keeps Secure in sync for clients that still read
+// the legacy boolean.
 func (c Config) Normalize() Config {
 	c.Host = strings.TrimSpace(c.Host)
 	c.Username = strings.TrimSpace(c.Username)
@@ -48,12 +89,21 @@ func (c Config) Normalize() Config {
 	if c.Port == 0 {
 		c.Port = 587
 	}
+	if mode := NormalizeSecurity(c.Security); mode != "" {
+		c.Security = mode
+		if ValidSecurityMode(mode) {
+			c.Secure = mode == SecurityTLS
+		}
+	}
 	return c
 }
 
 // Validate checks the fields needed to deliver a message.
 func (c Config) Validate() error {
 	c = c.Normalize()
+	if c.Security != "" && !ValidSecurityMode(c.Security) {
+		return errors.New("SMTP security mode must be none, starttls or tls")
+	}
 	if c.Host == "" {
 		return errors.New("SMTP host is required")
 	}
@@ -125,8 +175,10 @@ func Send(cfg Config, msg Message) error {
 
 	addr := net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port))
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	securityMode := cfg.EffectiveSecurity()
+	explicitMode := ValidSecurityMode(NormalizeSecurity(cfg.Security))
 	var conn net.Conn
-	if cfg.Secure {
+	if securityMode == SecurityTLS {
 		conn, err = tls.DialWithDialer(dialer, "tcp", addr, cfg.tlsConfig())
 	} else {
 		conn, err = dialer.Dial("tcp", addr)
@@ -144,8 +196,12 @@ func Send(cfg Config, msg Message) error {
 	if err := client.Hello("localhost"); err != nil {
 		return fmt.Errorf("SMTP hello: %w", err)
 	}
-	if !cfg.Secure {
-		if ok, _ := client.Extension("STARTTLS"); ok {
+	if securityMode == SecurityStartTLS {
+		ok, _ := client.Extension("STARTTLS")
+		if !ok && explicitMode {
+			return errors.New("STARTTLS: server does not support STARTTLS")
+		}
+		if ok {
 			if err := client.StartTLS(cfg.tlsConfig()); err != nil {
 				return fmt.Errorf("STARTTLS: %w", err)
 			}

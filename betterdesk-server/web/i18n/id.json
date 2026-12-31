@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notifikasi",
+      "step1_desc": "Aktifkan atau nonaktifkan notifikasi email dan pilih tujuan pengiriman peringatan sistem.",
+      "enabled": "Aktifkan pengiriman email",
+      "step2_title": "Server SMTP",
+      "step2_desc": "Masukkan server email yang mengirim pesan dari BetterDesk.",
+      "security": "Keamanan koneksi",
+      "security_none": "Tidak ada",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS biasanya memakai port 587; TLS biasanya memakai port 465.",
+      "password_saved": "Kata sandi sudah tersimpan. Biarkan kosong untuk mempertahankannya.",
+      "from_hint": "Nama dan alamat pengirim yang ditampilkan dalam pesan terkirim.",
+      "tls_verify": "Verifikasi sertifikat server email",
+      "test_title": "Kirim email uji",
+      "test_hint": "Mengirim uji akan menyimpan pengaturan SMTP ini terlebih dahulu, lalu mengirim pesan melalui server yang dikonfigurasi.",
+      "test_to": "Penerima (opsional)",
+      "testing": "Mengirim email uji…",
+      "test_sent": "Pesan uji dikirim ke {to}.",
+      "test_failed": "Tidak dapat mengirim pesan uji.",
+      "test_disabled": "Aktifkan pengiriman email dan isi detail server sebelum mengirim pesan uji.",
+      "error_host": "Masukkan alamat server SMTP.",
+      "error_port": "Masukkan bilangan bulat antara 1 dan 65535.",
+      "error_from": "Masukkan alamat pengirim yang valid.",
+      "error_security": "Pilih mode keamanan koneksi.",
+      "error_password": "Masukkan kata sandi SMTP saat nama pengguna diatur.",
+      "done_title": "Pengaturan email disimpan",
+      "done_text": "Konfigurasi email telah diperbarui."
+    }
   },
   "deployment": {
     "title": "Pusat Penerapan",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Masukkan kode 6 digit dari aplikasi autentikator Anda.",
       "totp_setup_hint": "Pindai rahasia di aplikasi autentikator, lalu masukkan kode 6 digit. Autentikasi dua faktor baru diaktifkan setelah Anda menerapkan pengaturan dan mengonfirmasi identitas; rahasia dan kode tidak pernah disimpan di draf.",
       "totp_pending": "Diaktifkan saat Anda menerapkan pengaturan"
+    },
+    "email": {
+      "open_wizard": "Konfigurasikan dengan panduan"
     }
   }
 }

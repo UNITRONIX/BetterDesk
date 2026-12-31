@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notificări",
+      "step1_desc": "Activați sau dezactivați notificările prin e-mail și alegeți unde sunt trimise alertele de sistem.",
+      "enabled": "Activați trimiterea e-mailurilor",
+      "step2_title": "Server SMTP",
+      "step2_desc": "Introduceți serverul de e-mail care trimite mesajele din BetterDesk.",
+      "security": "Securitatea conexiunii",
+      "security_none": "Niciuna",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS folosește de obicei portul 587; TLS folosește de obicei portul 465.",
+      "password_saved": "O parolă este stocată. Lăsați acest câmp gol pentru a o păstra.",
+      "from_hint": "Numele și adresa expeditorului afișate în mesajele livrate.",
+      "tls_verify": "Verificați certificatul serverului de e-mail",
+      "test_title": "Trimite e-mail de test",
+      "test_hint": "Trimiterea unui test salvează mai întâi aceste setări SMTP, apoi trimite un mesaj prin serverul configurat.",
+      "test_to": "Destinatar (opțional)",
+      "testing": "Se trimite e-mailul de test…",
+      "test_sent": "Mesaj de test trimis către {to}.",
+      "test_failed": "Mesajul de test nu a putut fi trimis.",
+      "test_disabled": "Activați trimiterea e-mailurilor și completați datele serverului înainte de a trimite un mesaj de test.",
+      "error_host": "Introduceți adresa serverului SMTP.",
+      "error_port": "Introduceți un număr întreg între 1 și 65535.",
+      "error_from": "Introduceți o adresă de expeditor validă.",
+      "error_security": "Alegeți un mod de securitate a conexiunii.",
+      "error_password": "Introduceți parola SMTP atunci când este setat un nume de utilizator.",
+      "done_title": "Setările de e-mail au fost salvate",
+      "done_text": "Configurarea poștei a fost actualizată."
+    }
   },
   "deployment": {
     "title": "Centrul de implementare",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Introduceți codul din 6 cifre din aplicația de autentificare.",
       "totp_setup_hint": "Scanați secretul în aplicația de autentificare, apoi introduceți codul din 6 cifre. Autentificarea cu doi factori se activează doar după ce aplicați setările și confirmați identitatea; secretul și codul nu sunt niciodată salvate în schiță.",
       "totp_pending": "Se activează la aplicarea setărilor"
+    },
+    "email": {
+      "open_wizard": "Configurați cu asistentul"
     }
   }
 }

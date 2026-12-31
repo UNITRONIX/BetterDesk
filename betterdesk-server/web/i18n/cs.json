@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Oznámení",
+      "step1_desc": "Zapněte nebo vypněte e-mailová oznámení a zvolte, kam se odesílají systémová upozornění.",
+      "enabled": "Povolit odesílání e-mailů",
+      "step2_title": "Server SMTP",
+      "step2_desc": "Zadejte poštovní server, který odesílá zprávy z BetterDesk.",
+      "security": "Zabezpečení spojení",
+      "security_none": "Žádné",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS obvykle používá port 587; TLS obvykle používá port 465.",
+      "password_saved": "Heslo je uloženo. Ponechte toto pole prázdné, chcete-li je zachovat.",
+      "from_hint": "Jméno a adresa odesílatele zobrazené v doručených zprávách.",
+      "tls_verify": "Ověřit certifikát poštovního serveru",
+      "test_title": "Odeslat testovací e-mail",
+      "test_hint": "Odeslání testu nejprve uloží tato nastavení SMTP a poté odešle zprávu přes nakonfigurovaný server.",
+      "test_to": "Příjemce (volitelné)",
+      "testing": "Odesílání testovacího e-mailu…",
+      "test_sent": "Testovací zpráva odeslána na {to}.",
+      "test_failed": "Testovací zprávu se nepodařilo odeslat.",
+      "test_disabled": "Před odesláním testovací zprávy povolte odesílání e-mailů a vyplňte údaje serveru.",
+      "error_host": "Zadejte adresu serveru SMTP.",
+      "error_port": "Zadejte celé číslo od 1 do 65535.",
+      "error_from": "Zadejte platnou adresu odesílatele.",
+      "error_security": "Zvolte režim zabezpečení spojení.",
+      "error_password": "Zadejte heslo SMTP, pokud je nastaveno uživatelské jméno.",
+      "done_title": "Nastavení e-mailu uloženo",
+      "done_text": "Konfigurace pošty byla aktualizována."
+    }
   },
   "deployment": {
     "title": "Centrum nasazení",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Zadejte 6místný kód z aplikace pro ověřování.",
       "totp_setup_hint": "Naskenujte tajný klíč v aplikaci pro ověřování a zadejte 6místný kód. Dvoufaktorové ověření se zapne až po použití nastavení a potvrzení identity; tajný klíč ani kód se neukládají do konceptu.",
       "totp_pending": "Zapne se po použití nastavení"
+    },
+    "email": {
+      "open_wizard": "Nakonfigurovat průvodcem"
     }
   }
 }

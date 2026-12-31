@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Varsler",
+      "step1_desc": "Slå e-postvarsler på eller av og velg hvor systemvarsler sendes.",
+      "enabled": "Aktiver e-postsending",
+      "step2_title": "SMTP-server",
+      "step2_desc": "Oppgi e-postserveren som sender meldinger fra BetterDesk.",
+      "security": "Tilkoblingssikkerhet",
+      "security_none": "Ingen",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS bruker vanligvis port 587; TLS bruker vanligvis port 465.",
+      "password_saved": "Et passord er lagret. La feltet stå tomt for å beholde det.",
+      "from_hint": "Avsendernavn og -adresse som vises i leverte meldinger.",
+      "tls_verify": "Bekreft e-postserverens sertifikat",
+      "test_title": "Send test-e-post",
+      "test_hint": "Når du sender en test, lagres først disse SMTP-innstillingene, og deretter sendes en melding via den konfigurerte serveren.",
+      "test_to": "Mottaker (valgfritt)",
+      "testing": "Sender test-e-post…",
+      "test_sent": "Testmelding sendt til {to}.",
+      "test_failed": "Testmeldingen kunne ikke sendes.",
+      "test_disabled": "Aktiver e-postsending og fyll ut serverdetaljene før du sender en testmelding.",
+      "error_host": "Oppgi adressen til SMTP-serveren.",
+      "error_port": "Oppgi et helt tall mellom 1 og 65535.",
+      "error_from": "Oppgi en gyldig avsenderadresse.",
+      "error_security": "Velg en tilkoblingssikkerhetsmodus.",
+      "error_password": "Oppgi SMTP-passordet når et brukernavn er angitt.",
+      "done_title": "E-postinnstillinger lagret",
+      "done_text": "E-postkonfigurasjonen er oppdatert."
+    }
   },
   "deployment": {
     "title": "Distribusjonssenter",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Skriv inn den 6-sifrede koden fra autentiseringsappen.",
       "totp_setup_hint": "Skann hemmeligheten i autentiseringsappen, og skriv deretter inn den 6-sifrede koden. To-faktor-autentisering aktiveres først etter at du bruker og bekrefter identiteten din; hemmeligheten og koden lagres aldri i utkastet.",
       "totp_pending": "Aktiveres når du bruker innstillingene"
+    },
+    "email": {
+      "open_wizard": "Konfigurer med veiviser"
     }
   }
 }

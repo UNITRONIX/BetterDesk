@@ -255,10 +255,16 @@
     {{end}}
 
     {{if eq $tab "email"}}
-    <section class="console-card">
+    <section class="console-card" id="settings-email-card">
         <div class="console-card-header">
             <span class="material-icons" aria-hidden="true">mail</span>
             <span class="console-card-title">{{.TOr "settings.smtp" "SMTP delivery"}}</span>
+            <div class="console-card-action">
+                <button type="button" class="btn btn-secondary btn-sm" data-open-deployment-wizard="email">
+                    <span class="material-icons" aria-hidden="true">auto_fix_high</span>
+                    {{.TOr "deployment.email.open_wizard" "Configure with wizard"}}
+                </button>
+            </div>
         </div>
         <form class="settings-form" id="settings-mail-form">
             <label class="form-check">

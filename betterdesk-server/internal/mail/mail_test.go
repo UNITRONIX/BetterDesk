@@ -15,6 +15,36 @@ func TestConfigNormalizeDefaults(t *testing.T) {
 	}
 }
 
+func TestConfigSecurityModes(t *testing.T) {
+	// Explicit modes keep the legacy Secure flag in sync.
+	tlsCfg := Config{Security: " TLS "}.Normalize()
+	if tlsCfg.Security != SecurityTLS || !tlsCfg.Secure {
+		t.Fatalf("tls normalize = %+v", tlsCfg)
+	}
+	startTLSCfg := Config{Security: SecurityStartTLS, Secure: true}.Normalize()
+	if startTLSCfg.Security != SecurityStartTLS || startTLSCfg.Secure {
+		t.Fatalf("starttls normalize = %+v", startTLSCfg)
+	}
+	noneCfg := Config{Security: SecurityNone, Secure: true}.Normalize()
+	if noneCfg.Security != SecurityNone || noneCfg.Secure {
+		t.Fatalf("none normalize = %+v", noneCfg)
+	}
+
+	// Legacy configs without an explicit mode derive from Secure.
+	if got := (Config{Secure: true}).EffectiveSecurity(); got != SecurityTLS {
+		t.Fatalf("legacy secure = %q, want tls", got)
+	}
+	if got := (Config{}).EffectiveSecurity(); got != SecurityStartTLS {
+		t.Fatalf("legacy plain = %q, want starttls", got)
+	}
+	if got := (Config{Security: SecurityNone}).EffectiveSecurity(); got != SecurityNone {
+		t.Fatalf("explicit none = %q", got)
+	}
+	if err := (Config{Host: "h", Port: 587, From: "a@example.com", Security: "ssl"}).Validate(); err == nil {
+		t.Fatal("invalid security mode accepted")
+	}
+}
+
 func TestConfigValidate(t *testing.T) {
 	valid := Config{Host: "smtp.example.com", Port: 587, From: "noreply@example.com"}
 	if err := valid.Validate(); err != nil {

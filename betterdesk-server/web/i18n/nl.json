@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Meldingen",
+      "step1_desc": "Schakel e-mailmeldingen in of uit en kies waar systeemwaarschuwingen naartoe gaan.",
+      "enabled": "E-mailverzending inschakelen",
+      "step2_title": "SMTP-server",
+      "step2_desc": "Voer de mailserver in die berichten van BetterDesk verzendt.",
+      "security": "Verbindingsbeveiliging",
+      "security_none": "Geen",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS gebruikt meestal poort 587; TLS meestal poort 465.",
+      "password_saved": "Er is een wachtwoord opgeslagen. Laat dit veld leeg om het te behouden.",
+      "from_hint": "Naam en adres van de afzender in bezorgde berichten.",
+      "tls_verify": "Certificaat van de mailserver verifiëren",
+      "test_title": "Test-e-mail verzenden",
+      "test_hint": "Bij het versturen van een test worden eerst deze SMTP-instellingen opgeslagen en daarna een bericht via de geconfigureerde server verzonden.",
+      "test_to": "Ontvanger (optioneel)",
+      "testing": "Test-e-mail wordt verzonden…",
+      "test_sent": "Testbericht verzonden naar {to}.",
+      "test_failed": "Het testbericht kon niet worden verzonden.",
+      "test_disabled": "Schakel e-mailverzending in en vul de servergegevens in voordat u een testbericht verstuurt.",
+      "error_host": "Voer het SMTP-serveradres in.",
+      "error_port": "Voer een geheel getal in tussen 1 en 65535.",
+      "error_from": "Voer een geldig afzenderadres in.",
+      "error_security": "Kies een verbindingsbeveiligingsmodus.",
+      "error_password": "Voer het SMTP-wachtwoord in wanneer een gebruikersnaam is ingesteld.",
+      "done_title": "E-mailinstellingen opgeslagen",
+      "done_text": "De mailconfiguratie is bijgewerkt."
+    }
   },
   "deployment": {
     "title": "Implementatiecentrum",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Voer de 6-cijferige code uit je authenticator-app in.",
       "totp_setup_hint": "Scan het geheim in je authenticator-app en voer daarna de 6-cijferige code in. Tweefactorauthenticatie wordt pas ingeschakeld nadat je de instellingen hebt toegepast en je identiteit hebt bevestigd; het geheim en de code worden nooit in de conceptversie opgeslagen.",
       "totp_pending": "Ingeschakeld wanneer je de instellingen toepast"
+    },
+    "email": {
+      "open_wizard": "Configureren met wizard"
     }
   }
 }

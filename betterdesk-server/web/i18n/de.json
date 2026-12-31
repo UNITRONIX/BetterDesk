@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Benachrichtigungen",
+      "step1_desc": "E-Mail-Benachrichtigungen aktivieren oder deaktivieren und festlegen, wohin Systemwarnungen gesendet werden.",
+      "enabled": "E-Mail-Versand aktivieren",
+      "step2_title": "SMTP-Server",
+      "step2_desc": "Geben Sie den Mailserver an, der Nachrichten von BetterDesk versendet.",
+      "security": "Verbindungssicherheit",
+      "security_none": "Keine",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS verwendet normalerweise Port 587; TLS verwendet normalerweise Port 465.",
+      "password_saved": "Ein Passwort ist gespeichert. Lassen Sie dieses Feld leer, um es zu behalten.",
+      "from_hint": "Absendername und -adresse in zugestellten Nachrichten.",
+      "tls_verify": "Zertifikat des Mailservers prüfen",
+      "test_title": "Test-E-Mail senden",
+      "test_hint": "Ein Test speichert zuerst diese SMTP-Einstellungen und sendet dann eine Nachricht über den konfigurierten Server.",
+      "test_to": "Empfänger (optional)",
+      "testing": "Test-E-Mail wird gesendet…",
+      "test_sent": "Testnachricht an {to} gesendet.",
+      "test_failed": "Die Testnachricht konnte nicht gesendet werden.",
+      "test_disabled": "Aktivieren Sie den E-Mail-Versand und füllen Sie die Serverdaten aus, bevor Sie eine Testnachricht senden.",
+      "error_host": "Geben Sie die SMTP-Serveradresse ein.",
+      "error_port": "Geben Sie eine ganze Zahl zwischen 1 und 65535 ein.",
+      "error_from": "Geben Sie eine gültige Absenderadresse ein.",
+      "error_security": "Wählen Sie einen Verbindungssicherheitsmodus.",
+      "error_password": "Geben Sie das SMTP-Passwort ein, wenn ein Benutzername gesetzt ist.",
+      "done_title": "E-Mail-Einstellungen gespeichert",
+      "done_text": "Die Mail-Konfiguration wurde aktualisiert."
+    }
   },
   "deployment": {
     "title": "Bereitstellungszentrum",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Geben Sie den 6-stelligen Code aus Ihrer Authentifizierungs-App ein.",
       "totp_setup_hint": "Scannen Sie das Geheimnis in Ihrer Authentifizierungs-App und geben Sie dann den 6-stelligen Code ein. Die Zwei-Faktor-Authentifizierung wird erst aktiviert, nachdem Sie die Änderungen angewendet und Ihre Identität bestätigt haben; Geheimnis und Code werden nie im Entwurf gespeichert.",
       "totp_pending": "Wird beim Anwenden der Einstellungen aktiviert"
+    },
+    "email": {
+      "open_wizard": "Mit Assistent konfigurieren"
     }
   }
 }

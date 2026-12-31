@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notifications",
+      "step1_desc": "Turn email notifications on or off and choose where system alerts are delivered.",
+      "enabled": "Enable email delivery",
+      "step2_title": "SMTP server",
+      "step2_desc": "Enter the mail server that delivers messages from BetterDesk.",
+      "security": "Connection security",
+      "security_none": "None",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS usually uses port 587; TLS usually uses port 465.",
+      "password_saved": "A password is stored. Leave this field empty to keep it.",
+      "from_hint": "Sender name and address shown in delivered messages.",
+      "tls_verify": "Verify the relay certificate",
+      "test_title": "Send test email",
+      "test_hint": "Sending a test saves these SMTP settings first, then sends a message through the configured relay.",
+      "test_to": "Recipient (optional)",
+      "testing": "Sending test email…",
+      "test_sent": "Test message sent to {to}.",
+      "test_failed": "Could not send the test message.",
+      "test_disabled": "Enable email delivery and fill in the server details before sending a test message.",
+      "error_host": "Enter the SMTP server address.",
+      "error_port": "Enter a whole number between 1 and 65535.",
+      "error_from": "Enter a valid sender address.",
+      "error_security": "Choose a connection security mode.",
+      "error_password": "Enter the SMTP password when a username is set.",
+      "done_title": "Email settings saved",
+      "done_text": "The mail configuration has been updated."
+    }
   },
   "deployment": {
     "title": "Deployment Center",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Enter the 6-digit code from your authenticator app.",
       "totp_setup_hint": "Scan the secret in your authenticator app, then enter the 6-digit code. Two-factor authentication is enabled only after you apply and confirm your identity; the secret and code are never saved in the draft.",
       "totp_pending": "Enabled when you apply settings"
+    },
+    "email": {
+      "open_wizard": "Configure with wizard"
     }
   }
 }

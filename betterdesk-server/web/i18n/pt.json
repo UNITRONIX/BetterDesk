@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Notificações",
+      "step1_desc": "Ative ou desative as notificações por e-mail e escolha para onde são enviados os alertas do sistema.",
+      "enabled": "Ativar envio de e-mail",
+      "step2_title": "Servidor SMTP",
+      "step2_desc": "Indique o servidor de correio que envia mensagens do BetterDesk.",
+      "security": "Segurança da ligação",
+      "security_none": "Nenhuma",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "O StartTLS usa normalmente a porta 587; o TLS usa normalmente a porta 465.",
+      "password_saved": "Existe uma palavra-passe guardada. Deixe este campo vazio para a manter.",
+      "from_hint": "Nome e endereço do remetente apresentados nas mensagens enviadas.",
+      "tls_verify": "Verificar o certificado do servidor",
+      "test_title": "Enviar e-mail de teste",
+      "test_hint": "Enviar um teste guarda primeiro estas definições SMTP e depois envia uma mensagem através do servidor configurado.",
+      "test_to": "Destinatário (opcional)",
+      "testing": "A enviar e-mail de teste…",
+      "test_sent": "Mensagem de teste enviada para {to}.",
+      "test_failed": "Não foi possível enviar a mensagem de teste.",
+      "test_disabled": "Ative o envio de e-mail e preencha os dados do servidor antes de enviar uma mensagem de teste.",
+      "error_host": "Introduza o endereço do servidor SMTP.",
+      "error_port": "Introduza um número inteiro entre 1 e 65535.",
+      "error_from": "Introduza um endereço de remetente válido.",
+      "error_security": "Escolha um modo de segurança da ligação.",
+      "error_password": "Introduza a palavra-passe SMTP quando um nome de utilizador estiver definido.",
+      "done_title": "Definições de e-mail guardadas",
+      "done_text": "A configuração de correio foi atualizada."
+    }
   },
   "deployment": {
     "title": "Central de Implantação",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "Informe o código de 6 dígitos do seu aplicativo autenticador.",
       "totp_setup_hint": "Escaneie o segredo no aplicativo autenticador e insira o código de 6 dígitos. A autenticação de dois fatores só é ativada depois que você aplica as configurações e confirma sua identidade; o segredo e o código nunca são salvos no rascunho.",
       "totp_pending": "Ativado ao aplicar as configurações"
+    },
+    "email": {
+      "open_wizard": "Configurar com assistente"
     }
   }
 }

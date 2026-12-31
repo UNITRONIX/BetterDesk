@@ -5861,7 +5861,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "Értesítések",
+      "step1_desc": "Kapcsolja be vagy ki az e-mailes értesítéseket, és válassza ki, hová kerüljenek a rendszerriasztások.",
+      "enabled": "E-mail-küldés engedélyezése",
+      "step2_title": "SMTP-kiszolgáló",
+      "step2_desc": "Adja meg azt a levelezőkiszolgálót, amely a BetterDesk üzeneteit küldi.",
+      "security": "Kapcsolat biztonsága",
+      "security_none": "Nincs",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "A StartTLS általában az 587-es portot használja; a TLS általában a 465-ös portot.",
+      "password_saved": "Jelszó van mentve. Hagyja üresen ezt a mezőt, ha meg szeretné tartani.",
+      "from_hint": "A kézbesített üzenetekben látható feladó neve és címe.",
+      "tls_verify": "A kiszolgáló tanúsítványának ellenőrzése",
+      "test_title": "Teszt e-mail küldése",
+      "test_hint": "A teszt elküldése először menti ezeket az SMTP-beállításokat, majd üzenetet küld a beállított kiszolgálón keresztül.",
+      "test_to": "Címzett (nem kötelező)",
+      "testing": "Teszt e-mail küldése…",
+      "test_sent": "Tesztüzenet elküldve ide: {to}.",
+      "test_failed": "A tesztüzenetet nem sikerült elküldeni.",
+      "test_disabled": "A tesztüzenet elküldése előtt engedélyezze az e-mail-küldést és töltse ki a kiszolgáló adatait.",
+      "error_host": "Adja meg az SMTP-kiszolgáló címét.",
+      "error_port": "Adjon meg egy egész számot 1 és 65535 között.",
+      "error_from": "Adjon meg érvényes feladócímet.",
+      "error_security": "Válasszon kapcsolatbiztonsági módot.",
+      "error_password": "Adja meg az SMTP-jelszót, ha felhasználónév van beállítva.",
+      "done_title": "Az e-mail-beállítások mentve",
+      "done_text": "A levelezés konfigurációja frissült."
+    }
   },
   "deployment": {
     "title": "Telepítési központ",
@@ -6012,6 +6041,9 @@
       "totp_code_invalid": "Adja meg a hitelesítő alkalmazás 6 jegyű kódját.",
       "totp_setup_hint": "Olvassa be a titkot a hitelesítő alkalmazásban, majd adja meg a 6 jegyű kódot. A kétfaktoros hitelesítés csak a beállítások alkalmazása és a személyazonosság megerősítése után kapcsolódik be; a titkot és a kódot soha nem tároljuk a piszkozatban.",
       "totp_pending": "A beállítások alkalmazásakor aktiválódik"
+    },
+    "email": {
+      "open_wizard": "Beállítás varázslóval"
     }
   }
 }

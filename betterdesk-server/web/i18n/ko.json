@@ -5855,7 +5855,36 @@
       "done_text": "Enrollment and client session rules are saved.",
       "desc": "Enrollment rules, account protection and client sessions."
     },
-    "configure": "Configure"
+    "configure": "Configure",
+    "email": {
+      "step1_title": "알림",
+      "step1_desc": "이메일 알림을 켜거나 끄고 시스템 경고를 받을 위치를 선택합니다.",
+      "enabled": "이메일 발송 사용",
+      "step2_title": "SMTP 서버",
+      "step2_desc": "BetterDesk 메시지를 발송하는 메일 서버를 입력하세요.",
+      "security": "연결 보안",
+      "security_none": "없음",
+      "security_starttls": "StartTLS",
+      "security_tls": "TLS",
+      "security_hint": "StartTLS는 보통 587 포트를, TLS는 보통 465 포트를 사용합니다.",
+      "password_saved": "비밀번호가 저장되어 있습니다. 유지하려면 이 필드를 비워 두세요.",
+      "from_hint": "발송된 메시지에 표시되는 보낸 사람 이름과 주소.",
+      "tls_verify": "서버 인증서 확인",
+      "test_title": "테스트 이메일 보내기",
+      "test_hint": "테스트를 보내면 먼저 이 SMTP 설정이 저장된 뒤 설정된 서버를 통해 메시지가 전송됩니다.",
+      "test_to": "받는 사람 (선택 사항)",
+      "testing": "테스트 이메일 보내는 중…",
+      "test_sent": "{to}(으)로 테스트 메시지를 보냈습니다.",
+      "test_failed": "테스트 메시지를 보내지 못했습니다.",
+      "test_disabled": "테스트 메시지를 보내기 전에 이메일 발송을 사용하고 서버 정보를 입력하세요.",
+      "error_host": "SMTP 서버 주소를 입력하세요.",
+      "error_port": "1에서 65535 사이의 정수를 입력하세요.",
+      "error_from": "올바른 보낸 사람 주소를 입력하세요.",
+      "error_security": "연결 보안 모드를 선택하세요.",
+      "error_password": "사용자 이름을 설정한 경우 SMTP 비밀번호를 입력하세요.",
+      "done_title": "이메일 설정이 저장되었습니다",
+      "done_text": "메일 구성이 업데이트되었습니다."
+    }
   },
   "deployment": {
     "title": "배포 센터",
@@ -6006,6 +6035,9 @@
       "totp_code_invalid": "인증 앱의 6자리 코드를 입력하세요.",
       "totp_setup_hint": "인증 앱에서 비밀 키를 스캔한 다음 6자리 코드를 입력하세요. 2단계 인증은 설정을 적용하고 신원을 확인한 후에만 활성화되며, 비밀 키와 코드는 초안에 저장되지 않습니다.",
       "totp_pending": "설정을 적용하면 활성화됩니다"
+    },
+    "email": {
+      "open_wizard": "마법사로 구성"
     }
   }
 }
