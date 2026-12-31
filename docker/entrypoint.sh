@@ -3,6 +3,11 @@
 # Runs Go server + Node.js console via supervisord
 set -e
 
+# Container deployments report the Docker managed-instance environment to the
+# panel capabilities endpoint; the container never runs hostd and never mounts
+# docker.sock by default, so privileged file/restart operations stay disabled.
+export BETTERDESK_RUNNING_IN_CONTAINER="${BETTERDESK_RUNNING_IN_CONTAINER:-true}"
+
 # Keep Node.js as the safe default. In Go-UI mode supervisord skips the Node
 # listener so the Go server can bind the existing console port without a clash.
 CONSOLE_UI_VALUE="$(printf '%s' "${CONSOLE_UI:-node}" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"

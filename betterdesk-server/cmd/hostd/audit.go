@@ -38,13 +38,44 @@ func openAudit(path string) *Audit {
 }
 
 type auditRecord struct {
-	TS           string `json:"ts"`
-	ID           string `json:"id"`
-	PeerUID      int    `json:"peerUid"`
-	Action       string `json:"action"`
-	OK           bool   `json:"ok"`
-	Code         string `json:"code,omitempty"`
-	HostdVersion string `json:"hostdVersion"`
+	TS           string   `json:"ts"`
+	ID           string   `json:"id"`
+	PeerUID      int      `json:"peerUid"`
+	Action       string   `json:"action"`
+	OK           bool     `json:"ok"`
+	Code         string   `json:"code,omitempty"`
+	Target       string   `json:"target,omitempty"`
+	BackupPath   string   `json:"backupPath,omitempty"`
+	Keys         []string `json:"keys,omitempty"`
+	Service      string   `json:"service,omitempty"`
+	HostdVersion string   `json:"hostdVersion"`
+}
+
+// summarizeAuditResult copies only safe identity fields from a successful
+// action result into the audit record. Values, PEM material and file contents
+// never reach the audit log.
+func summarizeAuditResult(rec *auditRecord, result map[string]any) {
+	if rec == nil || result == nil {
+		return
+	}
+	for _, key := range []string{"path", "target", "certPath"} {
+		if s, ok := result[key].(string); ok && s != "" {
+			rec.Target = s
+			break
+		}
+	}
+	for _, key := range []string{"backupPath", "certBackupPath"} {
+		if s, ok := result[key].(string); ok && s != "" {
+			rec.BackupPath = s
+			break
+		}
+	}
+	if keys, ok := result["keys"].([]string); ok && len(keys) > 0 {
+		rec.Keys = append([]string(nil), keys...)
+	}
+	if service, ok := result["service"].(string); ok {
+		rec.Service = service
+	}
 }
 
 func (a *Audit) log(rec auditRecord) {

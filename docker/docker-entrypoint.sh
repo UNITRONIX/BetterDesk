@@ -6,6 +6,11 @@
 # This script only provides logging and environment validation.
 set -e
 
+# Container deployments report the Docker managed-instance environment to the
+# panel capabilities endpoint; the container never runs hostd and never mounts
+# docker.sock by default, so privileged file/restart operations stay disabled.
+export BETTERDESK_RUNNING_IN_CONTAINER="${BETTERDESK_RUNNING_IN_CONTAINER:-true}"
+
 echo "========================================"
 echo "  BetterDesk Console - Container Startup"
 echo "  Version: ${BETTERDESK_IMAGE_VERSION:-3.6.121} (Node.js)"

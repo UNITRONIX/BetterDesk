@@ -16,7 +16,6 @@ import (
 
 const (
 	defaultPipeName  = `\\.\pipe\betterdesk-hostd`
-	securityImperson = 2 // SECURITY_IMPERSONATION_LEVEL SecurityImpersonation
 	tokenUserClass   = 1 // TOKEN_INFORMATION_CLASS TokenUser
 	sidLocalSystem   = "S-1-5-18"
 	pipeBufferSize   = 64 * 1024
@@ -30,12 +29,10 @@ type tokenUser struct {
 }
 
 var (
-	modkernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	modadvapi32 = windows.NewLazySystemDLL("advapi32.dll")
 
-	procImpersonateNamedPipeClient = modkernel32.NewProc("ImpersonateNamedPipeClient")
+	procImpersonateNamedPipeClient = modadvapi32.NewProc("ImpersonateNamedPipeClient")
 	procRevertToSelf               = modadvapi32.NewProc("RevertToSelf")
-	procConvertSDDL                = modadvapi32.NewProc("ConvertStringSecurityDescriptorToSecurityDescriptorW")
 )
 
 // pipeConn carries the raw pipe handle so the peer check can impersonate the
@@ -75,18 +72,12 @@ func pipeSecurity(cfg *Config) (*windows.SecurityAttributes, error) {
 	if sid := strings.TrimSpace(cfg.ServiceUserSID); sid != "" {
 		sddl += "(A;;GA;;;" + sid + ")"
 	}
-	var sd *windows.SECURITY_DESCRIPTOR
-	var raw windows.Handle
-	r1, _, errno := procConvertSDDL.Call(
-		uintptr(unsafe.Pointer(windows.StringToUTF16Ptr(sddl))),
-		uintptr(1), // SDDL_REVISION_1
-		uintptr(unsafe.Pointer(&sd)),
-		uintptr(unsafe.Pointer(&raw)),
-	)
-	if r1 == 0 {
-		return nil, fmt.Errorf("pipe security descriptor: %w", errno)
+	// SecurityDescriptorFromString returns a self-relative descriptor copied
+	// onto the Go heap, so it stays valid for the listener's lifetime.
+	sd, err := windows.SecurityDescriptorFromString(sddl)
+	if err != nil {
+		return nil, fmt.Errorf("pipe security descriptor: %w", err)
 	}
-	defer windows.LocalFree(raw)
 	return &windows.SecurityAttributes{
 		Length:             uint32(unsafe.Sizeof(windows.SecurityAttributes{})),
 		SecurityDescriptor: sd,
@@ -105,7 +96,7 @@ func (l *pipeListener) Accept() (net.Conn, error) {
 			return nil, err
 		}
 		h, err := windows.CreateNamedPipe(namePtr,
-			windows.PIPE_ACCESS_DUPLEX|windows.SECURITY_SQOS_PRESENT|securityImperson,
+			windows.PIPE_ACCESS_DUPLEX,
 			windows.PIPE_TYPE_BYTE|windows.PIPE_READMODE_BYTE|windows.PIPE_WAIT,
 			maxPipeInstances, pipeBufferSize, pipeBufferSize, syscall.INFINITE, l.sa)
 		if err != nil {
@@ -159,7 +150,7 @@ func peerTrusted(conn net.Conn, cfg *Config) (int, bool) {
 	defer procRevertToSelf.Call()
 
 	var token windows.Token
-	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.TOKEN_QUERY, &token); err != nil {
+	if err := windows.OpenThreadToken(windows.CurrentThread(), windows.TOKEN_QUERY, true, &token); err != nil {
 		return -1, false
 	}
 	defer token.Close()

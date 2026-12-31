@@ -89,6 +89,28 @@ Main
         $expected = if ($success) { 0 } else { 1 }
         Assert-True ($LASTEXITCODE -eq $expected) 'Automatic installation returned the wrong exit code'
     }
+    # P9: hostd managed-instance allow-list helper renders narrow defaults and
+    # honours the explicit path overrides without touching real host paths.
+    $managed = Get-HostdManagedInstanceConfig
+    Assert-True ($managed.EnvPath -eq (Join-Path $script:CONSOLE_PATH '.env')) 'hostd managed env path default is wrong'
+    Assert-True ($managed.TLSCertPath -eq (Join-Path $script:RUSTDESK_PATH 'ssl\betterdesk.crt')) 'hostd managed TLS cert default is wrong'
+    Assert-True ($managed.TLSKeyPath -eq (Join-Path $script:RUSTDESK_PATH 'ssl\betterdesk.key')) 'hostd managed TLS key default is wrong'
+    Assert-True ($managed.TLSDir -eq (Join-Path $script:RUSTDESK_PATH 'ssl')) 'hostd managed TLS dir default is wrong'
+    $env:HOSTD_MANAGED_ENV_PATH = (Join-Path $directory 'custom.env')
+    $env:HOSTD_MANAGED_TLS_CERT_PATH = (Join-Path $directory 'custom-ssl\cert.pem')
+    $env:HOSTD_MANAGED_TLS_KEY_PATH = (Join-Path $directory 'custom-ssl\key.pem')
+    try {
+        $managedOverride = Get-HostdManagedInstanceConfig
+        Assert-True ($managedOverride.EnvPath -eq (Join-Path $directory 'custom.env')) 'hostd managed env override ignored'
+        Assert-True ($managedOverride.TLSCertPath -eq (Join-Path $directory 'custom-ssl\cert.pem')) 'hostd managed cert override ignored'
+        Assert-True ($managedOverride.TLSKeyPath -eq (Join-Path $directory 'custom-ssl\key.pem')) 'hostd managed key override ignored'
+        Assert-True ($managedOverride.TLSDir -eq (Join-Path $directory 'custom-ssl')) 'hostd managed TLS dir override ignored'
+    } finally {
+        Remove-Item Env:HOSTD_MANAGED_ENV_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:HOSTD_MANAGED_TLS_CERT_PATH -ErrorAction SilentlyContinue
+        Remove-Item Env:HOSTD_MANAGED_TLS_KEY_PATH -ErrorAction SilentlyContinue
+    }
+
     Write-Host 'PASS: PowerShell installer safety tests'
 } finally {
     Remove-Item -LiteralPath $directory -Recurse -Force

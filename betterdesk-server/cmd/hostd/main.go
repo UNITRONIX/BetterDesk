@@ -109,7 +109,9 @@ func serve(d *daemon, key []byte, nonces *hostproto.NonceSet, conn net.Conn) {
 
 	result, code, reason := dispatch(d, env)
 	success := code == ""
-	d.audit.log(auditRecord{ID: env.ID, PeerUID: uid, Action: env.Action, OK: success, Code: code})
+	rec := auditRecord{ID: env.ID, PeerUID: uid, Action: env.Action, OK: success, Code: code}
+	summarizeAuditResult(&rec, result)
+	d.audit.log(rec)
 	encode(conn, &hostproto.Reply{
 		Proto: hostproto.ProtocolVersion, ID: env.ID, Success: success,
 		Action: env.Action, Result: jsonRaw(result), Code: code, Reason: reason,

@@ -80,6 +80,36 @@
   every mutation (including failures) is audited, and `dryRun` — for install **and** rollback — returns
   the preflight plan (rollback rehearses the newest backup and its baseline commit) without touching the
   host.
+- **Managed-instance host operations (P9, Deployment Center, 2026-12-31):** `cmd/hostd` exposes five
+  additional actions, advertised by `check` and served only when `hostd.json` configures
+  `managedEnvPaths` and/or the `managedTLSCertPath`/`managedTLSKeyPath` pair (an older config keeps
+  its exact H1/H2 surface and refuses the actions with `instance_not_configured`):
+  `instance_capabilities`, `instance_read_config`, `instance_write_config`, `instance_restore` and
+  `instance_write_tls`. The shared schema and validators live in `internal/hostops/instance.go` and
+  are re-applied by the daemon for every call: allow-listed `.env` keys only (public address/URL,
+  ports 1-65535, TLS toggles/path keys, timezone; secret-shaped keys such as `DATABASE_URL`,
+  `JWT_SECRET` or `SMTP_PASS` are absent), exact absolute path allow-list matches (traversal,
+  sibling prefixes, symlinked targets and symlinked parent components are refused), TLS path keys
+  may only name the configured managed pair, and uploaded cert/key PEM is bounded to 8 KiB each,
+  parsed as X.509, checked as a matching pair (`tls.X509KeyPair`) before any write. Config writes
+  preserve unrelated `.env` lines, keep a timestamped `.bak-*` sibling, replace through a
+  same-directory temp file + fsync + atomic rename and preserve the original file owner/mode; TLS
+  writes are all-or-nothing (a failed key write restores/removes the certificate). `instance_restore`
+  accepts only timestamped `.bak-*` siblings of an allow-listed target (or `remove` for files a
+  previous write created) and keeps the backup after a restore. Restart/reload reuses the existing
+  `restart`/`daemon_reload` allow-lists; there is no arbitrary file path or shell. Hostd audit lines
+  now carry safe identity fields (`target`, `backupPath`, `keys`, `service`) and never values or PEM.
+  The Go panel (`hostexec.InstanceManager` on the hostd client only; the JS broker is not an
+  `InstanceManager` and fails closed with `instance_not_supported`) serves
+  `GET /api/panel/instance/capabilities`, `POST /api/panel/instance/plan` and
+  `POST /api/panel/instance/apply` (class panel, `server.config` + `role:admin`, apply also needs
+  session elevation and is audited as `host_operation` action `instance_apply`, plus
+  `instance_rollback` when a later step fails). Apply re-validates the plan against live host state,
+  writes TLS first, then config, then restarts the allow-listed services; any failure restores the
+  prior config/TLS from the timestamped backups. Containers report `environment: "docker"` and
+  refuse plan/apply (`environment_not_supported`); the Docker adapter is P10. Installers render the
+  narrow allow-list with read-only `0640 root:betterdesk` hostd config/key and the existing `0660`
+  group socket (no sudo/root for `betterdesk`); see `docs/important/installer-contract.md`.
 - **Trust boundary (stage H2, stated honestly):** staging is root-owned and deploy accepts only staged
   copies, but until stage H3 the sha256 the panel hands the daemon is the checksum of the artifact **the
   panel** downloaded (verified against the workflow manifest at fetch time). A compromised panel process

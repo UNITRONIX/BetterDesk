@@ -65,6 +65,16 @@ func writeHostError(w http.ResponseWriter, err error) {
 			"message": err.Error(),
 			"command": hostexec.EnsureCommand(),
 		})
+	case errors.Is(err, hostexec.ErrInstanceNotConfigured):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"code":    "instance_not_configured",
+			"message": err.Error(),
+		})
+	case errors.Is(err, hostexec.ErrInstanceNotSupported):
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
+			"code":    "instance_not_supported",
+			"message": err.Error(),
+		})
 	default:
 		// A broker refusal carries the action-specific reason; pass it through.
 		writeJSON(w, http.StatusBadGateway, map[string]string{
@@ -124,6 +134,10 @@ func hostErrorCode(err error) string {
 		return "host_not_applicable"
 	case errors.Is(err, hostexec.ErrStaleBroker):
 		return "broker_stale"
+	case errors.Is(err, hostexec.ErrInstanceNotConfigured):
+		return "instance_not_configured"
+	case errors.Is(err, hostexec.ErrInstanceNotSupported):
+		return "instance_not_supported"
 	default:
 		return "host_path_unavailable"
 	}

@@ -88,6 +88,50 @@ remapped `PUID/PGID` account (`docker/ensure-app-user.sh` remaps it and the
 entrypoints `chown` the bind mounts before `su-exec`), so containers follow
 the same single-owner model.
 
+## Managed-instance host operations (P9)
+
+The Deployment Center managed-instance wizard manages a bare-metal instance
+only through the root-owned `betterdesk-hostd` daemon over its group-scoped
+socket. The installers render a closed allow-list into `/etc/betterdesk/hostd.json`
+(Windows: `%ProgramData%\BetterDesk\hostd\hostd.json`):
+
+- `managedEnvPaths` — the single instance `.env` file the daemon may read and
+  atomically rewrite (`<CONSOLE_PATH>/.env`, overridable with
+  `HOSTD_MANAGED_ENV_PATH`).
+- `managedTLSCertPath` / `managedTLSKeyPath` — the fixed TLS cert/key pair the
+  daemon may replace after PEM validation (`<RUSTDESK_PATH>/ssl/betterdesk.crt`
+  and `.key`, overridable with `HOSTD_MANAGED_TLS_CERT_PATH` /
+  `HOSTD_MANAGED_TLS_KEY_PATH`). Both must share one directory.
+- `allowRestart` / `allowStop` — the existing BetterDesk service allow-list
+  (`betterdesk-server`, `betterdesk-console`); the managed-instance restart step
+  uses the same list.
+
+The `betterdesk` account receives no general root/Administrator rights and no
+sudoers entry for hostd. Its only access is:
+
+- read-only `0640 root:betterdesk` on `hostd.json` and `hostd.key`;
+- membership in the `0660 betterdesk` hostd socket
+  (`/run/betterdesk/hostd.sock`, systemd socket activation);
+- on Windows, read-only `icacls` entries for the panel service SID on the key
+  and config plus the pipe DACL.
+
+The daemon runs as root/LocalSystem with `ProtectSystem=strict`; its
+`ReadWritePaths` are limited to the audit log directory, the server binary
+directory, the root-owned staging directory, the managed `.env` directory and
+the managed TLS directory. `.env` and TLS rewrites go through a same-directory
+temp file plus atomic rename, keep a timestamped `.bak-*` sibling and preserve
+the original ownership/mode (new TLS files are `0640` owned by
+`root:betterdesk`). The `betterdesk` service account itself still cannot write
+TLS material, hostd config or the server binary. Docker entrypoints export
+`BETTERDESK_RUNNING_IN_CONTAINER=true`; containers never run hostd and never
+mount `docker.sock` by default, so the panel reports the `docker` environment
+instead of offering privileged file operations.
+
+Dry-run check: `scripts/test-hostd-managed-instance.sh` renders
+`render_hostd_config_json` and verifies the allow-list and permission rules
+without touching users or services; `scripts/test-installer-safety.ps1` checks
+the PowerShell `Get-HostdManagedInstanceConfig` equivalent.
+
 ## Read-only status and diagnostics bundles
 
 All managers expose the same inspection commands:

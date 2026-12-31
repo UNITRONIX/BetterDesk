@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
+
+	"github.com/unitronix/betterdesk-server/internal/hostops"
 )
 
 // Action names accepted by the daemon (stage H1: systemctl surface; stage H2
@@ -17,14 +20,19 @@ const (
 	actionStop         = "stop"
 )
 
-// daemonActions lists the always-available actions; the H2 file actions join
-// only when the config carries a deploy target, source prefixes and the
-// root-owned staging directory.
+// daemonActions lists the always-available actions; the H2 file actions and
+// the managed-instance actions join only when hostd.json configures them, so
+// an older host keeps exactly the surface it was installed for.
 func (d *daemon) daemonActions() []string {
 	actions := []string{actionCheck, actionDaemonReload, actionRestart, actionStop}
 	if d.cfg.deployEnabled() {
 		actions = append(actions, actionDeployServerBinaryStub, actionStageServerBinary,
 			actionDeployServerBinary, actionRestoreServerBinary)
+	}
+	if d.cfg.managedEnabled() {
+		actions = append(actions, hostops.ActionInstanceCapabilities,
+			hostops.ActionInstanceReadConfig, hostops.ActionInstanceWriteConfig,
+			hostops.ActionInstanceRestore, hostops.ActionInstanceWriteTLS)
 	}
 	return actions
 }
@@ -41,6 +49,9 @@ type daemon struct {
 	cfg    *Config
 	audit  *Audit
 	system func(ctx context.Context, args ...string) (string, error)
+	// instanceMu serializes managed-instance file writes so two concurrent
+	// requests cannot interleave a backup/rename pair.
+	instanceMu sync.Mutex
 }
 
 type restartPayload struct {
@@ -71,6 +82,16 @@ func (d *daemon) handle(action string, payload json.RawMessage) (result map[stri
 		return d.deployServerBinary(payload)
 	case actionRestoreServerBinary:
 		return d.restoreServerBinary()
+	case hostops.ActionInstanceCapabilities:
+		return d.instanceCapabilities()
+	case hostops.ActionInstanceReadConfig:
+		return d.instanceReadConfig(payload)
+	case hostops.ActionInstanceWriteConfig:
+		return d.instanceWriteConfig(payload)
+	case hostops.ActionInstanceRestore:
+		return d.instanceRestore(payload)
+	case hostops.ActionInstanceWriteTLS:
+		return d.instanceWriteTLS(payload)
 	default:
 		return nil, codeUnknownAction, fmt.Sprintf("action %q is not allowlisted", action)
 	}

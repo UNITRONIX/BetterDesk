@@ -3,6 +3,11 @@
 # Fixes volume file permissions before dropping to non-root user
 set -e
 
+# Container deployments report the Docker managed-instance environment to the
+# panel capabilities endpoint; the container never runs hostd and never mounts
+# docker.sock by default, so privileged file/restart operations stay disabled.
+export BETTERDESK_RUNNING_IN_CONTAINER="${BETTERDESK_RUNNING_IN_CONTAINER:-true}"
+
 # shellcheck source=/dev/null
 . /ensure-app-user.sh
 ensure_betterdesk_user

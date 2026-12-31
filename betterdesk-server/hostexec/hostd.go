@@ -171,6 +171,8 @@ func (c *HostdClient) call(ctx context.Context, action string, payload map[strin
 	switch reply.Code {
 	case "hostd_unreachable":
 		return nil, fmt.Errorf("%w: %s", ErrUnavailable, reply.Reason)
+	case "instance_not_configured":
+		return nil, fmt.Errorf("%w: %s", ErrInstanceNotConfigured, reply.Reason)
 	case codeServiceNotAllowlisted:
 		return nil, errors.New(reply.Reason)
 	default:

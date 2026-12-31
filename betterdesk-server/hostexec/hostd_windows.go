@@ -27,7 +27,8 @@ func dialHostd(ctx context.Context, pipeName string) (net.Conn, error) {
 		}
 		h, err := windows.CreateFile(ptr,
 			windows.GENERIC_READ|windows.GENERIC_WRITE,
-			0, nil, windows.OPEN_EXISTING, 0, 0)
+			0, nil, windows.OPEN_EXISTING,
+			windows.SECURITY_SQOS_PRESENT|windows.SECURITY_IMPERSONATION, 0)
 		if err != nil {
 			done <- outcome{nil, fmt.Errorf("%w", err)}
 			return

@@ -44,6 +44,12 @@ var (
 	// ErrStaleBroker is returned when the installed broker predates the
 	// protocol version this panel trusts (audit H10 semantics).
 	ErrStaleBroker = errors.New("installed update broker is stale")
+	// ErrInstanceNotConfigured is returned when the host daemon is reachable
+	// but its root-owned config has not enabled the managed-instance allow-list.
+	ErrInstanceNotConfigured = errors.New("managed instance operations are not configured on the host daemon")
+	// ErrInstanceNotSupported is returned when the active privileged path (the
+	// JS broker) predates managed-instance operations and cannot serve them.
+	ErrInstanceNotSupported = errors.New("managed instance operations require the host daemon (HOST_UPDATE_MODE=hostd)")
 )
 
 // EnsureCommand builds the pasteable root command that refreshes the broker.
@@ -62,4 +68,10 @@ func Mode() string {
 	default:
 		return ModeOff
 	}
+}
+
+// InContainer reports the container marker shared by the updater, hostexec and
+// the managed-instance capability detector.
+func InContainer() bool {
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("BETTERDESK_RUNNING_IN_CONTAINER")), "true")
 }

@@ -2231,6 +2231,27 @@ function Maybe-UpdateServices {
     Print-Info "Services present — patched in place (Repair → Repair services for full recreate)"
 }
 
+# Deployment Center P9: the narrow managed-instance allow-list rendered into
+# hostd.json. One .env file and one TLS cert/key pair; the panel account is
+# granted read-only access to hostd.json/hostd.key and the pipe DACL, never
+# general Administrator/root rights.
+function Get-HostdManagedInstanceConfig {
+    param(
+        [string]$ConsolePath = $script:CONSOLE_PATH,
+        [string]$RustdeskPath = $script:RUSTDESK_PATH
+    )
+    $envPath = if ($env:HOSTD_MANAGED_ENV_PATH) { $env:HOSTD_MANAGED_ENV_PATH } else { Join-Path $ConsolePath ".env" }
+    $tlsDir = Join-Path $RustdeskPath "ssl"
+    $certPath = if ($env:HOSTD_MANAGED_TLS_CERT_PATH) { $env:HOSTD_MANAGED_TLS_CERT_PATH } else { Join-Path $tlsDir "betterdesk.crt" }
+    $keyPath = if ($env:HOSTD_MANAGED_TLS_KEY_PATH) { $env:HOSTD_MANAGED_TLS_KEY_PATH } else { Join-Path $tlsDir "betterdesk.key" }
+    return [ordered]@{
+        EnvPath     = $envPath
+        TLSDir      = (Split-Path -Parent $certPath)
+        TLSCertPath = $certPath
+        TLSKeyPath  = $keyPath
+    }
+}
+
 # Stage H1: the privileged host daemon, an opt-in LocalSystem service the
 # panel talks to over \\.\pipe\betterdesk-hostd. Nothing changes until
 # HOST_UPDATE_MODE=hostd is set in the console environment; installing the
@@ -2285,6 +2306,12 @@ function Install-BetterDeskHostd {
         return
     }
 
+    # Managed-instance allow-list (P9): only this .env and this TLS pair may
+    # be managed through the daemon; the service account itself gets no write
+    # rights to the root-owned config, key or TLS files.
+    $managed = Get-HostdManagedInstanceConfig
+    New-Item -ItemType Directory -Force -Path $managed.TLSDir | Out-Null
+
     $cfg = [ordered]@{
         serviceUser    = $svcAcct
         serviceUserSid = $svcSid
@@ -2298,6 +2325,10 @@ function Install-BetterDeskHostd {
         serverBinaryPath          = (Join-Path $script:RUSTDESK_PATH "betterdesk-server.exe")
         allowDeploySourcePrefixes = @($stagingDir)
         stagingDir                = $stagingDir
+        # Managed-instance P9 allow-list (config file + TLS pair).
+        managedEnvPaths    = @($managed.EnvPath)
+        managedTLSCertPath = $managed.TLSCertPath
+        managedTLSKeyPath  = $managed.TLSKeyPath
     }
     $cfg | ConvertTo-Json | Set-Content -Encoding ascii $jsonPath
 

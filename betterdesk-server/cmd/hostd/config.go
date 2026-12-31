@@ -13,17 +13,24 @@ import (
 // daemon fails closed when the file is missing, unreadable, or malformed:
 // every field narrows an action, so defaults would be silent privilege.
 type Config struct {
-	ServiceUser      string   `json:"serviceUser"`
-	ServiceUserUID   int      `json:"serviceUserUid"`
-	ServiceUserSID   string   `json:"serviceUserSid"`
-	AllowRestart     []string `json:"allowRestart"`
-	AllowStop        []string `json:"allowStop"`
-	ManagedEnvPaths  []string `json:"managedEnvPaths"`
-	ConnectionDropin string   `json:"connectionDropinPath"`
-	DatabasePath     string   `json:"dbPath"`
-	KeyPath          string   `json:"keyPath"`
-	AuditPath        string   `json:"auditPath"`
-	SystemctlPath    string   `json:"systemctlPath"`
+	ServiceUser    string   `json:"serviceUser"`
+	ServiceUserUID int      `json:"serviceUserUid"`
+	ServiceUserSID string   `json:"serviceUserSid"`
+	AllowRestart   []string `json:"allowRestart"`
+	AllowStop      []string `json:"allowStop"`
+	// Managed-instance surface (Deployment Center P9). ManagedEnvPaths lists
+	// the absolute .env files instance_read_config/write_config/restore may
+	// touch; ManagedTLSCertPath/ManagedTLSKeyPath are the single cert/key pair
+	// instance_write_tls may replace. All three stay empty on an older config,
+	// which keeps the managed-instance actions unadvertised and refused.
+	ManagedEnvPaths    []string `json:"managedEnvPaths"`
+	ManagedTLSCertPath string   `json:"managedTLSCertPath"`
+	ManagedTLSKeyPath  string   `json:"managedTLSKeyPath"`
+	ConnectionDropin   string   `json:"connectionDropinPath"`
+	DatabasePath       string   `json:"dbPath"`
+	KeyPath            string   `json:"keyPath"`
+	AuditPath          string   `json:"auditPath"`
+	SystemctlPath      string   `json:"systemctlPath"`
 	// Stage H2 file actions. ServerBinaryPath is the live Go server binary the
 	// deploy/restore actions swap; AllowDeploySourcePrefixes narrows which
 	// absolute directories a staged artifact may come from; StagingDir is the
@@ -85,6 +92,53 @@ func loadConfig(path string) (*Config, error) {
 		}
 		cfg.StagingDir = filepath.Clean(cfg.StagingDir)
 	}
+	// Managed-instance allow-list (P9): every entry must be an absolute cleaned
+	// path; a relative or traversing entry refuses startup instead of guessing.
+	envPaths := make([]string, 0, len(cfg.ManagedEnvPaths))
+	seenEnv := map[string]bool{}
+	for _, entry := range cfg.ManagedEnvPaths {
+		clean := filepath.Clean(strings.TrimSpace(entry))
+		if clean == "" || clean == "." || !filepath.IsAbs(clean) {
+			return nil, fmt.Errorf("%w: managedEnvPaths entries must be absolute paths", errConfig)
+		}
+		if strings.TrimSpace(entry) != clean {
+			return nil, fmt.Errorf("%w: managedEnvPaths entry %q must be a cleaned path", errConfig, entry)
+		}
+		if seenEnv[clean] {
+			continue
+		}
+		seenEnv[clean] = true
+		envPaths = append(envPaths, clean)
+	}
+	if len(envPaths) > 16 {
+		return nil, fmt.Errorf("%w: too many managedEnvPaths entries", errConfig)
+	}
+	cfg.ManagedEnvPaths = envPaths
+	cfg.ManagedTLSCertPath = strings.TrimSpace(cfg.ManagedTLSCertPath)
+	cfg.ManagedTLSKeyPath = strings.TrimSpace(cfg.ManagedTLSKeyPath)
+	if (cfg.ManagedTLSCertPath == "") != (cfg.ManagedTLSKeyPath == "") {
+		return nil, fmt.Errorf("%w: managedTLSCertPath and managedTLSKeyPath must be set together", errConfig)
+	}
+	if cfg.ManagedTLSCertPath != "" {
+		for _, pair := range []struct {
+			name  string
+			value *string
+		}{
+			{"managedTLSCertPath", &cfg.ManagedTLSCertPath},
+			{"managedTLSKeyPath", &cfg.ManagedTLSKeyPath},
+		} {
+			clean := filepath.Clean(*pair.value)
+			if !filepath.IsAbs(clean) || *pair.value != clean {
+				return nil, fmt.Errorf("%w: %s must be an absolute cleaned path", errConfig, pair.name)
+			}
+		}
+		if cfg.ManagedTLSCertPath == cfg.ManagedTLSKeyPath {
+			return nil, fmt.Errorf("%w: managedTLSCertPath and managedTLSKeyPath must differ", errConfig)
+		}
+		if seenEnv[cfg.ManagedTLSCertPath] || seenEnv[cfg.ManagedTLSKeyPath] {
+			return nil, fmt.Errorf("%w: managed TLS paths must not overlap managedEnvPaths", errConfig)
+		}
+	}
 	if cfg.SystemctlPath == "" {
 		cfg.SystemctlPath = "/usr/bin/systemctl"
 	}
@@ -103,6 +157,44 @@ func loadConfig(path string) (*Config, error) {
 // instead of guessing a path.
 func (c *Config) deployEnabled() bool {
 	return c.ServerBinaryPath != "" && len(c.AllowDeploySourcePrefixes) > 0 && c.StagingDir != ""
+}
+
+// managedEnabled reports whether the managed-instance actions are configured
+// at all. With no managedEnvPaths and no TLS pair the daemon neither advertises
+// nor serves them; existing H1/H2 configs keep their exact action surface.
+func (c *Config) managedEnabled() bool {
+	return len(c.ManagedEnvPaths) > 0 || (c.ManagedTLSCertPath != "" && c.ManagedTLSKeyPath != "")
+}
+
+// managedPaths lists every file path the managed-instance actions may touch:
+// configured env files plus the managed TLS cert/key pair. Order is stable
+// for diagnostics and tests.
+func (c *Config) managedPaths() []string {
+	paths := append([]string(nil), c.ManagedEnvPaths...)
+	if c.ManagedTLSCertPath != "" && c.ManagedTLSKeyPath != "" {
+		paths = append(paths, c.ManagedTLSCertPath, c.ManagedTLSKeyPath)
+	}
+	return paths
+}
+
+// managedPathAllowed resolves candidate against the exact absolute allow-list.
+// Anything else (traversal, relative, sibling prefix, symlinked spelling) is
+// refused; the caller never concatenates or joins a caller-supplied path.
+func (c *Config) managedPathAllowed(candidate string) (string, bool) {
+	trimmed := strings.TrimSpace(candidate)
+	if trimmed == "" || trimmed != candidate {
+		return "", false
+	}
+	clean := filepath.Clean(trimmed)
+	if !filepath.IsAbs(clean) || clean != trimmed {
+		return "", false
+	}
+	for _, allowed := range c.managedPaths() {
+		if clean == allowed {
+			return clean, true
+		}
+	}
+	return "", false
 }
 
 // sourceAllowed reports whether a staged artifact path sits under one of the

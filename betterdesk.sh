@@ -654,6 +654,14 @@ HOSTD_AUDIT_PATH="${HOSTD_AUDIT_PATH:-/var/log/betterdesk/hostd-audit.log}"
 # action copies verified downloads here and deploy_server_binary only accepts
 # sources from it, so a panel-writable location can never pre-plant a swap.
 HOSTD_STAGING_DIR="${HOSTD_STAGING_DIR:-/var/lib/betterdesk/updater-staging}"
+# Managed-instance allow-list (Deployment Center P9): the host daemon may read
+# and atomically rewrite just this one .env file and replace just this TLS
+# cert/key pair. Empty values resolve to the detected install layout inside
+# install_hostd. The betterdesk account gets no sudo/root: only read access to
+# hostd.json/hostd.key (0640 root:betterdesk) and the 0660 group socket.
+HOSTD_MANAGED_ENV_PATH="${HOSTD_MANAGED_ENV_PATH:-}"
+HOSTD_MANAGED_TLS_CERT_PATH="${HOSTD_MANAGED_TLS_CERT_PATH:-}"
+HOSTD_MANAGED_TLS_KEY_PATH="${HOSTD_MANAGED_TLS_KEY_PATH:-}"
 
 # Database configuration
 USE_POSTGRESQL="${USE_POSTGRESQL:-false}"  # true = PostgreSQL, false = SQLite
@@ -6387,6 +6395,39 @@ install_binaries() {
     print_info "Single binary replaces both hbbs (signal) and hbbr (relay)"
 }
 
+# render_hostd_config_json emits the root-owned hostd.json for the given
+# service account and managed-instance allow-list paths. Kept as a pure
+# function so installer dry-run tests can verify the rendered allow-list
+# without creating users, sockets or systemd units.
+render_hostd_config_json() {
+    local service_user="$1"
+    local service_uid="$2"
+    local managed_env_path="$3"
+    local tls_cert_path="$4"
+    local tls_key_path="$5"
+    local audit_path="$6"
+    local systemctl_path="$7"
+    local server_binary="$8"
+    local staging_dir="$9"
+    cat << EOF
+{
+  "serviceUser": "$service_user",
+  "serviceUserUid": $service_uid,
+  "allowRestart": ["betterdesk-server", "betterdesk-console"],
+  "allowStop": ["betterdesk-server"],
+  "keyPath": "$HOSTD_KEY_PATH",
+  "auditPath": "$audit_path",
+  "systemctlPath": "$systemctl_path",
+  "serverBinaryPath": "$server_binary",
+  "allowDeploySourcePrefixes": ["$staging_dir"],
+  "stagingDir": "$staging_dir",
+  "managedEnvPaths": ["$managed_env_path"],
+  "managedTLSCertPath": "$tls_cert_path",
+  "managedTLSKeyPath": "$tls_key_path"
+}
+EOF
+}
+
 # install_hostd renders the stage-H1 host daemon: key, config, binary, and the
 # socket-activated units. Idempotent and safe to rerun from repair. The panel
 # only uses it when HOST_UPDATE_MODE=hostd, so installing changes nothing else.
@@ -6443,20 +6484,38 @@ install_hostd() {
         return 1
     fi
 
-    cat > "$HOSTD_CONFIG_PATH" << EOF
-{
-  "serviceUser": "betterdesk",
-  "serviceUserUid": $service_uid,
-  "allowRestart": ["betterdesk-server", "betterdesk-console"],
-  "allowStop": ["betterdesk-server"],
-  "keyPath": "$HOSTD_KEY_PATH",
-  "auditPath": "$HOSTD_AUDIT_PATH",
-  "systemctlPath": "$(command -v systemctl || echo /usr/bin/systemctl)",
-  "serverBinaryPath": "$SERVER_BINARY_INSTALL_PATH",
-  "allowDeploySourcePrefixes": ["$HOSTD_STAGING_DIR"],
-  "stagingDir": "$HOSTD_STAGING_DIR"
-}
-EOF
+    # Managed-instance allow-list (P9): one .env file plus the fixed TLS
+    # cert/key pair. Paths are root-owned configuration; the service account
+    # only reaches them through the daemon socket, never by writing as itself.
+    local managed_env_path="$HOSTD_MANAGED_ENV_PATH"
+    local managed_tls_dir
+    local managed_tls_cert="$HOSTD_MANAGED_TLS_CERT_PATH"
+    local managed_tls_key="$HOSTD_MANAGED_TLS_KEY_PATH"
+    if [ -z "$managed_env_path" ]; then
+        managed_env_path="${CONSOLE_PATH:-/opt/BetterDeskConsole}/.env"
+    fi
+    if [ -z "$managed_tls_cert" ]; then
+        managed_tls_cert="${RUSTDESK_PATH:-/opt/betterdesk}/ssl/betterdesk.crt"
+    fi
+    if [ -z "$managed_tls_key" ]; then
+        managed_tls_key="${RUSTDESK_PATH:-/opt/betterdesk}/ssl/betterdesk.key"
+    fi
+    managed_tls_dir="$(dirname "$managed_tls_cert")"
+    if [ "$(dirname "$managed_tls_key")" != "$managed_tls_dir" ]; then
+        print_error "hostd managed TLS cert and key must share one directory"
+        return 1
+    fi
+    mkdir -p "$managed_tls_dir" "$(dirname "$managed_env_path")" || {
+        print_error "Could not create the managed-instance directories"
+        return 1
+    }
+    chown root:betterdesk "$managed_tls_dir" 2>/dev/null || true
+    chmod 0750 "$managed_tls_dir" 2>/dev/null || true
+
+    render_hostd_config_json "betterdesk" "$service_uid" "$managed_env_path" \
+        "$managed_tls_cert" "$managed_tls_key" "$HOSTD_AUDIT_PATH" \
+        "$(command -v systemctl || echo /usr/bin/systemctl)" \
+        "$SERVER_BINARY_INSTALL_PATH" "$HOSTD_STAGING_DIR" > "$HOSTD_CONFIG_PATH"
     chown root:betterdesk "$HOSTD_CONFIG_PATH"
     chmod 0640 "$HOSTD_CONFIG_PATH"
     touch "$HOSTD_AUDIT_PATH"
@@ -6497,10 +6556,12 @@ NoNewPrivileges=yes
 PrivateTmp=yes
 ProtectSystem=strict
 ProtectHome=yes
-# The daemon writes timestamped backups next to the server binary and stages
-# verified updates in its root-owned staging directory, so both must stay
-# writable under ProtectSystem=strict.
-ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH") $(dirname "$SERVER_BINARY_INSTALL_PATH") $HOSTD_STAGING_DIR
+# The daemon writes timestamped backups next to the server binary, stages
+# verified updates in its root-owned staging directory and performs the
+# managed-instance config/TLS writes, so those paths must stay writable under
+# ProtectSystem=strict. The betterdesk account itself gets no write access:
+# only the 0660 group socket and read-only 0640 config/key.
+ReadWritePaths=$(dirname "$HOSTD_AUDIT_PATH") $(dirname "$SERVER_BINARY_INSTALL_PATH") $HOSTD_STAGING_DIR $(dirname "$managed_env_path") $managed_tls_dir
 
 [Install]
 WantedBy=multi-user.target
