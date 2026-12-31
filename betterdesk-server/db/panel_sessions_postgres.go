@@ -1,6 +1,7 @@
 package db
 
 import (
+	"database/sql"
 	"errors"
 	"time"
 
@@ -19,9 +20,11 @@ func migratePostgresPanelSessions(pg *PostgresDB) error {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			last_seen TIMESTAMPTZ NOT NULL DEFAULT NOW(),
 			expires_at TIMESTAMPTZ NOT NULL,
+			elevated_until TIMESTAMPTZ,
 			ip TEXT NOT NULL DEFAULT '',
 			user_agent TEXT NOT NULL DEFAULT ''
 		)`,
+		`ALTER TABLE go_console_sessions ADD COLUMN IF NOT EXISTS elevated_until TIMESTAMPTZ`,
 		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_expires ON go_console_sessions(expires_at)`,
 		`CREATE INDEX IF NOT EXISTS idx_go_console_sessions_username ON go_console_sessions(username)`,
 	}
@@ -36,11 +39,16 @@ func migratePostgresPanelSessions(pg *PostgresDB) error {
 func (pg *PostgresDB) CreatePanelSession(session *PanelSession) error {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
+	var elevatedUntil any
+	if !session.ElevatedUntil.IsZero() {
+		elevatedUntil = session.ElevatedUntil.UTC()
+	}
 	_, err := pg.pool.Exec(ctx, `
-		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, elevated_until, ip, user_agent)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
 		session.ID, session.Username, session.Role, session.CSRF,
 		session.CreatedAt.UTC(), session.LastSeen.UTC(), session.ExpiresAt.UTC(),
+		elevatedUntil,
 		session.IP, session.UserAgent,
 	)
 	return err
@@ -49,18 +57,22 @@ func (pg *PostgresDB) CreatePanelSession(session *PanelSession) error {
 func (pg *PostgresDB) GetPanelSession(id string) (*PanelSession, error) {
 	ctx, cancel := pg.opCtx()
 	defer cancel()
+	var elevated sql.NullTime
 	var session PanelSession
 	err := pg.pool.QueryRow(ctx, `
-		SELECT id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent
+		SELECT id, username, role, csrf, created_at, last_seen, expires_at, elevated_until, ip, user_agent
 		FROM go_console_sessions WHERE id = $1`, id).
 		Scan(&session.ID, &session.Username, &session.Role, &session.CSRF,
 			&session.CreatedAt, &session.LastSeen, &session.ExpiresAt,
-			&session.IP, &session.UserAgent)
+			&elevated, &session.IP, &session.UserAgent)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
+	}
+	if elevated.Valid {
+		session.ElevatedUntil = elevated.Time.UTC()
 	}
 	if !session.ExpiresAt.After(time.Now()) {
 		return nil, nil
@@ -99,6 +111,17 @@ func (pg *PostgresDB) DeleteExpiredPanelSessions(before time.Time) (int64, error
 		return 0, err
 	}
 	return result.RowsAffected(), nil
+}
+
+func (pg *PostgresDB) SetPanelSessionElevation(id string, elevatedUntil time.Time) error {
+	ctx, cancel := pg.opCtx()
+	defer cancel()
+	var value any
+	if !elevatedUntil.IsZero() {
+		value = elevatedUntil.UTC()
+	}
+	_, err := pg.pool.Exec(ctx, `UPDATE go_console_sessions SET elevated_until = $2 WHERE id = $1`, id, value)
+	return err
 }
 
 func (pg *PostgresDB) CountPanelSessionsForUser(username string, now time.Time) (int, error) {

@@ -790,6 +790,9 @@ func (s *SQLiteDB) Migrate() error {
 	if err := migrateSQLiteAuthTokens(s.db); err != nil {
 		return err
 	}
+	if err := migrateSQLiteDeploymentCenter(s.db); err != nil {
+		return err
+	}
 
 	// Incremental column migrations for existing databases.
 	// SQLite does not support ADD COLUMN IF NOT EXISTS, so we check PRAGMA table_info first.
@@ -798,6 +801,8 @@ func (s *SQLiteDB) Migrate() error {
 		column string
 		ddl    string
 	}{
+		// go_console_sessions: short-lived step-up re-auth deadline (Deployment Center P1)
+		{"go_console_sessions", "elevated_until", `ALTER TABLE go_console_sessions ADD COLUMN elevated_until TEXT NOT NULL DEFAULT ''`},
 		// users: TOTP 2FA columns (added in v2.3.0)
 		{"users", "totp_secret", `ALTER TABLE users ADD COLUMN totp_secret TEXT DEFAULT ''`},
 		{"users", "totp_enabled", `ALTER TABLE users ADD COLUMN totp_enabled INTEGER DEFAULT 0`},

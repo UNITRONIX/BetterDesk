@@ -31,8 +31,11 @@ type PanelSession struct {
 	CreatedAt time.Time
 	LastSeen  time.Time
 	ExpiresAt time.Time
-	IP        string
-	UserAgent string
+	// ElevatedUntil is the end of the short-lived step-up re-auth window
+	// granted by POST /api/panel/session/reauth. Zero means not elevated.
+	ElevatedUntil time.Time
+	IP            string
+	UserAgent     string
 }
 
 // PanelSessionStore persists console browser sessions.
@@ -52,6 +55,9 @@ type PanelSessionStore interface {
 	DeleteExpiredPanelSessions(before time.Time) (int64, error)
 	// CountPanelSessionsForUser reports how many live sessions an account holds.
 	CountPanelSessionsForUser(username string, now time.Time) (int, error)
+	// SetPanelSessionElevation stores the step-up re-auth deadline for a
+	// session. It is a no-op for unknown ids.
+	SetPanelSessionElevation(id string, elevatedUntil time.Time) error
 }
 
 // Compile-time checks: both engines must satisfy the store.

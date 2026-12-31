@@ -819,6 +819,9 @@ func (pg *PostgresDB) migrateUnlocked() error {
 	if err := migratePostgresAuthTokens(pg); err != nil {
 		return err
 	}
+	if err := migratePostgresDeploymentCenter(pg); err != nil {
+		return err
+	}
 
 	// Incremental column migrations for existing databases.
 	// PostgreSQL supports ADD COLUMN IF NOT EXISTS natively.

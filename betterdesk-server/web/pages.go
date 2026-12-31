@@ -1,5 +1,7 @@
 package web
 
+import "sort"
+
 // Console page registry.
 //
 // Adding a console page means adding one pageDef entry plus its template and,
@@ -107,6 +109,18 @@ var consolePageIndex = func() map[string]pageDef {
 	}
 	return index
 }()
+
+// PanelPagePaths returns the sorted list of console page paths. Panel
+// preferences such as hidden navigation tabs validate against this list so a
+// preference can never name a page the console does not serve.
+func PanelPagePaths() []string {
+	paths := make([]string, 0, len(consolePages))
+	for _, page := range consolePages {
+		paths = append(paths, page.Path)
+	}
+	sort.Strings(paths)
+	return paths
+}
 
 // helpRequestsRedirect preserves the Node console's route shape: the section
 // lives as a tab of /tickets.

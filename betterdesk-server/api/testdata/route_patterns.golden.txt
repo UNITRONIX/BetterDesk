@@ -23,6 +23,7 @@ DELETE /api/pairing/codes/{id}
 DELETE /api/panel/automation/rules/{id}
 DELETE /api/panel/company-groups/{guid}
 DELETE /api/panel/dataguard/policies/{id}
+DELETE /api/panel/deployment/wizards/{id}/draft
 DELETE /api/panel/device-groups/{guid}
 DELETE /api/panel/folders/{id}
 DELETE /api/panel/network/targets/{id}
@@ -168,6 +169,7 @@ GET /api/panel/dataguard/events
 GET /api/panel/dataguard/policies
 GET /api/panel/dataguard/policies/{id}
 GET /api/panel/dataguard/stats
+GET /api/panel/deployment/state
 GET /api/panel/device-groups
 GET /api/panel/device-groups/{guid}/acl
 GET /api/panel/device-groups/{guid}/peers
@@ -387,6 +389,7 @@ POST /api/panel/company-groups/{guid}/revoke-token
 POST /api/panel/company-groups/{guid}/rotate-token
 POST /api/panel/dataguard/events
 POST /api/panel/dataguard/policies
+POST /api/panel/deployment/wizards/{id}/complete
 POST /api/panel/device-groups
 POST /api/panel/folders
 POST /api/panel/helpdesk-accounts
@@ -395,6 +398,7 @@ POST /api/panel/helpdesk-accounts/{id}/reset-password
 POST /api/panel/network/targets
 POST /api/panel/network/targets/{id}/checks
 POST /api/panel/network/targets/{id}/run-check
+POST /api/panel/notices/{key}/ack
 POST /api/panel/reports/generate
 POST /api/panel/reports/saved
 POST /api/panel/scaling/instances/{id}/approve
@@ -408,6 +412,7 @@ POST /api/panel/scaling/relays
 POST /api/panel/scaling/rules
 POST /api/panel/session
 POST /api/panel/session/logout
+POST /api/panel/session/reauth
 POST /api/panel/session/totp
 POST /api/panel/session/totp/skip
 POST /api/panel/settings/mail/test
@@ -486,11 +491,13 @@ PUT /api/org/{id}/settings
 PUT /api/org/{id}/users/{uid}
 PUT /api/panel/access/users/{id}
 PUT /api/panel/company-groups/{guid}
+PUT /api/panel/deployment/wizards/{id}/draft
 PUT /api/panel/device-groups/{guid}/acl
 PUT /api/panel/device-groups/{guid}/peers
 PUT /api/panel/devices/{id}/folder
 PUT /api/panel/folders/{id}
 PUT /api/panel/helpdesk-accounts/{id}
+PUT /api/panel/nav/prefs
 PUT /api/panel/scaling/relays/{nodeId}
 PUT /api/panel/scaling/rules/{ruleId}
 PUT /api/panel/settings/branding

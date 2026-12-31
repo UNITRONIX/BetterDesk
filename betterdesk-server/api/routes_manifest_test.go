@@ -65,7 +65,10 @@ var bareAuthRoutes = map[string]bool{
 	"POST /api/panel/account/totp/disable":   true,
 	"POST /api/panel/account/recovery-codes": true,
 	"POST /api/panel/session/logout":         true,
+	"POST /api/panel/session/reauth":         true,
 	"GET /api/panel/session":                 true,
+	"PUT /api/panel/nav/prefs":               true,
+	"POST /api/panel/notices/{key}/ack":      true,
 	"GET /api/panel/catalog":                 true,
 	"GET /api/panel/access/effective":        true,
 	"POST /api/panel/ws-ticket":              true,
@@ -88,7 +91,7 @@ var bareAuthRoutes = map[string]bool{
 
 func TestRouteManifestIntegrity(t *testing.T) {
 	entries := buildManifest(t)
-	if len(entries) != 504 {
+	if len(entries) != 511 {
 		// 425 registrations on the API listener minus the five the MeshCentral gateway
 		// owns, which need a started gateway and are frozen in mesh_agent_surface_test.go.
 		// 390 + 6 host-operations routes (strangler stage P1/H0, 2026-12-12)
@@ -124,7 +127,9 @@ func TestRouteManifestIntegrity(t *testing.T) {
 		// + 24 /api/panel/scaling/* routes (cluster scaling, instances and relay
 		//   inventory, issue #597).
 		// + POST /api/panel/access/migration/ack (one-time migration notice ack).
-		t.Errorf("the registry recorded %d routes, package api mounts 504 of them", len(entries))
+		// + 7 Deployment Center P1 routes: deployment state, draft PUT/DELETE,
+		//   wizard complete, session reauth, nav prefs and notice ack.
+		t.Errorf("the registry recorded %d routes, package api mounts 511 of them", len(entries))
 	}
 	seen := map[string]routereg.Entry{}
 	for _, e := range entries {

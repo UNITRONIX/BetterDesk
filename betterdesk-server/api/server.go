@@ -801,6 +801,9 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	s.registerPanelScalingRoutes(rs)
 	// Console identity: password reset, invitations and account security.
 	s.registerPanelIdentityRoutes(rs)
+	// Deployment Center backend: wizard registry state, drafts, completion,
+	// session step-up re-auth, nav preferences and notice acknowledgements.
+	s.registerDeploymentRoutes(rs)
 
 	// Panel authorization catalog — the console's single source of section and
 	// role-default definitions (strangler stage P3). Every signed-in principal

@@ -14,6 +14,7 @@ const panelSessionsSQLiteDDL = `CREATE TABLE IF NOT EXISTS go_console_sessions (
 			created_at TEXT NOT NULL,
 			last_seen TEXT NOT NULL,
 			expires_at TEXT NOT NULL,
+			elevated_until TEXT NOT NULL DEFAULT '',
 			ip TEXT DEFAULT '',
 			user_agent TEXT DEFAULT ''
 		)`
@@ -54,19 +55,29 @@ func (s *SQLiteDB) EnsurePanelSessionsSchema() error {
 			return err
 		}
 	}
+	if !s.hasColumn("go_console_sessions", "elevated_until") {
+		if _, err := s.db.Exec(`ALTER TABLE go_console_sessions ADD COLUMN elevated_until TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
 func (s *SQLiteDB) CreatePanelSession(session *PanelSession) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	elevatedUntil := ""
+	if !session.ElevatedUntil.IsZero() {
+		elevatedUntil = formatPanelSessionTime(session.ElevatedUntil)
+	}
 	_, err := s.db.Exec(`
-		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		INSERT INTO go_console_sessions (id, username, role, csrf, created_at, last_seen, expires_at, elevated_until, ip, user_agent)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		session.ID, session.Username, session.Role, session.CSRF,
 		formatPanelSessionTime(session.CreatedAt),
 		formatPanelSessionTime(session.LastSeen),
 		formatPanelSessionTime(session.ExpiresAt),
+		elevatedUntil,
 		session.IP, session.UserAgent,
 	)
 	return err
@@ -78,12 +89,13 @@ func (s *SQLiteDB) GetPanelSession(id string) (*PanelSession, error) {
 	var (
 		session                        PanelSession
 		createdAt, lastSeen, expiresAt string
+		elevated                       sql.NullString
 	)
 	err := s.db.QueryRow(`
-		SELECT id, username, role, csrf, created_at, last_seen, expires_at, ip, user_agent
+		SELECT id, username, role, csrf, created_at, last_seen, expires_at, elevated_until, ip, user_agent
 		FROM go_console_sessions WHERE id = ?`, id).
 		Scan(&session.ID, &session.Username, &session.Role, &session.CSRF,
-			&createdAt, &lastSeen, &expiresAt, &session.IP, &session.UserAgent)
+			&createdAt, &lastSeen, &expiresAt, &elevated, &session.IP, &session.UserAgent)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -93,6 +105,9 @@ func (s *SQLiteDB) GetPanelSession(id string) (*PanelSession, error) {
 	session.CreatedAt = parsePanelSessionTime(createdAt)
 	session.LastSeen = parsePanelSessionTime(lastSeen)
 	session.ExpiresAt = parsePanelSessionTime(expiresAt)
+	if elevated.Valid {
+		session.ElevatedUntil = parsePanelSessionTime(elevated.String)
+	}
 	if !session.ExpiresAt.After(time.Now()) {
 		return nil, nil
 	}
@@ -131,6 +146,17 @@ func (s *SQLiteDB) DeleteExpiredPanelSessions(before time.Time) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+func (s *SQLiteDB) SetPanelSessionElevation(id string, elevatedUntil time.Time) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	value := ""
+	if !elevatedUntil.IsZero() {
+		value = formatPanelSessionTime(elevatedUntil)
+	}
+	_, err := s.db.Exec(`UPDATE go_console_sessions SET elevated_until = ? WHERE id = ?`, value, id)
+	return err
 }
 
 func (s *SQLiteDB) CountPanelSessionsForUser(username string, now time.Time) (int, error) {

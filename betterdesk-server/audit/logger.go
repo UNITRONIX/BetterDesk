@@ -99,6 +99,13 @@ const (
 	// ActionWebhookChanged logs endpoint create/update/delete/rotate/test.
 	// The signing secret is never part of the details.
 	ActionWebhookChanged Action = "webhook_changed"
+	// Deployment Center wizards and console personalization. Details never
+	// carry draft payloads, passwords or TOTP codes.
+	ActionDeploymentWizardCompleted Action = "deployment_wizard_completed"
+	ActionPanelSessionReauth        Action = "panel_session_reauth"
+	ActionPanelSessionReauthFailed  Action = "panel_session_reauth_failed"
+	ActionPanelNavPrefsChanged      Action = "panel_nav_prefs_changed"
+	ActionPanelNoticeAcknowledged   Action = "panel_notice_acknowledged"
 )
 
 // Event represents a single audit log entry.
