@@ -125,7 +125,16 @@ the original ownership/mode (new TLS files are `0640` owned by
 TLS material, hostd config or the server binary. Docker entrypoints export
 `BETTERDESK_RUNNING_IN_CONTAINER=true`; containers never run hostd and never
 mount `docker.sock` by default, so the panel reports the `docker` environment
-instead of offering privileged file operations.
+instead of offering privileged file operations. The Docker adapter (P10)
+exposes only what the container can do: hot settings through the existing Go
+settings APIs, an optional mounted env config file named by
+`BETTERDESK_DOCKER_MANAGED_CONFIG_PATH` (same allow-list, atomic write,
+timestamped backup and rollback), and restart/pull only through an optional
+host-side control channel configured with `BETTERDESK_DOCKER_HOST_CHANNEL_URL`
+(+ optional `BETTERDESK_DOCKER_HOST_CHANNEL_TOKEN`), which receives
+`POST /restart` and `POST /pull`. Without that channel the wizard reports
+"restart required" and shows the exact `docker compose` commands; no installer
+or compose file mounts `docker.sock` for this feature.
 
 Dry-run check: `scripts/test-hostd-managed-instance.sh` renders
 `render_hostd_config_json` and verifies the allow-list and permission rules

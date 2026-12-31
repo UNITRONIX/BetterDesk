@@ -1,0 +1,158 @@
+/* BetterDesk Go console — Managed-instance wizard layout.
+ * Controls stay on console-kit.css; this file only adds layout and the
+ * environment/plan/diff blocks.
+ */
+
+.mi-env {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0 0 0.75rem;
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 999px;
+    background: var(--bg-elevated, #222);
+    color: var(--text-secondary, #aaa);
+    font-size: 0.8rem;
+}
+
+.mi-env .material-icons {
+    font-size: 1rem;
+}
+
+.mi-config-path {
+    margin-top: -0.35rem;
+}
+
+.mi-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.mi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.75rem;
+}
+
+.mi-tls-upload {
+    margin-top: 1rem;
+    padding-top: 0.75rem;
+    border-top: 1px solid var(--border-color, #333);
+}
+
+.mi-docker-note {
+    margin-top: 0.75rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 8px;
+    background: var(--bg-elevated, #222);
+}
+
+.mi-command {
+    margin: 0.35rem 0 0.75rem;
+    padding: 0.65rem 0.75rem;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 6px;
+    background: var(--bg-surface, #1a1a1a);
+    color: var(--text-primary, #eee);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.85rem;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.mi-plan {
+    margin-top: 0.5rem;
+    padding: 0.75rem;
+    border: 1px solid var(--border-color, #333);
+    border-radius: 8px;
+    background: var(--bg-elevated, #222);
+}
+
+.mi-plan-empty {
+    margin: 0;
+    color: var(--text-secondary, #aaa);
+}
+
+.mi-diff-row {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border-color, #333);
+}
+
+.mi-diff-row:last-child {
+    border-bottom: 0;
+}
+
+.mi-diff-key {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 0.82rem;
+    color: var(--text-secondary, #aaa);
+}
+
+.mi-diff-values {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    flex-wrap: wrap;
+    font-size: 0.85rem;
+}
+
+.mi-diff-old {
+    color: var(--text-secondary, #aaa);
+    text-decoration: line-through;
+}
+
+.mi-diff-new {
+    color: var(--text-primary, #eee);
+    font-weight: 600;
+}
+
+.mi-warnings,
+.mi-plan-list {
+    margin: 0.35rem 0 0.75rem;
+    padding-left: 1.15rem;
+    font-size: 0.85rem;
+}
+
+.mi-warning {
+    margin-bottom: 0.35rem;
+}
+
+.mi-warning--warning strong {
+    color: var(--warning, #f0ad4e);
+}
+
+.mi-warning--info strong {
+    color: var(--info, #5bc0de);
+}
+
+.mi-restart-required {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin: 0.5rem 0;
+    color: var(--warning, #f0ad4e);
+    font-weight: 600;
+}
+
+.mi-restart-impact,
+.mi-tls-plan {
+    margin-top: 0.75rem;
+}
+
+.mi-backup-note,
+.mi-rollback-hint,
+.mi-hot-settings {
+    margin-top: 0.65rem;
+}
+
+.mi-guidance {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}

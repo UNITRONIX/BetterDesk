@@ -34,10 +34,11 @@ const (
 	instanceOpWriteTLS    = "write_tls"
 	instanceOpRestore     = "restore"
 	instanceOpRestart     = "restart"
+	instanceOpPull        = "pull"
 )
 
 var instanceOperations = []string{
-	instanceOpReadConfig, instanceOpWriteConfig, instanceOpWriteTLS, instanceOpRestore, instanceOpRestart,
+	instanceOpReadConfig, instanceOpWriteConfig, instanceOpWriteTLS, instanceOpRestore, instanceOpRestart, instanceOpPull,
 }
 
 func (s *Server) registerInstanceRoutes(rs *routereg.Set) {
@@ -75,6 +76,8 @@ type instanceDockerView struct {
 	HotSettings    bool   `json:"hot_settings"`
 	RestartChannel bool   `json:"restart_channel"`
 	ComposeCommand string `json:"compose_command"`
+	RestartCommand string `json:"restart_command"`
+	HotSettingsURL string `json:"hot_settings_url,omitempty"`
 }
 
 type instanceCapabilitiesResponse struct {
@@ -139,13 +142,7 @@ func instanceUnavailableCapabilities(env string, reason string) instanceCapabili
 func (s *Server) handlePanelInstanceCapabilities(w http.ResponseWriter, r *http.Request) {
 	env := s.managedInstanceEnvironment()
 	if env == "docker" {
-		out := instanceUnavailableCapabilities(env, "docker_environment")
-		out.Docker = &instanceDockerView{
-			HotSettings:    true,
-			RestartChannel: false,
-			ComposeCommand: "docker compose pull && docker compose up -d",
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": out})
+		writeJSON(w, http.StatusOK, map[string]any{"success": true, "data": s.dockerInstanceCapabilities()})
 		return
 	}
 
@@ -243,6 +240,7 @@ type panelInstanceRequest struct {
 	TLS      *panelInstanceTLSRequest `json:"tls,omitempty"`
 	Services []string                 `json:"services,omitempty"`
 	Restart  *bool                    `json:"restart,omitempty"`
+	Pull     bool                     `json:"pull,omitempty"`
 }
 
 type instanceConfigDiff struct {
@@ -281,6 +279,9 @@ type instancePlanView struct {
 	Restart          bool              `json:"restart"`
 	NoChanges        bool              `json:"no_changes"`
 	Steps            []string          `json:"steps"`
+	RestartRequired  bool              `json:"restart_required,omitempty"`
+	ComposeCommand   string            `json:"compose_command,omitempty"`
+	RestartCommand   string            `json:"restart_command,omitempty"`
 }
 
 // instanceProblem is one structured refusal from plan/apply validation.
@@ -351,6 +352,72 @@ func instanceContains(list []string, value string) bool {
 	return false
 }
 
+// instanceBuildChangeWarnings turns changed config keys (and an optional TLS
+// upload) into the shared impact warnings used by both the bare-metal and
+// Docker plans.
+func instanceBuildChangeWarnings(changeKeys []string, changes map[string]string, hasTLS bool) []instanceWarning {
+	warnings := []instanceWarning{}
+	if len(changeKeys) == 0 && !hasTLS {
+		return warnings
+	}
+	var consolePort, apiPort, signalPort, relayPort, addressKeys, tlsKeys []string
+	tlsEnabledValue := ""
+	for _, key := range changeKeys {
+		switch key {
+		case "PORT", "HTTPS_PORT":
+			consolePort = append(consolePort, key)
+		case "API_PORT", "GO_API_PORT", "CLIENT_API_PORT":
+			apiPort = append(apiPort, key)
+		case "SIGNAL_PORT":
+			signalPort = append(signalPort, key)
+		case "RELAY_PORT":
+			relayPort = append(relayPort, key)
+		case "PUBLIC_SERVER_ID", "PUBLIC_RELAY_SERVER", "PUBLIC_API_URL", "PANEL_PUBLIC_HOST", "PANEL_PUBLIC_URL":
+			addressKeys = append(addressKeys, key)
+		case "HTTPS_ENABLED":
+			tlsKeys = append(tlsKeys, key)
+			tlsEnabledValue = changes[key]
+		case "SSL_CERT_PATH", "SSL_KEY_PATH", "TLS_CERT", "TLS_KEY", "HTTP_REDIRECT_HTTPS":
+			tlsKeys = append(tlsKeys, key)
+		}
+	}
+	if len(consolePort) > 0 {
+		warnings = append(warnings, instanceWarning{Code: "console_port_change", Severity: "warning", Keys: consolePort,
+			Message: "Changing the console port disconnects this panel session; reconnect on the new port and update reverse proxy and firewall rules."})
+	}
+	if len(apiPort) > 0 {
+		warnings = append(warnings, instanceWarning{Code: "api_port_change", Severity: "warning", Keys: apiPort,
+			Message: "Clients and the console reach the API on this port; update reverse proxy, DNS, firewall and client configuration."})
+	}
+	if len(signalPort) > 0 {
+		warnings = append(warnings, instanceWarning{Code: "signal_port_change", Severity: "warning", Keys: signalPort,
+			Message: "RustDesk clients must use the new signal port; update client configuration and firewall rules."})
+	}
+	if len(relayPort) > 0 {
+		warnings = append(warnings, instanceWarning{Code: "relay_port_change", Severity: "warning", Keys: relayPort,
+			Message: "RustDesk clients must use the new relay port; update client configuration and firewall rules."})
+	}
+	if len(addressKeys) > 0 {
+		warnings = append(warnings, instanceWarning{Code: "public_address_change", Severity: "warning", Keys: addressKeys,
+			Message: "Changing the advertised address or URL requires matching DNS and TLS certificates and reconfiguring existing clients."})
+	}
+	if len(tlsKeys) > 0 || hasTLS {
+		message := "TLS settings change: restart the affected services; existing clients must trust the certificate for the new address."
+		if hasTLS || tlsEnabledValue == "true" {
+			message = "Enabling or replacing TLS requires a certificate for the public address and clients that trust it; the affected services restart after apply."
+		}
+		if tlsEnabledValue == "false" {
+			message = "Disabling TLS downgrades panel and API traffic to plaintext; the affected services restart after apply."
+		}
+		keyList := tlsKeys
+		if hasTLS && len(keyList) == 0 {
+			keyList = []string{"tls"}
+		}
+		warnings = append(warnings, instanceWarning{Code: "tls_change", Severity: "warning", Keys: keyList, Message: message})
+	}
+	return warnings
+}
+
 // buildInstancePlan validates the request, reads the current allow-listed
 // config from the daemon and computes the dry-run diff, warnings and restart
 // requirements. Both plan and apply call it: apply re-validates the plan
@@ -358,10 +425,11 @@ func instanceContains(list []string, value string) bool {
 func (s *Server) buildInstancePlan(ctx context.Context, req *panelInstanceRequest) (*instancePlanBundle, *instanceProblem) {
 	env := s.managedInstanceEnvironment()
 	if env == "docker" {
-		return nil, &instanceProblem{
-			status: http.StatusConflict, code: "environment_not_supported",
-			message: "Managed-instance apply is not available in the container environment; use the Docker adapter capabilities.",
+		bundle, problem := s.buildDockerInstancePlan(ctx, req)
+		if problem != nil {
+			return nil, problem
 		}
+		return &instancePlanBundle{view: bundle.view}, nil
 	}
 	if len(req.Config) > hostops.MaxInstanceConfigKeys {
 		return nil, &instanceProblem{
@@ -569,64 +637,7 @@ func (s *Server) buildInstancePlan(ctx context.Context, req *panelInstanceReques
 	}
 	sort.Strings(services)
 
-	warnings := []instanceWarning{}
-	if len(changeKeys) > 0 {
-		var consolePort, apiPort, signalPort, relayPort, addressKeys, tlsKeys []string
-		tlsEnabledValue := ""
-		for _, key := range changeKeys {
-			switch key {
-			case "PORT", "HTTPS_PORT":
-				consolePort = append(consolePort, key)
-			case "API_PORT", "GO_API_PORT", "CLIENT_API_PORT":
-				apiPort = append(apiPort, key)
-			case "SIGNAL_PORT":
-				signalPort = append(signalPort, key)
-			case "RELAY_PORT":
-				relayPort = append(relayPort, key)
-			case "PUBLIC_SERVER_ID", "PUBLIC_RELAY_SERVER", "PUBLIC_API_URL", "PANEL_PUBLIC_HOST", "PANEL_PUBLIC_URL":
-				addressKeys = append(addressKeys, key)
-			case "HTTPS_ENABLED":
-				tlsKeys = append(tlsKeys, key)
-				tlsEnabledValue = changes[key]
-			case "SSL_CERT_PATH", "SSL_KEY_PATH", "TLS_CERT", "TLS_KEY", "HTTP_REDIRECT_HTTPS":
-				tlsKeys = append(tlsKeys, key)
-			}
-		}
-		if len(consolePort) > 0 {
-			warnings = append(warnings, instanceWarning{Code: "console_port_change", Severity: "warning", Keys: consolePort,
-				Message: "Changing the console port disconnects this panel session; reconnect on the new port and update reverse proxy and firewall rules."})
-		}
-		if len(apiPort) > 0 {
-			warnings = append(warnings, instanceWarning{Code: "api_port_change", Severity: "warning", Keys: apiPort,
-				Message: "Clients and the console reach the API on this port; update reverse proxy, DNS, firewall and client configuration."})
-		}
-		if len(signalPort) > 0 {
-			warnings = append(warnings, instanceWarning{Code: "signal_port_change", Severity: "warning", Keys: signalPort,
-				Message: "RustDesk clients must use the new signal port; update client configuration and firewall rules."})
-		}
-		if len(relayPort) > 0 {
-			warnings = append(warnings, instanceWarning{Code: "relay_port_change", Severity: "warning", Keys: relayPort,
-				Message: "RustDesk clients must use the new relay port; update client configuration and firewall rules."})
-		}
-		if len(addressKeys) > 0 {
-			warnings = append(warnings, instanceWarning{Code: "public_address_change", Severity: "warning", Keys: addressKeys,
-				Message: "Changing the advertised address or URL requires matching DNS and TLS certificates and reconfiguring existing clients."})
-		}
-		if len(tlsKeys) > 0 || tlsReq != nil {
-			message := "TLS settings change: restart the affected services; existing clients must trust the certificate for the new address."
-			if tlsReq != nil || tlsEnabledValue == "true" {
-				message = "Enabling or replacing TLS requires a certificate for the public address and clients that trust it; the affected services restart after apply."
-			}
-			if tlsEnabledValue == "false" {
-				message = "Disabling TLS downgrades panel and API traffic to plaintext; the affected services restart after apply."
-			}
-			keyList := tlsKeys
-			if tlsReq != nil && len(keyList) == 0 {
-				keyList = []string{"tls"}
-			}
-			warnings = append(warnings, instanceWarning{Code: "tls_change", Severity: "warning", Keys: keyList, Message: message})
-		}
-	}
+	warnings := instanceBuildChangeWarnings(changeKeys, changes, tlsReq != nil)
 	if len(services) > 0 && restart {
 		warnings = append(warnings, instanceWarning{Code: "restart_required", Severity: "info",
 			Message: "Applying restarts " + strings.Join(services, ", ") + "; active remote sessions may disconnect briefly."})
@@ -747,6 +758,10 @@ type instanceApplyData struct {
 	RollbackSteps    []instanceApplyStep     `json:"rollback_steps,omitempty"`
 	FailedStep       string                  `json:"failed_step,omitempty"`
 	Error            string                  `json:"error,omitempty"`
+	RestartRequired  bool                    `json:"restart_required,omitempty"`
+	ComposeCommand   string                  `json:"compose_command,omitempty"`
+	RestartCommand   string                  `json:"restart_command,omitempty"`
+	Pulled           bool                    `json:"pulled,omitempty"`
 }
 
 // handlePanelInstanceApply re-validates the plan, writes TLS/config through
@@ -767,6 +782,10 @@ func (s *Server) handlePanelInstanceApply(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ctx := r.Context()
+	if s.managedInstanceEnvironment() == "docker" {
+		s.handleDockerInstanceApply(w, r, req)
+		return
+	}
 	bundle, problem := s.buildInstancePlan(ctx, req)
 	if problem != nil {
 		audit := map[string]string{"result": problem.code}

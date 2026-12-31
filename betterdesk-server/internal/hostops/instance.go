@@ -419,6 +419,57 @@ func checkPEMKey(keyPEM []byte) error {
 	return nil
 }
 
+// instanceEnvLineRE matches KEY=value lines with an allow-listable key shape.
+var instanceEnvLineRE = regexp.MustCompile(`^\s*([A-Z][A-Z0-9_]*)=(.*)$`)
+
+// ParseInstanceEnv extracts only allow-listed schema keys from an env file.
+// It is shared by the root host daemon and the in-container Docker adapter so
+// both read managed config files with identical semantics.
+func ParseInstanceEnv(raw []byte) map[string]string {
+	values := map[string]string{}
+	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
+		match := instanceEnvLineRE.FindStringSubmatch(line)
+		if match == nil || !IsInstanceConfigKey(match[1]) {
+			continue
+		}
+		values[match[1]] = strings.TrimRight(match[2], " \t")
+	}
+	return values
+}
+
+// UpdateInstanceEnv rewrites matching KEY=value lines and appends missing keys,
+// preserving every other line byte for byte (line endings normalised to \n).
+func UpdateInstanceEnv(original []byte, vars map[string]string) []byte {
+	normalized := strings.ReplaceAll(string(original), "\r\n", "\n")
+	lines := strings.Split(normalized, "\n")
+	seen := map[string]bool{}
+	out := make([]string, 0, len(lines)+len(vars))
+	for _, line := range lines {
+		match := instanceEnvLineRE.FindStringSubmatch(line)
+		if match != nil {
+			key := match[1]
+			if value, ok := vars[key]; ok {
+				out = append(out, key+"="+value)
+				seen[key] = true
+				continue
+			}
+		}
+		out = append(out, line)
+	}
+	keys := make([]string, 0, len(vars))
+	for key := range vars {
+		if !seen[key] {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		out = append(out, key+"="+vars[key])
+	}
+	joined := strings.TrimRight(strings.Join(out, "\n"), "\n")
+	return []byte(joined + "\n")
+}
+
 // InstanceBackupPath returns the timestamped backup sibling the daemon writes
 // before replacing a managed file. The daemon appends a numeric suffix when
 // that exact name already exists.

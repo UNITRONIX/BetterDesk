@@ -110,6 +110,25 @@
   refuse plan/apply (`environment_not_supported`); the Docker adapter is P10. Installers render the
   narrow allow-list with read-only `0640 root:betterdesk` hostd config/key and the existing `0660`
   group socket (no sudo/root for `betterdesk`); see `docs/important/installer-contract.md`.
+- **Managed-instance Docker adapter and wizard (P10, Deployment Center, 2026-12-31):** the Go console
+  wizard (`web/assets/js/managed_instance.js`) renders steps from
+  `GET /api/panel/instance/capabilities`: public address, ports, TLS (paths or PEM upload on bare
+  metal), managed settings, service actions and a preview step that always calls
+  `POST /api/panel/instance/plan` before `POST /api/panel/instance/apply` (elevation + audit). Drafts
+  never persist `tls_cert_pem` or `tls_key_pem`. In a container the adapter reports `environment:
+  "docker"` and never requires or mounts `docker.sock`: `write_tls` stays disabled (mount the TLS pair
+  on the host), hot runtime settings stay on the existing Go settings APIs (`/settings`), and an
+  optional mounted env config file named by `BETTERDESK_DOCKER_MANAGED_CONFIG_PATH` opens the same
+  schema-validated read/write/restore path (atomic write, timestamped `.bak-*` backup, rollback on
+  failure) inside the container. Restart and pull are offered only when an optional host-side control
+  channel is configured with `BETTERDESK_DOCKER_HOST_CHANNEL_URL` (http/https base URL) and
+  `BETTERDESK_DOCKER_HOST_CHANNEL_TOKEN` (optional bearer token): the panel sends
+  `POST <base>/restart` (recreate the compose stack, e.g. `docker compose up -d --force-recreate`)
+  and `POST <base>/pull` (pull the current image tag and recreate, e.g. `docker compose pull &&
+  docker compose up -d`); the host-side service behind that URL is operator-provided and stays
+  outside the container. Without a channel the plan/apply response is marked `restart_required` with
+  the exact `docker compose` commands (`compose_command` / `restart_command`) for the operator to run
+  on the Docker host, and the wizard shows them instead of attempting a restart.
 - **Trust boundary (stage H2, stated honestly):** staging is root-owned and deploy accepts only staged
   copies, but until stage H3 the sha256 the panel hands the daemon is the checksum of the artifact **the
   panel** downloaded (verified against the workflow manifest at fetch time). A compromised panel process

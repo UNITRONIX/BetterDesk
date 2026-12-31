@@ -253,6 +253,32 @@ Requirements and notes:
 
 See [HTTPS_SETUP.md](../setup/HTTPS_SETUP.md) for full instructions.
 
+### Managed-instance wizard in the Go console (Docker adapter)
+
+Settings → Deployment Center → Managed instance (or Server management → Open
+managed-instance wizard) explains what the container can change. Runtime
+(database-backed) settings stay on the existing Settings page. No `docker.sock`
+mount is used or required. To edit an allow-listed env config file from the
+wizard, mount it writable and set `BETTERDESK_DOCKER_MANAGED_CONFIG_PATH`
+(for example `/app/data/managed-instance.env`). To allow restart/pull from the
+panel, configure an optional host-side control channel:
+
+```yaml
+environment:
+  - BETTERDESK_DOCKER_MANAGED_CONFIG_PATH=/app/data/managed-instance.env
+  - BETTERDESK_DOCKER_HOST_CHANNEL_URL=http://host.docker.internal:27100
+  - BETTERDESK_DOCKER_HOST_CHANNEL_TOKEN=your-shared-token
+```
+
+The host-side service behind that URL is operator-provided and receives
+`POST /restart` (recreate: `docker compose up -d --force-recreate`) and
+`POST /pull` (`docker compose pull && docker compose up -d`), with
+`Authorization: Bearer <token>` when the token is set. Without the channel the
+wizard writes only the mounted config and marks the change "restart required",
+showing the exact `docker compose` commands to run on the Docker host. TLS PEM
+upload is bare-metal only; mount TLS files on the host and reference their
+paths in the configuration.
+
 Quick self-signed cert:
 ```bash
 mkdir -p certs

@@ -278,13 +278,21 @@ func TestInstanceCapabilitiesBaremetalAndUnavailableModes(t *testing.T) {
 		}
 		ops, _ := data["operations"].(map[string]any)
 		reasons, _ := data["reasons"].(map[string]any)
-		for _, op := range []string{"read_config", "write_config", "write_tls", "restore", "restart"} {
-			if ops[op] != false || reasons[op] != "docker_environment" {
-				t.Fatalf("docker op %s = %v reason=%v", op, ops[op], reasons[op])
+		wantReasons := map[string]string{
+			"read_config":  "docker_config_not_mounted",
+			"write_config": "docker_config_not_mounted",
+			"restore":      "docker_config_not_mounted",
+			"write_tls":    "docker_environment",
+			"restart":      "docker_host_channel_unavailable",
+			"pull":         "docker_host_channel_unavailable",
+		}
+		for op, reason := range wantReasons {
+			if ops[op] != false || reasons[op] != reason {
+				t.Fatalf("docker op %s = %v reason=%v, want false/%s", op, ops[op], reasons[op], reason)
 			}
 		}
 		docker, _ := data["docker"].(map[string]any)
-		if docker["compose_command"] != "docker compose pull && docker compose up -d" || docker["hot_settings"] != true || docker["restart_channel"] != false {
+		if docker["compose_command"] != "docker compose pull && docker compose up -d" || docker["hot_settings"] != true || docker["restart_channel"] != false || docker["restart_command"] != "docker compose up -d --force-recreate" {
 			t.Fatalf("docker capabilities = %+v", docker)
 		}
 		for _, call := range fake.calls {

@@ -6,6 +6,14 @@
             <h1 id="server-management-title">{{.TOr "nav.server_management" "Server management"}}</h1>
             <p class="welcome-subtitle">{{.TOr "server_management.subtitle" "Runtime state of this instance: listeners, database, backups and update ownership."}}</p>
         </div>
+        {{if .HasPermission "server.config"}}
+        <div class="dashboard-hero-actions">
+            <button type="button" class="btn btn-primary btn-sm" data-open-deployment-wizard="managed-instance" id="sm-managed-instance-wizard">
+                <span class="material-icons" aria-hidden="true">dns</span>
+                {{.TOr "deployment.managed_instance.open_wizard" "Open managed-instance wizard"}}
+            </button>
+        </div>
+        {{end}}
     </section>
 
     <div class="server-status-grid">

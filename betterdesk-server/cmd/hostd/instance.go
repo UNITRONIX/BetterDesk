@@ -22,7 +22,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"sort"
 	"strconv"
@@ -37,8 +36,6 @@ const (
 	managedTLSFileMode    = os.FileMode(0o640)
 	managedEnvFileMode    = os.FileMode(0o600)
 )
-
-var managedEnvLineRE = regexp.MustCompile(`^\s*([A-Z][A-Z0-9_]*)=(.*)$`)
 
 type instancePathPayload struct {
 	Path string `json:"path"`
@@ -503,46 +500,11 @@ func sameOSUser() bool {
 
 // parseManagedEnv extracts only allow-listed schema keys from an env file.
 func parseManagedEnv(raw []byte) map[string]string {
-	values := map[string]string{}
-	for _, line := range strings.Split(strings.ReplaceAll(string(raw), "\r\n", "\n"), "\n") {
-		match := managedEnvLineRE.FindStringSubmatch(line)
-		if match == nil || !hostops.IsInstanceConfigKey(match[1]) {
-			continue
-		}
-		values[match[1]] = strings.TrimRight(match[2], " \t")
-	}
-	return values
+	return hostops.ParseInstanceEnv(raw)
 }
 
 // updateManagedEnv rewrites matching KEY=value lines and appends missing keys,
 // preserving every other line byte for byte (line endings normalised to \n).
 func updateManagedEnv(original []byte, vars map[string]string) []byte {
-	normalized := strings.ReplaceAll(string(original), "\r\n", "\n")
-	lines := strings.Split(normalized, "\n")
-	seen := map[string]bool{}
-	out := make([]string, 0, len(lines)+len(vars))
-	for _, line := range lines {
-		match := managedEnvLineRE.FindStringSubmatch(line)
-		if match != nil {
-			key := match[1]
-			if value, ok := vars[key]; ok {
-				out = append(out, key+"="+value)
-				seen[key] = true
-				continue
-			}
-		}
-		out = append(out, line)
-	}
-	keys := make([]string, 0, len(vars))
-	for key := range vars {
-		if !seen[key] {
-			keys = append(keys, key)
-		}
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		out = append(out, key+"="+vars[key])
-	}
-	joined := strings.TrimRight(strings.Join(out, "\n"), "\n")
-	return []byte(joined + "\n")
+	return hostops.UpdateInstanceEnv(original, vars)
 }
