@@ -1,6 +1,6 @@
 {
   "name": "betterdesk-console",
-  "version": "3.6.125",
+  "version": "3.6.126",
   "description": "BetterDesk Console - Professional Web Management Panel for BetterDesk Server",
   "main": "server.js",
   "scripts": {
