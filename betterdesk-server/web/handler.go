@@ -416,8 +416,12 @@ type identityPageDef struct {
 }
 
 var publicIdentityPages = map[string]identityPageDef{
-	"/forgot-password": {Template: "forgot_password_page", TitleKey: "auth.forgot_title", Page: "forgot"},
-	"/reset-password":  {Template: "reset_password_page", TitleKey: "auth.reset_title", Page: "reset"},
+	// Forgot / reset share the login modal: the same template renders the
+	// card, and the body data-identity attribute tells the inline script to
+	// enter .recovery-mode on load so a deep link or an e-mail reset URL
+	// lands directly on the recovery half of the modal.
+	"/forgot-password": {Template: "login", TitleKey: "auth.forgot_title", Page: "forgot"},
+	"/reset-password":  {Template: "login", TitleKey: "auth.reset_title", Page: "reset"},
 	"/accept-invite":   {Template: "accept_invite_page", TitleKey: "auth.invite_accept", Page: "invite"},
 }
 
@@ -435,7 +439,15 @@ func (h *Handler) handleIdentityPage(w http.ResponseWriter, r *http.Request, non
 	}
 	data := h.newPageData(r, nonce)
 	data.Title = data.T(page.TitleKey)
-	data.BodyClass = "login-page identity-page"
+	// The login template drives its own layout via .login-page; only the
+	// standalone identity pages (currently just /accept-invite) still need
+	// the extra identity-page hook.
+	if page.Template == "login" {
+		data.BodyClass = "login-page"
+		h.applyLoginInjections(data)
+	} else {
+		data.BodyClass = "login-page identity-page"
+	}
 	data.Message = page.Page
 	h.renderer.render(w, http.StatusOK, page.Template, data)
 }

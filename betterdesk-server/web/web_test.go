@@ -178,20 +178,26 @@ func TestSectionPagesRender(t *testing.T) {
 
 func TestPublicIdentityPagesRender(t *testing.T) {
 	handler := newLoginTestHandler(t)
-	cases := map[string]string{
-		"/forgot-password": "forgot-form",
-		"/reset-password":  "reset-form",
-		"/accept-invite":   "invite-form",
+	// /forgot-password and /reset-password now render the login modal (with
+	// .recovery-mode toggled by the inline script), so they must expose the
+	// embedded form ids and the login shell rather than the standalone
+	// identity.js bundle. /accept-invite still uses its own template.
+	cases := map[string][2]string{
+		"/forgot-password": {"forgot-form", "login-container"},
+		"/reset-password":  {"reset-form", "login-container"},
+		"/accept-invite":   {"invite-form", "/js/identity.js"},
 	}
-	for path, marker := range cases {
+	for path, markers := range cases {
 		rec := httptest.NewRecorder()
 		handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {
 			t.Fatalf("%s: status = %d", path, rec.Code)
 		}
 		body := rec.Body.String()
-		if !strings.Contains(body, marker) || !strings.Contains(body, "/js/identity.js") {
-			t.Fatalf("%s did not render the identity form", path)
+		for _, marker := range markers {
+			if !strings.Contains(body, marker) {
+				t.Fatalf("%s did not render %q", path, marker)
+			}
 		}
 	}
 }

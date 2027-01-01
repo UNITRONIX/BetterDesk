@@ -582,6 +582,38 @@ body.login-layout-modal {
     border: 1px solid var(--surface-glass-border, var(--border-primary, #30363d));
     border-radius: 16px;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+    /* Recovery / reset mode animates the card width. Under the console-wide
+       prefers-reduced-motion override this collapses to ~0s, which is the
+       correct accessibility behaviour for a size change. */
+    transition: width 320ms ease, max-width 320ms ease;
+}
+
+/* Recovery / reset mode: the modal shrinks to a single panel (matching the
+   right-hand login column width) and the brand side slides away. The
+   forgot/reset form inside .login-card provides its own header, so the
+   outer .login-heading is hidden in this mode. Mirrors the Go stack. */
+.login-page.login-layout-modal .login-container.recovery-mode {
+    width: min(92vw, 420px);
+    max-width: min(92vw, 420px);
+}
+
+.login-page.login-layout-modal .login-container.recovery-mode .login-brand-panel {
+    flex: 0 0 0;
+    min-width: 0;
+    padding-left: 0;
+    padding-right: 0;
+    border-right-width: 0;
+    opacity: 0;
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.login-page.login-layout-modal .login-container.recovery-mode .login-heading {
+    display: none;
+}
+
+.login-page.login-layout-modal .login-container.recovery-mode .login-card {
+    flex: 1 1 auto;
 }
 
 .login-brand-panel {
@@ -598,6 +630,7 @@ body.login-layout-modal {
        override --login-brand-panel-bg with a configured login background. */
     background: var(--login-brand-panel-bg, var(--bg-secondary, #161b22));
     border-right: 1px solid var(--surface-glass-border, var(--border-primary, #30363d));
+    transition: opacity 240ms ease, flex-basis 320ms ease, padding 320ms ease, border-right-width 240ms ease;
 }
 
 .login-brand-panel-logo {

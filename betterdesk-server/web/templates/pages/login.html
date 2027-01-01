@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="/css/login.css?v={{.AssetV}}">
 {{if .BrandingStyle}}<style nonce="{{.Nonce}}">{{.BrandingStyle}}</style>{{end}}
 </head>
-<body class="login-page">
+<body class="login-page" data-identity="{{.Message}}">
 <div class="login-main">
     <div class="login-container">
         <aside class="login-brand-panel" aria-hidden="true">
@@ -16,7 +16,7 @@
             <span class="login-brand-panel-version">{{.Version}}</span>
         </aside>
         <div class="login-card">
-            <div class="login-heading">
+            <div class="login-heading" id="login-heading">
                 <h1 class="login-title">{{.T "auth.login_title"}}</h1>
                 <p class="login-subtitle">{{.T "auth.login_subtitle"}}</p>
             </div>
@@ -24,6 +24,16 @@
             <div class="login-error hidden" id="login-error" role="alert">
                 <span class="material-icons">error</span>
                 <span id="error-message"></span>
+            </div>
+            {{/* Identity-flow (forgot / reset) messages live alongside the
+                login error box so a single slot is reused across modes. */}}
+            <div class="login-error hidden" id="identity-error" role="alert">
+                <span class="material-icons">error</span>
+                <span id="identity-error-text"></span>
+            </div>
+            <div class="identity-success hidden" id="identity-success" role="status">
+                <span class="material-icons" id="identity-success-icon">mark_email_read</span>
+                <span id="identity-success-text"></span>
             </div>
 
             <form class="login-form" id="login-form" autocomplete="on">
@@ -67,7 +77,72 @@
                 {{/* Password recovery is a secondary action: it sits under the
                     sign-in button and is styled as a quiet outline button. */}}
                 <div class="login-forgot">
-                    <a href="/forgot-password">{{.T "auth.forgot_link"}}</a>
+                    <a href="/forgot-password" id="forgot-link">{{.T "auth.forgot_link"}}</a>
+                </div>
+            </form>
+
+            {{/* Forgot-password panel. Sits inside the same modal as the login
+                form; the .recovery-mode class on .login-container shrinks the
+                card to a single half and hides the brand panel. */}}
+            <form class="login-form hidden" id="forgot-form" novalidate>
+                <div class="totp-header">
+                    <span class="material-icons totp-icon">lock_reset</span>
+                    <h2 class="totp-title">{{.T "auth.forgot_title"}}</h2>
+                    <p class="totp-subtitle">{{.T "auth.forgot_subtitle"}}</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="identifier">
+                        <span class="material-icons" style="font-size: 16px;">person</span>
+                        {{.T "auth.username"}} / {{.T "auth.email"}}
+                    </label>
+                    <input type="text" id="identifier" name="identifier" class="form-input"
+                           placeholder="{{.T "auth.email_placeholder"}}" autocomplete="username" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="forgot-btn">
+                    <span class="material-icons">send</span>
+                    {{.T "auth.forgot_send"}}
+                </button>
+                <div class="totp-back-link">
+                    <a href="/login" id="forgot-back">
+                        <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                        {{.T "auth.totp_back_to_login"}}
+                    </a>
+                </div>
+            </form>
+
+            {{/* Reset-password panel (reached via the e-mail link). Same modal,
+                same recovery-mode shell; the token is read from the query. */}}
+            <form class="login-form hidden" id="reset-form" novalidate>
+                <div class="totp-header">
+                    <span class="material-icons totp-icon">vpn_key</span>
+                    <h2 class="totp-title">{{.T "auth.reset_title"}}</h2>
+                    <p class="totp-subtitle">{{.T "auth.reset_subtitle"}}</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-password">
+                        <span class="material-icons" style="font-size: 16px;">lock</span>
+                        {{.T "auth.new_password"}}
+                    </label>
+                    <input type="password" id="new-password" name="new-password" class="form-input"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="confirm-password">
+                        <span class="material-icons" style="font-size: 16px;">lock_reset</span>
+                        {{.T "auth.confirm_password"}}
+                    </label>
+                    <input type="password" id="confirm-password" name="confirm-password" class="form-input"
+                           autocomplete="new-password" minlength="8" required>
+                </div>
+                <button type="submit" class="btn btn-primary login-btn" id="reset-btn">
+                    <span class="material-icons">save</span>
+                    {{.T "auth.reset_submit"}}
+                </button>
+                <div class="totp-back-link">
+                    <a href="/login" id="reset-back">
+                        <span class="material-icons" style="font-size: 16px;">arrow_back</span>
+                        {{.T "auth.totp_back_to_login"}}
+                    </a>
                 </div>
             </form>
 
@@ -133,18 +208,40 @@
         oidcNoAccount: {{.T "auth.oidc_no_account"}},
         oidcCollision: {{.T "auth.oidc_collision"}},
         oidcUnverifiedEmail: {{.T "auth.oidc_unverified_email"}},
-        oidcFailed: {{.T "auth.oidc_error"}}
+        oidcFailed: {{.T "auth.oidc_error"}},
+        identityError: {{.T "common.error"}},
+        identityFill: {{.T "auth.fill_all_fields"}},
+        identityUnavailable: {{.T "auth.forgot_unavailable"}},
+        identityInvalid: {{.T "auth.reset_invalid"}},
+        identityTooShort: {{.T "auth.password_too_short"}},
+        identityMismatch: {{.T "auth.passwords_mismatch"}},
+        identitySaved: {{.T "common.saved"}},
+        identityLogin: {{.T "auth.login"}},
+        forgotSent: {{.T "auth.forgot_sent"}}
     };
 
+    const container = document.querySelector(".login-container");
+    const heading = document.getElementById("login-heading");
     const loginForm = document.getElementById("login-form");
+    const forgotForm = document.getElementById("forgot-form");
+    const resetForm = document.getElementById("reset-form");
     const totpForm = document.getElementById("totp-form");
+    const sso = document.getElementById("login-sso");
     const errorBox = document.getElementById("login-error");
     const errorText = document.getElementById("error-message");
+    const identityErrorBox = document.getElementById("identity-error");
+    const identityErrorText = document.getElementById("identity-error-text");
+    const identitySuccess = document.getElementById("identity-success");
+    const identitySuccessText = document.getElementById("identity-success-text");
+    const identitySuccessIcon = document.getElementById("identity-success-icon");
     const loginBtn = document.getElementById("login-btn");
     const totpBtn = document.getElementById("totp-btn");
     const totpSkipBtn = document.getElementById("totp-skip");
     const totpRecommended = document.getElementById("totp-recommended");
     const totpBackLink = document.getElementById("totp-back-link");
+    const forgotLink = document.getElementById("forgot-link");
+    const forgotBack = document.getElementById("forgot-back");
+    const resetBack = document.getElementById("reset-back");
     let pendingToken = "";
     let oidcTotpPending = false;
 
@@ -156,9 +253,75 @@
         errorBox.classList.add("hidden");
         errorText.textContent = "";
     }
+    function showIdentityError(text) {
+        if (!identityErrorText) return;
+        identityErrorText.textContent = text;
+        identityErrorBox.classList.remove("hidden");
+        identitySuccess.classList.add("hidden");
+    }
+    function hideIdentityMessages() {
+        if (identityErrorBox) identityErrorBox.classList.add("hidden");
+        if (identityErrorText) identityErrorText.textContent = "";
+        if (identitySuccess) identitySuccess.classList.add("hidden");
+        if (identitySuccessText) identitySuccessText.textContent = "";
+    }
     function setBusy(button, busy) {
         button.disabled = busy;
     }
+
+    /**
+     * Switch the modal between login / forgot / reset / totp views. Adds
+     * .recovery-mode to .login-container so the CSS shrinks the card to a
+     * single panel and hides the brand side; the browser URL is kept in sync
+     * via history.pushState so /forgot-password and /reset-password deep
+     * links (e.g. from an e-mail) still work.
+     */
+    function setMode(mode, opts) {
+        opts = opts || {};
+        container.classList.remove("recovery-mode");
+        [heading, loginForm, forgotForm, resetForm, totpForm, sso].forEach((el) => {
+            if (el) el.classList.add("hidden");
+        });
+        hideIdentityMessages();
+        hideError();
+        switch (mode) {
+            case "forgot":
+                container.classList.add("recovery-mode");
+                forgotForm.classList.remove("hidden");
+                break;
+            case "reset":
+                container.classList.add("recovery-mode");
+                resetForm.classList.remove("hidden");
+                break;
+            case "totp":
+                container.classList.add("recovery-mode");
+                totpForm.classList.remove("hidden");
+                break;
+            default:
+                loginForm.classList.remove("hidden");
+                if (heading) heading.classList.remove("hidden");
+                if (!totpForm.classList.contains("hidden")) totpForm.classList.add("hidden");
+                break;
+        }
+        if (opts.push !== false && window.history && history.pushState) {
+            const target = mode === "forgot" ? "/forgot-password"
+                : mode === "reset" ? ("/reset-password" + (opts.search || ""))
+                : "/login";
+            try { history.pushState({ identity: mode }, "", target); } catch (_) {}
+        }
+    }
+
+    function currentModeFromLocation() {
+        const path = window.location.pathname;
+        if (path === "/forgot-password") return "forgot";
+        if (path === "/reset-password") return "reset";
+        return "login";
+    }
+
+    // The server renders the same template for /login, /forgot-password and
+    // /reset-password; the body data-identity attribute carries the initial
+    // mode so a hard reload or an e-mail deep-link enters the right view.
+    const initialMode = document.body.getAttribute("data-identity") || currentModeFromLocation();
 
     function redirectAfterLogin(body) {
         const target = body && typeof body.return_url === "string" ? body.return_url : "";
@@ -170,14 +333,11 @@
     }
 
     function showTotpPrompt(recommended) {
-        // The "recommended" variant is the OIDC login: the code can be confirmed
-        // or skipped. The password-login variant keeps the hard requirement and
-        // offers only "back to sign-in".
         totpRecommended.classList.toggle("hidden", !recommended);
         totpSkipBtn.classList.toggle("hidden", !recommended);
         totpBackLink.classList.toggle("hidden", recommended);
         hideError();
-        totpForm.classList.remove("hidden");
+        setMode("totp", { push: false });
         document.getElementById("totp-code").focus();
     }
 
@@ -209,7 +369,6 @@
                 }
                 if (body.requires_2fa) {
                     pendingToken = body.pending_token || "";
-                    loginForm.classList.add("hidden");
                     showTotpPrompt(false);
                     return;
                 }
@@ -280,14 +439,14 @@
         }
     });
 
-    document.getElementById("totp-back").addEventListener("click", (event) => {
-        event.preventDefault();
-        pendingToken = "";
-        hideError();
-        totpForm.classList.add("hidden");
-        loginForm.classList.remove("hidden");
-        document.getElementById("username").focus();
-    });
+    if (totpBackLink) {
+        document.getElementById("totp-back").addEventListener("click", (event) => {
+            event.preventDefault();
+            pendingToken = "";
+            setMode("login");
+            document.getElementById("username").focus();
+        });
+    }
 
     document.getElementById("password-toggle").addEventListener("click", () => {
         const input = document.getElementById("password");
@@ -301,6 +460,101 @@
         window.location.assign("/login?lang=" + encodeURIComponent(event.target.value));
     });
 
+    // --- Forgot / reset wiring ------------------------------------------
+    if (forgotLink) {
+        forgotLink.addEventListener("click", (event) => {
+            event.preventDefault();
+            setMode("forgot");
+            const identifier = document.getElementById("identifier");
+            const hint = document.getElementById("username").value.trim();
+            if (identifier && hint && hint.includes("@")) identifier.value = hint;
+            if (identifier) identifier.focus();
+        });
+    }
+    if (forgotBack) {
+        forgotBack.addEventListener("click", (event) => {
+            event.preventDefault();
+            setMode("login");
+            document.getElementById("username").focus();
+        });
+    }
+    if (resetBack) {
+        resetBack.addEventListener("click", (event) => {
+            event.preventDefault();
+            setMode("login");
+        });
+    }
+
+    forgotForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideIdentityMessages();
+        const identifier = document.getElementById("identifier").value.trim();
+        if (!identifier) {
+            showIdentityError(messages.identityFill);
+            return;
+        }
+        const btn = document.getElementById("forgot-btn");
+        setBusy(btn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/auth/forgot", { identifier });
+            if (response.ok) {
+                forgotForm.classList.add("hidden");
+                if (identitySuccessIcon) identitySuccessIcon.textContent = "mark_email_read";
+                if (identitySuccessText) identitySuccessText.textContent = messages.forgotSent;
+                identitySuccess.classList.remove("hidden");
+                return;
+            }
+            if (response.status === 503) {
+                showIdentityError(body.error || messages.identityUnavailable);
+                return;
+            }
+            showIdentityError(body.error || messages.identityError);
+        } catch (_) {
+            showIdentityError(messages.identityError);
+        } finally {
+            setBusy(btn, false);
+        }
+    });
+
+    resetForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        hideIdentityMessages();
+        const pw = document.getElementById("new-password").value;
+        const again = document.getElementById("confirm-password").value;
+        if (!pw || !again) { showIdentityError(messages.identityFill); return; }
+        if (pw.length < 8) { showIdentityError(messages.identityTooShort); return; }
+        if (pw !== again) { showIdentityError(messages.identityMismatch); return; }
+        const token = new URLSearchParams(window.location.search).get("token") || "";
+        if (!token) { showIdentityError(messages.identityInvalid); return; }
+        const btn = document.getElementById("reset-btn");
+        setBusy(btn, true);
+        try {
+            const { response, body } = await postJSON("/api/panel/auth/reset", { token, password: pw });
+            if (response.ok) {
+                resetForm.classList.add("hidden");
+                if (identitySuccessIcon) identitySuccessIcon.textContent = "check_circle";
+                if (identitySuccessText) identitySuccessText.textContent = messages.identitySaved;
+                identitySuccess.classList.remove("hidden");
+                window.setTimeout(() => setMode("login"), 1200);
+                return;
+            }
+            if (response.status === 400) {
+                showIdentityError(body.error || messages.identityInvalid);
+                return;
+            }
+            showIdentityError(body.error || messages.identityError);
+        } catch (_) {
+            showIdentityError(messages.identityError);
+        } finally {
+            setBusy(btn, false);
+        }
+    });
+
+    window.addEventListener("popstate", () => {
+        setMode(currentModeFromLocation(), { push: false });
+    });
+
+    // --- Initial state ---------------------------------------------------
     const params = new URLSearchParams(window.location.search);
     const oidcError = params.get("error");
     if (oidcError) {
@@ -312,7 +566,15 @@
             oidc_unverified_email: messages.oidcUnverifiedEmail,
             oidc_error: messages.oidcFailed
         };
+        setMode("login", { push: false });
         showError(known[oidcError] || messages.oidcFailed);
+    } else if (initialMode === "forgot" || initialMode === "reset") {
+        setMode(initialMode, { push: false });
+        const focusTarget = initialMode === "forgot" ? "identifier" : "new-password";
+        const el = document.getElementById(focusTarget);
+        if (el) el.focus();
+    } else {
+        setMode("login", { push: false });
     }
 
     // An SSO sign-in that passed the IdP but still has a second factor to
@@ -322,7 +584,6 @@
         if (pending) {
             pendingToken = pending;
             oidcTotpPending = true;
-            loginForm.classList.add("hidden");
             showTotpPrompt(true);
         }
     }
@@ -331,13 +592,12 @@
         .then((response) => response.ok ? response.json() : null)
         .then((status) => {
             if (!status || !status.enabled || oidcTotpPending) return;
-            const sso = document.getElementById("login-sso");
             const label = document.getElementById("login-sso-label");
             if (label && status.display_name) {
                 label.textContent = messages.ssoWith.replace("{provider}", status.display_name);
             }
-            if (sso) sso.classList.remove("hidden");
-            if (status.prefer_sso) loginForm.classList.add("hidden");
+            if (sso && initialMode === "login") sso.classList.remove("hidden");
+            if (status.prefer_sso && initialMode === "login") loginForm.classList.add("hidden");
         })
         .catch(() => {});
 

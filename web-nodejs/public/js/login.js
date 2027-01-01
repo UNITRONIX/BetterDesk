@@ -347,6 +347,13 @@
             errorContainer.classList.add('hidden');
             loginForm.classList.add('hidden');
             forgotForm?.classList.remove('hidden');
+            // Shrink the modal to a single panel and keep the URL in sync so
+            // a hard reload or browser Back/Forward still lands on recovery.
+            const container = document.querySelector('.login-container');
+            container?.classList.add('recovery-mode');
+            if (window.history && history.pushState) {
+                try { history.pushState({ identity: 'forgot' }, '', '/forgot-password'); } catch (_) {}
+            }
             const hint = document.getElementById('username')?.value.trim();
             if (forgotEmail && hint && hint.includes('@')) forgotEmail.value = hint;
             forgotEmail?.focus();
@@ -356,6 +363,29 @@
             e.preventDefault();
             forgotForm?.classList.add('hidden');
             loginForm.classList.remove('hidden');
+            errorContainer.classList.add('hidden');
+            const container = document.querySelector('.login-container');
+            container?.classList.remove('recovery-mode');
+            if (window.history && history.pushState) {
+                try { history.pushState({ identity: 'login' }, '', '/login'); } catch (_) {}
+            }
+        });
+
+        // Browser Back/Forward: re-enter the matching mode without pushing a
+        // new history entry, so the modal width and the visible form track the
+        // URL after a popstate event.
+        window.addEventListener('popstate', () => {
+            const path = window.location.pathname;
+            const container = document.querySelector('.login-container');
+            if (path === '/forgot-password') {
+                loginForm.classList.add('hidden');
+                forgotForm?.classList.remove('hidden');
+                container?.classList.add('recovery-mode');
+            } else {
+                forgotForm?.classList.add('hidden');
+                loginForm.classList.remove('hidden');
+                container?.classList.remove('recovery-mode');
+            }
             errorContainer.classList.add('hidden');
         });
 
