@@ -80,15 +80,41 @@ The command emits a JSON report. It:
 4. imports the legacy panel data only into the candidate, merging users by
    username and comparing only authentication columns (console profile fields
    such as `preferred_language` or `email` never look like a conflict);
-5. aborts on user, role, credential, MFA, address-book or primary-key
-   conflicts rather than silently overwriting data;
-6. validates the candidate, compares foreign-key violations against the
+5. aborts on user, role, credential, MFA or address-book conflicts rather than
+   silently overwriting data;
+6. merges panel state tables that both consoles wrote independently (see
+   below) instead of treating shared autoincrement ids as conflicts;
+7. validates the candidate, compares foreign-key violations against the
    baseline taken before the merge (an aged install may already carry orphaned
    rows such as audit entries for deleted users), and atomically activates it.
 
 The original `auth.db` is not changed or deleted. Keep it and the generated
 backups until the upgraded service has been verified and the normal retention
 period has elapsed.
+
+### Merged panel tables
+
+The Node console wrote its panel state into `auth.db` while the Go console
+writes the same tables into `db_v2.sqlite3`. Both number rows from 1 and
+identify records differently (the Node console by autoincrement id, the Go
+console by guid/name/key), so a shared primary key does not mean the same
+record. These tables are merged instead of aborted:
+
+| Table | Identity | Rule |
+| --- | --- | --- |
+| `audit_log` | event content | legacy row keeps its id when free, is appended under a new id on a collision, and is skipped when identical |
+| `device_groups`, `user_groups` | `guid` | target row wins; console-only groups are appended and their member/ACL rows are remapped to the new ids |
+| `device_group_members`, `device_group_user_access`, `device_group_user_group_access`, `user_group_members` | composite primary key | target row wins, legacy rows use remapped group ids |
+| `folders` | `name` | target row wins; console-only folders are appended and folder assignments are remapped |
+| `device_folder_assignments` | `device_id` | target assignment wins; console-only devices are appended |
+| `strategies` | `guid` | target row wins, console-only strategies are appended |
+| `strategy_assignments` | `(target_type, target_key)` | target row wins, console-only assignments are appended |
+| `betterdesk_migrations` | `name` | target row wins, console-only ledger entries are appended |
+| `panel_access_policies`, `migration_notice_acknowledgements`, `user_peer_grants` | primary key | target row wins on a shared key |
+| `role_permissions` | `(role, permission)` | target row wins, console-only overrides are appended |
+
+Every other table keeps the strict comparison: a conflicting row aborts the
+migration so no user data is dropped silently.
 
 ### Known limitations
 

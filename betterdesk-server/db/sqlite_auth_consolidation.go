@@ -398,8 +398,31 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 	if _, err := candidate.Exec(`PRAGMA foreign_keys=OFF`); err != nil {
 		return err
 	}
+	// Panel state tables are merged below instead of copied: both consoles used
+	// independent autoincrement ids and natural keys (guid, name, target) that
+	// can collide without being a real conflict.
+	specialTables := map[string]bool{
+		"address_books":                     true,
+		"audit_log":                         true,
+		"betterdesk_migrations":             true,
+		"device_folder_assignments":         true,
+		"device_group_members":              true,
+		"device_group_user_access":          true,
+		"device_group_user_group_access":    true,
+		"device_groups":                     true,
+		"folders":                           true,
+		"migration_notice_acknowledgements": true,
+		"panel_access_policies":             true,
+		"role_permissions":                  true,
+		"strategies":                        true,
+		"strategy_assignments":              true,
+		"user_group_members":                true,
+		"user_groups":                       true,
+		"user_peer_grants":                  true,
+		"users":                             true,
+	}
 	for _, table := range tableNames {
-		if table == "sqlite_sequence" || table == "address_books" || table == "users" || table == "audit_log" || table == "device_folder_assignments" || table == "betterdesk_migrations" {
+		if table == "sqlite_sequence" || specialTables[table] {
 			continue
 		}
 		if err := copyCompatibleTable(candidate, table); err != nil {
@@ -433,20 +456,42 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		}
 	}
 
+	// Panel groups, folder, strategy and role state were written independently
+	// by the Node console (auth.db) and the Go console (db_v2). Both number rows
+	// from 1, so a shared primary key does not mean the same record. They are
+	// merged by their natural key; the target (Go server) row wins on a match
+	// and legacy-only rows are appended, remapping child rows to the target id.
+	userGroupMap, hasUserGroups, err := mergePanelUserGroups(candidate, sourceTables, copied)
+	if err != nil {
+		return err
+	}
+	if err := mergePanelDeviceGroups(candidate, sourceTables, userGroupMap, hasUserGroups, copied); err != nil {
+		return err
+	}
+	folderMap, err := mergePanelFolders(candidate, sourceTables, copied)
+	if err != nil {
+		return err
+	}
+
 	// device_folder_assignments maps device_id to folder_id. The same device
 	// can exist in both databases with a different folder after the operator
 	// moved it in the panel. The target (Go server) folder assignment is
 	// authoritative; only console-only devices are appended.
 	if _, hasDFA := sourceTables["device_folder_assignments"]; hasDFA {
-		if _, hasTargetDFA := targetTables["device_folder_assignments"]; hasTargetDFA {
-			mergedDFA, err := mergeDeviceFolderAssignments(candidate)
-			if err != nil {
-				return fmt.Errorf("merge legacy table device_folder_assignments: %w", err)
-			}
-			if mergedDFA > 0 {
-				*copied = append(*copied, "device_folder_assignments")
-			}
+		mergedDFA, err := mergeDeviceFolderAssignments(candidate, folderMap)
+		if err != nil {
+			return fmt.Errorf("merge legacy table device_folder_assignments: %w", err)
 		}
+		if mergedDFA > 0 {
+			*copied = append(*copied, "device_folder_assignments")
+		}
+	}
+
+	if err := mergePanelStrategies(candidate, sourceTables, copied); err != nil {
+		return err
+	}
+	if err := mergePanelAccessState(candidate, sourceTables, copied); err != nil {
+		return err
 	}
 
 	// betterdesk_migrations is a bookkeeping ledger keyed by migration name.
@@ -1018,20 +1063,498 @@ func mergeAuditLog(candidate *sql.DB) (int64, error) {
 // mergeDeviceFolderAssignments inserts legacy device folder assignments that
 // do not already exist in the target. The target (Go server) folder_id wins
 // when the same device exists in both databases, because the operator may
-// have moved the device after the console snapshot was taken.
-func mergeDeviceFolderAssignments(candidate *sql.DB) (int64, error) {
-	res, err := candidate.Exec(`
-		INSERT OR IGNORE INTO main.device_folder_assignments (device_id, folder_id, assigned_at)
-		SELECT legacy.device_id, legacy.folder_id, legacy.assigned_at
-		FROM legacy_auth.device_folder_assignments legacy
-		WHERE NOT EXISTS (
-			SELECT 1 FROM main.device_folder_assignments target
-			WHERE target.device_id = legacy.device_id
-		)`)
+// have moved the device after the console snapshot was taken. When folder
+// rows were merged under new ids, folderMap translates the legacy folder_id.
+func mergeDeviceFolderAssignments(candidate *sql.DB, folderMap map[int64]int64) (int64, error) {
+	rows, err := candidate.Query(`
+		SELECT device_id, folder_id, COALESCE(assigned_at, '')
+		FROM legacy_auth.device_folder_assignments ORDER BY rowid`)
+	if err != nil {
+		return 0, err
+	}
+	type assignment struct {
+		deviceID   string
+		folderID   int64
+		assignedAt string
+	}
+	var assignments []assignment
+	for rows.Next() {
+		var a assignment
+		if err := rows.Scan(&a.deviceID, &a.folderID, &a.assignedAt); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		assignments = append(assignments, a)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return 0, err
+	}
+
+	var inserted int64
+	for _, a := range assignments {
+		folderID := a.folderID
+		if folderMap != nil {
+			mapped, ok := folderMap[a.folderID]
+			if !ok {
+				// The legacy folder row was not migrated (orphan assignment).
+				// Keep the raw id only when it names a folder in the target.
+				var exists int
+				if err := candidate.QueryRow(`SELECT 1 FROM main.folders WHERE id = ?`, a.folderID).Scan(&exists); err != nil {
+					continue
+				}
+			} else {
+				folderID = mapped
+			}
+		}
+		res, err := candidate.Exec(`
+			INSERT OR IGNORE INTO main.device_folder_assignments (device_id, folder_id, assigned_at)
+			VALUES (?, ?, ?)`, a.deviceID, folderID, a.assignedAt)
+		if err != nil {
+			return 0, err
+		}
+		if affected, err := res.RowsAffected(); err == nil {
+			inserted += affected
+		}
+	}
+	return inserted, nil
+}
+
+// mergePanelUserGroups merges user_groups by guid and user_group_members
+// through the resulting id map. It returns the legacy id to target id mapping
+// and whether the legacy database had a user_groups table at all.
+func mergePanelUserGroups(candidate *sql.DB, sourceTables map[string]string, copied *[]string) (map[int64]int64, bool, error) {
+	if _, has := sourceTables["user_groups"]; !has {
+		return nil, false, nil
+	}
+	groupMap, inserted, err := mergeKeyedTable(candidate, "user_groups", []string{"guid"}, "id")
+	if err != nil {
+		return nil, false, fmt.Errorf("merge legacy table user_groups: %w", err)
+	}
+	if inserted > 0 {
+		*copied = append(*copied, "user_groups")
+	}
+	if _, has := sourceTables["user_group_members"]; has {
+		merged, err := mergeRemappedRows(candidate, "user_group_members", map[string]map[int64]int64{
+			"user_group_id": groupMap,
+		})
+		if err != nil {
+			return nil, false, fmt.Errorf("merge legacy table user_group_members: %w", err)
+		}
+		if merged > 0 {
+			*copied = append(*copied, "user_group_members")
+		}
+	}
+	return groupMap, true, nil
+}
+
+// mergePanelDeviceGroups merges device_groups by guid and the membership/ACL
+// tables through the device group and user group id maps.
+func mergePanelDeviceGroups(candidate *sql.DB, sourceTables map[string]string, userGroupMap map[int64]int64, hasUserGroups bool, copied *[]string) error {
+	if _, has := sourceTables["device_groups"]; !has {
+		return nil
+	}
+	groupMap, inserted, err := mergeKeyedTable(candidate, "device_groups", []string{"guid"}, "id")
+	if err != nil {
+		return fmt.Errorf("merge legacy table device_groups: %w", err)
+	}
+	if inserted > 0 {
+		*copied = append(*copied, "device_groups")
+	}
+	children := []struct {
+		table  string
+		remaps map[string]map[int64]int64
+	}{
+		{"device_group_members", map[string]map[int64]int64{"device_group_id": groupMap}},
+		{"device_group_user_access", map[string]map[int64]int64{"device_group_id": groupMap}},
+		{"device_group_user_group_access", map[string]map[int64]int64{"device_group_id": groupMap}},
+	}
+	if hasUserGroups {
+		children[2].remaps["user_group_id"] = userGroupMap
+	}
+	for _, child := range children {
+		if _, has := sourceTables[child.table]; !has {
+			continue
+		}
+		merged, err := mergeRemappedRows(candidate, child.table, child.remaps)
+		if err != nil {
+			return fmt.Errorf("merge legacy table %s: %w", child.table, err)
+		}
+		if merged > 0 {
+			*copied = append(*copied, child.table)
+		}
+	}
+	return nil
+}
+
+// mergePanelFolders merges folders by name. Both consoles have their own
+// default folders, so a shared autoincrement id does not identify the same
+// folder. The returned map is nil when the legacy database has no folders
+// table, in which case legacy assignments keep their folder ids as-is.
+func mergePanelFolders(candidate *sql.DB, sourceTables map[string]string, copied *[]string) (map[int64]int64, error) {
+	if _, has := sourceTables["folders"]; !has {
+		return nil, nil
+	}
+	folderMap, inserted, err := mergeKeyedTable(candidate, "folders", []string{"name"}, "id")
+	if err != nil {
+		return nil, fmt.Errorf("merge legacy table folders: %w", err)
+	}
+	if inserted > 0 {
+		*copied = append(*copied, "folders")
+	}
+	return folderMap, nil
+}
+
+// mergePanelStrategies merges strategies by guid and strategy assignments by
+// their (target_type, target_key) uniqueness key; the target row wins.
+func mergePanelStrategies(candidate *sql.DB, sourceTables map[string]string, copied *[]string) error {
+	if _, has := sourceTables["strategies"]; has {
+		_, inserted, err := mergeKeyedTable(candidate, "strategies", []string{"guid"}, "id")
+		if err != nil {
+			return fmt.Errorf("merge legacy table strategies: %w", err)
+		}
+		if inserted > 0 {
+			*copied = append(*copied, "strategies")
+		}
+	}
+	if _, has := sourceTables["strategy_assignments"]; has {
+		_, inserted, err := mergeKeyedTable(candidate, "strategy_assignments", []string{"target_type", "target_key"}, "id")
+		if err != nil {
+			return fmt.Errorf("merge legacy table strategy_assignments: %w", err)
+		}
+		if inserted > 0 {
+			*copied = append(*copied, "strategy_assignments")
+		}
+	}
+	return nil
+}
+
+// mergePanelAccessState merges the Next accounts access state and per-user
+// grants. The target row wins on a shared identity; legacy-only rows are
+// appended.
+func mergePanelAccessState(candidate *sql.DB, sourceTables map[string]string, copied *[]string) error {
+	for _, table := range []string{"panel_access_policies", "migration_notice_acknowledgements", "user_peer_grants"} {
+		if _, has := sourceTables[table]; !has {
+			continue
+		}
+		merged, err := mergeIgnoreDuplicateRows(candidate, table)
+		if err != nil {
+			return fmt.Errorf("merge legacy table %s: %w", table, err)
+		}
+		if merged > 0 {
+			*copied = append(*copied, table)
+		}
+	}
+	if _, has := sourceTables["role_permissions"]; has {
+		_, inserted, err := mergeKeyedTable(candidate, "role_permissions", []string{"role", "permission"}, "id")
+		if err != nil {
+			return fmt.Errorf("merge legacy table role_permissions: %w", err)
+		}
+		if inserted > 0 {
+			*copied = append(*copied, "role_permissions")
+		}
+	}
+	return nil
+}
+
+// mergeKeyedTable merges legacy rows into main.<table> by a natural key (for
+// example guid or a unique pair of columns). A target row with the same key
+// wins and the legacy row is skipped; a legacy-only row is inserted with its
+// original integer id when that id is free, or under a new id when it
+// collides with an unrelated target row. The returned map translates every
+// legacy id to the target id so child tables can be remapped.
+func mergeKeyedTable(candidate *sql.DB, table string, keyCols []string, pkCol string) (map[int64]int64, int64, error) {
+	sourceCols, err := sqliteColumns(candidate, "legacy_auth", table)
+	if err != nil {
+		return nil, 0, err
+	}
+	targetCols, err := sqliteColumns(candidate, "main", table)
+	if err != nil {
+		return nil, 0, err
+	}
+	targetSet := make(map[string]bool, len(targetCols))
+	for _, col := range targetCols {
+		targetSet[col.Name] = true
+	}
+	var cols []string
+	common := make(map[string]bool)
+	for _, col := range sourceCols {
+		if !targetSet[col.Name] {
+			continue
+		}
+		if !sqliteIdentifier.MatchString(col.Name) {
+			return nil, 0, fmt.Errorf("unsafe column name %q", col.Name)
+		}
+		cols = append(cols, col.Name)
+		common[col.Name] = true
+	}
+	if !common[pkCol] {
+		return nil, 0, fmt.Errorf("primary key column %q missing", pkCol)
+	}
+	for _, key := range keyCols {
+		if !common[key] {
+			return nil, 0, fmt.Errorf("key column %q missing", key)
+		}
+	}
+
+	rows, err := candidate.Query(`SELECT ` + quoteIdentifiers(cols) + ` FROM legacy_auth."` + table + `" ORDER BY rowid`)
+	if err != nil {
+		return nil, 0, err
+	}
+	index := make(map[string]int, len(cols))
+	for i, col := range cols {
+		index[col] = i
+	}
+	var legacyRows [][]any
+	for rows.Next() {
+		values := make([]any, len(cols))
+		pointers := make([]any, len(cols))
+		for i := range values {
+			pointers[i] = &values[i]
+		}
+		if err := rows.Scan(pointers...); err != nil {
+			rows.Close()
+			return nil, 0, err
+		}
+		for i, value := range values {
+			if raw, ok := value.([]byte); ok {
+				values[i] = append([]byte(nil), raw...)
+			}
+		}
+		legacyRows = append(legacyRows, values)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return nil, 0, err
+	}
+
+	keyLookup := make([]string, len(keyCols))
+	for i, key := range keyCols {
+		keyLookup[i] = `"` + key + `" = ?`
+	}
+	whereKey := strings.Join(keyLookup, " AND ")
+	idMap := make(map[int64]int64, len(legacyRows))
+	var inserted int64
+	for _, values := range legacyRows {
+		legacyID, ok := toInt64(values[index[pkCol]])
+		if !ok {
+			return nil, 0, fmt.Errorf("table %s has a non-integer %s", table, pkCol)
+		}
+		keyArgs := make([]any, len(keyCols))
+		for i, key := range keyCols {
+			keyArgs[i] = values[index[key]]
+		}
+		var targetID int64
+		err := candidate.QueryRow(`SELECT "`+pkCol+`" FROM main."`+table+`" WHERE `+whereKey+` LIMIT 1`, keyArgs...).Scan(&targetID)
+		if err == nil {
+			idMap[legacyID] = targetID
+			continue
+		}
+		if !errors.Is(err, sql.ErrNoRows) {
+			return nil, 0, err
+		}
+
+		var taken int
+		err = candidate.QueryRow(`SELECT 1 FROM main."`+table+`" WHERE "`+pkCol+`" = ?`, legacyID).Scan(&taken)
+		useLegacyID := errors.Is(err, sql.ErrNoRows)
+		if err != nil && !useLegacyID {
+			return nil, 0, err
+		}
+		insertCols := cols
+		insertValues := values
+		if !useLegacyID {
+			insertCols = make([]string, 0, len(cols)-1)
+			insertValues = make([]any, 0, len(cols)-1)
+			for i, col := range cols {
+				if col == pkCol {
+					continue
+				}
+				insertCols = append(insertCols, col)
+				insertValues = append(insertValues, values[i])
+			}
+		}
+		placeholders := make([]string, len(insertCols))
+		for i := range placeholders {
+			placeholders[i] = "?"
+		}
+		res, err := candidate.Exec(`INSERT INTO main."`+table+`" (`+quoteIdentifiers(insertCols)+`) VALUES (`+strings.Join(placeholders, ", ")+`)`, insertValues...)
+		if err != nil {
+			return nil, 0, err
+		}
+		newID := legacyID
+		if !useLegacyID {
+			assigned, err := res.LastInsertId()
+			if err != nil {
+				return nil, 0, err
+			}
+			newID = assigned
+		}
+		idMap[legacyID] = newID
+		inserted++
+	}
+	return idMap, inserted, nil
+}
+
+// mergeRemappedRows copies legacy rows of a child table into the target,
+// translating the listed id columns through the given maps and keeping the
+// target row when the primary key already exists. Rows whose parent id has no
+// mapping are skipped instead of introducing a foreign key violation.
+func mergeRemappedRows(candidate *sql.DB, table string, remaps map[string]map[int64]int64) (int64, error) {
+	sourceCols, err := sqliteColumns(candidate, "legacy_auth", table)
+	if err != nil {
+		return 0, err
+	}
+	targetCols, err := sqliteColumns(candidate, "main", table)
+	if err != nil {
+		return 0, err
+	}
+	targetSet := make(map[string]bool, len(targetCols))
+	for _, col := range targetCols {
+		targetSet[col.Name] = true
+	}
+	var cols []string
+	index := make(map[string]int)
+	for _, col := range sourceCols {
+		if !targetSet[col.Name] {
+			continue
+		}
+		if !sqliteIdentifier.MatchString(col.Name) {
+			return 0, fmt.Errorf("unsafe column name %q", col.Name)
+		}
+		index[col.Name] = len(cols)
+		cols = append(cols, col.Name)
+	}
+	for col := range remaps {
+		if _, ok := index[col]; !ok {
+			return 0, fmt.Errorf("remap column %q missing", col)
+		}
+	}
+
+	rows, err := candidate.Query(`SELECT ` + quoteIdentifiers(cols) + ` FROM legacy_auth."` + table + `" ORDER BY rowid`)
+	if err != nil {
+		return 0, err
+	}
+	var legacyRows [][]any
+	for rows.Next() {
+		values := make([]any, len(cols))
+		pointers := make([]any, len(cols))
+		for i := range values {
+			pointers[i] = &values[i]
+		}
+		if err := rows.Scan(pointers...); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		for i, value := range values {
+			if raw, ok := value.([]byte); ok {
+				values[i] = append([]byte(nil), raw...)
+			}
+		}
+		legacyRows = append(legacyRows, values)
+	}
+	err = rows.Err()
+	rows.Close()
+	if err != nil {
+		return 0, err
+	}
+
+	placeholders := make([]string, len(cols))
+	for i := range placeholders {
+		placeholders[i] = "?"
+	}
+	var merged int64
+	for _, values := range legacyRows {
+		skip := false
+		for col, mapping := range remaps {
+			value, ok := toInt64(values[index[col]])
+			if !ok {
+				skip = true
+				break
+			}
+			mapped, ok := mapping[value]
+			if !ok {
+				skip = true
+				break
+			}
+			values[index[col]] = mapped
+		}
+		if skip {
+			continue
+		}
+		res, err := candidate.Exec(`INSERT OR IGNORE INTO main."`+table+`" (`+quoteIdentifiers(cols)+`) VALUES (`+strings.Join(placeholders, ", ")+`)`, values...)
+		if err != nil {
+			return 0, err
+		}
+		if affected, err := res.RowsAffected(); err == nil {
+			merged += affected
+		}
+	}
+	return merged, nil
+}
+
+// mergeIgnoreDuplicateRows appends legacy rows whose primary key is not
+// present in the target. It suits tables whose primary key is the full
+// natural identity (panel access policies, migration acknowledgements and
+// per-user grants): a shared row with a different timestamp is not a
+// conflict, and the target row is authoritative.
+func mergeIgnoreDuplicateRows(candidate *sql.DB, table string) (int64, error) {
+	sourceCols, err := sqliteColumns(candidate, "legacy_auth", table)
+	if err != nil {
+		return 0, err
+	}
+	targetCols, err := sqliteColumns(candidate, "main", table)
+	if err != nil {
+		return 0, err
+	}
+	targetSet := make(map[string]bool, len(targetCols))
+	for _, col := range targetCols {
+		targetSet[col.Name] = true
+	}
+	var cols []string
+	for _, col := range sourceCols {
+		if !targetSet[col.Name] {
+			continue
+		}
+		if !sqliteIdentifier.MatchString(col.Name) {
+			return 0, fmt.Errorf("unsafe column name %q", col.Name)
+		}
+		cols = append(cols, col.Name)
+	}
+	if len(cols) == 0 {
+		return 0, errors.New("no common columns")
+	}
+	res, err := candidate.Exec(`INSERT OR IGNORE INTO main."` + table + `" (` + quoteIdentifiers(cols) + `)
+		SELECT ` + quoteIdentifiers(cols) + ` FROM legacy_auth."` + table + `"`)
 	if err != nil {
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+func toInt64(value any) (int64, bool) {
+	switch v := value.(type) {
+	case int64:
+		return v, true
+	case int:
+		return int64(v), true
+	case int32:
+		return int64(v), true
+	case float64:
+		return int64(v), true
+	case []byte:
+		var n int64
+		if _, err := fmt.Sscan(string(v), &n); err == nil {
+			return n, true
+		}
+	case string:
+		var n int64
+		if _, err := fmt.Sscan(v, &n); err == nil {
+			return n, true
+		}
+	}
+	return 0, false
 }
 
 // mergeBetterdeskMigrations appends legacy ledger entries that do not exist in
