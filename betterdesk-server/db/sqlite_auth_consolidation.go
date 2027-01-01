@@ -414,6 +414,7 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 		"migration_notice_acknowledgements": true,
 		"panel_access_policies":             true,
 		"role_permissions":                  true,
+		"settings":                          true,
 		"strategies":                        true,
 		"strategy_assignments":              true,
 		"user_group_members":                true,
@@ -492,6 +493,27 @@ func migrateLegacyAuthIntoCandidate(candidate *sql.DB, sourcePath, sourceHash st
 	}
 	if err := mergePanelAccessState(candidate, sourceTables, copied); err != nil {
 		return err
+	}
+
+	// settings is a key/value store keyed by setting name. Both consoles write
+	// it once consolidation flipped SQLITE_AUTH_DB_MODE=consolidated (the Node
+	// console created its legacy table inside db_v2), so a shared key with a
+	// different value is normal panel drift, not a conflict. The target (Go
+	// server) value is authoritative; console-only keys are appended.
+	if _, hasSettings := sourceTables["settings"]; hasSettings {
+		if _, exists := targetTables["settings"]; !exists {
+			if err := createLegacyTable(candidate, sourceTables["settings"]); err != nil {
+				return fmt.Errorf("create legacy table settings: %w", err)
+			}
+			targetTables["settings"] = sourceTables["settings"]
+		}
+		mergedSettings, err := mergeIgnoreDuplicateRows(candidate, "settings")
+		if err != nil {
+			return fmt.Errorf("merge legacy table settings: %w", err)
+		}
+		if mergedSettings > 0 {
+			*copied = append(*copied, "settings")
+		}
 	}
 
 	// betterdesk_migrations is a bookkeeping ledger keyed by migration name.
@@ -967,13 +989,23 @@ func copyCompatibleTable(candidate *sql.DB, table string) error {
 	for _, col := range cols {
 		different = append(different, `NOT (target."`+col+`" IS source."`+col+`")`)
 	}
-	conflictSQL := `SELECT 1 FROM legacy_auth."` + table + `" source
+	columnList := make([]string, 0, len(primary))
+	for _, col := range primary {
+		columnList = append(columnList, `source."`+col+`"`)
+	}
+	pkSelection := strings.Join(columnList, ", ")
+	if len(primary) > 1 {
+		pkSelection = "concat_ws('|', " + pkSelection + ")"
+	}
+	conflictSQL := `SELECT ` + pkSelection + ` FROM legacy_auth."` + table + `" source
 		INNER JOIN main."` + table + `" target ON ` + strings.Join(predicates, " AND ") +
 		` WHERE ` + strings.Join(different, " OR ") + ` LIMIT 1`
-	var conflict int
+	var conflict any
 	err = candidate.QueryRow(conflictSQL).Scan(&conflict)
 	if err == nil {
-		return errors.New("conflicting row with the same primary key")
+		// Name the exact colliding key: operators resolving issue #569 by hand
+		// cannot tell which row the generic message referred to.
+		return fmt.Errorf("conflicting row with the same primary key (%s=%s)", strings.Join(primary, ", "), formatPKValue(conflict))
 	}
 	if !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -982,6 +1014,22 @@ func copyCompatibleTable(candidate *sql.DB, table string) error {
 		SELECT ` + columnsSQL + ` FROM legacy_auth."` + table + `" source
 		WHERE NOT EXISTS (SELECT 1 FROM main."` + table + `" target WHERE ` + strings.Join(predicates, " AND ") + `)`)
 	return err
+}
+
+// formatPKValue renders the colliding primary key value for an error message.
+// Keys are identifiers (usernames, setting names, ids), never secrets, so the
+// operator can locate the exact row without a sqlite client.
+func formatPKValue(value any) string {
+	switch v := value.(type) {
+	case nil:
+		return "NULL"
+	case []byte:
+		return string(v)
+	case string:
+		return v
+	default:
+		return fmt.Sprint(v)
+	}
 }
 
 // mergeAuditLog appends legacy audit_log rows to the consolidated database.
