@@ -184,9 +184,10 @@ function normalizeLoginPromoMode(mode) {
 }
 
 /**
- * Soft-migrate installs that never saved loginPromoMode.
- * Default to classic (centered form, no promo carousel). Operators who want
- * slides or a single wallpaper pick that explicitly in Settings → Branding.
+ * Resolve the login promo mode for installs that never saved one.
+ * Default to the modal card layout (BetterDesk NEXT centered split modal).
+ * Operators can still pick classic, single or slides in Settings -> Branding;
+ * an explicitly stored value always wins.
  * @param {string|undefined} storedMode
  * @param {Object} _branding
  * @param {boolean} hadExplicitMode
@@ -194,7 +195,7 @@ function normalizeLoginPromoMode(mode) {
  */
 function resolveLoginPromoMode(storedMode, _branding, hadExplicitMode) {
     if (hadExplicitMode) return normalizeLoginPromoMode(storedMode);
-    return 'classic';
+    return 'modal';
 }
 
 /**
@@ -436,8 +437,8 @@ const DEFAULT_BRANDING = {
     loginBgOverlay: '',     // dark overlay opacity 0-100 (%)
     loginTitle: '',         // overrides the login heading
     loginSubtitle: '',      // overrides the login subtitle
-    // classic = centered form; single = split + loginBg*; slides = carousel (max 10)
-    loginPromoMode: 'classic',
+    // classic = centered form; single = split + loginBg*; slides = carousel (max 10); modal = BetterDesk NEXT centered split card
+    loginPromoMode: 'modal',
     loginSlides: [],         // filled with getDefaultLoginSlides() at module init / on load
 
     // Footer / attribution
@@ -628,8 +629,13 @@ async function loadBranding() {
         const branding = JSON.parse(JSON.stringify(DEFAULT_BRANDING));
         branding.loginSlides = getDefaultLoginSlides();
 
+        // Sentinel row that records the one-time "old classic default -> modal"
+        // upgrade so a deliberate operator choice made after the update is kept.
+        const MODAL_MIGRATION_KEY = 'loginModalDefaultMigrated';
+
         let hadExplicitPromoMode = false;
         let hadExplicitSlides = false;
+        let modalMigrationDone = false;
 
         for (const row of rows) {
             if (row.key === 'colors') {
@@ -645,6 +651,8 @@ async function loadBranding() {
             } else if (row.key === 'loginPromoMode') {
                 hadExplicitPromoMode = true;
                 branding.loginPromoMode = normalizeLoginPromoMode(row.value);
+            } else if (row.key === MODAL_MIGRATION_KEY) {
+                modalMigrationDone = true;
             } else if (row.key in branding) {
                 branding[row.key] = row.value;
             }
@@ -657,6 +665,25 @@ async function loadBranding() {
         );
         if (!hadExplicitSlides) {
             branding.loginSlides = getDefaultLoginSlides();
+        }
+
+        // Every instance must show the new BetterDesk NEXT modal after the
+        // update. Older installs persisted the previous 'classic' default as an
+        // explicit row whenever branding settings were saved, so the code
+        // default alone would not reach them. Upgrade 'classic' -> 'modal' once
+        // and stamp the sentinel; other modes (single/slides) and any choice
+        // made after this run are left untouched.
+        if (!modalMigrationDone) {
+            const migrateEntries = [{ key: MODAL_MIGRATION_KEY, value: 'true' }];
+            if (hadExplicitPromoMode && branding.loginPromoMode === 'classic') {
+                branding.loginPromoMode = 'modal';
+                migrateEntries.push({ key: 'loginPromoMode', value: 'modal' });
+            }
+            try {
+                await db.saveBrandingConfigBatch(migrateEntries);
+            } catch (e) {
+                console.error('[Branding] Modal default migration write failed (non-fatal):', e.message);
+            }
         }
 
         brandingCache = branding;

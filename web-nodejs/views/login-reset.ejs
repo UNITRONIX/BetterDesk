@@ -18,9 +18,31 @@
     <link rel="stylesheet" href="/css/login.css?v=<%= cacheVersion %>">
     <link rel="stylesheet" href="/css/console-kit.css?v=<%= cacheVersion %>">
 </head>
-<body class="login-page">
+<%
+    // Mirror login.ejs so the reset / invite landing page adopts the same
+    // centered modal card (brand panel + form) the operator selected.
+    var promoMode = (branding && branding.loginPromoMode) || 'classic';
+    if (promoMode !== 'classic' && promoMode !== 'single' && promoMode !== 'slides' && promoMode !== 'modal') promoMode = 'classic';
+%>
+<body class="login-page login-layout-<%= promoMode %>">
     <div class="login-main">
         <div class="login-container">
+            <% if (promoMode === 'modal') { %>
+            <aside class="login-brand-panel" aria-hidden="true">
+                <div class="login-brand-panel-logo">
+                    <% if (branding.logoType === 'text' && branding.logoText) { %>
+                    <span class="brand-text-logo brand-text-logo-lg"><%= branding.logoText %><% if (branding.logoTextAccent) { %><span class="brand-text-accent"><%= branding.logoTextAccent %></span><% } %></span>
+                    <% } else if (branding.logoType === 'svg' && branding.logoSvg) { %>
+                    <span class="login-brand-panel-svg"><%- branding.logoSvg %></span>
+                    <% } else if (branding.logoType === 'image' && branding.logoUrl && branding.logoUrl !== '/img/betterdesk_icon.png') { %>
+                    <img src="<%= branding.logoUrl %>" alt="" class="login-brand-panel-img">
+                    <% } else { %>
+                    <img src="/img/betterdesk-next.png" alt="<%= appName %>" class="login-brand-panel-img login-brand-panel-builtin">
+                    <% } %>
+                </div>
+                <span class="login-brand-panel-version">v<%= appVersion %></span>
+            </aside>
+            <% } %>
             <div class="login-card">
                 <div class="login-header">
                     <div class="login-logo">

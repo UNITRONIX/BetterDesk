@@ -730,6 +730,24 @@ body.login-layout-modal {
 /* The brand is already on the left panel — do not repeat it above the form. */
 .login-page.login-layout-modal .login-brand { display: none; }
 
+/* The reset / invite landing page (login-reset.ejs) shares this modal card.
+   Its in-card logo sits inside .login-header, so hide it here too and let the
+   brand panel carry the mark. */
+.login-page.login-layout-modal .login-header .login-logo { display: none; }
+
+/* Scale the 2FA / e-mail-code / SSO sub-forms so every login method keeps the
+   same modal rhythm as the primary credentials form (they are plain px sizes
+   outside this layout). */
+.login-page.login-layout-modal .login-card .totp-header { margin-bottom: clamp(12px, 2.2vh, 22px); }
+.login-page.login-layout-modal .login-card .totp-icon { font-size: clamp(28px, 4.5vh, 40px); margin-bottom: clamp(4px, 0.8vh, 8px); }
+.login-page.login-layout-modal .login-card .totp-title { font-size: clamp(1.05rem, 1rem + 0.5vw, 1.3rem); }
+.login-page.login-layout-modal .login-card .totp-subtitle { font-size: clamp(0.8rem, 0.74rem + 0.3vw, 0.92rem); }
+.login-page.login-layout-modal .login-card .totp-input { font-size: clamp(1rem, 0.95rem + 0.4vw, 1.25rem); }
+.login-page.login-layout-modal .login-card .login-sso { margin-top: clamp(10px, 1.8vh, 18px); }
+.login-page.login-layout-modal .login-card .login-divider { margin-bottom: clamp(8px, 1.4vh, 14px); }
+.login-page.login-layout-modal .login-card .totp-recovery-link,
+.login-page.login-layout-modal .login-card .totp-back-link { font-size: clamp(0.8rem, 0.76rem + 0.2vw, 0.88rem); }
+
 /* Narrow viewports: collapse to a single column showing only the form. */
 @media (max-width: 767px) {
     .login-page.login-layout-modal .login-brand-panel { display: none; }

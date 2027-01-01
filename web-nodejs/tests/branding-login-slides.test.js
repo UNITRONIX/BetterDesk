@@ -35,7 +35,7 @@ describe('login promo slides branding', () => {
         assert.strictEqual(brandingService.normalizeLoginPromoMode('nope'), 'classic');
         assert.strictEqual(
             brandingService.resolveLoginPromoMode(undefined, { loginBgImageUrl: '/uploads/x.jpg' }, false),
-            'classic'
+            'modal'
         );
         assert.strictEqual(
             brandingService.resolveLoginPromoMode('single', { loginBgType: 'inherit' }, true),
