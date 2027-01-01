@@ -13,7 +13,7 @@ import (
 // Templates and assets are compiled into the binary. Page islands (the
 // existing vanilla JS) are added to assets/ as pages migrate.
 //
-//go:embed templates/*/*.html assets/css/*.css assets/js/*.js assets/fonts/*.woff2 assets/favicon.svg data/supporters.json
+//go:embed templates/*/*.html assets/css/*.css assets/js/*.js assets/fonts/*.woff2 assets/img/*.png assets/img/*.jpg assets/favicon.svg data/supporters.json
 var embeddedFS embed.FS
 
 func templateSources() fs.FS {

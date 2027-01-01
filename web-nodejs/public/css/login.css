@@ -108,8 +108,45 @@
 }
 @keyframes login-spin { to { transform: rotate(360deg); } }
 .login-forgot { text-align: center; margin-top: 12px; font-size: 13px; }
-.login-forgot a, .totp-recovery-link a, .totp-back-link a { color: var(--accent-blue, #58a6ff); text-decoration: none; }
-.login-forgot a:hover, .totp-recovery-link a:hover, .totp-back-link a:hover { text-decoration: underline; }
+.totp-recovery-link a, .totp-back-link a { color: var(--accent-blue, #58a6ff); text-decoration: none; }
+.totp-recovery-link a:hover, .totp-back-link a:hover { text-decoration: underline; }
+
+/* Password recovery sits under the sign-in button and reuses its silhouette
+   (full width, same radius) at a lower profile. Default state is an empty gray
+   outline so it reads as secondary; hovering or focusing fades it into the
+   danger accent instead of snapping. */
+.login-forgot a {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: clamp(5px, 0.9vh, 8px) var(--space-md, 16px);
+    border: 1px solid var(--border-primary, #30363d);
+    border-radius: var(--radius-md, 8px);
+    background: transparent;
+    color: var(--text-secondary, #8b949e);
+    font-size: var(--font-size-sm, 0.875rem);
+    font-weight: var(--font-weight-medium, 500);
+    text-decoration: none;
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+    /* ui-polish.css flattens every transition under prefers-reduced-motion.
+       This one only cross-fades colours — no movement — so it stays smooth;
+       the selector outranks the universal `*` override. */
+    transition-duration: 0.25s !important;
+}
+.login-forgot a:hover,
+.login-forgot a:focus-visible {
+    border-color: var(--accent-red, #f85149);
+    background: var(--accent-red-muted, rgba(248, 81, 73, 0.15));
+    box-shadow: 0 0 0 3px var(--accent-red-muted, rgba(248, 81, 73, 0.15));
+    color: var(--accent-red, #f85149);
+    text-decoration: none;
+}
+.login-forgot a:active {
+    background: var(--accent-red, #f85149);
+    border-color: var(--accent-red, #f85149);
+    color: #fff;
+}
 
 .login-sso { margin-top: 16px; }
 .login-divider { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 12px; color: var(--text-secondary); }
@@ -496,4 +533,202 @@ body.login-layout-slides {
 
 @media (prefers-reduced-motion: reduce) {
     .login-page * { transition: none !important; }
+}
+
+/* ==================== Modal Card Layout (loginPromoMode = modal) ==================== */
+/* Centered, elevated modal card: brand panel on the left (~60%), the
+   standard login form on the right (~40%, min 320px). Fonts, inputs and
+   buttons keep the shared console classes, so the card cannot drift from
+   the theme. The panel surface and logo size are driven by the
+   --login-brand-panel-* tokens emitted by the branding service. */
+html:has(body.login-layout-modal),
+body.login-layout-modal {
+    height: 100%;
+}
+
+.login-page.login-layout-modal {
+    padding: 24px 16px;
+    overflow: auto;
+}
+
+.login-page.login-layout-modal {
+    position: relative;
+    overflow: hidden;
+    /* Generated glowing-circle backdrop (cleaned from the README hero banner)
+       behind the floating modal, dimmed by a dark overlay so the card and its
+       text stay legible. */
+    background:
+        linear-gradient(rgba(6, 10, 16, 0.55), rgba(6, 10, 16, 0.74)),
+        url('/img/login-bg.jpg') center / cover no-repeat fixed,
+        var(--bg-primary, #0d1117);
+}
+
+.login-page.login-layout-modal .login-container { position: relative; z-index: 1; }
+
+.login-page.login-layout-modal .login-main {
+    min-height: 100%;
+}
+
+.login-page.login-layout-modal .login-container {
+    display: flex;
+    align-items: stretch;
+    width: min(92vw, 840px);
+    max-width: min(92vw, 840px);
+    max-height: calc(100vh - 48px);
+    overflow: hidden;
+    background: var(--surface-glass-bg-secondary, var(--bg-primary, #0d1117));
+    backdrop-filter: blur(var(--surface-glass-blur, 16px)) saturate(var(--surface-glass-saturate, 1.2));
+    -webkit-backdrop-filter: blur(var(--surface-glass-blur, 16px)) saturate(var(--surface-glass-saturate, 1.2));
+    border: 1px solid var(--surface-glass-border, var(--border-primary, #30363d));
+    border-radius: 16px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+}
+
+.login-brand-panel {
+    position: relative;
+    display: flex;
+    flex: 2 1 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 14px;
+    min-width: 0;
+    padding: 32px 24px;
+    /* Flat neutral gray matching the form side; the branding service may
+       override --login-brand-panel-bg with a configured login background. */
+    background: var(--login-brand-panel-bg, var(--bg-secondary, #161b22));
+    border-right: 1px solid var(--surface-glass-border, var(--border-primary, #30363d));
+}
+
+.login-brand-panel-logo {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 10px;
+    max-width: 100%;
+}
+
+.login-brand-panel-logo .material-icons {
+    font-size: clamp(40px, 6vh, 60px);
+    color: var(--accent-blue, #58a6ff);
+}
+
+.login-brand-panel-img {
+    width: auto;
+    height: var(--login-brand-logo-height, clamp(40px, 6.5vh, 60px));
+    max-height: var(--login-brand-logo-height, clamp(40px, 6.5vh, 60px));
+    max-width: min(300px, 100%);
+    object-fit: contain;
+}
+
+/* Built-in BetterDesk lockup is alpha-trimmed to the mark and is roughly
+   3.9:1, so it is sized by width: it fills the brand panel and grows with the
+   card instead of being clipped by a fixed height. The clamp below is only a
+   ceiling for short viewports. */
+.login-brand-panel-builtin {
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    max-height: clamp(76px, 11vh, 112px);
+}
+
+.login-brand-panel-svg svg {
+    height: var(--login-brand-logo-height, clamp(48px, 8vh, 76px));
+    width: auto;
+}
+
+.login-brand-panel-text {
+    font-size: clamp(1.25rem, 2.6vh, 1.75rem);
+    font-weight: 700;
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+}
+
+.login-brand-panel .brand-text-logo-lg {
+    font-size: clamp(1.5rem, 3vh, 2rem);
+    color: var(--text-primary);
+}
+
+/* Version number lives in the bottom-left corner of the brand panel. */
+.login-brand-panel-version {
+    position: absolute;
+    left: 24px;
+    bottom: 16px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-family: var(--font-mono, ui-monospace, monospace);
+    opacity: 0.8;
+}
+
+.login-page.login-layout-modal .login-card {
+    display: flex;
+    flex: 2 1 0;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    min-width: 280px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    padding: clamp(20px, 3.5vh, 36px) clamp(18px, 2.6vw, 30px);
+}
+
+/* Scale the form section with the panel so inputs, labels, buttons and copy
+   shrink together on the narrower right column instead of overflowing. */
+.login-page.login-layout-modal .login-card .login-heading { margin-bottom: clamp(14px, 2.6vh, 26px); }
+.login-page.login-layout-modal .login-card .login-title { font-size: clamp(1.15rem, 1rem + 0.7vw, 1.5rem); }
+.login-page.login-layout-modal .login-card .login-subtitle { font-size: clamp(0.8rem, 0.74rem + 0.3vw, 0.92rem); }
+.login-page.login-layout-modal .login-card .login-form { margin-bottom: clamp(12px, 2.2vh, 22px); }
+.login-page.login-layout-modal .login-card .login-form .form-group { margin-bottom: clamp(11px, 1.9vh, 18px); }
+.login-page.login-layout-modal .login-card .login-form .form-label { font-size: clamp(0.78rem, 0.73rem + 0.25vw, 0.88rem); }
+.login-page.login-layout-modal .login-card .login-form .form-input {
+    padding: clamp(9px, 1.5vh, 13px) clamp(11px, 1.4vw, 15px);
+    font-size: clamp(0.85rem, 0.8rem + 0.25vw, 0.98rem);
+}
+.login-page.login-layout-modal .login-card .login-options { margin-bottom: clamp(12px, 2vh, 20px); }
+.login-page.login-layout-modal .login-card .login-forgot a { font-size: clamp(0.8rem, 0.76rem + 0.2vw, 0.88rem); }
+.login-page.login-layout-modal .login-card .login-btn {
+    padding: clamp(10px, 1.7vh, 14px) 16px;
+    font-size: clamp(0.9rem, 0.85rem + 0.3vw, 1.02rem);
+}
+
+/* The brand is already on the left panel — do not repeat it above the form. */
+.login-page.login-layout-modal .login-brand { display: none; }
+
+/* Narrow viewports: collapse to a single column showing only the form. */
+@media (max-width: 767px) {
+    .login-page.login-layout-modal .login-brand-panel { display: none; }
+
+    .login-page.login-layout-modal .login-container {
+        width: min(92vw, 420px);
+        border-radius: 12px;
+    }
+
+    .login-page.login-layout-modal .login-card {
+        min-width: 0;
+        padding: 24px 18px;
+    }
+}
+
+/* Short viewports: tighten the vertical rhythm so the card never scrolls. */
+@media (min-width: 768px) and (max-height: 700px) {
+    .login-brand-panel { padding: 24px 24px; }
+
+    .login-page.login-layout-modal .login-card {
+        padding: clamp(14px, 3vh, 26px) clamp(18px, 3vw, 30px);
+    }
+
+    .login-brand-panel-img,
+    .login-brand-panel-svg svg {
+        height: clamp(36px, 6vh, 52px);
+        max-height: clamp(36px, 6vh, 52px);
+    }
+
+    .login-brand-panel-builtin {
+        width: 100%;
+        height: auto;
+        max-height: clamp(64px, 10vh, 88px);
+    }
 }

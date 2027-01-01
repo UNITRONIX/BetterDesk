@@ -244,6 +244,12 @@ describe('UX 3.5 mobile and accessibility contracts', () => {
         assert.match(settingsJs, /function renderLoginSlidesEditor/);
         assert.match(settingsJs, /loginPromoMode/);
         assert.match(settingsJs, /loginSlides/);
+        // Modal card: centered split layout with the version on the brand panel.
+        assert.match(loginView, /login-brand-panel/);
+        assert.match(loginView, /login-brand-panel-version/);
+        assert.match(loginCss, /\.login-page\.login-layout-modal \.login-container/);
+        assert.match(loginCss, /--login-brand-panel-bg/);
+        assert.match(settingsView, /value="modal"/);
     });
 
     it('fits split login form to short ultrawide viewports without scroll (#571)', () => {

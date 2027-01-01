@@ -359,6 +359,12 @@ func (h *Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case isRead && (requestPath == "/favicon.svg" || requestPath == "/branding/favicon.svg"):
 		h.serveAsset(w, r, "favicon.svg")
+	case isRead && requestPath == "/branding/betterdesk-logo":
+		// Built-in BetterDesk Next lockup shown when the operator set no logo.
+		h.serveAsset(w, r, "img/betterdesk-next.png")
+	case isRead && requestPath == "/branding/login-bg":
+		// Abstract glowing-circle backdrop painted behind the login modal.
+		h.serveAsset(w, r, "img/login-bg.jpg")
 	case isRead && requestPath == "/branding/console-logo":
 		h.handleConsoleLogo(w, r)
 	case isRead && requestPath == "/browser-agent-sw.js":

@@ -162,7 +162,7 @@ function normalizeBackgroundSize(size) {
 }
 
 const MAX_LOGIN_SLIDES = 10;
-const LOGIN_PROMO_MODES = new Set(['classic', 'single', 'slides']);
+const LOGIN_PROMO_MODES = new Set(['classic', 'single', 'slides', 'modal']);
 const BUILTIN_SLIDE_KEYS = new Set(['free', 'remote', 'secure', 'platforms']);
 
 /**
@@ -1139,6 +1139,30 @@ function generateBackgroundCss(branding) {
         if (promoOverlay) {
             out += `body.login-page.login-layout-single .login-promo::after {\n` +
                    `    content: '';\n    position: absolute;\n    inset: 0;\n    background: rgba(0, 0, 0, ${(promoOverlay / 100).toFixed(2)});\n    pointer-events: none;\n}\n`;
+        }
+    } else if (loginPromoMode === 'modal') {
+        // Modal card: the left brand panel takes the configured login
+        // background; without one it stays a flat neutral gray matching the
+        // form side. The page behind the modal is styled by login.css
+        // (dark overlay over the generated glowing-circle backdrop).
+        let panelBg = '';
+        if (branding.loginBgType === 'inherit') {
+            panelBg = consoleBg;
+        } else if (branding.loginBgType && branding.loginBgType !== 'none') {
+            panelBg = buildBackgroundValue(branding.loginBgType, branding.loginBgColor, branding.loginBgGradient, branding.loginBgImageUrl);
+        }
+        if (!panelBg) {
+            panelBg = 'var(--bg-secondary, #161b22)';
+        }
+        out += `:root {\n    --login-brand-panel-bg: ${panelBg};\n    --login-brand-logo-height: 56px;\n}\n`;
+        if (branding.loginBgType === 'image') {
+            out += `.login-brand-panel {\n    background-size: cover;\n    background-position: center;\n}\n`;
+            const panelOverlay = clampNumber(branding.loginBgOverlay, 0, 95);
+            if (panelOverlay) {
+                out += `.login-brand-panel::after {\n` +
+                       `    content: '';\n    position: absolute;\n    inset: 0;\n    background: rgba(0, 0, 0, ${(panelOverlay / 100).toFixed(2)});\n    pointer-events: none;\n}\n` +
+                       `.login-brand-panel-logo { position: relative; z-index: 1; }\n`;
+            }
         }
     }
 

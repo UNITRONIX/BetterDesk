@@ -55,7 +55,8 @@ func TestConsoleBrandingRenders(t *testing.T) {
 	}
 	body := rec.Body.String()
 	for _, want := range []string{
-		":root{--accent-blue:#123456;--ux35-sidebar-bg:#0a0b0c}",
+		":root{--accent-blue:#123456",
+		"--ux35-sidebar-bg:#0a0b0c",
 		`src="/branding/console-logo?v=77"`,
 		"Powered by ACME",
 	} {

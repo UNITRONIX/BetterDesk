@@ -813,9 +813,43 @@ body.login-layout-slides {
     margin-top: var(--space-sm);
 }
 
+/* Password recovery sits under the sign-in button and reuses its silhouette
+   (full width, same radius) at a lower profile. Default state is an empty gray
+   outline so it reads as secondary; hovering or focusing fades it into the
+   danger accent instead of snapping. */
 .login-forgot a {
-    color: var(--text-link);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding: clamp(5px, 0.9vh, 8px) var(--space-md);
+    border: 1px solid var(--border-primary);
+    border-radius: var(--radius-md);
+    background: transparent;
+    color: var(--text-secondary);
     font-size: var(--font-size-sm);
+    font-weight: var(--font-weight-medium);
+    text-decoration: none;
+    transition: background 0.25s ease, border-color 0.25s ease, color 0.25s ease, box-shadow 0.25s ease;
+    /* The console flattens every transition under prefers-reduced-motion
+       (ui-polish.css). This one only cross-fades colours — no movement — so it
+       stays smooth; the selector outranks the universal `*` override. */
+    transition-duration: 0.25s !important;
+}
+
+.login-forgot a:hover,
+.login-forgot a:focus-visible {
+    border-color: var(--accent-red);
+    background: var(--accent-red-muted);
+    box-shadow: 0 0 0 3px var(--accent-red-muted);
+    color: var(--accent-red);
+    text-decoration: none;
+}
+
+.login-forgot a:active {
+    background: var(--accent-red);
+    border-color: var(--accent-red);
+    color: #fff;
 }
 
 .totp-recovery-link,
@@ -894,4 +928,220 @@ body.login-layout-slides {
     color: var(--text-secondary);
     font-size: var(--font-size-sm);
     text-align: center;
+}
+
+/* ==================== Modal Card Layout ==================== */
+/* The whole login UI is a rounded, elevated modal card centered on the
+   viewport: a branding panel on the left (~60%) and the login form on the
+   right (~40%, min 320px). All colours come from the shared dark-theme
+   tokens, so the card stays consistent with the console shell. */
+.login-page {
+    padding: var(--space-lg);
+}
+
+.login-main {
+    position: relative;
+    overflow: hidden;
+    padding: 0;
+    /* Generated glowing-circle backdrop behind the floating modal, dimmed by a
+       dark overlay so the card and its text stay legible. */
+    background:
+        linear-gradient(rgba(6, 10, 16, 0.55), rgba(6, 10, 16, 0.74)),
+        url('/branding/login-bg') center / cover no-repeat fixed,
+        var(--bg-primary);
+}
+
+.login-container {
+    display: flex;
+    align-items: stretch;
+    position: relative;
+    z-index: 1;
+    /* Fluid: shrinks with the viewport instead of pinning to a fixed width. */
+    width: min(92vw, 840px);
+    max-width: min(92vw, 840px);
+    max-height: calc(100vh - (var(--space-lg) * 2));
+    overflow: hidden;
+    background: var(--surface-glass-bg-secondary, var(--bg-secondary));
+    backdrop-filter: blur(var(--surface-glass-blur, 16px)) saturate(var(--surface-glass-saturate, 1.2));
+    -webkit-backdrop-filter: blur(var(--surface-glass-blur, 16px)) saturate(var(--surface-glass-saturate, 1.2));
+    border: 1px solid var(--surface-glass-border, var(--border-primary));
+    border-radius: var(--radius-xl);
+    box-shadow: var(--shadow-lg);
+}
+
+/* Left panel: brand surface with the logo pinned to the top-left corner. */
+.login-brand-panel {
+    position: relative;
+    display: flex;
+    flex: 2 1 0;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: var(--space-md);
+    min-width: 0;
+    padding: var(--space-xl) var(--space-lg);
+    /* Flat neutral gray, matching the form side; branding style() may still
+       override --login-brand-panel-bg with an operator-configured surface. */
+    background: var(--login-brand-panel-bg, var(--bg-secondary));
+    border-right: 1px solid var(--surface-glass-border, var(--border-primary));
+}
+
+.login-brand-panel-logo {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-sm);
+    flex-wrap: wrap;
+    max-width: 100%;
+}
+
+.login-brand-panel-logo .material-icons {
+    font-size: clamp(40px, 6vh, 60px);
+    color: var(--accent-blue);
+}
+
+.login-brand-panel-img {
+    width: auto;
+    height: var(--login-brand-logo-height, clamp(40px, 6.5vh, 60px));
+    max-height: var(--login-brand-logo-height, clamp(40px, 6.5vh, 60px));
+    max-width: min(300px, 100%);
+    object-fit: contain;
+}
+
+/* Built-in BetterDesk lockup (icon + wordmark) when no operator logo is set.
+   The shipped PNG is alpha-trimmed to the mark and is roughly 3.9:1, so it is
+   sized by width: it fills the brand panel and grows with the card instead of
+   being clipped by a fixed height. The clamp below is only a ceiling for short
+   viewports. */
+.login-brand-panel-builtin {
+    width: 100%;
+    height: auto;
+    max-width: 100%;
+    max-height: clamp(76px, 11vh, 112px);
+}
+
+.login-brand-panel-text {
+    font-size: clamp(1.25rem, 2.6vh, var(--font-size-2xl));
+    font-weight: var(--font-weight-bold);
+    color: var(--text-primary);
+    letter-spacing: -0.01em;
+}
+
+.login-brand-panel-tagline {
+    margin: 0;
+    max-width: 340px;
+    color: var(--text-secondary);
+    font-size: var(--font-size-sm);
+    text-align: left;
+}
+
+/* Version number lives in the bottom-left corner of the brand panel. */
+.login-brand-panel-version {
+    position: absolute;
+    left: var(--space-lg);
+    bottom: var(--space-md);
+    color: var(--text-tertiary);
+    font-size: var(--font-size-xs);
+    font-family: var(--font-mono);
+}
+
+/* Right panel: the standard form column, styled like the console inputs. */
+.login-card {
+    display: flex;
+    flex: 2 1 0;
+    flex-direction: column;
+    justify-content: center;
+    width: 100%;
+    min-width: 280px;
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    padding: clamp(20px, 3.5vh, 36px) clamp(18px, 2.6vw, 30px);
+}
+
+/* Scale the form section with the panel so inputs, labels, buttons and copy
+   shrink together on the narrower right column instead of overflowing. */
+.login-card .login-heading {
+    margin-bottom: clamp(14px, 2.6vh, 26px);
+}
+
+.login-card .login-title {
+    font-size: clamp(1.15rem, 1rem + 0.7vw, 1.5rem);
+}
+
+.login-card .login-subtitle {
+    font-size: clamp(0.8rem, 0.74rem + 0.3vw, 0.92rem);
+}
+
+.login-card .login-form {
+    margin-bottom: clamp(12px, 2.2vh, 22px);
+}
+
+.login-card .login-form .form-group {
+    margin-bottom: clamp(11px, 1.9vh, 18px);
+}
+
+.login-card .login-form .form-label {
+    font-size: clamp(0.78rem, 0.73rem + 0.25vw, 0.88rem);
+}
+
+.login-card .login-form .form-input {
+    padding: clamp(9px, 1.5vh, 13px) clamp(11px, 1.4vw, 15px);
+    font-size: clamp(0.85rem, 0.8rem + 0.25vw, 0.98rem);
+}
+
+.login-card .login-options {
+    margin-bottom: clamp(12px, 2vh, 20px);
+}
+
+.login-card .login-forgot a {
+    font-size: clamp(0.8rem, 0.76rem + 0.2vw, 0.88rem);
+}
+
+.login-card .login-btn {
+    padding: clamp(10px, 1.7vh, 14px) var(--space-md);
+    font-size: clamp(0.9rem, 0.85rem + 0.3vw, 1.02rem);
+}
+
+/* Narrow viewports: collapse to a single column showing only the form. */
+@media (max-width: 767px) {
+    .login-page {
+        padding: var(--space-md);
+    }
+
+    .login-brand-panel {
+        display: none;
+    }
+
+    .login-container {
+        width: min(92vw, 420px);
+        border-radius: var(--radius-lg);
+    }
+
+    .login-card {
+        min-width: 0;
+        padding: var(--space-xl);
+    }
+}
+
+/* Short viewports: tighten the vertical rhythm so the card never scrolls. */
+@media (min-width: 768px) and (max-height: 700px) {
+    .login-brand-panel {
+        padding: var(--space-xl) var(--space-lg);
+    }
+
+    .login-card {
+        padding: clamp(16px, 3vh, 28px) clamp(18px, 3vw, 32px);
+    }
+
+    .login-brand-panel-img {
+        height: clamp(36px, 6vh, 52px);
+        max-height: clamp(36px, 6vh, 52px);
+    }
+
+    .login-brand-panel-builtin {
+        width: 100%;
+        height: auto;
+        max-height: clamp(64px, 10vh, 88px);
+    }
 }

@@ -23,7 +23,7 @@
 </head>
 <%
     var promoMode = (branding && branding.loginPromoMode) || 'classic';
-    if (promoMode !== 'classic' && promoMode !== 'single' && promoMode !== 'slides') promoMode = 'classic';
+    if (promoMode !== 'classic' && promoMode !== 'single' && promoMode !== 'slides' && promoMode !== 'modal') promoMode = 'classic';
     var loginSlides = (branding && Array.isArray(branding.loginSlides) && branding.loginSlides.length)
         ? branding.loginSlides
         : [];
@@ -83,6 +83,22 @@
 
     <div class="login-main">
         <div class="login-container">
+            <% if (promoMode === 'modal') { %>
+            <aside class="login-brand-panel" aria-hidden="true">
+                <div class="login-brand-panel-logo">
+                    <% if (branding.logoType === 'text' && branding.logoText) { %>
+                    <span class="brand-text-logo brand-text-logo-lg"><%= branding.logoText %><% if (branding.logoTextAccent) { %><span class="brand-text-accent"><%= branding.logoTextAccent %></span><% } %></span>
+                    <% } else if (branding.logoType === 'svg' && branding.logoSvg) { %>
+                    <span class="login-brand-panel-svg"><%- branding.logoSvg %></span>
+                    <% } else if (branding.logoType === 'image' && branding.logoUrl && branding.logoUrl !== '/img/betterdesk_icon.png') { %>
+                    <img src="<%= branding.logoUrl %>" alt="" class="login-brand-panel-img">
+                    <% } else { %>
+                    <img src="/img/betterdesk-next.png" alt="<%= appName %>" class="login-brand-panel-img login-brand-panel-builtin">
+                    <% } %>
+                </div>
+                <span class="login-brand-panel-version">v<%= appVersion %></span>
+            </aside>
+            <% } %>
             <div class="login-card">
                 <div class="login-brand">
                     <div class="login-logo">
@@ -90,11 +106,10 @@
                         <span class="brand-text-logo brand-text-logo-lg"><%= branding.logoText %><% if (branding.logoTextAccent) { %><span class="brand-text-accent"><%= branding.logoTextAccent %></span><% } %></span>
                         <% } else if (branding.logoType === 'svg' && branding.logoSvg) { %>
                         <span class="login-logo-svg"><%- branding.logoSvg %></span>
-                        <% } else if (branding.logoType === 'image' && branding.logoUrl) { %>
+                        <% } else if (branding.logoType === 'image' && branding.logoUrl && branding.logoUrl !== '/img/betterdesk_icon.png') { %>
                         <img src="<%= branding.logoUrl %>" alt="<%= appName %>" class="login-logo-img">
                         <% } else { %>
-                        <span class="material-icons">dns</span>
-                        <span class="login-logo-text"><%= appName %></span>
+                        <img src="/img/betterdesk-next.png" alt="<%= appName %>" class="login-logo-img">
                         <% } %>
                     </div>
                 </div>
@@ -328,7 +343,7 @@
                     <% if (branding.footerText) { %>
                     <p class="login-footer-custom"><%= branding.footerText %></p>
                     <% } %>
-                    <% if (branding.showPoweredBy !== 'false') { %>
+                    <% if (branding.showPoweredBy !== 'false' && promoMode !== 'modal') { %>
                     <p><%= appName %> v<%= appVersion %></p>
                     <% } %>
                 </div>
