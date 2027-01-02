@@ -2449,7 +2449,11 @@
     "telemetry": "Телеметрия",
     "view_detail": "Просмотреть подробности",
     "export": "Экспорт",
-    "refresh": "Обновить"
+    "refresh": "Обновить",
+    "source_peer_list": "No agent inventory yet — showing enrolled devices from the peer list.",
+    "collect_queued": "Inventory refresh command queued.",
+    "collect_failed": "Could not queue the inventory refresh.",
+    "no_inventory": "No inventory data for this device yet."
   },
   "tickets": {
     "title": "Билеты",

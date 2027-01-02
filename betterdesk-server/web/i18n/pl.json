@@ -2396,7 +2396,11 @@
     "telemetry": "Telemetria",
     "view_detail": "Szczegóły",
     "export": "Eksportuj",
-    "refresh": "Odśwież"
+    "refresh": "Odśwież",
+    "source_peer_list": "Brak danych inwentaryzacji agenta — wyświetlana jest lista zarejestrowanych urządzeń.",
+    "collect_queued": "Polecenie odświeżenia inwentaryzacji zostało zakolejkowane.",
+    "collect_failed": "Nie udało się zakolejkować odświeżenia inwentaryzacji.",
+    "no_inventory": "To urządzenie nie ma jeszcze danych inwentaryzacji."
   },
   "tickets": {
     "title": "Zgłoszenia",

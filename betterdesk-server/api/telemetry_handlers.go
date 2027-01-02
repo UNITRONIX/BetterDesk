@@ -266,8 +266,10 @@ func (s *Server) queueTelemetryCommand(w http.ResponseWriter, r *http.Request, c
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "command_queue_failed"})
 		return
 	}
-	s.auditLog.Log(audit.ActionTelemetryCommandQueued, "operator", deviceID,
-		map[string]string{"command": command, "command_id": fmt.Sprint(commandID)})
+	if s.auditLog != nil {
+		s.auditLog.Log(audit.ActionTelemetryCommandQueued, "operator", deviceID,
+			map[string]string{"command": command, "command_id": fmt.Sprint(commandID)})
+	}
 	writeJSON(w, http.StatusAccepted, map[string]any{
 		"accepted":   true,
 		"command_id": commandID,

@@ -793,6 +793,9 @@ func (s *SQLiteDB) Migrate() error {
 	if err := migrateSQLiteDeploymentCenter(s.db); err != nil {
 		return err
 	}
+	if err := migrateSQLiteInventory(s.db); err != nil {
+		return err
+	}
 
 	// Incremental column migrations for existing databases.
 	// SQLite does not support ADD COLUMN IF NOT EXISTS, so we check PRAGMA table_info first.

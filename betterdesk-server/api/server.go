@@ -559,6 +559,12 @@ func (s *Server) registerAPIRoutes(rs *routereg.Set) {
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/cross-platform/protocols", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleCrossPlatformProtocols))
 	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/cross-platform/capabilities/{deviceId}", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handleCrossPlatformCapabilities))
 
+	// Inventory screen (P12): list/detail over the shared inventory tables and
+	// the collect-now write action (queues the collect.hardware device command).
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/inventory", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelInventoryList))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "GET /api/panel/inventory/{deviceId}", "perm:device.view", s.requirePermission(auth.PermDeviceView, s.handlePanelInventoryDetail))
+	rs.Add(routereg.ClassPanel, routereg.AudOperator, "POST /api/panel/inventory/{deviceId}/collect", "perm:device.edit", s.requirePermission(auth.PermDeviceEdit, s.handlePanelInventoryCollect))
+
 	// Public downloads portal installer listing (P11). The page has no panel
 	// session; the release cache is public metadata.
 	rs.Add(routereg.ClassPublic, routereg.AudAnonymous, "GET /api/portal/installers", "limit:portalLimiter", s.rateLimitPublic(s.portalLimiter, s.handlePortalInstallers))

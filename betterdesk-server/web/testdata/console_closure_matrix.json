@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "updated": "2026-12-31",
+  "updated": "2027-01-02",
   "description": "Closure matrix for every Node console page route (web-nodejs/routes, GET routes that render or redirect). Classifications: go = Go console serves the same path; node-deferred = Go registry entry with Deferred=node; node-only-to-port = screen still served only by Node and scheduled for a Go port; redirect = Node route that should become a Go redirect/retire; permanent-node-carveout = permanent Node carve-outs (/remote*) proxied by the Go console.",
   "routes": [
     { "path": "/", "classification": "go", "view": "dashboard.ejs", "auth": "requireAuth" },
@@ -26,7 +26,7 @@
     { "path": "/generator", "classification": "redirect", "view": "", "auth": "requireAuth", "phase": "P11", "note": "Go redirects authenticated /generator to /client-builds and guests to /login." },
     { "path": "/help-requests", "classification": "redirect", "view": "", "auth": "requireAuth", "phase": "", "note": "Already handled by the Go console handler (302 to /tickets?tab=help-requests)." },
     { "path": "/helpdesk", "classification": "go", "view": "helpdesk-overview.ejs", "auth": "requireAuth + panelAccess(tickets:read)" },
-    { "path": "/inventory", "classification": "node-deferred", "view": "inventory.ejs", "auth": "requireAuth", "phase": "P12" },
+    { "path": "/inventory", "classification": "go", "view": "inventory.ejs", "auth": "requireAuth + device.view", "phase": "P12", "note": "Go pageDef with devices section gate (device.view); template inventory.html, JS inventory.js, CSS inventory.css; Go panel APIs GET /api/panel/inventory, GET /api/panel/inventory/{deviceId}, POST /api/panel/inventory/{deviceId}/collect read and write the shared device_inventory/device_telemetry tables (db.InventoryStore, SQLite + Postgres). Node /api/bd/* ingestion stays Node rollback until P23." },
     { "path": "/keys", "classification": "go", "view": "keys.ejs", "auth": "requireAuth" },
     { "path": "/lab", "classification": "redirect", "view": "lab.ejs", "auth": "requireAuth", "phase": "P11", "note": "Retired: Go redirects authenticated /lab to / and unauthenticated to /login." },
     { "path": "/languages", "classification": "node-deferred", "view": "languages.ejs", "auth": "requireAuth + server.config", "phase": "P13" },

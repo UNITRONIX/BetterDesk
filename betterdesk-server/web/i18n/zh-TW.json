@@ -2396,7 +2396,11 @@
     "telemetry": "遙測",
     "view_detail": "查看詳情",
     "export": "導出",
-    "refresh": "刷新"
+    "refresh": "刷新",
+    "source_peer_list": "No agent inventory yet — showing enrolled devices from the peer list.",
+    "collect_queued": "Inventory refresh command queued.",
+    "collect_failed": "Could not queue the inventory refresh.",
+    "no_inventory": "No inventory data for this device yet."
   },
   "tickets": {
     "title": "服務檯",

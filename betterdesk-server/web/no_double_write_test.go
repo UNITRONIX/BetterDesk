@@ -168,6 +168,9 @@ func TestGoOwnsTheDomainsItServes(t *testing.T) {
 			"POST /api/chat/messages",
 			"POST /api/chat/groups",
 		},
+		"inventory": {
+			"POST /api/panel/inventory/{deviceId}/collect",
+		},
 	}
 	for domain, routes := range domains {
 		for _, route := range routes {

@@ -179,6 +179,8 @@ GET /api/panel/device-groups/{guid}/peers
 GET /api/panel/folders
 GET /api/panel/helpdesk-accounts
 GET /api/panel/instance/capabilities
+GET /api/panel/inventory
+GET /api/panel/inventory/{deviceId}
 GET /api/panel/keys
 GET /api/panel/keys/qr.png
 GET /api/panel/network/stats
@@ -402,6 +404,7 @@ POST /api/panel/helpdesk-accounts/{id}/disable
 POST /api/panel/helpdesk-accounts/{id}/reset-password
 POST /api/panel/instance/apply
 POST /api/panel/instance/plan
+POST /api/panel/inventory/{deviceId}/collect
 POST /api/panel/network/targets
 POST /api/panel/network/targets/{id}/checks
 POST /api/panel/network/targets/{id}/run-check

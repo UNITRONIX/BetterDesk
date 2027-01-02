@@ -552,6 +552,7 @@ func (h *Handler) shellData(r *http.Request, nonce string, viewer *Viewer, activ
 	data.ActivePage = activePage
 	data.ActiveTab = r.URL.Query().Get("tab")
 	data.ActiveOrg = r.URL.Query().Get("org")
+	data.ActiveDevice = r.URL.Query().Get("device")
 	data.NodeURL = h.nodeURL
 	h.applyPluginInjections(data, viewer)
 	return data

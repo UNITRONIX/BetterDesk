@@ -1,0 +1,203 @@
+/* ===================================================================
+   BetterDesk — Hardware Inventory page
+   =================================================================== */
+
+.inventory-page [hidden] {
+    display: none !important;
+}
+
+.inventory-page .inventory-stats {
+    margin-bottom: 0;
+}
+
+.inventory-page .inventory-source-note {
+    margin: 0;
+}
+
+.inventory-page .toolbar {
+    margin: 0;
+}
+
+.inventory-page .inventory-loading-row td,
+.inventory-page .inventory-empty-row td {
+    padding: 28px 12px;
+    text-align: center;
+}
+
+.inventory-page .inventory-device-id {
+    font-family: var(--font-mono, 'Cascadia Code', 'Consolas', monospace);
+    font-size: 12px;
+    color: var(--text-secondary, #8b949e);
+}
+
+.inventory-page .inventory-cpu-cell {
+    max-width: 220px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.inventory-page .inventory-time-cell {
+    white-space: nowrap;
+    color: var(--text-secondary, #8b949e);
+}
+
+.inventory-page .view-detail-btn {
+    gap: 4px;
+}
+
+.inventory-page .view-detail-btn .material-icons {
+    font-size: 16px;
+}
+
+/* ---------- Detail modal ---------- */
+
+.inventory-page .inventory-detail-modal {
+    width: min(780px, 100%);
+}
+
+.inventory-page .inventory-detail-section {
+    margin-bottom: 18px;
+}
+
+.inventory-page .inventory-detail-section:last-child {
+    margin-bottom: 0;
+}
+
+.inventory-page .inventory-detail-section-title {
+    margin: 0 0 10px;
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-primary, #e6edf3);
+}
+
+.inventory-page .inventory-detail-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px 16px;
+}
+
+.inventory-page .inventory-detail-item {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.inventory-page .inventory-detail-label {
+    font-size: 12px;
+    color: var(--text-secondary, #8b949e);
+}
+
+.inventory-page .inventory-detail-value {
+    font-size: 13px;
+    color: var(--text-primary, #e6edf3);
+    word-break: break-word;
+}
+
+.inventory-page .inventory-meter {
+    margin-top: 10px;
+}
+
+.inventory-page .inventory-meter-label {
+    display: block;
+    font-size: 12px;
+    color: var(--text-secondary, #8b949e);
+    margin-bottom: 4px;
+}
+
+.inventory-page .inventory-usage-bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--bg-tertiary, #161b22);
+    border: 1px solid var(--border-primary, #30363d);
+    overflow: hidden;
+}
+
+.inventory-page .inventory-usage-fill {
+    height: 100%;
+    width: 0;
+    background: var(--accent-blue, #58a6ff);
+    transition: width 0.2s ease;
+}
+
+.inventory-page .inventory-usage-fill.is-warn {
+    background: var(--accent-yellow, #d29922);
+}
+
+.inventory-page .inventory-usage-fill.is-bad {
+    background: var(--accent-red, #f85149);
+}
+
+.inventory-page .inventory-disk-row {
+    margin-bottom: 12px;
+}
+
+.inventory-page .inventory-disk-row:last-child {
+    margin-bottom: 0;
+}
+
+.inventory-page .inventory-nic-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 4px 0;
+    font-size: 13px;
+}
+
+.inventory-page .inventory-nic-name {
+    font-weight: 500;
+    color: var(--text-primary, #e6edf3);
+}
+
+.inventory-page .inventory-nic-detail {
+    color: var(--text-secondary, #8b949e);
+    word-break: break-all;
+}
+
+.inventory-page .inventory-software-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 6px 16px;
+}
+
+.inventory-page .inventory-software-item {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--text-primary, #e6edf3);
+}
+
+.inventory-page .inventory-software-version {
+    color: var(--text-secondary, #8b949e);
+    white-space: nowrap;
+}
+
+.inventory-page .inventory-detail-message {
+    color: var(--text-secondary, #8b949e);
+    font-size: 13px;
+    padding: 8px 0;
+    margin: 0;
+}
+
+.inventory-page .inventory-detail-message.is-error {
+    color: var(--accent-red, #f85149);
+}
+
+@media (max-width: 768px) {
+    .inventory-page .inventory-detail-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .inventory-page .inventory-usage-fill {
+        transition: none;
+    }
+}

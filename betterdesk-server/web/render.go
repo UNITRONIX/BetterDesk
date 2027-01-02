@@ -104,16 +104,17 @@ type PageData struct {
 	BetterRdpAPIURL string
 
 	// Console shell state (authenticated pages only).
-	Viewer     *Viewer
-	Nav        []NavSection
-	ActivePage string
-	ActiveTab  string
-	ActiveOrg  string
-	NodeURL    string
-	Styles     []string
-	Scripts    []string
-	Content    template.HTML
-	Branding   ConsoleBranding
+	Viewer       *Viewer
+	Nav          []NavSection
+	ActivePage   string
+	ActiveTab    string
+	ActiveOrg    string
+	ActiveDevice string
+	NodeURL      string
+	Styles       []string
+	Scripts      []string
+	Content      template.HTML
+	Branding     ConsoleBranding
 
 	// Plugin-contributed page state (see plugins.go). PluginStyles and
 	// PluginScripts hold absolute URLs under /plugins/{id}/assets/.

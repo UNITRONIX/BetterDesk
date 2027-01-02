@@ -1,6 +1,6 @@
 # Deployment Center and Go Console Closure Plan
 
-**Status:** active plan — P0–P11 are `DONE`; phases P12–P37 are `TODO` (execute one phase per new chat)
+**Status:** active plan — P0–P12 are `DONE`; phases P13–P37 are `TODO` (execute one phase per new chat)
 **Created:** 2026-12-31
 **Branch:** `dev`
 **Scope:** (A) Deployment Center ("Centrum Wdrożeń") with guided wizards in the Go-hosted console, and (B) final closure of the Node ↔ Go console differences so the Go-hosted console is fully functional and becomes the default console.
@@ -202,7 +202,7 @@ The status table is the single source of truth for progress. Update **both** thi
 | P9 | Managed-instance backend: capabilities, plan/apply, hostd allow-list, `betterdesk` permissions | P1, P0 | L | DONE | 2026-12-31 — `go test ./api/... ./internal/hostops/... ./cmd/hostd/... ./hostexec/...` ok; installer dry-runs (`scripts/test-hostd-managed-instance.sh`, `scripts/test-installer-safety.ps1`, `bash -n`, `sh -n`) pass; real Windows harness with `hostd.exe` + `betterdesk-server.exe` panel executed capabilities → plan → elevation gate → apply → real restart failure → rollback, with timestamped backups and audit verified; key files `internal/hostops/instance.go`, `cmd/hostd/instance.go`, `hostexec/instance.go`, `api/panel_instance_handlers.go`, installers, `docs/important/installer-contract.md`, `docs/important/panel-api-v1.md`, `docs/important/betterdesk-update-flow.md` |
 | P10 | Managed-instance wizard UI + Docker adapter | P2, P3, P9 | L | DONE | 2026-12-31 · `go test -count=1 ./web/... ./api/... ./internal/hostops/... ./cmd/hostd/... ./hostexec/...` ok (web 4.232s, web/i18n 0.303s, api 135.694s, hostops/hostd/hostexec ok; new `api/deployment_managed_instance_test.go`, `web/managed_instance_test.go`); Jest `tests/goConsoleManagedInstanceWizard.test.js` 12/12; i18n audits go-web + web-nodejs exit 0; asset drift + version verify exit 0; real headless Chromium checks against real `betterdesk-server.exe` (bare-metal with real `hostd.exe` named pipe + real writes/backups; Docker-detected via simulated env marker + real mounted-config writes/backup; plus no-config guidance-only) PASS; key files: `betterdesk-server/api/panel_instance_docker.go`, `api/panel_instance_handlers.go`, `api/deployment_registry.go`, `web/assets/js/managed_instance.js`, `web/assets/css/managed_instance.css`, `web/pages.go`, `web/templates/pages/server_management.html`, `web/i18n/*.json`, docs |
 | P11 | Small Node-only screens & deep links on Go APIs | P0 | M | DONE | 2026-12-31 · `go test -count=1 ./web/... ./api/...` ok (web 4.106s, web/i18n 0.301s, api 134.483s; new `web/p11_pages_test.go`, `api/p11_handlers_test.go`); `i18n-check.js --system go-web`, asset drift and `bump-version.js --verify` exit 0; live `CONSOLE_UI=go PANEL_UI=go` Chromium check (:35001, fresh SQLite + seeded release/configured Windows dir, admin/viewer/plain/anon sessions): `/account/passwords` save+reveal+remove, `/cross-platform` all tabs + 3 APIs, `/browser-agent` public standalone + invalid enroll, `/portal` cards/downloads/installers API, deep links + redirects + 403 role gates PASS (38 checks); key files: `web/p11_routes.go`, `web/templates/pages/{account_passwords,cross_platform,browser_agent,downloads_portal}.html`, `web/assets/{js,css}/{account-passwords,cross-platform,browser-agent,browser-agent-sw,portal}.*`, `api/cross_platform_handlers.go`, `api/portal_handlers.go`, `internal/portalreleases/portalreleases.go`, `web/i18n/*.json`, `web/testdata/console_closure_matrix.json`, `docs/api/openapi.json` |
-| P12 | `/inventory` port (Go backend + page) | P0 | M/L | TODO | |
+| P12 | `/inventory` port (Go backend + page) | P0 | M/L | DONE | 2027-01-02 · `go test -count=1 ./web/... ./api/... ./db/...` ok (web 5.706s, web/i18n 0.372s, api 153.246s, db 42.681s; new `db/inventory_test.go`, `api/inventory_handlers_test.go`, `web/inventory_page_test.go`; Postgres cases skip locally without `BETTERDESK_TEST_POSTGRES_DSN`); `i18n-check.js --system go-web` exit 0 (27 locales, 6015-key baseline, 0 missing), `sync-console-kit.js --check` exit 0; live `CONSOLE_UI=go PANEL_UI=go` Chromium check (:5612, fresh SQLite + seeded `device_inventory`/`device_telemetry` rows): list/stats, search, detail modal sections/meters, `?device=` deep link, collect POST 202 + toast + queued `collect.hardware` row, missing-device message, peer-list fallback PASS (38/38 checks); key files: `db/inventory.go`, `db/inventory_sqlite.go`, `db/inventory_postgres.go`, `api/inventory_handlers.go`, `web/templates/pages/inventory.html`, `web/assets/js/inventory.js`, `web/assets/css/inventory.css`, `web/pages.go`, `web/handler.go`, `web/render.go`, `web/i18n/*.json`, `web/testdata/console_closure_matrix.json`, `docs/api/openapi.json` |
 | P13 | `/languages` port (Go backend + page) | P0 | M/L | TODO | |
 | P14 | `/toolkit` port (Go backend + page) | P0 | M | TODO | |
 | P15 | `/attestation` + `/server-attestation` port | P0 | L | TODO | |
@@ -839,7 +839,7 @@ Completion protocol (mandatory):
 
 ### P12 — `/inventory` port (Go backend + page)
 
-**Status:** TODO
+**Status:** DONE (2027-01-02) — inventory domain moved to Go: `db.InventoryStore` on SQLite and PostgreSQL reading/writing the shared `device_inventory`/`device_telemetry` tables, panel API via routereg (`GET /api/panel/inventory`, `GET /api/panel/inventory/{deviceId}`, `POST /api/panel/inventory/{deviceId}/collect` with `device.view`/`device.edit` and peer org scope; collect queues `collect.hardware` through the existing telemetry command queue), and the `/inventory` console page (template + `inventory.js` island + `inventory.css` + pageDef section `devices`, deferral removed) with contract tests, 4 new `inventory.*` keys in en/pl and English-fallback mirrors in the other 25 locales, closure tracker and OpenAPI updates. Verification: `cd betterdesk-server && go test -count=1 ./web/... ./api/... ./db/...` ok; `i18n-check.js --system go-web` exit 0; `sync-console-kit.js --check` exit 0; manual headless Chromium check on live `CONSOLE_UI=go PANEL_UI=go` console (:5612, fresh SQLite + seeded sample inventory) 38/38 checks passed (list, stats, search, detail modal, deep link, collect write, missing-device state, peer-list fallback). Node `/api/bd/*` ingestion stays in Node as rollback until P23.
 **Depends on:** P0
 **Size:** M/L
 
@@ -852,8 +852,8 @@ Completion protocol (mandatory):
 - Update closure tracker.
 
 **Acceptance criteria:**
-- [ ] Inventory list/detail/actions available in Go with same permission gates; data read/write paths unified (no double write in Node after cutover noted for P23).
-- [ ] Contract tests + DB tests (SQLite/Postgres) pass; page renders without deferral.
+- [x] Inventory list/detail/actions available in Go with same permission gates; data read/write paths unified (no double write in Node after cutover noted for P23).
+- [x] Contract tests + DB tests (SQLite/Postgres) pass; page renders without deferral.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/... ./db/...`

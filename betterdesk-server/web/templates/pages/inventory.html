@@ -1,0 +1,97 @@
+{{define "inventory_page"}}<div class="console-page inventory-page" id="inventory-page"
+     data-can-collect="{{if .HasPermission "device.edit"}}true{{else}}false{{end}}"
+     data-active-device="{{.ActiveDevice}}">
+    <div class="console-page-header">
+        <div class="page-title">
+            <h1>{{.TOr "inventory.title" "Inventory"}}</h1>
+            <p class="subtitle">{{.TOr "inventory.subtitle" "Hardware and software inventory of managed devices"}}</p>
+        </div>
+        <div class="page-actions">
+            <button type="button" class="btn btn-secondary" id="refresh-btn">
+                <span class="material-icons" aria-hidden="true">refresh</span>
+                {{.TOr "inventory.refresh" "Refresh"}}
+            </button>
+        </div>
+    </div>
+
+    <div class="stat-strip inventory-stats" aria-live="polite">
+        <div class="stat-cell">
+            <span class="stat-label">{{.TOr "nav.devices" "Devices"}}</span>
+            <span class="stat-value" id="stat-devices">—</span>
+        </div>
+        <div class="stat-cell">
+            <span class="stat-label">{{.TOr "inventory.cpu" "CPU"}}</span>
+            <span class="stat-value" id="stat-cpu">—</span>
+        </div>
+        <div class="stat-cell">
+            <span class="stat-label">{{.TOr "inventory.memory" "Memory"}}</span>
+            <span class="stat-value" id="stat-memory">—</span>
+        </div>
+        <div class="stat-cell">
+            <span class="stat-label">{{.TOr "inventory.disks" "Disks"}}</span>
+            <span class="stat-value" id="stat-disks">—</span>
+        </div>
+    </div>
+
+    <div class="inline-note inline-note-warning inventory-source-note" id="inventory-source-note" hidden>
+        <span class="material-icons" aria-hidden="true">info</span>
+        <span>{{.TOr "inventory.source_peer_list" "No agent inventory yet — showing enrolled devices from the peer list."}}</span>
+    </div>
+
+    <div class="toolbar">
+        <div class="toolbar-left">
+            <div class="search-field">
+                <span class="material-icons" aria-hidden="true">search</span>
+                <input class="form-input" type="search" id="search-input" maxlength="200"
+                       placeholder="{{.TOr "devices.search_placeholder" "Search devices..."}}"
+                       aria-label="{{.TOr "devices.search_placeholder" "Search devices..."}}">
+            </div>
+        </div>
+    </div>
+
+    <div class="table-wrap">
+        <table class="data-table" id="inventory-table">
+            <thead>
+                <tr>
+                    <th>{{.TOr "inventory.device_id" "Device ID"}}</th>
+                    <th>{{.TOr "inventory.hostname" "Hostname"}}</th>
+                    <th>{{.TOr "inventory.os" "Operating System"}}</th>
+                    <th>{{.TOr "inventory.cpu" "CPU"}}</th>
+                    <th>{{.TOr "inventory.memory" "Memory"}}</th>
+                    <th>{{.TOr "inventory.disks" "Disks"}}</th>
+                    <th>{{.TOr "inventory.last_seen" "Last Seen"}}</th>
+                    <th>{{.TOr "common.actions" "Actions"}}</th>
+                </tr>
+            </thead>
+            <tbody id="inventory-body">
+                <tr class="inventory-loading-row">
+                    <td colspan="8">{{.TOr "common.loading" "Loading..."}}</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    <div class="modal-overlay" id="detail-modal" role="dialog" aria-modal="true" aria-labelledby="detail-modal-title" hidden>
+        <div class="modal inventory-detail-modal">
+            <div class="modal-header">
+                <h2 class="modal-title" id="detail-modal-title">{{.TOr "inventory.detail_title" "Device Inventory Detail"}}</h2>
+                <button type="button" class="modal-close" data-close="detail-modal" aria-label="{{.TOr "common.close" "Close"}}">
+                    <span class="material-icons" aria-hidden="true">close</span>
+                </button>
+            </div>
+            <div class="modal-body" id="detail-modal-body"></div>
+            <div class="modal-footer">
+                {{if .HasPermission "device.edit"}}
+                <button type="button" class="btn btn-primary" id="detail-collect-btn" hidden>
+                    <span class="material-icons" aria-hidden="true">system_update_alt</span>
+                    {{.TOr "inventory.collect_now" "Collect Now"}}
+                </button>
+                {{end}}
+                <button type="button" class="btn btn-secondary" data-close="detail-modal">{{.TOr "common.close" "Close"}}</button>
+            </div>
+        </div>
+    </div>
+
+    <script type="application/json" id="inventory-i18n">{{.ScriptJSON (.TGroup "inventory")}}</script>
+    <script type="application/json" id="inventory-common-i18n">{"loading":{{.ScriptJSON (.T "common.loading")}},"error":{{.ScriptJSON (.T "common.error")}},"close":{{.ScriptJSON (.T "common.close")}},"seconds_ago":{{.ScriptJSON (.T "time.seconds_ago")}},"minutes_ago":{{.ScriptJSON (.T "time.minutes_ago")}},"hours_ago":{{.ScriptJSON (.T "time.hours_ago")}},"days_ago":{{.ScriptJSON (.T "time.days_ago")}}}</script>
+</div>{{end}}
