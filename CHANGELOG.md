@@ -2,6 +2,7 @@
 
 ### Fixed
 - **Repair recovers a console unit stuck in the `203/EXEC` restart loop**: Validation, the failed-start self-heal and `ensure_console_service_unit` now read the effective (drop-in-aware) `betterdesk-console.service` `ExecStart`, a stale `ExecStart=` in `betterdesk-console.service.d/*.conf` is rewritten to the real Node.js path with a backup, and Repair services never rolls back to a backup unit whose `ExecStart` is not executable.
+- **Devices page keeps its layout while the device list is empty**: the hub tabs are pinned to the content column of the Devices grid instead of being auto-placed into the 210px left rail when the empty state joins the flow, the device table starts directly under the tabs so no tall empty grid row is left above the toolbar, and the tab strip sets `overflow-y: hidden`, which removes its vertical scrollbar while horizontal scrolling is kept.
 
 ### Changed
 - _(none yet)_

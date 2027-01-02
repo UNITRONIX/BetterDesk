@@ -666,6 +666,10 @@
     align-items: center;
     gap: 4px;
     overflow-x: auto;
+    /* overflow-x:auto forces overflow-y to auto per spec; the tab's -1px
+       bottom margin (used to overlap the border line) makes content 1px
+       taller than the box, which would otherwise show a vertical scrollbar. */
+    overflow-y: hidden;
     border-bottom: 1px solid var(--kit-border);
     margin: 0 0 16px;
     scrollbar-width: thin;

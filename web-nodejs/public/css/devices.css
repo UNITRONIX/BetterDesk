@@ -38,8 +38,18 @@
     grid-row: 1;
 }
 
+/* Hub tabs must be pinned to the content column. Without an explicit grid
+   position the auto-placement cursor drops them into the 210px left rail
+   whenever the empty state (display:block) joins the grid flow, so the bar
+   only looked right once a device list had loaded. */
+.devices-page.devices-layout > .hub-tabs {
+    grid-column: 2;
+    grid-row: 2;
+}
+
 .devices-page.devices-layout > #address-book-alias-warning {
     grid-column: 2;
+    grid-row: auto;
 }
 
 .devices-title {
@@ -107,7 +117,7 @@
 .devices-page.devices-layout > .devices-tile-bars .devices-chip-bars,
 .devices-page.devices-layout .devices-chip-bars {
     grid-column: 1;
-    grid-row: 1 / span 6;
+    grid-row: 1 / span 7;
 }
 
 .devices-main {
@@ -119,7 +129,7 @@
 
 .devices-page.devices-layout > .devices-main {
     grid-column: 2;
-    grid-row: 2 / span 5;
+    grid-row: 3 / span 5;
 }
 
 /* Overlay / empty / float siblings stay out of the rail grid flow */
@@ -1725,6 +1735,7 @@ td.column-hidden {
     }
 
     .devices-page.devices-layout > .devices-header,
+    .devices-page.devices-layout > .hub-tabs,
     .devices-page.devices-layout > #address-book-alias-warning,
     .devices-page.devices-layout .devices-chip-bars,
     .devices-page.devices-layout > .devices-main {
