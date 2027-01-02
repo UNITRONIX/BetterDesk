@@ -24,7 +24,7 @@
   4. paste the ready-to-paste prompt for the next phase (or a continuation prompt if the phase is unfinished),
   5. commit and push the phase changes to `dev` (with the supporters `Thanks:` trailer) so the worktree is free for the next prompt.
 - **Never mark a phase `DONE` when any acceptance criterion is unverified.** If blocked, keep it `TODO` and write down what remains.
-- **Status discipline:** every finished phase must be marked `DONE` in both the status table (section 5) and its own `Status:` line, and every phase prompt must keep the completion protocol reminding the executor to do so; before handing off a prompt, verify that no completed phase is still left `TODO`.
+- **Status discipline:** every finished phase must be marked `DONE` in both the status table (section 5) and its own `Status:` line, and all of its acceptance-criteria checkboxes must be ticked (`[x]`); every phase prompt must keep the completion protocol reminding the executor to do so. Before handing off a prompt, verify that no completed phase is still left `TODO` and no `DONE` phase still has unticked criteria.
 - Dependencies are declared per phase; do not start a phase whose dependencies are still `TODO` unless its prompt explicitly allows parallel work.
 
 ### Repository rules that every phase must follow
@@ -721,10 +721,10 @@ Completion protocol (mandatory):
 - Tests: validation/security tests (path traversal, PEM validation, port bounds, permission/elevation gates, audit presence), hostd unit tests, plan/apply integration tests with a faked host executor; SQLite/Postgres not involved unless new state is stored.
 
 **Acceptance criteria:**
-- [ ] capabilities/plan/apply endpoints with full auth, elevation, validation and audit tests.
-- [ ] Bare-metal apply performs config write + service restart via hostd allow-list; backup before write and restore path work; failures roll back.
-- [ ] Installer changes grant only narrow permissions to `betterdesk`; documented and tested (script tests or dry-run checks).
-- [ ] Security review notes for path traversal/injection in the phase report.
+- [x] capabilities/plan/apply endpoints with full auth, elevation, validation and audit tests.
+- [x] Bare-metal apply performs config write + service restart via hostd allow-list; backup before write and restore path work; failures roll back.
+- [x] Installer changes grant only narrow permissions to `betterdesk`; documented and tested (script tests or dry-run checks).
+- [x] Security review notes for path traversal/injection in the phase report.
 
 **Verification:**
 - `cd betterdesk-server && go test ./api/... ./internal/hostops/... ./cmd/hostd/... ./hostexec/...`
@@ -764,10 +764,10 @@ Completion protocol (mandatory):
 - i18n keys + locale mirror; tests for capability-driven steps, Docker fallback text/command, draft secret exclusion; manual browser checks for both environments (simulate Docker detection where needed).
 
 **Acceptance criteria:**
-- [ ] Wizard renders only supported operations per environment and calls plan before apply.
-- [ ] Critical apply requires re-auth; errors are actionable and rollback/restore path is explained.
-- [ ] Docker path never exposes docker.sock requirement by default and shows exact compose guidance when restart channel is unavailable.
-- [ ] Tests + browser verification recorded.
+- [x] Wizard renders only supported operations per environment and calls plan before apply.
+- [x] Critical apply requires re-auth; errors are actionable and rollback/restore path is explained.
+- [x] Docker path never exposes docker.sock requirement by default and shows exact compose guidance when restart channel is unavailable.
+- [x] Tests + browser verification recorded.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/...`
@@ -810,9 +810,9 @@ Completion protocol (mandatory):
 - For every ported page: template + JS island + CSS + `pageDef`, remove any deferral, contract tests (renders for roles, permission gating, 403), i18n keys + locale mirrors, update closure tracker from P0.
 
 **Acceptance criteria:**
-- [ ] All listed routes are served by Go (page or redirect) with permission parity; no 404/placeholder.
-- [ ] Public pages keep correct auth/public allowlist tests.
-- [ ] Contract tests + tracker updated; browser check recorded.
+- [x] All listed routes are served by Go (page or redirect) with permission parity; no 404/placeholder.
+- [x] Public pages keep correct auth/public allowlist tests.
+- [x] Contract tests + tracker updated; browser check recorded.
 
 **Verification:**
 - `cd betterdesk-server && go test ./web/... ./api/...`
