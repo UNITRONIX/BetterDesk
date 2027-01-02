@@ -24,6 +24,7 @@
   4. paste the ready-to-paste prompt for the next phase (or a continuation prompt if the phase is unfinished),
   5. commit and push the phase changes to `dev` (with the supporters `Thanks:` trailer) so the worktree is free for the next prompt.
 - **Never mark a phase `DONE` when any acceptance criterion is unverified.** If blocked, keep it `TODO` and write down what remains.
+- **Status discipline:** every finished phase must be marked `DONE` in both the status table (section 5) and its own `Status:` line, and every phase prompt must keep the completion protocol reminding the executor to do so; before handing off a prompt, verify that no completed phase is still left `TODO`.
 - Dependencies are declared per phase; do not start a phase whose dependencies are still `TODO` unless its prompt explicitly allows parallel work.
 
 ### Repository rules that every phase must follow
