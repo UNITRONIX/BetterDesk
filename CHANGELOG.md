@@ -1,5 +1,8 @@
 ## [Unreleased]
 
+### Fixed
+- **Repair recovers a console unit stuck in the `203/EXEC` restart loop**: Validation, the failed-start self-heal and `ensure_console_service_unit` now read the effective (drop-in-aware) `betterdesk-console.service` `ExecStart`, a stale `ExecStart=` in `betterdesk-console.service.d/*.conf` is rewritten to the real Node.js path with a backup, and Repair services never rolls back to a backup unit whose `ExecStart` is not executable.
+
 ### Changed
 - _(none yet)_
 

@@ -3368,17 +3368,131 @@ EOF
     return 0
 }
 
+# Effective ExecStart binary of the console unit (empty when unreadable).
+# systemd evaluates drop-ins after the main unit, so a dead `ExecStart=` hidden
+# in betterdesk-console.service.d/*.conf supersedes a rewritten unit file.
+unit_console_exec_path() {
+    local unit="${1:-$CONSOLE_UNIT_PATH}"
+    local path=""
+    if [ "$unit" = "${CONSOLE_UNIT_PATH}" ] && command -v systemctl >/dev/null 2>&1; then
+        local raw
+        raw=$(systemctl show betterdesk-console.service --property=ExecStart --value 2>/dev/null || true)
+        path=$(printf '%s\n' "$raw" | sed -n 's/.*path=\([^ ;]*\).*/\1/p' | head -n 1)
+    fi
+    if [ -z "$path" ] && [ -f "$unit" ]; then
+        # Drop-ins override the unit file, so read the last ExecStart in load order.
+        local source="$unit" dropin
+        if [ -d "${unit}.d" ]; then
+            for dropin in "${unit}.d"/*.conf; do
+                [ -f "$dropin" ] || continue
+                if grep -qE '^ExecStart=[^[:space:]]' "$dropin" 2>/dev/null; then
+                    source="$dropin"
+                fi
+            done
+        fi
+        if grep -qE '^ExecStart=[^[:space:]]' "$source" 2>/dev/null; then
+            path=$(grep -E '^ExecStart=[^[:space:]]' "$source" | tail -n 1 \
+                | sed 's/^ExecStart=//' | awk '{print $1}')
+        fi
+    fi
+    printf '%s' "$path"
+}
+
+# True when a unit file's ExecStart names an existing executable binary.
+unit_execstart_is_executable() {
+    local unit="$1"
+    local exec_bin=""
+    [ -f "$unit" ] || return 1
+    exec_bin=$(grep -m1 -E '^ExecStart=[^[:space:]]' "$unit" 2>/dev/null \
+        | sed 's/^ExecStart=//' | awk '{print $1}' || true)
+    [ -n "$exec_bin" ] && [ -x "$exec_bin" ]
+}
+
+# Rewrite drop-in ExecStart overrides whose binary is missing (203/EXEC loop).
+# write_console_service_unit regenerates only the main unit, but a drop-in
+# `ExecStart=` supersedes it, so a stale `/usr/bin/node` there survives every
+# repair. The argument list after the path is preserved and a backup is kept.
+# Returns 0 when a file was rewritten, 1 when nothing had to change, 2 on failure.
+repair_console_dropin_execstart() {
+    local unit="${1:-$CONSOLE_UNIT_PATH}"
+    local target="${2:-}"
+    [ -d "${unit}.d" ] || return 1
+    [ -n "$target" ] || target=$(command -v node 2>/dev/null || true)
+    [ -n "$target" ] || return 2
+
+    local rewritten=0 dropin current_line current_path backup tmp
+    for dropin in "${unit}.d"/*.conf; do
+        [ -f "$dropin" ] || continue
+        current_line=$(grep -m1 -E '^ExecStart=[^[:space:]]' "$dropin" 2>/dev/null || true)
+        [ -n "$current_line" ] || continue
+        current_path=$(printf '%s\n' "$current_line" | sed 's/^ExecStart=//' | awk '{print $1}')
+        [ -n "$current_path" ] || continue
+        if [ "$current_path" = "$target" ]; then
+            continue
+        fi
+        if [ -x "$current_path" ]; then
+            continue
+        fi
+
+        backup="${dropin}.bak.$(date +%Y%m%d%H%M%S)"
+        if ! cp "$dropin" "$backup" 2>/dev/null; then
+            print_error "Could not back up $dropin before rewriting ExecStart"
+            return 2
+        fi
+
+        tmp="${dropin}.tmp.$$"
+        # Literal prefix replacement: the path may contain regex metacharacters.
+        awk -v from="ExecStart=$current_path" -v to="ExecStart=$target" '
+            !done && index($0, from) == 1 {
+                print to substr($0, length(from) + 1)
+                done = 1
+                next
+            }
+            { print }
+        ' "$dropin" > "$tmp" || {
+            rm -f "$tmp"
+            print_error "Could not rewrite $dropin"
+            return 2
+        }
+
+        if ! grep -qF "ExecStart=${target}" "$tmp"; then
+            rm -f "$tmp"
+            print_error "ExecStart rewrite did not produce the expected line in $dropin"
+            return 2
+        fi
+
+        if ! cat "$tmp" > "$dropin"; then
+            rm -f "$tmp"
+            print_error "Could not write $dropin (restored from $backup)"
+            cp -a "$backup" "$dropin" 2>/dev/null || true
+            return 2
+        fi
+        rm -f "$tmp"
+
+        print_info "Rewrote stale console drop-in ExecStart:"
+        print_info "  file: $dropin"
+        print_info "  was:  $current_path"
+        print_info "  now:  $target (backup: $backup)"
+        rewritten=1
+    done
+
+    [ "$rewritten" -eq 1 ] || return 1
+    return 0
+}
+
 # Regenerate the console unit when it is missing or would fail with 203/EXEC
 # (ExecStart binary missing, wrong WorkingDirectory, unknown service user).
 ensure_console_service_unit() {
     local unit="$CONSOLE_UNIT_PATH"
     local needs_rewrite=false
+    local needs_reload=false
 
     if [ ! -f "$unit" ]; then
         needs_rewrite=true
     else
         local exec_bin workdir svc_user
-        exec_bin=$(sed -n 's/^ExecStart=//p' "$unit" 2>/dev/null | head -n 1 | awk '{print $1}')
+        # Effective binary: a drop-in ExecStart= supersedes the unit file.
+        exec_bin=$(unit_console_exec_path "$unit")
         workdir=$(sed -n 's/^WorkingDirectory=//p' "$unit" 2>/dev/null | head -n 1)
         svc_user=$(sed -n 's/^User=//p' "$unit" 2>/dev/null | head -n 1)
         if [ -z "$exec_bin" ] || [ ! -x "$exec_bin" ]; then
@@ -3397,6 +3511,21 @@ ensure_console_service_unit() {
 
     if [ "$needs_rewrite" = true ]; then
         write_console_service_unit || return 1
+        needs_reload=true
+    fi
+
+    # A drop-in ExecStart= supersedes the unit file, so a dead /usr/bin/node
+    # there keeps the 203/EXEC loop alive even after the main unit is rewritten.
+    local dropin_rc=0
+    repair_console_dropin_execstart "$unit" || dropin_rc=$?
+    if [ "$dropin_rc" -eq 2 ]; then
+        print_error "Could not repair betterdesk-console.service drop-in ExecStart"
+        return 1
+    elif [ "$dropin_rc" -eq 0 ]; then
+        needs_reload=true
+    fi
+
+    if [ "$needs_reload" = true ]; then
         systemctl daemon-reload 2>/dev/null || true
     fi
 
@@ -3574,7 +3703,7 @@ start_betterdesk_console_verified() {
             heal_reason="console node_modules missing"
         else
             local exec_bin
-            exec_bin=$(sed -n 's/^ExecStart=//p' "$CONSOLE_UNIT_PATH" 2>/dev/null | head -n 1 | awk '{print $1}')
+            exec_bin=$(unit_console_exec_path "$CONSOLE_UNIT_PATH")
             if [ -z "$exec_bin" ] || [ ! -x "$exec_bin" ]; then
                 heal_reason="betterdesk-console.service ExecStart is not executable"
             fi
@@ -5247,7 +5376,7 @@ report_console_runtime_prerequisites() {
     echo -n "  Console unit ExecStart: "
     if [ -f "$unit" ]; then
         local exec_bin
-        exec_bin=$(sed -n 's/^ExecStart=//p' "$unit" 2>/dev/null | head -n 1 | awk '{print $1}')
+        exec_bin=$(unit_console_exec_path "$unit")
         if [ -n "$exec_bin" ] && [ -x "$exec_bin" ]; then
             echo -e "${GREEN}✓ $exec_bin${NC}"
         else
@@ -9338,6 +9467,12 @@ repair_services() {
         for svc in betterdesk-server betterdesk-console; do
             backup_file=$(ls -t /etc/systemd/system/${svc}.service.backup.* 2>/dev/null | head -1)
             if [ -n "$backup_file" ]; then
+                # Never restore a console unit whose ExecStart is dead — that is
+                # the 203/EXEC restart loop the repair just replaced.
+                if [ "$svc" = "betterdesk-console" ] && ! unit_execstart_is_executable "$backup_file"; then
+                    print_warning "Kept regenerated betterdesk-console.service — backup ExecStart is not executable"
+                    continue
+                fi
                 cp "$backup_file" "/etc/systemd/system/${svc}.service"
             fi
         done

@@ -130,7 +130,24 @@ sudo systemctl restart betterdesk-console
 
 ### Console Restarts in a Loop with `203/EXEC` (Node.js Missing)
 
-**Cause:** `betterdesk-console.service` points at a Node.js binary that does not exist (or the console tree has no `node_modules`/`.env` after an interrupted install or update). Older scripts refused to repair this state.
+**Symptom:** `journalctl -u betterdesk-console` repeats:
+
+```text
+betterdesk-console.service: Main process exited, code=exited, status=203/EXEC
+betterdesk-console.service: Failed at step EXEC spawning /usr/bin/node: No such file or directory
+```
+
+**Cause:** `betterdesk-console.service` points at a Node.js binary that does not exist. On a fresh native install this usually means the installer could not put Node.js 22+ on `PATH` (NodeSource does not publish packages for the newest distribution release yet, the distro fallback shipped `nodejs` without `npm`, or the installation was interrupted). Older scripts then wrote the `/usr/bin/node` fallback into the unit and still enabled the service, so systemd kept restarting a command that cannot start. The same failure appears when `/usr/bin/node` is a dangling symlink after a package upgrade or removal, when Node lives in a user-managed runtime (for example nvm) invisible to systemd, or when a drop-in under `/etc/systemd/system/betterdesk-console.service.d/` overrides `ExecStart=` with the dead path.
+
+**Check:**
+
+```bash
+systemctl cat betterdesk-console     # unit + drop-ins: look at ExecStart=
+command -v node && node --version    # must print a Node.js 22+ binary
+ls -l /usr/bin/node                  # a dangling symlink also causes 203/EXEC
+```
+
+Validation (menu option 4) reports this as `Console unit ExecStart: ✗ not executable ... (203/EXEC restart loop)`.
 
 **Solution:** Update `betterdesk.sh` and run:
 
@@ -138,7 +155,19 @@ sudo systemctl restart betterdesk-console
 sudo betterdesk-config --repair-console-dependencies
 ```
 
-The repair installs Node.js 22+ (falling back to the distribution `nodejs`/`npm` packages when NodeSource does not support the OS release), restores `.env` and `node_modules`, rewrites `betterdesk-console.service` with the real Node.js path, and verifies the panel. Check with `sudo betterdesk-config --status` or menu option 4 (Validate).
+The repair installs Node.js 22+ (falling back to the distribution `nodejs`/`npm` packages when NodeSource does not support the OS release), restores `.env` and `node_modules`, rewrites `betterdesk-console.service` with the real Node.js path, repairs a stale drop-in `ExecStart=` (keeping a `.bak` copy), resets the failed unit state and enables it. Repair → Repair console dependencies runs the same steps, and a failed console start offers this repair automatically. Repair → Repair services and Full repair regenerate the unit as well and never roll back to a backup whose `ExecStart` is dead. Check with `sudo betterdesk-config --status` or menu option 4 (Validate).
+
+If Node.js is already installed and only the unit needs fixing, point it at the real binary by hand:
+
+```bash
+NODE_BIN=$(sudo bash -lc 'command -v node')
+sudo sed -i "s|^ExecStart=.*|ExecStart=$NODE_BIN server.js|" /etc/systemd/system/betterdesk-console.service
+sudo systemctl daemon-reload
+sudo systemctl reset-failed betterdesk-console
+sudo systemctl restart betterdesk-console
+```
+
+If `systemctl cat betterdesk-console` shows an `ExecStart=` from a drop-in file under `/etc/systemd/system/betterdesk-console.service.d/`, fix or remove that file too — a drop-in overrides the main unit.
 
 ---
 

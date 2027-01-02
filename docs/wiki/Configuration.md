@@ -265,23 +265,30 @@ WantedBy=multi-user.target
 
 ### Node.js Console (`/etc/systemd/system/betterdesk-console.service`)
 
+The installer generates this unit and resolves the Node.js binary with `command -v node` when writing it — do not hard-code the path (for example `/usr/bin/node`), because a missing binary makes systemd fail every start with `status=203/EXEC`. The service runs as the unprivileged `betterdesk` account, reads database and port settings from `.env`, and is repaired with `sudo betterdesk.sh --repair-console-dependencies` when the unit or its runtime is broken (see [[Troubleshooting]]).
+
 ```ini
 [Unit]
-Description=BetterDesk Console
-After=network.target betterdesk-server.service
+Description=BetterDesk Web Console (Node.js)
+After=network.target betterdesk-server.service postgresql.service
 
 [Service]
 Type=simple
-User=root
+User=betterdesk
 WorkingDirectory=/opt/BetterDeskConsole
-ExecStart=/usr/bin/node server.js
-EnvironmentFile=/opt/BetterDeskConsole/.env
+EnvironmentFile=-/opt/BetterDeskConsole/.env
+ExecStart=/usr/local/bin/node server.js
+SyslogIdentifier=betterdesk-console
+Environment=NODE_ENV=production
+Environment=PORT=5000
 Restart=always
 RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
 ```
+
+The `ExecStart` line is abbreviated for readability: the real path matches `command -v node` on the host (NodeSource, distro packages, `/usr/local` or a custom prefix). The generated unit also carries `Environment=` entries for the database backend, API ports and TLS material.
 
 ---
 

@@ -266,6 +266,9 @@ test('runtime self-heal guards exist and Docker cleanup never removes containers
     assert.match(text, /_install_nodejs_distro_packages\(\)/);
     assert.match(text, /ensure_console_runtime\(\)/);
     assert.match(text, /ensure_console_service_unit\(\)/);
+    assert.match(text, /repair_console_dropin_execstart\(\)/);
+    assert.match(text, /unit_console_exec_path\(\)/);
+    assert.match(text, /unit_execstart_is_executable\(\)/);
     assert.match(text, /docker update --restart=no/);
     assert.doesNotMatch(text, /docker\s+rm\b/);
     assert.match(text, /aborting before console files are changed/);

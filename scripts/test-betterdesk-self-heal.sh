@@ -257,6 +257,52 @@ fi
 grep -q 'enable betterdesk-console' "$STATE_DIR/systemctl.log" || fail_msg "console service was not enabled"
 grep -q 'daemon-reload' "$STATE_DIR/systemctl.log" || fail_msg "systemd was not reloaded after unit rewrite"
 
+# --- 3b. A dead ExecStart hidden in a drop-in is repaired too --------------
+# A drop-in `ExecStart=` supersedes the unit file, so rewriting only the main
+# unit left the 203/EXEC restart loop alive.
+dropin_dir="$CONSOLE_UNIT_PATH.d"
+mkdir -p "$dropin_dir"
+cat > "$dropin_dir/override.conf" <<'EOF'
+[Service]
+ExecStart=/nonexistent/node server.js
+EOF
+: > "$STATE_DIR/systemctl.log"
+run_fn ensure_console_service_unit
+[ "$TEST_STATUS" -eq 0 ] || fail_msg "ensure_console_service_unit failed on a dead drop-in"
+grep -q '^ExecStart=.*node server.js$' "$dropin_dir/override.conf" || fail_msg "drop-in ExecStart was not rewritten to the real node binary"
+if grep -q '/nonexistent/node' "$dropin_dir/override.conf"; then
+    fail_msg "stale drop-in ExecStart survived the repair"
+fi
+ls "$dropin_dir"/override.conf.bak.* >/dev/null 2>&1 || fail_msg "drop-in backup was not created"
+grep -q 'daemon-reload' "$STATE_DIR/systemctl.log" || fail_msg "systemd was not reloaded after drop-in rewrite"
+
+# A drop-in whose binary exists is left untouched (arguments preserved).
+cat > "$dropin_dir/override.conf" <<EOF
+[Service]
+ExecStart=$(command -v node) server.js --keep
+EOF
+run_fn ensure_console_service_unit
+[ "$TEST_STATUS" -eq 0 ] || fail_msg "ensure_console_service_unit failed on a valid drop-in"
+grep -q '^ExecStart=.*node server.js --keep$' "$dropin_dir/override.conf" || fail_msg "valid drop-in ExecStart was modified"
+
+# Validation reports the effective (drop-in) ExecStart as 203/EXEC risk.
+cat > "$dropin_dir/override.conf" <<'EOF'
+[Service]
+ExecStart=/nonexistent/node server.js
+EOF
+run_fn report_console_runtime_prerequisites
+[ "$TEST_STATUS" -ne 0 ] || fail_msg "dead drop-in ExecStart must be reported"
+[[ "$TEST_OUTPUT" == *"not executable"* ]] || fail_msg "prerequisites output missing dead drop-in ExecStart"
+rm -rf "$dropin_dir"
+
+# --- 3c. Rollback guard: backups with a dead ExecStart are never restored --
+bad_backup="$TEST_ROOT/betterdesk-console.service.backup.bad"
+printf '%s\n' '[Service]' 'ExecStart=/nonexistent/node server.js' > "$bad_backup"
+run_fn unit_execstart_is_executable "$bad_backup"
+[ "$TEST_STATUS" -ne 0 ] || fail_msg "dead ExecStart backup must be rejected by the rollback guard"
+run_fn unit_execstart_is_executable "$CONSOLE_UNIT_PATH"
+[ "$TEST_STATUS" -eq 0 ] || fail_msg "regenerated unit ExecStart must pass the rollback guard"
+
 # --- 4. Docker conflict detection and resolution ----------------------------
 : > "$STATE_DIR/docker.log"
 : > "$STATE_DIR/docker-conflict"
